@@ -204,6 +204,7 @@ D-02 (mécanisme d'exclusion) est traité par [#65](https://github.com/pulsemyit
 
 **Recommandation : A**, en posant au CCN la question IA (Q-02) pour préparer une extension B ultérieure.
 L'option A reste la seule compatible avec l'état actuel des écarts IA et de la signature des mises à jour.
+(Recommandation du 4 décembre 2026 ; depuis la 0.17.25, l'état de la signature des mises à jour a changé, voir Q-06. La recommandation n'a pas été réexaminée.)
 
 #### Choix retenu pour D-01 : option A
 
@@ -349,7 +350,7 @@ Elles complètent la [fiche administrative §6](12-dossier-administratif.md), sa
 | Q-03 | Les routes publiques communes à toutes les configurations (relais, dépôt de paquets, ressources statiques) doivent-elles être évaluées même si la fonction qui les utilise est exclue ? | §3.2, V-13 |
 | Q-04 | Caddy, PostgreSQL, les images de base et le moteur de conteneurs font-ils partie du produit évalué ou de son environnement ? Quelles preuves pour chacun ? | C-03, C-04 |
 | Q-05 | Quelles exigences d'en-têtes de sécurité HTTP (HSTS, CSP) le laboratoire attend-il pour une console web d'administration ? | N-01 |
-| Q-06 | La vérification de l'auto-mise à jour par empreinte SHA-256 et certificat épinglé, sans signature de l'éditeur, peut-elle être revendiquée, ou la fonction doit-elle être retirée de la cible tant que #39 n'est pas résolu ? | FS-07 |
+| Q-06 | La vérification de l'auto-mise à jour par empreinte SHA-256 et certificat épinglé, sans signature de l'éditeur, peut-elle être revendiquée, ou la fonction doit-elle être retirée de la cible tant que #39 n'est pas résolu ? (question du 4 décembre 2026. Depuis la 0.17.25, l'agent vérifie aussi une signature Ed25519 détachée de l'éditeur, [ADR 0044](../../adr/0044-signature-detachee-des-mises-a-jour.md) ; pas d'anti-retour de version, pas encore essayé sur un vrai poste, et la cible ne la revendique pas) | FS-07 |
 | Q-07 | Le binaire Windows aarch64, produit par la même chaîne, doit-il être évalué s'il n'est pas livré dans le paquet candidat ? | D-03 |
 | Q-08 | Comment traiter un composant présent dans le binaire serveur mais réservé à une option exclue (décodeur OpenH264 du spectateur IA) ? | V-03 |
 | Q-09 | La reconnaissance mutuelle BSI/ANSSI présente-t-elle un intérêt, et change-t-elle les fournitures attendues ? | §7 |
