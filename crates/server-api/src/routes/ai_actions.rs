@@ -266,9 +266,10 @@ pub(crate) async fn approve_ai_action(
     crate::ai_desktop::refuse_while_ai_session(&state, &ctx, None).await?;
     // Dans une tâche détachée, que le gestionnaire attend : si le client ferme la connexion, une
     // demande réservée va jusqu'à sa décision, et une session ouverte garde sa trace et la
-    // surveillance de son échéance (#77, comme #7 pour les fichiers).
+    // surveillance de son échéance (#77, comme #7 pour les fichiers). L'arrêt du serveur
+    // l'attend (#415).
     let state = state.0.clone();
-    let approved = tokio::spawn(async move {
+    let approved = state.relay().clone().spawn_traced(async move {
         if current.kind == AiActionKind::DesktopSession {
             approve_desktop(&state, &ctx, &current).await
         } else {

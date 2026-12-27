@@ -1170,6 +1170,19 @@ pub struct SlowAudit {
 
 impl SlowAudit {
     pub async fn on(org: &OrgId) -> Self {
+        Self::when(format!("NEW.organization_id = '{}'", org.as_str())).await
+    }
+
+    /// Ralentit la seule écriture de l'action `action`.
+    pub async fn on_action(org: &OrgId, action: &str) -> Self {
+        Self::when(format!(
+            "NEW.organization_id = '{}' AND NEW.action = '{action}'",
+            org.as_str()
+        ))
+        .await
+    }
+
+    async fn when(condition: String) -> Self {
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
         let pool = sqlx::PgPool::connect(&url).await.expect("connexion");
         let name = format!("lent_{}", Uuid::new_v4().simple());
@@ -1180,8 +1193,7 @@ impl SlowAudit {
             ),
             format!(
                 "CREATE TRIGGER {name} BEFORE INSERT ON rmm.audit_log FOR EACH ROW \
-                 WHEN (NEW.organization_id = '{}') EXECUTE FUNCTION rmm.{name}()",
-                org.as_str()
+                 WHEN ({condition}) EXECUTE FUNCTION rmm.{name}()"
             ),
         ] {
             sqlx::query(&statement)

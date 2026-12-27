@@ -514,7 +514,8 @@ pub(crate) async fn open(
 
 /// Surveille l'échéance et la fin de la session du relais.
 fn spawn_watch(state: ApiState, session: Arc<AiDesktopSession>) {
-    tokio::spawn(async move {
+    // L'arrêt du serveur ferme la session du relais, puis attend cette fin (#415).
+    state.relay().clone().spawn_traced(async move {
         let left = session.deadline - OffsetDateTime::now_utc();
         let left = Duration::try_from(left).unwrap_or(Duration::ZERO);
         let reason = tokio::select! {
@@ -535,7 +536,10 @@ pub(crate) async fn finish(state: &ApiState, session: &Arc<AiDesktopSession>, re
     }
     let (state, session, reason) = (state.clone(), Arc::clone(session), reason.to_owned());
     let request_id = session.request_id;
-    let ended = tokio::spawn(async move { end(&state, &session, &reason).await });
+    let ended = state
+        .relay()
+        .clone()
+        .spawn_traced(async move { end(&state, &session, &reason).await });
     if let Err(error) = ended.await {
         tracing::error!(%error, %request_id, "fin de session d'agent IA interrompue");
     }

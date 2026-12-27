@@ -798,6 +798,44 @@ async fn l_arret_attend_les_traces_de_fin_dans_un_delai_borne() {
     assert!(fx.recordings.closed(id).is_some());
 }
 
+/// Issue #415 : à l'arrêt, la fin d'un transfert est inscrite sans attendre le résultat de l'agent.
+#[tokio::test]
+async fn l_arret_inscrit_la_fin_d_un_transfert_sans_attendre_l_agent() {
+    use rmm_protocol::files::TransferDirection;
+
+    let fx = fixture();
+    let grant = fx
+        .relay
+        .open_transfer(
+            &fx.scope,
+            fx.machine,
+            fx.agent,
+            transfer_spec(TransferDirection::ToAgent),
+        )
+        .await
+        .expect("transfert ouvert");
+    let id = grant.session_id;
+    let agent = fx.agent_leg();
+    agent.hello(id, LegRole::Agent, &fx.hub.transfer_order(id).relay.token);
+    fx.wait(id, |s| s.agent_attached).await;
+
+    fx.relay.close_all("arrêt du serveur");
+    assert!(
+        fx.relay.drain(Duration::from_secs(3)).await,
+        "fin inscrite sans attendre l'agent"
+    );
+
+    let end: Vec<_> = fx
+        .audit
+        .find("file.upload")
+        .into_iter()
+        .filter(|entry| entry.2.details.get("status").is_some())
+        .collect();
+    assert_eq!(end.len(), 1);
+    assert_eq!(end[0].2.details["status"], "unknown");
+    assert_eq!(end[0].2.details["reason"], "arrêt du serveur");
+}
+
 #[tokio::test]
 async fn un_refus_de_l_agent_ferme_la_session_aussitot() {
     let fx = fixture();

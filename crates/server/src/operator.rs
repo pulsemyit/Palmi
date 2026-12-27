@@ -59,6 +59,9 @@ const REFUSAL_TIMEOUT: Duration = Duration::from_secs(5);
 /// Intervalle minimal entre deux lignes de journal de refus.
 const REFUSAL_LOG_INTERVAL: Duration = Duration::from_secs(10);
 
+/// Temps laissé aux requêtes en cours à l'arrêt ([`OperatorLimits::shutdown_grace`]).
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
+
 /// Bornes de l'écouteur opérateur.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OperatorLimits {
@@ -71,6 +74,9 @@ pub struct OperatorLimits {
     pub request_timeout: Duration,
     /// Connexions ouvertes en même temps, WebSockets et flux SSE compris ; appliqué par [`serve`].
     pub max_connections: usize,
+    /// À l'arrêt, temps laissé aux requêtes en cours avant de fermer leurs connexions (#415) ;
+    /// appliqué par [`serve`].
+    pub shutdown_grace: Duration,
 }
 
 impl Default for OperatorLimits {
@@ -81,6 +87,7 @@ impl Default for OperatorLimits {
             header_read_timeout: Duration::from_secs(30),
             request_timeout: Duration::from_secs(60),
             max_connections: DEFAULT_MAX_CONNECTIONS,
+            shutdown_grace: SHUTDOWN_GRACE,
         }
     }
 }
@@ -237,7 +244,8 @@ async fn refuse_when_full(request: Request, next: Next) -> Response {
 }
 
 /// Sert `router` sur `listener` jusqu'à l'annulation de `shutdown`, puis attend la fin des
-/// connexions en cours (fermeture propre : les requêtes commencées se terminent). L'adresse du pair
+/// connexions en cours (fermeture propre : les requêtes commencées se terminent), au plus
+/// [`OperatorLimits::shutdown_grace`] : celles qui restent sont alors fermées. L'adresse du pair
 /// est fournie aux routes comme [`ConnectInfo<SocketAddr>`].
 pub async fn serve(
     listener: TcpListener,
@@ -246,6 +254,7 @@ pub async fn serve(
     shutdown: CancellationToken,
 ) {
     let connections = TaskTracker::new();
+    let cut = CancellationToken::new();
     let places = Arc::new(Semaphore::new(limits.max_connections));
     let refusal_places = Arc::new(Semaphore::new(MAX_REFUSALS));
     let refusal_router = router
@@ -260,7 +269,7 @@ pub async fn serve(
         match accepted {
             Ok((stream, peer)) => {
                 if let Ok(place) = Arc::clone(&places).try_acquire_owned() {
-                    connections.spawn(connection(
+                    let served = connection(
                         Placed {
                             stream,
                             _place: place,
@@ -269,7 +278,8 @@ pub async fn serve(
                         router.clone(),
                         limits.header_read_timeout,
                         shutdown.clone(),
-                    ));
+                    );
+                    connections.spawn(cut.clone().run_until_cancelled_owned(served));
                     continue;
                 }
                 metrics::OPERATOR_CONNECTIONS_REFUSED.inc(&[]);
@@ -293,11 +303,11 @@ pub async fn serve(
                         REFUSAL_HEADER_TIMEOUT.min(limits.header_read_timeout),
                         shutdown.clone(),
                     );
-                    connections.spawn(async move {
+                    connections.spawn(cut.clone().run_until_cancelled_owned(async move {
                         if tokio::time::timeout(REFUSAL_TIMEOUT, refusal).await.is_err() {
                             tracing::debug!(%peer, "connexion refusée fermée sans attendre le client");
                         }
-                    });
+                    }));
                 }
             }
             Err(error) => {
@@ -309,7 +319,17 @@ pub async fn serve(
         }
     }
     connections.close();
-    connections.wait().await;
+    if tokio::time::timeout(limits.shutdown_grace, connections.wait())
+        .await
+        .is_err()
+    {
+        tracing::warn!(
+            connections = connections.len(),
+            "arrêt : requêtes encore en cours sur l'écouteur opérateur, connexions fermées"
+        );
+        cut.cancel();
+        connections.wait().await;
+    }
 }
 
 /// Une connexion HTTP/1.1 jusqu'à sa fin ; à l'arrêt, fin propre après la requête en cours.
@@ -365,6 +385,7 @@ mod tests {
         header_read_timeout: Duration::from_millis(500),
         request_timeout: Duration::from_millis(500),
         max_connections: 64,
+        shutdown_grace: Duration::from_secs(10),
     };
 
     /// Jambe spectateur bouchon : passe la connexion hors de HTTP, comme un WebSocket, puis renvoie ce
@@ -736,6 +757,28 @@ mod tests {
         assert!(refused.starts_with("HTTP/1.1 503"), "{refused}");
         assert!(next_part(&mut held).await.contains("data: "));
         shutdown.cancel();
+    }
+
+    /// Issue #415 : une requête qui ne se termine pas ne retient pas l'arrêt au-delà de la borne.
+    #[tokio::test]
+    async fn l_arret_ferme_les_requetes_encore_en_cours_apres_la_borne() {
+        let (addr, shutdown, server) = start_with(OperatorLimits {
+            shutdown_grace: Duration::from_millis(300),
+            ..SHORT
+        })
+        .await;
+        let mut stream = open_events(addr).await;
+        shutdown.cancel();
+        tokio::time::timeout(Duration::from_secs(5), server)
+            .await
+            .expect("arrêt borné")
+            .expect("tâche");
+        assert!(
+            read_until_closed(&mut stream, Duration::from_secs(5))
+                .await
+                .is_some(),
+            "connexion encore ouverte"
+        );
     }
 
     #[test]
