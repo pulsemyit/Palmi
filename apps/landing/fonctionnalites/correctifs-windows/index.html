@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Correctifs Windows Update à distance · PALMI</title>
-<meta name="description" content="Lister les correctifs Windows en attente de chaque poste (KB, classification, taille), les installer tout de suite ou à l’heure choisie, sans redémarrage imposé.">
+<title>Gestion des correctifs Windows à distance · PALMI</title>
+<meta name="description" content="Gestion des correctifs Windows avec PALMI : voir les mises à jour en attente de chaque poste, les installer à distance, sans redémarrage imposé.">
 <meta name="theme-color" content="#2b0e34">
 <!-- Page générée par site/generer.mjs (issue #178) : se modifie dans site/, jamais ici. -->
 <link rel="canonical" href="{{SITE_URL}}/fonctionnalites/correctifs-windows/">
@@ -16,16 +16,16 @@
 <meta property="og:locale" content="fr_FR">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:url" content="{{SITE_URL}}/fonctionnalites/correctifs-windows/">
-<meta property="og:title" content="Correctifs Windows Update à distance · PALMI">
-<meta property="og:description" content="Lister les correctifs Windows en attente de chaque poste (KB, classification, taille), les installer tout de suite ou à l’heure choisie, sans redémarrage imposé.">
+<meta property="og:title" content="Gestion des correctifs Windows à distance · PALMI">
+<meta property="og:description" content="Gestion des correctifs Windows avec PALMI : voir les mises à jour en attente de chaque poste, les installer à distance, sans redémarrage imposé.">
 <meta property="og:image" content="{{SITE_URL}}/partage/palmi-fr.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="PALMI, Vos infrastructures, en main. Logiciel libre sous AGPL-3.0.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Correctifs Windows Update à distance · PALMI">
-<meta name="twitter:description" content="Lister les correctifs Windows en attente de chaque poste (KB, classification, taille), les installer tout de suite ou à l’heure choisie, sans redémarrage imposé.">
+<meta name="twitter:title" content="Gestion des correctifs Windows à distance · PALMI">
+<meta name="twitter:description" content="Gestion des correctifs Windows avec PALMI : voir les mises à jour en attente de chaque poste, les installer à distance, sans redémarrage imposé.">
 <meta name="twitter:image" content="{{SITE_URL}}/partage/palmi-fr.png">
 <meta name="twitter:image:alt" content="PALMI, Vos infrastructures, en main. Logiciel libre sous AGPL-3.0.">
 <link rel="icon" href="/palmi-tuile.svg" type="image/svg+xml">
@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="/palmi.css">
 <link rel="stylesheet" href="/site.css">
 <script src="/site.js" defer></script>
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"{{SITE_URL}}/#editeur","name":"Pulse myIT","legalName":"PULSE MYIT","url":"https://www.pulsemyit.fr","email":"hello@pulsemyit.fr","sameAs":["https://github.com/pulsemyit","https://github.com/pulsemyit/Palmi"],"address":{"@type":"PostalAddress","streetAddress":"38 route de Saint-Hilaire","postalCode":"44190","addressLocality":"Clisson","addressCountry":"FR"}},{"@type":"WebSite","@id":"{{SITE_URL}}/#site","url":"{{SITE_URL}}/","name":"PALMI","inLanguage":["fr","en"],"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":"SoftwareApplication","@id":"{{SITE_URL}}/#palmi","name":"PALMI","url":"{{SITE_URL}}/","description":"Console libre (AGPL-3.0) d’administration et de prise en main à distance du parc : bureau distant, terminal, scripts, déploiements, correctifs et journaux Windows, journal d’audit, organisation par organisation.","applicationCategory":"BusinessApplication","applicationSubCategory":"Administration et prise en main à distance du parc","operatingSystem":"Windows, Linux, macOS, Android","license":"https://www.gnu.org/licenses/agpl-3.0.html","isAccessibleForFree":true,"softwareVersion":"{{VERSION}}","offers":[{"@type":"Offer","name":"Libre (auto-hébergé)","price":"0.00","priceCurrency":"EUR","url":"{{SITE_URL}}/tarifs/","availability":"https://schema.org/InStock"},{"@type":"Offer","name":"SaaS (ouverture prévue)","price":"2.29","priceCurrency":"EUR","url":"{{SITE_URL}}/tarifs/","priceSpecification":{"@type":"UnitPriceSpecification","price":"2.29","priceCurrency":"EUR","valueAddedTaxIncluded":false,"unitText":"par appareil et par mois"}}],"featureList":["Inventaire du parc","Agent et enrôlement","Bureau à distance","Terminal à distance","Transfert de fichiers","Scripts","Tâches planifiées","Déploiement de logiciels","Correctifs Windows","Fenêtres de maintenance","Journaux Windows","Journal d’audit","Agents IA"],"publisher":{"@id":"{{SITE_URL}}/#editeur"},"sameAs":["https://github.com/pulsemyit/Palmi"]},{"@type":"SoftwareSourceCode","@id":"{{SITE_URL}}/#code","name":"PALMI","codeRepository":"https://github.com/pulsemyit/Palmi","license":"https://www.gnu.org/licenses/agpl-3.0.html","targetProduct":{"@id":"{{SITE_URL}}/#palmi"},"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":"WebPage","@id":"{{SITE_URL}}/fonctionnalites/correctifs-windows/","url":"{{SITE_URL}}/fonctionnalites/correctifs-windows/","name":"Correctifs Windows Update à distance · PALMI","description":"Lister les correctifs Windows en attente de chaque poste (KB, classification, taille), les installer tout de suite ou à l’heure choisie, sans redémarrage imposé.","inLanguage":"fr","isPartOf":{"@id":"{{SITE_URL}}/#site"},"about":{"@id":"{{SITE_URL}}/#palmi"},"datePublished":"2026-12-11","dateModified":"2026-12-13","breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Accueil","item":"{{SITE_URL}}/"},{"@type":"ListItem","position":2,"name":"Fonctionnalités","item":"{{SITE_URL}}/fonctionnalites/"},{"@type":"ListItem","position":3,"name":"Correctifs Windows","item":"{{SITE_URL}}/fonctionnalites/correctifs-windows/"}]}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"{{SITE_URL}}/#editeur","name":"Pulse myIT","legalName":"PULSE MYIT","url":"https://www.pulsemyit.fr","email":"hello@pulsemyit.fr","sameAs":["https://github.com/pulsemyit","https://github.com/pulsemyit/Palmi"],"address":{"@type":"PostalAddress","streetAddress":"38 route de Saint-Hilaire","postalCode":"44190","addressLocality":"Clisson","addressCountry":"FR"}},{"@type":"WebSite","@id":"{{SITE_URL}}/#site","url":"{{SITE_URL}}/","name":"PALMI","inLanguage":["fr","en"],"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":"SoftwareApplication","@id":"{{SITE_URL}}/#palmi","name":"PALMI","url":"{{SITE_URL}}/","description":"Console libre (AGPL-3.0) d’administration et de prise en main à distance du parc : bureau distant, terminal, scripts, déploiements, correctifs et journaux Windows, journal d’audit, organisation par organisation.","applicationCategory":"BusinessApplication","applicationSubCategory":"Administration et prise en main à distance du parc","operatingSystem":"Windows, Linux, macOS, Android","license":"https://www.gnu.org/licenses/agpl-3.0.html","isAccessibleForFree":true,"softwareVersion":"{{VERSION}}","offers":[{"@type":"Offer","name":"Libre (auto-hébergé)","price":"0.00","priceCurrency":"EUR","url":"{{SITE_URL}}/tarifs/","availability":"https://schema.org/InStock"},{"@type":"Offer","name":"SaaS (ouverture prévue)","price":"2.29","priceCurrency":"EUR","url":"{{SITE_URL}}/tarifs/","priceSpecification":{"@type":"UnitPriceSpecification","price":"2.29","priceCurrency":"EUR","valueAddedTaxIncluded":false,"unitText":"par appareil et par mois"}}],"featureList":["Inventaire du parc","Agent et enrôlement","Bureau à distance","Terminal à distance","Transfert de fichiers","Scripts","Tâches planifiées","Déploiement de logiciels","Correctifs Windows","Fenêtres de maintenance","Journaux Windows","Journal d’audit","Agents IA"],"publisher":{"@id":"{{SITE_URL}}/#editeur"},"sameAs":["https://github.com/pulsemyit/Palmi"]},{"@type":"SoftwareSourceCode","@id":"{{SITE_URL}}/#code","name":"PALMI","codeRepository":"https://github.com/pulsemyit/Palmi","license":"https://www.gnu.org/licenses/agpl-3.0.html","targetProduct":{"@id":"{{SITE_URL}}/#palmi"},"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":["WebPage","FAQPage"],"@id":"{{SITE_URL}}/fonctionnalites/correctifs-windows/","url":"{{SITE_URL}}/fonctionnalites/correctifs-windows/","name":"Gestion des correctifs Windows à distance · PALMI","description":"Gestion des correctifs Windows avec PALMI : voir les mises à jour en attente de chaque poste, les installer à distance, sans redémarrage imposé.","inLanguage":"fr","isPartOf":{"@id":"{{SITE_URL}}/#site"},"about":{"@id":"{{SITE_URL}}/#palmi"},"datePublished":"2026-12-11","dateModified":"2026-12-27","breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Accueil","item":"{{SITE_URL}}/"},{"@type":"ListItem","position":2,"name":"Fonctionnalités","item":"{{SITE_URL}}/fonctionnalites/"},{"@type":"ListItem","position":3,"name":"Correctifs Windows","item":"{{SITE_URL}}/fonctionnalites/correctifs-windows/"}]},"mainEntity":[{"@type":"Question","name":"PALMI redémarre-t-il les ordinateurs ?","acceptedAnswer":{"@type":"Answer","text":"Non. La console signale qu’un redémarrage est requis. C’est vous qui le décidez. Les réglages Windows du poste peuvent toutefois en prévoir un."}},{"@type":"Question","name":"Faut-il un serveur WSUS ?","acceptedAnswer":{"@type":"Answer","text":"Non. L’agent interroge la source configurée sur le poste : Windows Update, ou votre serveur WSUS si le poste l’utilise."}},{"@type":"Question","name":"Les correctifs de sécurité s’installent-ils tout seuls ?","acceptedAnswer":{"@type":"Answer","text":"Pas par PALMI. Il les relève chaque jour, mais c’est une personne qui lance l’installation. Windows Update garde ses propres réglages."}},{"@type":"Question","name":"Que se passe-t-il si l’ordinateur est éteint ?","acceptedAnswer":{"@type":"Answer","text":"L’installation l’attend jusqu’à son échéance, 7 jours après le début par défaut. Ensuite, l’appareil est marqué hors ligne et peut être relancé."}}]}]}</script>
 </head>
 <body class="inner">
 <a class="skip" href="#contenu">Aller au contenu</a>
@@ -81,25 +81,99 @@
     <p class="sub">Correctifs en attente par poste, installés tout de suite ou planifiés.</p>
   </div>
 </section>
-<div class="wrap"><div class="bref"><span class="kick">En bref</span><p class="lede">PALMI liste les correctifs Windows en attente sur chaque poste, avec leur numéro KB, leur classification et leur taille, puis les installe tout de suite ou à l’heure choisie. L’installation est suivie comme un déploiement, et l’appareil ne redémarre pas de lui-même.</p><p class="maj">Mis à jour le <time datetime="2026-12-13">13 décembre 2026</time></p></div></div>
+<div class="wrap"><div class="bref"><span class="kick">En bref</span><p class="lede">La gestion des correctifs Windows de PALMI liste les mises à jour en attente de chaque poste et les installe quand vous le demandez. Elle concerne Windows seulement, et PALMI ne redémarre pas l’appareil de lui-même.</p><p class="maj">Mis à jour le <time datetime="2026-12-27">27 décembre 2026</time></p></div></div>
 
 <section class="s">
   <div class="wrap">
-<div class="head"><div><h2>Comment installer des correctifs ?</h2></div></div>
+<div class="head"><div><h2>Comment les correctifs sont-ils relevés ?</h2></div></div>
 <ul class="points">
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-sync"/></svg><div><b>Rafraîchir la liste</b><span>L’agent interroge Windows Update sur le poste ; la recherche peut prendre jusqu’à 5 minutes.</span></div></li>
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-check-circle"/></svg><div><b>Choisir les correctifs</b><span>Sélection par numéro KB, classification et taille.</span></div></li>
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-system-update-alt"/></svg><div><b>Installer maintenant ou plus tard</b><span>Installation immédiate ou programmée, dans une fenêtre de maintenance si besoin.</span></div></li>
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-policy"/></svg><div><b>Pas de redémarrage imposé</b><span>Certains correctifs demandent un redémarrage : la console l’indique, l’appareil ne redémarre pas de lui-même.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-sync"/></svg><div><b>Chaque jour</b><span>PALMI interroge les postes joints environ toutes les 24 heures. Un poste éteint est relevé à son retour.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-computer"/></svg><div><b>À la demande</b><span>Le bouton « Rafraîchir » relance la recherche sur un poste en ligne. Elle peut prendre jusqu’à 5 minutes.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-system-update-alt"/></svg><div><b>Windows Update ou WSUS</b><span>L’agent interroge la source configurée sur le poste. PALMI ne la change pas.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-policy"/></svg><div><b>Échecs affichés</b><span>La fiche du poste montre la date et le motif d’un relevé en échec, avec le code Windows s’il y en a un.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-inventory-2"/></svg><div><b>Détail de chaque correctif</b><span>Titre, numéro KB, classification, gravité et taille, quand Windows les fournit.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-check-circle"/></svg><div><b>Signalements</b><span>La liste indique les correctifs déjà téléchargés et ceux qui demandent un redémarrage. Ceux masqués sur le poste n’y figurent pas.</span></div></li>
 </ul>
   </div>
 </section>
 
 <section class="s alt">
   <div class="wrap">
-<div class="head"><div><h2>Sur quels systèmes ?</h2></div></div>
+<div class="head"><div><h2>Comment installer des correctifs ?</h2></div></div>
+<table class="tbl"><caption class="sr">Deux façons d’installer des correctifs</caption>
+<thead><tr><th scope="col">Depuis</th><th scope="col">Ce qui est installé</th><th scope="col">Quand</th></tr></thead>
+<tbody>
+<tr><th scope="row">La fiche d’un appareil</th><td>Les correctifs que vous cochez. « Tout cocher : sécurité » sélectionne ceux de sécurité.</td><td>Tout de suite</td></tr>
+<tr><th scope="row">Un nouveau déploiement, sur des appareils ou un groupe</th><td>Tous les correctifs en attente de chaque appareil, au dernier relevé</td><td>Tout de suite ou à la date choisie, dans une fenêtre de maintenance si vous le voulez</td></tr>
+</tbody></table><div class="prose">
+<p>Un appareil hors ligne attend son retour, pendant 7 jours par défaut. Une <a href="/fonctionnalites/fenetres-de-maintenance/">fenêtre de maintenance</a> règle le démarrage : une installation commencée va à son terme. Un appareil jamais relevé finit en échec, sans rien installer.</p>
+</div>
+  </div>
+</section>
+
+<section class="s">
+  <div class="wrap">
+<div class="head"><div><h2>Que voit-on après l’installation ?</h2></div></div>
+<ul class="points">
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-check-circle"/></svg><div><b>Résultat par correctif</b><span>Le journal de chaque appareil donne l’identifiant Windows du correctif, sa réussite ou son échec, et le code d’erreur.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-policy"/></svg><div><b>Redémarrage signalé</b><span>L’agent ne redémarre jamais le poste. Tant qu’un redémarrage bloque Windows Update, rien de nouveau ne s’installe.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-sync"/></svg><div><b>Relance</b><span>Les appareils en échec ou hors ligne se relancent sans refaire les réussites.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-history"/></svg><div><b>Annulation</b><span>Les appareils en attente ne reçoivent rien. Une installation de correctifs déjà commencée va à son terme.</span></div></li>
+</ul>
+  </div>
+</section>
+
+<section class="s alt">
+  <div class="wrap">
+<div class="head"><div><h2>Qui peut faire quoi ?</h2></div></div>
+<table class="tbl"><caption class="sr">Droits sur les correctifs Windows</caption>
+<thead><tr><th scope="col">Action</th><th scope="col">Qui peut le faire</th></tr></thead>
+<tbody>
+<tr><th scope="row">Voir les correctifs en attente</th><td>Propriétaire, administrateur, technicien et lecture seule</td></tr>
+<tr><th scope="row">Rafraîchir, installer, relancer, annuler</th><td>Propriétaire, administrateur et technicien</td></tr>
+<tr><th scope="row">Lire le journal d’audit</th><td>Propriétaire et administrateur</td></tr>
+</tbody></table><div class="prose">
+<p>Le <a href="/fonctionnalites/journal-d-audit/">journal d’audit</a> garde les demandes d’installation, les relances, les annulations et les relevés réussis. Une organisation peut désactiver les paquets et les correctifs : il n’y a alors plus de relevé ni d’installation.</p>
+</div>
+  </div>
+</section>
+
+<section class="s">
+  <div class="wrap">
+<div class="head"><div><h2>Quelles sont les limites ?</h2></div></div>
+<ul class="points">
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-vpn-key"/></svg><div><b>Licences acceptées pour vous</b><span>Certains correctifs ont un contrat de licence. L’agent l’accepte au nom de l’organisation qui lance l’installation : lancer l’installation vaut acceptation.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-computer"/></svg><div><b>Windows et poste en ligne</b><span>La fonction ne concerne que Windows. Le relevé et l’installation demandent un poste joignable.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-policy"/></svg><div><b>Pas d’approbation automatique</b><span>Aucune règle par classification ou gravité. Rien ne s’installe sans qu’une personne l’ait demandé.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-system-update-alt"/></svg><div><b>Pas de choix différé</b><span>Dans la console, un déploiement programmé prend tous les correctifs en attente. Il ne se répète pas.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-inventory-2"/></svg><div><b>Pas de vue d’ensemble</b><span>Les correctifs se lisent poste par poste. Il n’y a ni liste des manques du parc, ni rapport de conformité.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-history"/></svg><div><b>Pas de retour arrière</b><span>PALMI ne désinstalle pas un correctif et ne permet pas d’en masquer un.</span></div></li>
+</ul>
+  </div>
+</section>
+
+<section class="s alt">
+  <div class="wrap">
+<div class="head"><div><h2>Et avec les outils de Microsoft ?</h2></div></div>
 <div class="prose">
-<p>Windows seulement. Sur Linux, les mises à jour passent par des <a href="/fonctionnalites/deploiement-logiciels/">paquets .deb ou .rpm</a> ou par des <a href="/fonctionnalites/scripts/">scripts</a>.</p>
+<ul>
+<li><strong>Windows Update</strong>, intégré à Windows : il <a href="https://learn.microsoft.com/fr-fr/windows/deployment/update/how-windows-update-works" rel="noopener">recherche, télécharge et installe les mises à jour</a> selon les réglages du poste, et <a href="https://learn.microsoft.com/fr-fr/windows/deployment/update/waas-restart" rel="noopener">gère les redémarrages</a>. Pour un poste ou un petit parc où l’installation automatique convient, il suffit.</li>
+<li><strong>WSUS</strong>, sur un serveur Windows : l’administrateur <a href="https://learn.microsoft.com/fr-fr/windows-server/administration/windows-server-update-services/plan/plan-your-wsus-deployment" rel="noopener">approuve les mises à jour, classe les ordinateurs en groupes et consulte des rapports</a>. Microsoft écrit : « <a href="https://learn.microsoft.com/fr-fr/windows-server/administration/windows-server-update-services/get-started/windows-server-update-services-wsus" rel="noopener">WSUS est déconseillé et n’ajoute plus de nouvelles fonctionnalités.</a> Toutefois, elle continue d’être prise en charge pour les déploiements de production et reçoit des mises à jour de sécurité et de qualité en fonction du cycle de vie du produit. »</li>
+<li><strong>Intune</strong> : il <a href="https://learn.microsoft.com/fr-fr/intune/device-updates/windows/" rel="noopener">pilote les mises à jour Windows par des stratégies</a>, avec des délais de report, des échéances, des approbations et des rapports. Les appareils doivent y être inscrits, avec les licences requises. Si c’est déjà le cas, il couvre des règles que PALMI n’a pas.</li>
+</ul>
+<p>PALMI sert à voir et à lancer les correctifs depuis la console où vous gérez déjà vos postes.</p>
+</div>
+  </div>
+</section>
+
+<section class="s">
+  <div class="wrap">
+<div class="head"><div><h2>Questions fréquentes</h2></div></div>
+<div class="qa">
+<details><summary><h3>PALMI redémarre-t-il les ordinateurs ?</h3></summary><div><p>Non. La console signale qu’un redémarrage est requis. C’est vous qui le décidez. Les réglages Windows du poste peuvent toutefois en prévoir un.</p></div></details>
+<details><summary><h3>Faut-il un serveur WSUS ?</h3></summary><div><p>Non. L’agent interroge la source configurée sur le poste : Windows Update, ou votre serveur WSUS si le poste l’utilise.</p></div></details>
+<details><summary><h3>Les correctifs de sécurité s’installent-ils tout seuls ?</h3></summary><div><p>Pas par PALMI. Il les relève chaque jour, mais c’est une personne qui lance l’installation. Windows Update garde ses propres réglages.</p></div></details>
+<details><summary><h3>Que se passe-t-il si l’ordinateur est éteint ?</h3></summary><div><p>L’installation l’attend jusqu’à son échéance, 7 jours après le début par défaut. Ensuite, l’appareil est marqué hors ligne et peut être relancé.</p></div></details>
 </div>
   </div>
 </section>
