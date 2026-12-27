@@ -304,6 +304,10 @@ jobs:
       - name: Paquet de livraison et versions retirées (tests)
         inputs: ['tools/release/**', 'build/agent-windows/verify.sh', 'build/agent-windows/signature-azure.conf', 'build/agent-windows/*.pem', 'build/agent-macos/verify.sh', 'build/agent-macos/signing-cert.sha1', 'build/agent-android/signing-cert.sha256', 'apps/console/package.json']
         run: node --test tools/release/verifier-dist.test.mjs tools/release/versions-retirees.test.mjs tools/release/paquet-livraison.test.mjs
+      # Branche de sécurité de la candidate CSPN (issue #80) : ce qu'un tag a le droit de publier, et gardes des workflows.
+      - name: Branche de sécurité (gardes de publication, tests)
+        inputs: ['tools/release/*.mjs', '.seve/workflows/*.yml']
+        run: node --test tools/release/branche-securite.test.mjs
       - name: Version cohérente partout
         inputs: ['tools/release/**', 'apps/*/package.json', 'packages/*/package.json', 'packages/api-client/openapi.json', 'Cargo.toml', 'Cargo.lock', 'crates/*/Cargo.toml', 'apps/landing/**', 'docs/preuves/comparatifs/**']
         run: node tools/release/version.mjs --check

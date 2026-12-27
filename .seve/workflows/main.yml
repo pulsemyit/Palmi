@@ -50,6 +50,12 @@ jobs:
     environment: prod
     timeout-minutes: 60
     steps:
+      # Jamais depuis une autre branche de livraison (release.md § 6 bis) : Flux déploie seul la plus haute version.
+      - name: Garde de la branche (main seulement)
+        cache: false
+        env:
+          REF: ${{ seve.ref }}
+        run: node tools/release/branche-securite.mjs publication "$REF"
       # Garde-fou de version (même contrôle que la gate), puis le tag.
       - id: version
         name: Version
@@ -122,6 +128,12 @@ jobs:
     environment: prod
     timeout-minutes: 60
     steps:
+      # Jamais depuis une autre branche de livraison (release.md § 6 bis) : Flux déploie seul la plus haute version.
+      - name: Garde de la branche (main seulement)
+        cache: false
+        env:
+          REF: ${{ seve.ref }}
+        run: node tools/release/branche-securite.mjs publication "$REF"
       - id: version
         name: Version
         run: |
@@ -190,6 +202,12 @@ jobs:
     environment: prod
     timeout-minutes: 45
     steps:
+      # Jamais depuis une autre branche de livraison (release.md § 6 bis) : Flux déploie seul la plus haute version.
+      - name: Garde de la branche (main seulement)
+        cache: false
+        env:
+          REF: ${{ seve.ref }}
+        run: node tools/release/branche-securite.mjs publication "$REF"
       - id: version
         name: Version
         run: |
@@ -237,6 +255,12 @@ jobs:
     environment: prod
     timeout-minutes: 30
     steps:
+      # Jamais depuis une autre branche de livraison (release.md § 6 bis) : Flux déploie seul la plus haute version.
+      - name: Garde de la branche (main seulement)
+        cache: false
+        env:
+          REF: ${{ seve.ref }}
+        run: node tools/release/branche-securite.mjs publication "$REF"
       - id: version
         name: Version
         run: |

@@ -5,6 +5,11 @@
 # alignés. Rien de plus lourd ici (pas de chaîne Rust : la garde du graphe ne dépend que des verrous,
 # elle tourne à chaque CI dans `rust-lint`).
 #
+# Branche de sécurité de la version candidate CSPN (docs/exploitation/release.md § 6 bis) : les jobs `securite-*` font
+# la même veille sur elle, depuis ce run de `main`, dès qu'elle existe sur GitHub et sans aucun réglage de Sève
+# (`ci.schedule_branches` n'agit que sur une branche de livraison, et ignore les autres sans rien dire). Sans
+# branche : verts, « rien à surveiller ». Aucun secret n'est cité ici.
+#
 # Un run rouge se traite comme une gate rouge : docs/exploitation/audit-dependances.md § 2 (avis) et
 # docs/exploitation/analyse-secrets.md § 3 (secret). Suivi : `seve ci runs --workflow audit-quotidien.yml`.
 name: audit-quotidien
@@ -13,7 +18,7 @@ on:
     - cron: '40 4 * * *'
   workflow_dispatch:
 concurrency:
-  group: audit-quotidien
+  group: audit-quotidien-${{ seve.ref }}
   cancel-in-progress: true
 jobs:
   audit:
@@ -33,3 +38,66 @@ jobs:
       - name: Analyse de secrets (gitleaks)
         cache: false
         run: sh tools/analyse-secrets.sh
+
+  # Scripts, verrous et exceptions de la branche elle-même, comme sa propre gate. Chaque étape tourne même si la
+  # précédente a trouvé quelque chose.
+  securite-dependances:
+    runs-on: [linux]
+    timeout-minutes: 15
+    steps:
+      - id: branche
+        name: Copie de la branche de sécurité, si elle existe
+        cache: false
+        run: node tools/release/branche-securite.mjs copie branche-securite
+      - name: Audit des dépendances Rust (RustSec)
+        if: ${{ !cancelled() && steps.branche.outputs.presente == 'true' }}
+        cache: false
+        run: sh branche-securite/tools/audit-dependances.sh rust
+      - name: Audit des dépendances npm (production, high)
+        if: ${{ !cancelled() && steps.branche.outputs.presente == 'true' }}
+        cache: false
+        run: sh branche-securite/tools/audit-dependances.sh npm
+      - name: Analyse de secrets (gitleaks)
+        if: ${{ !cancelled() && steps.branche.outputs.presente == 'true' }}
+        cache: false
+        run: sh branche-securite/tools/analyse-secrets.sh
+
+  # Images PUBLIÉES de la version de la branche, relues au registre public : `seve deps images` ne garde que les
+  # dernières images de `main`. Même règle qu'à la publication : HIGH au rapport, CRITICAL en échec. Image absente du
+  # registre : échec (version montée sur la branche, pas encore publiée).
+  securite-images:
+    runs-on: [linux, docker, amd64]
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [rmm-server, rmm-console, rmm-caddy]
+    steps:
+      - id: branche
+        name: Copie de la branche de sécurité, si elle existe
+        cache: false
+        run: node tools/release/branche-securite.mjs copie branche-securite
+      - name: Image publiée
+        if: ${{ steps.branche.outputs.presente == 'true' }}
+        cache: false
+        run: |
+          set -eu
+          mkdir -p images-publiees
+          skopeo --tmpdir "$(mktemp -d)" copy --quiet \
+            "docker://rg.fr-par.scw.cloud/pulsemyit-public/${{ matrix.image }}:v${{ steps.branche.outputs.version }}" \
+            "oci-archive:images-publiees/${{ matrix.image }}.tar"
+      - name: Trivy (rapport)
+        if: ${{ steps.branche.outputs.presente == 'true' }}
+        cache: false
+        uses: seve/trivy@v1
+        with:
+          image: images-publiees/${{ matrix.image }}.tar
+          exit-code: '0'
+      - name: Trivy (échec sur CRITICAL)
+        if: ${{ steps.branche.outputs.presente == 'true' }}
+        cache: false
+        uses: seve/trivy@v1
+        with:
+          image: images-publiees/${{ matrix.image }}.tar
+          severity: CRITICAL
+          exit-code: '1'

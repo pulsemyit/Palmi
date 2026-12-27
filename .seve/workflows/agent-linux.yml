@@ -26,6 +26,14 @@ jobs:
     runs-on: [linux, docker, amd64]
     timeout-minutes: 90
     steps:
+      # Commit de main, ou de la branche de sécurité sous la dernière version de main : release.md § 6 bis.
+      - name: Garde de la branche (tag)
+        if: ${{ startsWith(seve.ref, 'refs/tags/') }}
+        cache: false
+        env:
+          REF: ${{ seve.ref }}
+          SHA: ${{ seve.sha }}
+        run: node tools/release/branche-securite.mjs tag "$REF" "$SHA"
       # Garde du tag (ADR 0044) : clés publiques de mise à jour (courante et secours) posées.
       - name: Garde des clés de mise à jour (tag)
         if: ${{ startsWith(seve.ref, 'refs/tags/') }}
