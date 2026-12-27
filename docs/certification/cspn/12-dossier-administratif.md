@@ -3,37 +3,37 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-ADM-001 |
-| Révision / date | 0.3 — 27 décembre 2026 (réponses de l'humain sur le nom, la société et le périmètre) ; 0.2 le 25 décembre 2026 (DOS-12 / #81) ; 0.1 le 4 décembre 2026 |
+| Révision / date | 0.4 — 27 décembre 2026 (#62 : décisions du 25 décembre datées, ADM-11 et ADM-12, demande d'avis de cadrage) ; 0.3 le 27 décembre 2026 (réponses de l'humain sur le nom, la société et le périmètre) ; 0.2 le 25 décembre 2026 (DOS-12 / #81) ; 0.1 le 4 décembre 2026 |
 | État | Préparation non signée. **Aucune demande envoyée, aucun laboratoire contacté, aucun devis reçu, aucun engagement pris** |
 | Cible de référence | [02](02-cible-de-securite.md), RMM-CSPN-ST-001 révision 0.3 du 27 décembre 2026, qui décrit la version 0.17.20 ; projet non approuvé |
 | Dépend de | [#62](https://github.com/pulsemyit/Palmi/issues/62) périmètre, [#63](https://github.com/pulsemyit/Palmi/issues/63) cible, [#75](https://github.com/pulsemyit/Palmi/issues/75) paquet de livraison, [#80](https://github.com/pulsemyit/Palmi/issues/80) vulnérabilités et maintenance. **#75 et #80 ne sont pas terminées** |
 
 Ce document prépare trois démarches distinctes : la demande de certification au Centre de certification national (CCN) de l'ANSSI, la consultation des laboratoires (CESTI) et la piste de financement open source. Il ne remplace pas le formulaire officiel.
 
-**Règle de confidentialité.** Ce dépôt est public. N'y figurent ni coordonnées personnelles, ni pièce ou donnée juridique non publique, ni budget, ni offre reçue, ni comparaison de laboratoires. Le lieu où les garder est à décider (ADM-11). Un champ « à renseigner » se remplit là-bas, pas ici.
+**Règle de confidentialité.** Ce dépôt est public. N'y figurent ni coordonnées personnelles, ni pièce ou donnée juridique non publique, ni budget, ni offre reçue, ni comparaison de laboratoires. Elles vont dans un **espace documentaire de l'entreprise, jamais dans le dépôt** : décision de l'humain du 25 décembre 2026 (ADM-11). Un champ « à renseigner » se remplit là-bas, pas ici.
 
 ## 1. Ce que l'éditeur doit fournir ou décider
 
 | Sujet | À fournir ou décider | État |
 | --- | --- | --- |
-| Personnes morales | Commanditaire, concepteur, titulaire du futur certificat | Société qui porte la demande : **PULSE MYIT**. Réponse de l'humain, carte `c_xtnpec`, « Quelle société porte la demande CSPN ? » : « PULSE MYIT » ; le reste à renseigner. Les [mentions légales publiques](../../../apps/landing/juridique/mentions-legales.html) désignent PULSE MYIT comme éditeur ; le [`NOTICE`](../../../NOTICE) écrit « Aidalinfo / Pulse myIT ». Dire laquelle détient les droits et laquelle paie, et confirmer par écrit |
+| Personnes morales | Commanditaire, concepteur, titulaire du futur certificat | Société qui porte la demande : **PULSE MYIT**. Réponse de l'humain, 25 décembre 2026, carte `c_xtnpec`, « Quelle société porte la demande CSPN ? » : « PULSE MYIT » ; le reste à renseigner. Les [mentions légales publiques](../../../apps/landing/juridique/mentions-legales.html) désignent PULSE MYIT comme éditeur ; le [`NOTICE`](../../../NOTICE) écrit « Aidalinfo / Pulse myIT ». Dire laquelle détient les droits et laquelle paie, et confirmer par écrit |
 | Droits sur le code | Titularité des contributions de chaque société et de chaque personne | À vérifier. [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) règle la licence des contributions, pas leur cession |
 | Adresses | Siège, facturation, adresse de livraison du laboratoire s'il y en a une | À renseigner hors du dépôt |
 | Pouvoirs de signature | Signataire, qualité, délégation écrite si ce n'est pas le représentant légal | À renseigner hors du dépôt |
 | Contacts | Responsable de la démarche, responsable sécurité, référent technique, responsable de la maintenance, un suppléant pour chacun | À nommer |
-| Nom du produit | Désignation commerciale exacte (D-04) : « PALMI » dans le dépôt, « Pulse RMM » dans l'agent Windows, « myIT Agent » dans l'application Android | Nom présenté : **PALMI**. Réponse de l'humain, carte `c_o93nee`, « Sous quel nom présenter le produit à l'ANSSI et aux laboratoires ? » : « PALMI » ; à confirmer par écrit. Renommage de l'agent Windows et de l'application Android prévu dans un sujet à part, **non réalisé** |
+| Nom du produit | Désignation commerciale exacte (D-04) : « PALMI » dans le dépôt, « Pulse RMM » dans l'agent Windows, « myIT Agent » dans l'application Android | Nom présenté : **PALMI**. Réponse de l'humain, 25 décembre 2026, carte `c_o93nee`, « Sous quel nom présenter le produit à l'ANSSI et aux laboratoires ? » : « PALMI » ; à confirmer par écrit. Renommage de l'agent Windows et de l'application Android prévu dans un sujet à part, **non réalisé** |
 | Laboratoires à consulter | Au moins deux, dans la liste du § 4 | À décider |
 | Budget | Plafond, année, part préparation / évaluation / reprises | À décider, hors du dépôt |
-| Financement | Se présenter ou non au programme open source (§ 7) | À décider |
-| Rangement | Lieu des pièces légales, devis et échanges | À décider (ADM-11) |
+| Financement | Se présenter ou non au programme open source (§ 7) | **Oui, sans en faire dépendre le calendrier** : humain, 25 décembre 2026 (ADM-12). Présentation à compléter, puis à envoyer par une personne |
+| Rangement | Lieu des pièces légales, devis et échanges | Espace documentaire de l'entreprise : humain, 25 décembre 2026 (ADM-11). Reste à fixer : l'espace exact, les accès nominatifs, la durée de conservation |
 
 ## 2. Produit et périmètre présentés
 
 | Champ | Valeur de préparation |
 | --- | --- |
-| Produit | PALMI, nom de code PROJET-RMM ; nom retenu par l'humain (D-04) |
+| Produit | PALMI, nom de code PROJET-RMM ; nom retenu par l'humain le 25 décembre 2026 (D-04) |
 | Nature | Administration et prise en main à distance de parcs informatiques : bureau distant, terminal, scripts, fichiers, paquets et correctifs, inventaire, journaux Windows |
-| Licence et code | AGPL-3.0-only ; <https://github.com/pulsemyit/Palmi>, **public** au 25 décembre 2026 |
+| Licence et code | AGPL-3.0-only ; <https://github.com/pulsemyit/Palmi>, **public**, constaté les 25 et 27 décembre 2026 |
 | Évalué | Console, serveur `rmm-server`, Caddy et PostgreSQL livrés, configuration, outils d'exploitation, **agent Windows x86_64 seul** |
 | Mode | **Auto-hébergement seul**, pile Compose sur hôte Linux amd64 |
 | Exclu | **MCP, OAuth des clients MCP et actions IA** ; agents Windows aarch64, Linux, macOS et Android ; Stripe, Feedback Hub, pages publiques Android et fonctions de l'offre hébergée |
@@ -43,13 +43,14 @@ Ce document prépare trois démarches distinctes : la demande de certification a
 
 | Choix | Origine | Ce qui reste ouvert |
 | --- | --- | --- |
-| Étendue restreinte, IA et Stripe exclus (D-01 A) ; Windows x86_64 seul (D-03) ; auto-hébergement seul (D-05) | Délégation, puis confirmation de l'humain : « Oui, tout » (`c_og09br`) et « Oui, je confirme ce périmètre » (`c_umrcl4`) | Décision écrite de l'éditeur ; avis du CESTI et du CCN |
-| Caddy et PostgreSQL dans le produit (DS-01, DS-02) ; mise à jour automatique de l'agent hors du profil (DS-03) | Délégation, puis confirmation de l'humain (`c_og09br`) | Idem ; questions Q-04 et Q-06 |
+| Console, serveur et agent Windows x86_64, en auto-hébergement, sans IA (D-01 A, D-03, D-05) | Délégation du 17 décembre 2026, puis réponse de l'humain du 25 décembre : « Oui, je confirme ce périmètre » (`c_umrcl4`) | Décision écrite de l'éditeur ; avis du CESTI et du CCN |
+| Caddy et PostgreSQL dans le produit (DS-01, DS-02) ; Stripe et Feedback Hub exclus | **Délégation du 17 décembre 2026** : réponse d'un agent local, pas de l'humain. La réponse du 25 décembre ne les nomme pas ; lecture retenue au document [16](16-perimetre-et-applicabilite.md) § 6 | À confirmer nommément dans la décision écrite ; question Q-04 |
+| Mise à jour automatique de l'agent hors du profil (DS-03, DS-06) | Réponse de l'humain, 24 décembre 2026 | Non développé ; question Q-06 |
 | Seuls agents Windows x86_64 admis, fonctions de l'offre hébergée exclues, mécanisme `RMM_PROFILE=cspn` (DS-04) | Réponses de l'humain, 24 décembre 2026 | **Profil non développé** : aucune exclusion n'est prouvée ([#65](https://github.com/pulsemyit/Palmi/issues/65)) |
-| Second facteur imposé (DS-05) ; double coupure de la mise à jour automatique (DS-06) | Réponses de l'humain, 24 décembre 2026 | Non développé ([#68](https://github.com/pulsemyit/Palmi/issues/68), [#63](https://github.com/pulsemyit/Palmi/issues/63)) |
+| Second facteur imposé (DS-05) | Réponse de l'humain, 24 décembre 2026 | Non développé ([#68](https://github.com/pulsemyit/Palmi/issues/68)) |
 | Versions de l'agent Windows : téléchargement et publication gardés, versions certifiées distinguées (DS-07) | Réponses de l'humain, transmises le 27 décembre 2026 | Non développé (#65) |
 | Inscription libre incluse, adaptée à l'auto-hébergement sans Stripe (DS-08) | Réponses de l'humain, transmises le 27 décembre 2026 | **Non développé** : elle reste refusée hors mode hébergé (RES-15) |
-| Accès du laboratoire au « dépôt privé » (D-06) | Délégation, 17 décembre 2026 | **Prémisse dépassée** : le dépôt est public. L'accès à organiser ne porte plus que sur les pièces à diffusion restreinte |
+| Accès du laboratoire au « dépôt privé » : nominatif, temporaire, en lecture seule, limité à la version évaluée, à ne pas créer maintenant (D-06) | **Délégation du 17 décembre 2026**, non confirmée par l'humain | **Prémisse dépassée** : le dépôt est public. L'accès à organiser ne porte plus que sur les pièces à diffusion restreinte. À reprendre dans la décision écrite |
 
 **Produits déjà certifiés dans la même catégorie.** Le [catalogue officiel][VISAS] en compte au moins deux qui associent un serveur et des agents sur un parc, dans « Administration et supervision de la sécurité » :
 
@@ -60,7 +61,7 @@ Ils rendent la question de recevabilité raisonnable, sans y répondre : leur pr
 
 ## 3. Demande officielle
 
-| Point | Constat au 25 décembre 2026 | Source |
+| Point | Constat au 25 décembre 2026, éditions revues le 27 | Source |
 | --- | --- | --- |
 | Formulaire courant | **ANSSI-CSPN-CER-F-01, « Dossier d'évaluation / Application Form CSPN », V14.8**, format DOCX | [Catalogue CSPN][CAT], texte indexé ; la [copie du 19 avril 2026][CAT-A] affichait encore V14.7 |
 | Corps du formulaire | **Non obtenu**, en V14.8 comme en V14.7. Ses rubriques, engagements et signataires ne sont donc pas décrits ici | Site fermé aux lectures automatisées ; aucune copie archivée trouvée |
@@ -72,7 +73,9 @@ Ils rendent la question de recevabilité raisonnable, sans y répondre : leur pr
 | IA | Pas de certification d'un produit dont la sécurité repose sur l'IA ; une intégration fonctionnelle d'IA se valide avec le CCN | [FAQ][FAQ-A] |
 | Délai, charge en jours | **Non trouvés** dans les pages lues. À demander au laboratoire et au CCN | — |
 
-**À faire par une personne, dans un navigateur, avant tout envoi :** ouvrir le [catalogue][CAT], vérifier que V14.8 est toujours la version affichée, télécharger CER-F-01 et CER-P-01, enregistrer leur taille et leur empreinte, puis compléter ce document si le formulaire demande autre chose.
+Les éditions, dates, empreintes et textes manquants de tout le référentiel sont tenus par le document [01](01-referentiel-et-livrables.md) § 2.
+
+**À faire par une personne, dans un navigateur, avant tout envoi :** suivre la liste du document [01](01-referentiel-et-livrables.md) § 2.3, puis compléter ce document si le formulaire demande autre chose.
 
 ## 4. Laboratoires agréés
 
@@ -207,7 +210,7 @@ Deux pages officielles ne disent pas exactement la même chose :
 | Gravité d'une défaillance | Argument fort : l'agent s'exécute en `SYSTEM` sur chaque poste |
 | Manque de support à long terme | Non établi : l'éditeur maintient le projet, et un certificat suppose justement un engagement de maintenance (#80) |
 
-En l'état, rien ne permet de compter sur une prise en charge. La piste ne doit donc pas conditionner le calendrier de la démarche payante.
+En l'état, rien ne permet de compter sur une prise en charge. **Décision de l'humain, 25 décembre 2026 : se présenter au programme, sans en faire dépendre le calendrier** de la démarche payante (ADM-12). Rien n'est envoyé.
 
 ### 7.2 Autre guichet repéré
 
@@ -215,7 +218,7 @@ L'[appel à projets du NCC-FR, copie du 19 novembre 2026][NCC-A], s'adresse aux 
 
 ## 8. Présentation du bénéfice pour la communauté — prête, non envoyée
 
-À n'utiliser que si l'éditeur retient la piste du § 7.1. Les passages entre crochets se remplissent avec des faits attestables ; un passage sans preuve se retire.
+La piste du § 7.1 est retenue (ADM-12) ; l'envoi revient à une personne autorisée. Les passages entre crochets se remplissent avec des faits attestables ; un passage sans preuve se retire.
 
 > **PALMI, un outil libre d'administration à distance**
 >
@@ -239,7 +242,7 @@ Avant envoi, vérifier la concordance avec le [README](../../../README.md) et le
 
 ## 9. Bordereau des fournitures
 
-**État au 25 décembre 2026, commit `d56a6935` ; révisions de 02, 05, 06, 09 et 10 mises à jour le 27 décembre 2026. Aucune pièce n'est approuvée ni remise.** « Formelle » : attendue au démarrage selon CER-P-02 v5.0 ([01](01-referentiel-et-livrables.md) § 3). « Appui » : pièce de soutien. La liste exigée par CER-F-01 V14.8 reste à confronter.
+**État au 25 décembre 2026, commit `d56a6935` ; révisions de 01, 02, 05, 06, 09, 10 et 16 mises à jour le 27 décembre 2026. Aucune pièce n'est approuvée ni remise.** « Formelle » : attendue au démarrage selon CER-P-02 v5.0 ([01](01-referentiel-et-livrables.md) § 3). « Appui » : pièce de soutien. La liste exigée par CER-F-01 V14.8 reste à confronter.
 
 | Pièce | Nature | État réel | Ce qui manque | Suivi |
 | --- | --- | --- | --- | --- |
@@ -256,7 +259,7 @@ Avant envoi, vérifier la concordance avec le [README](../../../README.md) et le
 | Plan d'essais ([08](08-plan-evaluation-et-recette.md)) | Appui | 46 cas, **aucun déclaré exécuté** | Campagne sur le candidat | #78, #82 |
 | Vulnérabilités et maintenance ([11](11-vulnerabilites-et-maintenance.md)) | Appui | Révision 0.1, projet non approuvé | Responsables, durée de support, moyens | **#80, en cours** |
 | Inventaire et SBOM ([19](19-inventaire-et-sbom.md)) | Appui | Relevé sur 0.17.20, pris comme échantillon | SBOM produites à chaque version ; relevé du candidat | #74 |
-| Périmètre ([16](16-perimetre-et-applicabilite.md)), référentiel ([01](01-referentiel-et-livrables.md)) | Appui | Révisions 0.1 | Décision écrite ; textes courants à obtenir | #62 |
+| Périmètre ([16](16-perimetre-et-applicabilite.md)), référentiel ([01](01-referentiel-et-livrables.md)) | Appui | Révisions 0.3 et 0.2, sur 0.17.26 : une décision par composant et par interface | Décision écrite, revue contradictoire, avis de cadrage ; quatre des cinq textes principaux à obtenir | #62 |
 | Manifeste ([13](13-manifeste-evaluation.json)) | Appui | Empreintes des documents à jour ; candidat vide | Artefacts du candidat | #75, #83 |
 
 Les vulnérabilités non corrigées, les secrets d'essai et les pièces à diffusion restreinte passent par un canal convenu. Le premier courriel n'en contient aucun.
@@ -289,26 +292,28 @@ R = réalise ; A = assume la décision ; C = consulté ; I = informé. Inscrire 
 
 ## 11. Registre des décisions à obtenir
 
-| ID | Décision | Porteur | État au 25 décembre 2026 | Preuve de résolution |
+| ID | Décision | Porteur | État au 27 décembre 2026 | Preuve de résolution |
 | --- | --- | --- | --- | --- |
-| ADM-01 | Personnes morales, concepteur, titulaire et droits sur le code | Direction | Ouverte ; PULSE MYIT porte la demande selon l'humain | Fiche validée et pièces légales, hors du dépôt |
-| ADM-02 | Nom commercial et version candidate | Produit | Nom PALMI retenu par l'humain (D-04) ; version ouverte (#83) | Décision écrite, tag et manifeste |
-| ADM-03 | Configuration Windows et variantes | Produit, sécurité | D-01, D-03 et DS-04 confirmés par l'humain ; profil non développé | Décision écrite, puis avis du CESTI et du CCN |
-| ADM-04 | IA, MCP et interfaces actives | Sécurité | Exclusion confirmée par l'humain (D-01), non prouvée | Décision écrite, preuves de #65, avis du CCN |
+| ADM-01 | Personnes morales, concepteur, titulaire et droits sur le code | Direction | Ouverte en partie. PULSE MYIT porte la demande : humain, 25 décembre 2026 | Fiche validée et pièces légales, hors du dépôt |
+| ADM-02 | Nom commercial et version candidate | Produit | Nom PALMI : humain, 25 décembre 2026 (D-04). Version ouverte (#83) | Décision écrite, tag et manifeste |
+| ADM-03 | Configuration Windows et variantes | Produit, sécurité | Périmètre confirmé par l'humain le 25 décembre 2026, DS-04 le 24 ; profil non développé | Décision écrite, puis avis du CESTI et du CCN |
+| ADM-04 | IA, MCP et interfaces actives | Sécurité | Exclusion confirmée par l'humain le 25 décembre 2026, non prouvée | Décision écrite, preuves de #65, avis du CCN |
 | ADM-05 | Support de la version évaluée | Direction, produit | Ouverte (#80) | Politique approuvée, moyens et durée |
 | ADM-06 | Laboratoire, impartialité et devis | Direction | Ouverte ; personne n'est consulté | Déclarations du § 6.2, offre acceptée |
-| ADM-07 | Textes et guides applicables | Sécurité, CESTI | Ouverte ; V14.8 et V7.0 repérées, non lues | Textes archivés avec empreinte, liste approuvée |
+| ADM-07 | Textes et guides applicables | Sécurité, CESTI | Ouverte. Éditions courantes repérées ; CER-P-02 obtenu, quatre textes principaux manquants ([01](01-referentiel-et-livrables.md) § 2.1) | Textes archivés avec empreinte, liste approuvée |
 | ADM-08 | Budget et financement | Direction | Ouverte | Budget disponible ; accord écrit s'il y a un financement |
 | ADM-09 | Personnes, accès et calendrier du banc | Technique, exploitant | Ouverte | Plan de mise à disposition validé |
 | ADM-10 | Remise de la demande | Signataire habilité | Ouverte | Formulaire signé, bordereau, accusé de réception |
-| ADM-11 | Lieu des pièces légales, devis et échanges | Direction | Ouverte | Lieu, liste nominative des accès, durée de conservation |
-| ADM-12 | Se présenter ou non au programme open source | Direction | Ouverte ; présentation prête (§ 8) | Décision écrite ; date et auteur de l'envoi |
+| ADM-11 | Lieu des pièces confidentielles : adresses, signataire, contacts, budget, devis | Direction | **Principe décidé** par l'humain le 25 décembre 2026 : un espace documentaire de l'entreprise, jamais le dépôt. Espace exact et accès à fixer | Espace désigné, liste nominative des accès, durée de conservation |
+| ADM-12 | Se présenter ou non au programme open source | Direction | **Décidé** par l'humain le 25 décembre 2026 : oui, sans en faire dépendre le calendrier. Présentation à compléter (§ 8), non envoyée | Date et auteur de l'envoi, réponse de l'ANSSI |
 
 Le dépôt ne garde que l'identifiant, la date et l'état d'une pièce confidentielle, jamais son contenu.
 
-## 12. Projet de courriel aux laboratoires — non envoyé
+## 12. Projets d'envoi aux laboratoires — non envoyés
 
-L'envoi revient à une personne autorisée par l'éditeur, après ADM-01, ADM-06 et ADM-11.
+L'envoi revient à une personne autorisée par l'éditeur, après ADM-01, ADM-06 et ADM-11. **Rien n'est envoyé à ce jour.** Les deux textes partent ensemble : le courriel, puis la demande d'avis de cadrage en pièce jointe.
+
+### 12.1 Courriel
 
 **Destinataire :** contact CSPN du laboratoire, sur la [page officielle][CESTI]. **Objet :** Cadrage d'une évaluation CSPN — PALMI, administration de parcs à distance
 
@@ -322,8 +327,8 @@ L'envoi revient à une personne autorisée par l'éditeur, après ADM-01, ADM-06
 >
 > Nous souhaitons :
 >
-> - votre avis sur la recevabilité et la taille du périmètre ;
-> - une estimation de cadrage, avec les lignes séparées de la demande jointe et vos conditions d'arrêt et de reprise ;
+> - votre avis de cadrage sur la demande jointe ;
+> - une estimation de cadrage, avec des lignes de prix séparées, et vos conditions d'arrêt et de reprise ;
 > - vos domaines d'agrément en cours de validité et votre disponibilité ;
 > - une déclaration d'indépendance, et votre position si une préparation vous était demandée ;
 > - la liste des fournitures attendues et le canal pour vous les transmettre.
@@ -335,6 +340,69 @@ L'envoi revient à une personne autorisée par l'éditeur, après ADM-01, ADM-06
 > Cordialement,
 >
 > [Nom, qualité, société et coordonnées du signataire — à renseigner]
+
+### 12.2 Demande d'avis de cadrage
+
+Avant envoi : compléter les crochets, remplacer la version de lecture par celle du jour et relire le document [16](16-perimetre-et-applicabilite.md). N'y ajouter ni coordonnée, ni vulnérabilité non corrigée : elles passent par le canal convenu.
+
+> **Demande d'avis de cadrage — évaluation CSPN de PALMI**
+>
+> **Demandeur.** PULSE MYIT, éditeur. Interlocuteur : [à renseigner hors du dépôt].
+>
+> **Ce que nous demandons.** Un avis écrit, avant tout devis ferme, sur la recevabilité du produit, son périmètre et la manière de prouver ce qui en est exclu. Rien n'est figé : votre avis peut changer le périmètre.
+>
+> **1. Le produit.** PALMI administre des parcs informatiques à distance : bureau, terminal, scripts, fichiers, paquets, correctifs, inventaire et journaux Windows. Il est libre (AGPL-3.0) et son code est public. Une organisation l'installe sur son propre serveur Linux et déploie un agent sur ses postes. Cet agent s'exécute en `SYSTEM`.
+>
+> **2. État.** Aucune version candidate n'est gelée. Ce document décrit la version 0.17.26. Trois fonctions du périmètre restent à développer : second facteur imposé, inscription en libre-service adaptée à l'auto-hébergement, distinction des versions d'agent certifiées. Aucune décision de certification, aucun agrément ni aucun résultat d'évaluation n'est revendiqué.
+>
+> **3. Périmètre proposé**
+>
+> | Élément | Position proposée |
+> | --- | --- |
+> | Console web et serveur, sur Linux amd64 | Dans le produit évalué |
+> | Agent Windows x86_64 | Dans le produit évalué |
+> | Proxy Caddy et base PostgreSQL, livrés par la pile d'installation | Dans le produit évalué ; votre avis est demandé |
+> | Configuration livrée, outils d'administration, sauvegarde et restauration | Dans le produit évalué |
+> | Hôte Linux, moteur de conteneurs, système Windows, navigateur, relais de courriel | Environnement |
+> | Agents Windows aarch64, Linux, macOS et Android | Exclus |
+> | Offre hébergée par l'éditeur | Exclue |
+>
+> **4. Composants livrés.** Trois images construites par l'éditeur (console, serveur, proxy), une image PostgreSQL officielle épinglée par empreinte, les fichiers d'installation, des scripts d'exploitation et un exécutable Windows signé. Un inventaire des composants tiers est disponible.
+>
+> **5. Interfaces.** Deux ports publiés, 80 et 443. Le port 443 sert la console et le canal des agents, distingués par leur nom TLS. Le proxy transmet à la console et à l'API, qui n'écoutent que sur le réseau interne. La base n'est pas publiée et les métriques sont coupées. Sur le poste, l'agent n'ouvre aucun port ; ses interfaces locales sont dans le périmètre.
+>
+> **6. Exclusion de l'IA.** Le produit contient une fonction facultative : un agent d'IA externe peut lire le parc et, si l'organisation l'autorise, proposer des actions ou un dépannage à l'écran, qu'une personne valide. **Elle est exclue du périmètre.** Aucune fonction de sécurité proposée à l'évaluation ne repose sur un modèle d'IA, et nous n'avons trouvé aucun appel du produit vers un service d'IA. Coupée, ce qui est le réglage par défaut, son point d'entrée n'est pas monté et son serveur d'autorisation répond 404. En revanche, son code reste dans les images, comme un décodeur vidéo qui ne sert qu'à elle, et quelques routes et écrans associés restent servis aux utilisateurs connectés.
+>
+> **7. Autres fonctions exclues.** Facturation, retours d'utilisateurs, formulaires du site public, parcours de souscription, page publique Android et mise à jour automatique de l'agent. Plusieurs de leurs routes répondent encore sans compte, par un refus, et certaines échappent à la liste d'adresses autorisées. La mise à jour automatique n'a pas encore d'interrupteur. Un profil d'instance doit fermer toutes ces fonctions ; **il est décidé, mais pas encore développé**.
+>
+> **8. Services externes**
+>
+> | Service | Usage | Position proposée |
+> | --- | --- | --- |
+> | DNS et autorité de certification publique | Noms et certificats de l'instance | Environnement |
+> | Relais de courriel de l'exploitant | Invitations, réinitialisations | Environnement |
+> | Windows Update et sources winget | Correctifs et paquets des postes | Environnement |
+> | Registre d'images, plateforme de construction et service de signature de l'éditeur | Livraison du produit | Chaîne de livraison, décrite dans la cible |
+> | Services de paiement, de courriel commercial, de signature électronique, de retours, registres d'entreprises | Fonctions exclues | Exclus ; aucun appel trouvé dans la configuration proposée |
+>
+> **9. Nos questions**
+>
+> 1. Un outil de prise en main à distance, avec un agent `SYSTEM`, est-il recevable en CSPN ? Sa taille impose-t-elle un découpage ?
+> 2. Caddy et PostgreSQL relèvent-ils du produit ou de son environnement ? Quelles preuves attendez-vous pour chacun ?
+> 3. Une exclusion par profil d'instance, testée et visible, suffit-elle quand le code reste dans les images ? Faut-il une construction séparée ?
+> 4. Comment traiter le décodeur vidéo présent dans le serveur mais réservé à la fonction d'IA exclue ?
+> 5. Les routes communes à toutes les configurations doivent-elles être évaluées même si la fonction qui les emploie est exclue ?
+> 6. Le refus des agents d'autres systèmes repose sur ce que l'agent déclare. Est-ce acceptable comme limite de configuration ?
+> 7. L'exclusion de l'IA appelle-t-elle un échange préalable avec le centre de certification, et sous quelle forme ?
+> 8. Quelles versions de Windows, de Linux et de navigateur figer pour un seul banc ?
+> 9. Quelles éditions des textes appliquerez-vous, en particulier pour CRY-P-01 (v4.2 ou v5.0) ?
+> 10. Quelles fournitures sont exigées au démarrage, et par quel canal protégé ?
+>
+> **10. Pièces disponibles sur demande.** Projet de cible, architecture, description des mécanismes cryptographiques, menaces, guides, plan d'essais, inventaire des composants et liste des réserves. Ce sont des projets non approuvés.
+
+Les questions 1 à 10 reprennent, pour un lecteur externe, QA-01, Q-04, Q-01, Q-08, Q-03, la limite du document [17](17-inventaire-variantes-exclues.md) § 5.3, QA-02, QA-04, Q-10 et QA-05. Le registre des réponses garde les identifiants d'origine. Une réponse du laboratoire ne vaut pas décision du CCN, seul à valider l'éligibilité au regard de l'IA.
+
+### 12.3 Envois distincts
 
 Une question de recevabilité au CCN et la présentation à l'équipe open source de l'ANSSI (§ 8) sont deux envois distincts.
 

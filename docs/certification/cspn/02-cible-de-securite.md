@@ -5,7 +5,7 @@
 | Référence | RMM-CSPN-ST-001 |
 | Révision / date | 0.3 — 27 décembre 2026 |
 | État | Projet éditeur, non approuvé, non déposable en l'état ; réserves listées au §6 |
-| Base de description | Version déclarée 0.17.20, commit `6a971e719d633ace5fe35376e70370327f5880c9` (`main` au 24 décembre 2026). Le document 06 porte sur 0.17.20 ; les documents 03, 04, 07, 08, 13 et 16 restent rédigés sur 0.9.0, commit `1bdb78c` (RES-16) |
+| Base de description | Version déclarée 0.17.20, commit `6a971e719d633ace5fe35376e70370327f5880c9` (`main` au 24 décembre 2026). Le document 06 porte sur 0.17.20 ; les documents 03, 04, 07, 08 et 13 restent rédigés sur 0.9.0, commit `1bdb78c` ; 01 et 16 portent sur 0.17.26 (RES-16) |
 | Commanditaire proposé | PULSE MYIT, réponse de l'humain à la carte `c_xtnpec` (#81), « Quelle société porte la demande CSPN ? » : « PULSE MYIT » ; décision écrite, adresse et signataire à fournir |
 | Concepteur déclaré dans le dépôt | Aidalinfo / Pulse myIT (`NOTICE`) ; identité juridique à confirmer |
 | Pilotes proposés | Responsable produit et responsable sécurité, à nommer |
@@ -391,8 +391,8 @@ Une désactivation n'est retenue qu'avec la preuve qu'aucune interface de la fon
 
 | ID | Réserve | Effet sur la cible | Suivi |
 | --- | --- | --- | --- |
-| RES-01 | Le texte de NOTE-09 v1.0 n'a pas pu être relu le 4 décembre 2026 (accès automatisé refusé par le site) ; la correspondance E_CSPN_ST repose sur la lecture du 4 décembre consignée dans 01 | Confronter chaque exigence au texte archivé avec son empreinte | #62 |
-| RES-02 | Périmètre et catégories confirmés par l'humain (document 16, §6 ; DS-01, DS-02), mais sans décision écrite de l'éditeur ni avis du CESTI ou du CCN | Les catégories P de Caddy et de PostgreSQL peuvent encore changer (Q-04) | #62 |
+| RES-01 | Le texte de NOTE-09 v1.0 n'a pas pu être relu le 4 décembre 2026 (accès automatisé refusé par le site) ; la correspondance E_CSPN_ST repose sur la lecture du 4 décembre consignée dans 01. Texte toujours manquant le 27 décembre 2026 (01, § 2.1) | Confronter chaque exigence au texte archivé avec son empreinte | #62 |
+| RES-02 | Périmètre confirmé par l'humain le 25 décembre 2026. Les catégories de Caddy et de PostgreSQL (DS-01, DS-02) sont à confirmer nommément (document 16, § 6). Aucune décision écrite de l'éditeur, aucun avis du CESTI ni du CCN | Les catégories P de Caddy et de PostgreSQL peuvent encore changer (Q-04) | #62 |
 | RES-03 | Version, artefacts et empreintes non figés | Aucune propriété n'est attachée à un binaire | #75, #83 |
 | RES-04 | Aucun résultat d'essai sur artefact candidat ; seuls des résultats d'exécution des tests du dépôt sont référencés | Fonctions « à démontrer » | #78 |
 | RES-05 | Points d'accès Better Auth figés par un méta-test du dépôt, non extraits de l'artefact | §4.2 à confirmer pour `/api/auth/*` | #63, #65 |
@@ -405,8 +405,8 @@ Une désactivation n'est retenue qu'avec la preuve qu'aucune interface de la fon
 | RES-12 | Comportement du port 80 non constaté sur la configuration livrée | Interface I-03 à décrire | #71 |
 | RES-13 | Fraîcheur d'une sauvegarde bornée à 30 jours, réglable ; restauration non signée possible après confirmation | FS-10 limitée | #79, #301 |
 | RES-14 | Revue technique signée de la cible non réalisée | Révision non approuvée | #63 |
-| RES-15 | Formulaires du site public, onboarding, signature Openapi et registres d'entreprises : exclus du profil par l'humain (DS-04), mais absents de l'inventaire du document 16. Inscription libre (ADR 0035) : incluse par l'humain (DS-08), mais refusée hors mode hébergé et non adaptée à l'auto-hébergement | Classement tranché ; inventaire à compléter, fermeture des exclusions à développer et à prouver ; inscription libre à développer, puis à éprouver ouverte et fermée | #62, #65 |
-| RES-16 | Documents 03, 04, 07, 08, 13 et 16 rédigés sur 0.9.0 ; 02, 05, 06 et 09 sur 0.17.20 | Écarts possibles entre pièces du dossier | #63, #64, #71, #72 |
+| RES-15 | Formulaires du site public, onboarding, signature Openapi et registres d'entreprises : exclus du profil par l'humain (DS-04) et inscrits à l'inventaire du document 16 (V-14, V-15). Inscription libre (ADR 0035) : incluse par l'humain (DS-08), mais refusée hors mode hébergé et non adaptée à l'auto-hébergement | Classement tranché ; fermeture des exclusions à développer et à prouver ; inscription libre à développer, puis à éprouver ouverte et fermée | #62, #65 |
+| RES-16 | Documents 03, 04, 07, 08 et 13 rédigés sur 0.9.0 ; 02, 05, 06 et 09 sur 0.17.20 ; 01 et 16 sur 0.17.26 | Écarts possibles entre pièces du dossier | #63, #64, #71, #72 |
 | RES-17 | Mise à jour automatique de l'agent non désactivable dans le code : les deux barrières retenues (DS-06) restent à développer, et un catalogue vide n'y supplée plus (DS-07). Versions certifiées non distinguées ; agent non certifié ni signalé ni tracé comme tel. Conditions de la publication dans le profil à fixer ; autre limite connue, détail en accès restreint. Vérification de signature à l'installation non éprouvée sur l'artefact | Les choix DS-03, DS-06 et DS-07 ne sont pas réalisés ; T-05 couverte partiellement | #63, #65, #75 |
 
 ### 6.2 Réponses de l'humain

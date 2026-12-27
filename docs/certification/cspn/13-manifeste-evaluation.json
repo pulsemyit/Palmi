@@ -60,14 +60,14 @@
     },
     {
       "path": "docs/certification/cspn/01-referentiel-et-livrables.md",
-      "sha256": "481c24140088bb40e3a8176be8dc20e668dfa6b6c67c180c73d9cd9fe0b8687e",
-      "bytes": 20302,
+      "sha256": "ce4a74df9a3e33f52e7fad1c5af61b80f6f6ae1b02aef508aab0fc10d060d1df",
+      "bytes": 24843,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/02-cible-de-securite.md",
-      "sha256": "e2a170e7136915b233ec3825748523421232c346b3ded048011aac9045e99ca4",
-      "bytes": 90119,
+      "sha256": "889f06fd4d8f7aed400ed6380653a4909c0244113046a9f1fbefcf6a0379883e",
+      "bytes": 90288,
       "status": "draft_not_approved"
     },
     {
@@ -126,8 +126,8 @@
     },
     {
       "path": "docs/certification/cspn/12-dossier-administratif.md",
-      "sha256": "98ac115b915d5333eb37797554c67f8c1263455c1b0c177d70d931de1c5450cc",
-      "bytes": 38811,
+      "sha256": "6bfc3e5be34a336e3f45870f885a6df5c423fb0d1234c64931191a913b64b897",
+      "bytes": 47128,
       "status": "draft_not_approved"
     },
     {
@@ -138,14 +138,14 @@
     },
     {
       "path": "docs/certification/cspn/15-suivi-evaluation.md",
-      "sha256": "990492a32f193a4bd268480b32a6cde9b0fb14bc69ad404419a952489b25b6a6",
-      "bytes": 11589,
+      "sha256": "4938d0c35da75c9f364afed0a834aeab61c65624b67bcab8afc4d51fb4d5f869",
+      "bytes": 11839,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/16-perimetre-et-applicabilite.md",
-      "sha256": "592dee6a347a6c8d4e8d216350829e36600ae3a9743694cc602b3a7d686771bc",
-      "bytes": 44454,
+      "sha256": "a0ef1da04f9470548f5c4852547242b8e5fd1a4377939cbd1dae1c0f00d07f83",
+      "bytes": 43087,
       "status": "draft_not_approved"
     },
     {
@@ -180,8 +180,8 @@
     },
     {
       "path": "docs/certification/cspn/README.md",
-      "sha256": "cf55529843117a7181dfe1c78845b66e8da4a0abb0e4626a662880789869f275",
-      "bytes": 12109,
+      "sha256": "a8cd3a6964a59a682b5dadbcbb7fe6de6c57131eb83451d5efbf823dd7d7d40c",
+      "bytes": 12675,
       "status": "draft_not_approved"
     },
     {
