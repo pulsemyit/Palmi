@@ -258,15 +258,15 @@ Chaque fonction est décrite par son comportement à la base de description, pui
 | Formulation à ne plus employer | Spécification exacte | Source |
 | --- | --- | --- |
 | « mTLS », « authentification TLS mutuelle » | TLS 1.3 sans certificat client, épinglage du certificat serveur, authentification mutuelle applicative Ed25519 | FS-04 |
-| « Chiffrement de bout en bout » (CDC S3) | Chiffrement de transport par segment ; le serveur et le relais voient les données | §1.3, FS-04 |
-| « Clé non exportable », « ne quitte jamais le poste » (CDC S4) | Clé générée localement, jamais transmise par le protocole, exportable par `SYSTEM` ou un administrateur | FS-04 |
+| « Chiffrement de bout en bout » (CDC S3, reformulée le 25/12/2026) | Chiffrement de transport par segment ; le serveur et le relais voient les données | §1.3, FS-04 |
+| « Clé non exportable », « ne quitte jamais le poste » (CDC S4, reformulée le 25/12/2026) | Clé générée localement, jamais transmise par le protocole, exportable par `SYSTEM` ou un administrateur | FS-04 |
 | « Vérification d'empreinte et de signature » des mises à jour (CDC S6) | SHA-256 et taille fournis par le serveur sur TLS épinglé ; depuis la 0.17.25, signature Ed25519 détachée vérifiée par l'agent ([ADR 0044](../../adr/0044-signature-detachee-des-mises-a-jour.md)) ; signature Authenticode posée à la livraison Windows, non vérifiée par l'agent ; mise à jour automatique à couper dans le profil visé (DS-06, à développer) | FS-07 |
-| « Journal non répudiable » (CDC S8) | Traçabilité attribuée, protégée contre `UPDATE`, sans preuve contre un administrateur de base | FS-08 |
+| « Journal non répudiable » (CDC S8, reformulée le 25/12/2026) | Traçabilité attribuée, protégée contre `UPDATE`, sans preuve contre un administrateur de base | FS-08 |
 | « Authentification forte », « MFA » sans qualification | TOTP disponible, imposé à aucun rôle ; fraîcheur de connexion de 15 minutes pour les actions IA | FS-01 |
 | « Révocation immédiate des droits » | JWT et sessions de relais ouvertes valables jusqu'à 310 s après le retrait, selon le code ; délai non mesuré | FS-02 |
 | « MCP désactivé » | Sans `RMM_MCP_RESOURCE` : `/mcp` absent, serveur d'autorisation OAuth et découverte en 404 ; le code reste présent dans les images | §5 |
 
-L'alignement des textes publics (CDC, README, guides) sur ces formulations est suivi par #76.
+L'alignement des textes publics (CDC, README, site, guides) sur ces formulations est fait par #76. L'exigence S6 du CDC est maintenue par décision du commanditaire du 25/12/2026 ; la vérification de signature par l'agent de bureau, dans le code depuis la 0.17.25, n'est pas encore revendiquée par cette cible.
 
 ### Argumentaire de couverture à valider
 

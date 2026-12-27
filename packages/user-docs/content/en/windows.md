@@ -48,4 +48,4 @@ Get-Content C:\ProgramData\rmm\logs\agent.log -Tail 50
 
 ## Windows warning
 
-The agent is not signed yet: Windows or the antivirus may show an “unknown publisher” warning. Check the fingerprint (step 2) before going further. If the antivirus blocks the file, see [Troubleshooting](./troubleshooting.md).
+Since version 0.14, the published agent is signed by the publisher “PULSE MyIT”. Windows or the antivirus may still show a warning until Microsoft knows the file. An “unknown publisher” warning means an unsigned agent: an older version, or an agent built by your organization. In every case, check the fingerprint (step 2) before going further. If the antivirus blocks the file, see [Troubleshooting](./troubleshooting.md).

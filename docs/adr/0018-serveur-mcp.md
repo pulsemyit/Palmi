@@ -6,6 +6,10 @@
 - **Points du CDC :** §7.5 (cloisonnement, C3), S8 (audit), S10 (droits), S11 (aucun secret en argument),
   S14 (listes d'IP) ; ADR 0002 (jeton Better Auth vérifié localement), ADR 0004 (cloisonnement)
 - **Conception :** `docs/superpowers/specs/2026-11-30-mcp-design.md`
+- **Complétée par :** [ADR 0022](0022-actions-des-agents-ia.md). Cet ADR décrit la **première version, en
+  lecture seule** ; depuis l'ADR 0022, un agent IA peut aussi proposer un script ou un dépannage visuel, avec
+  la portée `rmm:actions` et la validation d'une personne. « `scope` n'est pas vérifié » ne vaut donc plus
+  que pour la lecture (note du 25/12/2026).
 
 ## Contexte
 

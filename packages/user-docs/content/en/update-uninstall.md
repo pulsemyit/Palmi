@@ -14,7 +14,7 @@ sudo launchctl kickstart -k system/fr.aidalinfo.rmm-agent
 ```
 
 > [!WARNING]
-> On macOS, Full Disk Access must be granted again after each update, as long as the agent is not signed: see [Install on macOS](./macos.md#step-4-grant-full-disk-access).
+> On macOS, Full Disk Access is kept after an update if both the old and the new agent are signed (agents published since version 0.1.3). With an unsigned agent, it must be granted again after each update: see [Install on macOS](./macos.md#step-4-grant-full-disk-access).
 
 ## Uninstall the agent
 

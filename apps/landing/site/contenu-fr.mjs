@@ -35,7 +35,7 @@ export const FR = {
     description: 'Inventaire, bureau et terminal à distance, scripts, déploiements, correctifs et journaux Windows, journal d’audit : toutes les fonctions de PALMI.',
     kick: 'Fonctionnalités',
     h1: 'Tout ce qu’on fait sur un poste, depuis la console.',
-    lede: 'PALMI est une console web libre qui réunit l’inventaire du parc, la prise en main à distance, les scripts, les déploiements de logiciels, les correctifs et les journaux Windows. Chaque action passe par l’agent installé sur l’appareil et laisse une trace dans le journal d’audit de l’organisation. Toutes les fonctions sont incluses, aucune n’est réservée.',
+    lede: 'PALMI est une console web libre qui réunit l’inventaire du parc, la prise en main à distance, les scripts, les déploiements de logiciels, les correctifs et les journaux Windows. Les actions sur le parc passent par l’agent installé sur l’appareil et laissent une trace dans le journal d’audit de l’organisation. Toutes les fonctions sont incluses, aucune n’est réservée.',
     resume: 'Toutes les fonctions de la console, appareil par appareil ou sur un groupe.',
     body: [
       {
@@ -80,7 +80,7 @@ export const FR = {
         title: 'Comment savoir ce qui s’est passé ?',
         body: cards([
           { icon: 'i-receipt-long', title: 'Journaux Windows', text: 'L’Observateur d’événements des postes, lu depuis la console sans ouvrir de session.', href: '/fonctionnalites/journaux-windows/' },
-          { icon: 'i-history', title: 'Journal d’audit', text: 'Qui a fait quoi, sur quel appareil, et quand : réussites et échecs, en ajout seul.', href: '/fonctionnalites/journal-d-audit/' }
+          { icon: 'i-history', title: 'Journal d’audit', text: 'Qui a fait quoi, sur quel appareil, et quand : réussites, échecs et refus.', href: '/fonctionnalites/journal-d-audit/' }
         ], L, { two: true })
       },
       {
@@ -577,20 +577,20 @@ export const FR = {
     path: '/fonctionnalites/journal-d-audit/',
     crumb: 'Journal d’audit',
     title: 'Journal d’audit : qui a fait quoi, sur quel poste · PALMI',
-    description: 'Journal d’audit en ajout seul, par organisation : chaque action, réussite ou échec, avec son auteur, sa cible et sa date. Filtres et rétention réglable.',
+    description: 'Journal d’audit par organisation : les actions sur le parc, les comptes et les accès, avec auteur, cible, résultat et date. Filtres et rétention réglable.',
     kick: 'Tracer',
     h1: 'Journal d’audit : qui a fait quoi, sur quel poste, et quand.',
-    lede: 'PALMI inscrit chaque action dans un journal d’audit propre à l’organisation : son auteur, sa cible, son résultat et sa date, réussites comme échecs. L’entrée est écrite dans la même transaction que l’action, et le journal est en ajout seul.',
-    resume: 'Chaque action, réussite ou échec, avec auteur, cible et date.',
+    lede: 'PALMI inscrit les actions sur le parc, les comptes et les accès dans un journal d’audit propre à l’organisation : auteur, cible, résultat et date, réussites comme échecs. Une modification du parc et son entrée sont validées ensemble, et PALMI ne modifie jamais une entrée écrite.',
+    resume: 'Les actions sur le parc, réussies ou échouées, avec auteur, cible et date.',
     body: [
       {
         title: 'Qu’est-ce qui rend ce journal fiable ?',
         body: points([
-          { icon: 'i-history', title: 'Même transaction que l’action', text: 'Une action sans trace n’est pas validée : l’entrée d’audit s’écrit avec elle.' },
-          { icon: 'i-policy', title: 'Ajout seul', text: 'Un déclencheur en base refuse toute modification ou suppression ; seule la purge de rétention supprime les entrées anciennes.' },
+          { icon: 'i-history', title: 'Validé avec la modification', text: 'Une modification du parc (script lancé, déploiement, groupe, réglage) et son entrée d’audit sont validées dans la même transaction. Les journaux Security et ForwardedEvents, un export de journal ou une session de terminal enregistrée ne s’ouvrent que si leur trace est écrite. Les refus et les actions sur les comptes sont inscrits à part.' },
+          { icon: 'i-policy', title: 'Pas de réécriture', text: 'Aucune fonction de PALMI ne modifie une entrée, et un déclencheur en base refuse sa modification. La purge de rétention supprime les entrées anciennes.' },
           { icon: 'i-apartment', title: 'Deux journaux', text: 'Un journal par organisation, et un journal de l’instance pour les actions de l’exploitant.' },
           { icon: 'i-check-circle', title: 'Réussites et échecs', text: 'Une connexion refusée ou une action interdite est consignée au même titre qu’une action réussie.' }
-        ])
+        ]) + prose('<p><strong>Sa limite :</strong> le journal attribue les actions des utilisateurs. Il ne protège pas contre un administrateur du serveur ou de la base de données, qui peut l’altérer.</p>')
       },
       {
         title: 'Comment le consulter ?',
@@ -622,7 +622,7 @@ export const FR = {
         body: points([
           { icon: 'i-dns', title: 'Coupé par défaut, deux fois', text: 'Le serveur MCP est coupé par défaut côté exploitant, et l’accès IA est désactivé par défaut dans chaque organisation.' },
           { icon: 'i-vpn-key', title: 'Connexion OAuth avec consentement', text: 'Le client MCP (par exemple Claude Code, claude.ai ou ChatGPT) se connecte par OAuth 2.1 après un écran de consentement.' },
-          { icon: 'i-apartment', title: 'Limité à l’organisation active', text: 'Les requêtes de l’agent IA ne portent que sur l’organisation choisie.' }
+          { icon: 'i-apartment', title: 'Limité aux organisations autorisées', text: 'L’agent IA atteint, avec vos droits, les organisations dont vous êtes membre et où l’accès IA est activé ; l’écran de consentement les liste, et chaque requête en désigne une.' }
         ])
       },
       {
@@ -695,21 +695,22 @@ export const FR = {
     path: '/securite/',
     crumb: 'Sécurité',
     title: 'Sécurité de PALMI : connexion sortante, TLS épinglé, audit',
-    description: 'Comment PALMI protège le parc : connexion ouverte par l’agent, TLS 1.3 épinglé, double authentification, liste d’IP, journal d’audit en ajout seul, code ouvert.',
+    description: 'Comment PALMI protège le parc : connexion ouverte par l’agent, TLS 1.3 épinglé, double authentification, liste d’IP, journal d’audit, code ouvert, et ses limites.',
     kick: 'Sécurité',
     h1: 'Un agent qui tourne en SYSTEM doit pouvoir se lire.',
-    lede: 'L’agent PALMI ouvre lui-même une connexion chiffrée vers votre serveur : aucun port n’est ouvert chez le client. Il n’accepte que le certificat épinglé à l’installation, chaque action passe par un compte authentifié et laisse une trace dans le journal d’audit, et le code de l’agent est public.',
+    lede: 'L’agent PALMI ouvre lui-même une connexion chiffrée vers votre serveur : aucun port n’est ouvert chez le client. Il n’accepte que le certificat épinglé à l’installation, les actions sur le parc passent par un compte authentifié et laissent une trace dans le journal d’audit, et le code de l’agent est public.',
     resume: 'Connexion sortante, TLS épinglé, double authentification, audit.',
     body: [
       {
         title: 'Comment l’agent se connecte-t-il au serveur ?',
         body: table(['Mécanisme', 'Ce que fait PALMI'], [
           ['Sens de la connexion', 'L’agent ouvre une connexion sortante vers le serveur (en général sur le port 443) ; il n’ouvre aucun port en écoute sur l’appareil'],
-          ['Chiffrement', 'TLS 1.3'],
+          ['Chiffrement', 'TLS 1.3 seul, de l’agent jusqu’au serveur PALMI ; le proxy placé devant ne l’ouvre pas'],
           ['Vérification du serveur', 'L’agent n’accepte que le certificat dont l’empreinte SHA-256 a été épinglée à l’installation, sans consulter d’autorité de certification ; un proxy qui réémet les certificats fait échouer la connexion'],
-          ['Identité de l’agent', 'Authentification par signature Ed25519 avec protection contre le rejeu ; la clé privée ne quitte jamais l’appareil'],
+          ['Identité de l’agent', 'Authentification par signature Ed25519 avec protection contre le rejeu ; pas de certificat client'],
+          ['Clé privée de l’agent', 'Créée sur l’appareil et jamais envoyée au serveur. Chiffrée par Windows (DPAPI) pour le compte SYSTEM ; fichier réservé à l’agent sur les autres systèmes. Un administrateur de l’appareil peut la copier : aucune puce de sécurité n’est utilisée'],
           ['Jeton d’enrôlement', 'Affiché une seule fois, conservé par son empreinte, jamais passé en argument de commande']
-        ], 'Connexion entre l’agent et le serveur') + prose('<p>Le relais du bureau et du terminal n’ajoute pas de chiffrement de bout en bout entre le navigateur et l’agent : chaque tronçon est chiffré, le serveur relaie.</p>')
+        ], 'Connexion entre l’agent et le serveur') + prose('<p>Le relais du bureau et du terminal n’ajoute pas de chiffrement de bout en bout entre le navigateur et l’agent. Le navigateur parle en HTTPS au proxy, qui joint les services PALMI en HTTP sur le réseau interne du serveur ; l’agent parle en TLS au serveur. Le serveur voit donc ce qu’il relaie : écran, terminal, scripts et fichiers.</p>')
       },
       {
         title: 'Comment l’accès à la console est-il protégé ?',
@@ -724,7 +725,7 @@ export const FR = {
       {
         title: 'Comment les actions sont-elles tracées ?',
         body: cards([
-          { icon: 'i-history', title: 'Journal d’audit', text: 'En ajout seul, écrit dans la même transaction que l’action, réussites et échecs.', href: '/fonctionnalites/journal-d-audit/' },
+          { icon: 'i-history', title: 'Journal d’audit', text: 'Réussites, échecs et refus ; une modification du parc et son entrée sont validées ensemble.', href: '/fonctionnalites/journal-d-audit/' },
           { icon: 'i-terminal', title: 'Sessions terminal enregistrées', text: 'Sortie et saisies, relues par les seuls propriétaires et administrateurs.', href: '/fonctionnalites/terminal-a-distance/' },
           { icon: 'i-screen-share', title: 'Consentement à la prise en main', text: 'Demander, notifier ou rien, réglé par groupe d’appareils.', href: '/fonctionnalites/bureau-a-distance/' }
         ], L)
@@ -735,9 +736,10 @@ export const FR = {
         body: table(['Système', 'État'], [
           ['Windows', 'Signé en Authenticode par Azure Artifact Signing, éditeur PULSE MyIT, avec horodatage, depuis la version 0.14 ; la réputation SmartScreen s’acquiert avec le temps'],
           ['macOS', 'Signé par un certificat interne stable, sans Developer ID ni notarisation : Gatekeeper avertit à la première ouverture'],
-          ['Linux', 'Non signé à ce jour'],
+          ['Linux', 'Binaire et paquets non signés à ce jour ; les mises à jour automatiques sont vérifiées, voir ci-dessous'],
+          ['Android', 'APK signé, exigé par le système'],
           ['Tous', 'La console affiche l’empreinte SHA-256 du binaire, à vérifier sur l’appareil']
-        ], 'Signature des binaires de l’agent')
+        ], 'Signature des binaires de l’agent') + prose('<p>Lors d’une mise à jour automatique, un agent Windows, Linux ou macOS en version 0.17.25 ou plus récente refuse une version sans signature Ed25519 valable pour son système ; il contient les clés publiques acceptées. Il vérifie ensuite la taille et l’empreinte SHA-256 du fichier. Un agent plus ancien ne vérifie que la taille et l’empreinte données par votre serveur. Une version antérieure signée reste acceptée. L’agent Android vérifie l’empreinte et le signataire.</p>')
       },
       {
         title: 'Comment signaler une vulnérabilité ?',
@@ -945,8 +947,8 @@ export const FR = {
         titre: 'La sécurité et la traçabilité',
         questions: [
           { q: 'L’utilisateur est-il prévenu d’une prise en main ?', a: '<p>Selon le réglage du groupe d’appareils : il doit accepter, il est seulement prévenu, ou rien (réservé aux serveurs et postes sans utilisateur). Sur Android, il accepte toujours. <a href="/fonctionnalites/bureau-a-distance/">Bureau à distance</a>.</p>' },
-          { q: 'Les actions sont-elles tracées ?', a: '<p>Oui. Chaque action, réussie ou refusée, est inscrite dans le journal d’audit de l’organisation, en ajout seul, et les sessions terminal sont enregistrées par défaut. <a href="/fonctionnalites/journal-d-audit/">Journal d’audit</a>.</p>' },
-          { q: 'Le trafic est-il chiffré ?', a: '<p>Oui : TLS 1.3 entre l’agent et le serveur, avec un certificat épinglé à l’installation, et une identité de l’agent vérifiée par signature Ed25519. Le relais du bureau et du terminal ne chiffre pas de bout en bout entre le navigateur et l’agent. <a href="/securite/">Sécurité</a>.</p>' },
+          { q: 'Les actions sont-elles tracées ?', a: '<p>Oui. Les actions sur le parc, les comptes et les accès, réussies ou refusées, sont inscrites dans le journal d’audit de l’organisation, et les sessions terminal sont enregistrées par défaut. <a href="/fonctionnalites/journal-d-audit/">Journal d’audit</a>.</p>' },
+          { q: 'Le trafic est-il chiffré ?', a: '<p>Oui : TLS 1.3 entre l’agent et le serveur, avec un certificat épinglé à l’installation et une identité de l’agent vérifiée par signature Ed25519, et HTTPS entre le navigateur et le serveur. Ce n’est pas un chiffrement de bout en bout entre le navigateur et l’agent : le serveur voit ce qu’il relaie. <a href="/securite/">Sécurité</a>.</p>' },
           { q: 'La console a-t-elle une double authentification ?', a: '<p>Oui : application d’authentification (TOTP) et codes de secours. Les clés d’accès (passkeys) ne sont pas encore proposées.</p>' },
           { q: 'Peut-on limiter l’accès à la console par adresse IP ?', a: '<p>Oui, par une liste d’IP propre à chaque organisation (IPv4, IPv6, plages CIDR). <a href="/msp/">Prestataires et MSP</a>.</p>' },
           { q: 'Peut-on brancher un assistant IA ?', a: '<p>Oui, par un serveur MCP désactivé par défaut. L’assistant lit le parc et peut proposer un script ; rien ne s’exécute sans la validation d’un humain dans la console. <a href="/fonctionnalites/agents-ia/">Agents IA</a>.</p>' }

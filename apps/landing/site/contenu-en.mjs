@@ -32,7 +32,7 @@ export const EN = {
     description: 'Inventory, remote desktop and terminal, scripts, deployments, Windows updates and event logs, audit log: every feature of PALMI.',
     kick: 'Features',
     h1: 'Everything you do on a computer, from the console.',
-    lede: 'PALMI is an open-source web console that brings together fleet inventory, remote control, scripts, software deployment, Windows updates and Windows event logs. Every action goes through the agent installed on the device and leaves a trace in the organization’s audit log. Every feature is included; none is held back.',
+    lede: 'PALMI is an open-source web console that brings together fleet inventory, remote control, scripts, software deployment, Windows updates and Windows event logs. Actions on the fleet go through the agent installed on the device and leave a trace in the organization’s audit log. Every feature is included; none is held back.',
     resume: 'Every console feature, on one device or on a group.',
     body: [
       {
@@ -77,7 +77,7 @@ export const EN = {
         title: 'How do you know what happened?',
         body: cards([
           { icon: 'i-receipt-long', title: 'Windows event logs', text: 'The Event Viewer of your computers, read from the console without opening a session.', href: '/en/features/windows-event-logs/' },
-          { icon: 'i-history', title: 'Audit log', text: 'Who did what, on which device, and when: successes and failures, append-only.', href: '/en/features/audit-log/' }
+          { icon: 'i-history', title: 'Audit log', text: 'Who did what, on which device, and when: successes, failures and refusals.', href: '/en/features/audit-log/' }
         ], L, { two: true })
       },
       {
@@ -574,20 +574,20 @@ export const EN = {
     path: '/en/features/audit-log/',
     crumb: 'Audit log',
     title: 'Audit log: who did what, on which device · PALMI',
-    description: 'Append-only audit log per organization: each action, success or failure, with its author, target and date. Filters and configurable retention.',
+    description: 'Audit log per organization: actions on the fleet, accounts and access, with author, target, result and date. Filters and configurable retention.',
     kick: 'Keep a trail',
     h1: 'Audit log: who did what, on which device, and when.',
-    lede: 'PALMI writes each action to an audit log that belongs to the organization: its author, target, result and date, failures as well as successes. The entry is written in the same transaction as the action, and the log is append-only.',
-    resume: 'Each action, success or failure, with author, target and date.',
+    lede: 'PALMI writes actions on the fleet, accounts and access to an audit log that belongs to the organization: author, target, result and date, failures as well as successes. A change to the fleet and its entry are committed together, and PALMI never changes an entry once written.',
+    resume: 'Actions on the fleet, successes and failures, with author, target and date.',
     body: [
       {
         title: 'What makes this log reliable?',
         body: points([
-          { icon: 'i-history', title: 'Same transaction as the action', text: 'An action without a trace is not committed: the audit entry is written with it.' },
-          { icon: 'i-policy', title: 'Append-only', text: 'A database trigger refuses any change or deletion; only retention purging removes old entries.' },
+          { icon: 'i-history', title: 'Committed with the change', text: 'A change to the fleet (script run, deployment, group, setting) and its audit entry are committed in the same transaction. The Security and ForwardedEvents logs, a log export or a recorded terminal session open only if their entry is written. Refusals and actions on accounts are recorded separately.' },
+          { icon: 'i-policy', title: 'No rewriting', text: 'No PALMI feature changes an entry, and a database trigger refuses to modify one. Retention purging removes old entries.' },
           { icon: 'i-apartment', title: 'Two logs', text: 'One log per organization, and an instance log for the operator’s actions.' },
           { icon: 'i-check-circle', title: 'Successes and failures', text: 'A refused sign-in or a forbidden action is recorded just like a successful one.' }
-        ])
+        ]) + prose('<p><strong>Its limit:</strong> the log attributes users’ actions. It does not protect against an administrator of the server or of the database, who can alter it.</p>')
       },
       {
         title: 'How do you read it?',
@@ -619,7 +619,7 @@ export const EN = {
         body: points([
           { icon: 'i-dns', title: 'Off by default, twice', text: 'The MCP server is off by default on the operator side, and AI access is off by default in each organization.' },
           { icon: 'i-vpn-key', title: 'OAuth sign-in with consent', text: 'The MCP client (for example Claude Code, claude.ai or ChatGPT) connects with OAuth 2.1 after a consent screen.' },
-          { icon: 'i-apartment', title: 'Limited to the active organization', text: 'The AI agent’s requests only cover the chosen organization.' }
+          { icon: 'i-apartment', title: 'Limited to the allowed organizations', text: 'The AI agent reaches, with your rights, the organizations you are a member of and where AI access is enabled; the consent screen lists them, and each request names one.' }
         ])
       },
       {
@@ -692,21 +692,22 @@ export const EN = {
     path: '/en/security/',
     crumb: 'Security',
     title: 'PALMI security: outbound connection, pinned TLS, audit',
-    description: 'How PALMI protects your fleet: connection opened by the agent, pinned TLS 1.3, two-factor authentication, IP list, append-only audit log, open code.',
+    description: 'How PALMI protects your fleet: connection opened by the agent, pinned TLS 1.3, two-factor authentication, IP list, audit log, open code, and its limits.',
     kick: 'Security',
     h1: 'An agent that runs as SYSTEM should be readable.',
-    lede: 'The PALMI agent opens an encrypted connection to your server by itself: no port is opened at the customer site. It accepts only the certificate pinned at install time, every action goes through an authenticated account and leaves a trace in the audit log, and the agent’s code is public.',
+    lede: 'The PALMI agent opens an encrypted connection to your server by itself: no port is opened at the customer site. It accepts only the certificate pinned at install time, actions on the fleet go through an authenticated account and leave a trace in the audit log, and the agent’s code is public.',
     resume: 'Outbound connection, pinned TLS, two-factor authentication, audit.',
     body: [
       {
         title: 'How does the agent connect to the server?',
         body: table(['Mechanism', 'What PALMI does'], [
           ['Connection direction', 'The agent opens an outbound connection to the server (usually on port 443); it opens no listening port on the device'],
-          ['Encryption', 'TLS 1.3'],
+          ['Encryption', 'TLS 1.3 only, from the agent to the PALMI server; the proxy in front does not open it'],
           ['Server check', 'The agent accepts only the certificate whose SHA-256 fingerprint was pinned at install time, without asking any certificate authority; a proxy that reissues certificates makes the connection fail'],
-          ['Agent identity', 'Ed25519 signature authentication with replay protection; the private key never leaves the device'],
+          ['Agent identity', 'Ed25519 signature authentication with replay protection; no client certificate'],
+          ['Agent private key', 'Created on the device and never sent to the server. Encrypted by Windows (DPAPI) for the SYSTEM account; a file reserved for the agent on other systems. An administrator of the device can copy it: no security chip is used'],
           ['Enrollment token', 'Shown only once, stored as a hash, never passed as a command argument']
-        ], 'Connection between the agent and the server') + prose('<p>The desktop and terminal relay adds no end-to-end encryption between the browser and the agent: each leg is encrypted, and the server relays.</p>')
+        ], 'Connection between the agent and the server') + prose('<p>The desktop and terminal relay adds no end-to-end encryption between the browser and the agent. The browser talks HTTPS to the proxy, which reaches the PALMI services over HTTP on the server’s internal network; the agent talks TLS to the server. The server therefore sees what it relays: screen, terminal, scripts and files.</p>')
       },
       {
         title: 'How is console access protected?',
@@ -721,7 +722,7 @@ export const EN = {
       {
         title: 'How are actions tracked?',
         body: cards([
-          { icon: 'i-history', title: 'Audit log', text: 'Append-only, written in the same transaction as the action, successes and failures.', href: '/en/features/audit-log/' },
+          { icon: 'i-history', title: 'Audit log', text: 'Successes, failures and refusals; a change to the fleet and its entry are committed together.', href: '/en/features/audit-log/' },
           { icon: 'i-terminal', title: 'Recorded terminal sessions', text: 'Output and keystrokes, replayed only by owners and administrators.', href: '/en/features/remote-terminal/' },
           { icon: 'i-screen-share', title: 'Consent to remote control', text: 'Ask, notify or nothing, set per device group.', href: '/en/features/remote-desktop/' }
         ], L)
@@ -732,9 +733,10 @@ export const EN = {
         body: table(['System', 'Status'], [
           ['Windows', 'Authenticode-signed with Azure Artifact Signing, publisher PULSE MyIT, timestamped, since version 0.14; SmartScreen reputation builds up over time'],
           ['macOS', 'Signed with a stable internal certificate, without Developer ID or notarization: Gatekeeper warns on first launch'],
-          ['Linux', 'Not signed at this time'],
+          ['Linux', 'Binary and packages not signed at this time; automatic updates are checked, see below'],
+          ['Android', 'Signed APK, required by the system'],
           ['All', 'The console shows the binary’s SHA-256 hash, to check on the device']
-        ], 'Signing of the agent binaries')
+        ], 'Signing of the agent binaries') + prose('<p>During an automatic update, a Windows, Linux or macOS agent in version 0.17.25 or later refuses a version without an Ed25519 signature valid for its system; it holds the accepted public keys. It then checks the size and the SHA-256 hash of the file. An older agent only checks the size and the hash given by your server. An earlier signed version is still accepted. The Android agent checks the hash and the signer.</p>')
       },
       {
         title: 'How do you report a vulnerability?',
@@ -941,8 +943,8 @@ export const EN = {
         titre: 'Security and traceability',
         questions: [
           { q: 'Is the user told about remote control?', a: '<p>Depending on the device group setting: they must accept, they are only notified, or nothing (meant for servers and computers without a user). On Android, they always accept. <a href="/en/features/remote-desktop/">Remote desktop</a>.</p>' },
-          { q: 'Are actions tracked?', a: '<p>Yes. Each action, successful or refused, is written to the organization’s append-only audit log, and terminal sessions are recorded by default. <a href="/en/features/audit-log/">Audit log</a>.</p>' },
-          { q: 'Is traffic encrypted?', a: '<p>Yes: TLS 1.3 between the agent and the server, with a certificate pinned at install time, and an agent identity checked by Ed25519 signature. The desktop and terminal relay does not encrypt end to end between the browser and the agent. <a href="/en/security/">Security</a>.</p>' },
+          { q: 'Are actions tracked?', a: '<p>Yes. Actions on the fleet, accounts and access, successful or refused, are written to the organization’s audit log, and terminal sessions are recorded by default. <a href="/en/features/audit-log/">Audit log</a>.</p>' },
+          { q: 'Is traffic encrypted?', a: '<p>Yes: TLS 1.3 between the agent and the server, with a certificate pinned at install time and an agent identity checked by Ed25519 signature, and HTTPS between the browser and the server. This is not end-to-end encryption between the browser and the agent: the server sees what it relays. <a href="/en/security/">Security</a>.</p>' },
           { q: 'Does the console have two-factor authentication?', a: '<p>Yes: authenticator app (TOTP) and backup codes. Passkeys are not offered yet.</p>' },
           { q: 'Can you restrict console access by IP address?', a: '<p>Yes, with an IP list for each organization (IPv4, IPv6, CIDR ranges). <a href="/en/msp/">IT providers and MSPs</a>.</p>' },
           { q: 'Can you connect an AI assistant?', a: '<p>Yes, through an MCP server that is off by default. The assistant reads the fleet and can propose a script; nothing runs until a person approves it in the console. <a href="/en/features/ai-agents/">AI agents</a>.</p>' }

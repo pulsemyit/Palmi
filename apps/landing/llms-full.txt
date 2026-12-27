@@ -5,7 +5,7 @@
 # Tout ce qu’on fait sur un poste, depuis la console.
 URL: {{SITE_URL}}/fonctionnalites/
 
-PALMI est une console web libre qui réunit l’inventaire du parc, la prise en main à distance, les scripts, les déploiements de logiciels, les correctifs et les journaux Windows. Chaque action passe par l’agent installé sur l’appareil et laisse une trace dans le journal d’audit de l’organisation. Toutes les fonctions sont incluses, aucune n’est réservée.
+PALMI est une console web libre qui réunit l’inventaire du parc, la prise en main à distance, les scripts, les déploiements de logiciels, les correctifs et les journaux Windows. Les actions sur le parc passent par l’agent installé sur l’appareil et laissent une trace dans le journal d’audit de l’organisation. Toutes les fonctions sont incluses, aucune n’est réservée.
 
 ## Que sait la console de chaque appareil ?
 
@@ -51,7 +51,7 @@ PALMI est une console web libre qui réunit l’inventaire du parc, la prise en 
 
 - Journaux Windows : L’Observateur d’événements des postes, lu depuis la console sans ouvrir de session.
 
-- Journal d’audit : Qui a fait quoi, sur quel appareil, et quand : réussites et échecs, en ajout seul.
+- Journal d’audit : Qui a fait quoi, sur quel appareil, et quand : réussites, échecs et refus.
 
 ## Quelles fonctions sur quel système ?
 
@@ -544,17 +544,19 @@ Windows sait lire les journaux d’un autre ordinateur, sans rien acheter. Sur u
 # Journal d’audit : qui a fait quoi, sur quel poste, et quand.
 URL: {{SITE_URL}}/fonctionnalites/journal-d-audit/
 
-PALMI inscrit chaque action dans un journal d’audit propre à l’organisation : son auteur, sa cible, son résultat et sa date, réussites comme échecs. L’entrée est écrite dans la même transaction que l’action, et le journal est en ajout seul.
+PALMI inscrit les actions sur le parc, les comptes et les accès dans un journal d’audit propre à l’organisation : auteur, cible, résultat et date, réussites comme échecs. Une modification du parc et son entrée sont validées ensemble, et PALMI ne modifie jamais une entrée écrite.
 
 ## Qu’est-ce qui rend ce journal fiable ?
 
-- Même transaction que l’action : Une action sans trace n’est pas validée : l’entrée d’audit s’écrit avec elle.
+- Validé avec la modification : Une modification du parc (script lancé, déploiement, groupe, réglage) et son entrée d’audit sont validées dans la même transaction. Les journaux Security et ForwardedEvents, un export de journal ou une session de terminal enregistrée ne s’ouvrent que si leur trace est écrite. Les refus et les actions sur les comptes sont inscrits à part.
 
-- Ajout seul : Un déclencheur en base refuse toute modification ou suppression ; seule la purge de rétention supprime les entrées anciennes.
+- Pas de réécriture : Aucune fonction de PALMI ne modifie une entrée, et un déclencheur en base refuse sa modification. La purge de rétention supprime les entrées anciennes.
 
 - Deux journaux : Un journal par organisation, et un journal de l’instance pour les actions de l’exploitant.
 
 - Réussites et échecs : Une connexion refusée ou une action interdite est consignée au même titre qu’une action réussie.
+
+Sa limite : le journal attribue les actions des utilisateurs. Il ne protège pas contre un administrateur du serveur ou de la base de données, qui peut l’altérer.
 
 ## Comment le consulter ?
 
@@ -583,7 +585,7 @@ PALMI expose un serveur MCP qui permet à un assistant IA de lire le parc d’un
 
 - Connexion OAuth avec consentement : Le client MCP (par exemple Claude Code, claude.ai ou ChatGPT) se connecte par OAuth 2.1 après un écran de consentement.
 
-- Limité à l’organisation active : Les requêtes de l’agent IA ne portent que sur l’organisation choisie.
+- Limité aux organisations autorisées : L’agent IA atteint, avec vos droits, les organisations dont vous êtes membre et où l’accès IA est activé ; l’écran de consentement les liste, et chaque requête en désigne une.
 
 ## Que peut faire un agent IA ?
 
@@ -651,21 +653,23 @@ L’administrateur de l’instance crée l’organisation et invite ses membres�
 # Un agent qui tourne en SYSTEM doit pouvoir se lire.
 URL: {{SITE_URL}}/securite/
 
-L’agent PALMI ouvre lui-même une connexion chiffrée vers votre serveur : aucun port n’est ouvert chez le client. Il n’accepte que le certificat épinglé à l’installation, chaque action passe par un compte authentifié et laisse une trace dans le journal d’audit, et le code de l’agent est public.
+L’agent PALMI ouvre lui-même une connexion chiffrée vers votre serveur : aucun port n’est ouvert chez le client. Il n’accepte que le certificat épinglé à l’installation, les actions sur le parc passent par un compte authentifié et laissent une trace dans le journal d’audit, et le code de l’agent est public.
 
 ## Comment l’agent se connecte-t-il au serveur ?
 
 - Sens de la connexion : L’agent ouvre une connexion sortante vers le serveur (en général sur le port 443) ; il n’ouvre aucun port en écoute sur l’appareil
 
-- Chiffrement : TLS 1.3
+- Chiffrement : TLS 1.3 seul, de l’agent jusqu’au serveur PALMI ; le proxy placé devant ne l’ouvre pas
 
 - Vérification du serveur : L’agent n’accepte que le certificat dont l’empreinte SHA-256 a été épinglée à l’installation, sans consulter d’autorité de certification ; un proxy qui réémet les certificats fait échouer la connexion
 
-- Identité de l’agent : Authentification par signature Ed25519 avec protection contre le rejeu ; la clé privée ne quitte jamais l’appareil
+- Identité de l’agent : Authentification par signature Ed25519 avec protection contre le rejeu ; pas de certificat client
+
+- Clé privée de l’agent : Créée sur l’appareil et jamais envoyée au serveur. Chiffrée par Windows (DPAPI) pour le compte SYSTEM ; fichier réservé à l’agent sur les autres systèmes. Un administrateur de l’appareil peut la copier : aucune puce de sécurité n’est utilisée
 
 - Jeton d’enrôlement : Affiché une seule fois, conservé par son empreinte, jamais passé en argument de commande
 
-Le relais du bureau et du terminal n’ajoute pas de chiffrement de bout en bout entre le navigateur et l’agent : chaque tronçon est chiffré, le serveur relaie.
+Le relais du bureau et du terminal n’ajoute pas de chiffrement de bout en bout entre le navigateur et l’agent. Le navigateur parle en HTTPS au proxy, qui joint les services PALMI en HTTP sur le réseau interne du serveur ; l’agent parle en TLS au serveur. Le serveur voit donc ce qu’il relaie : écran, terminal, scripts et fichiers.
 
 ## Comment l’accès à la console est-il protégé ?
 
@@ -681,7 +685,7 @@ Le relais du bureau et du terminal n’ajoute pas de chiffrement de bout en bout
 
 -
 
-- Journal d’audit : En ajout seul, écrit dans la même transaction que l’action, réussites et échecs.
+- Journal d’audit : Réussites, échecs et refus ; une modification du parc et son entrée sont validées ensemble.
 
 - Sessions terminal enregistrées : Sortie et saisies, relues par les seuls propriétaires et administrateurs.
 
@@ -693,9 +697,13 @@ Le relais du bureau et du terminal n’ajoute pas de chiffrement de bout en bout
 
 - macOS : Signé par un certificat interne stable, sans Developer ID ni notarisation : Gatekeeper avertit à la première ouverture
 
-- Linux : Non signé à ce jour
+- Linux : Binaire et paquets non signés à ce jour ; les mises à jour automatiques sont vérifiées, voir ci-dessous
+
+- Android : APK signé, exigé par le système
 
 - Tous : La console affiche l’empreinte SHA-256 du binaire, à vérifier sur l’appareil
+
+Lors d’une mise à jour automatique, un agent Windows, Linux ou macOS en version 0.17.25 ou plus récente refuse une version sans signature Ed25519 valable pour son système ; il contient les clés publiques acceptées. Il vérifie ensuite la taille et l’empreinte SHA-256 du fichier. Un agent plus ancien ne vérifie que la taille et l’empreinte données par votre serveur. Une version antérieure signée reste acceptée. L’agent Android vérifie l’empreinte et le signataire.
 
 ## Comment signaler une vulnérabilité ?
 
@@ -971,11 +979,11 @@ Selon le réglage du groupe d’appareils : il doit accepter, il est seulement 
 
 ### Les actions sont-elles tracées ?
 
-Oui. Chaque action, réussie ou refusée, est inscrite dans le journal d’audit de l’organisation, en ajout seul, et les sessions terminal sont enregistrées par défaut.
+Oui. Les actions sur le parc, les comptes et les accès, réussies ou refusées, sont inscrites dans le journal d’audit de l’organisation, et les sessions terminal sont enregistrées par défaut.
 
 ### Le trafic est-il chiffré ?
 
-Oui : TLS 1.3 entre l’agent et le serveur, avec un certificat épinglé à l’installation, et une identité de l’agent vérifiée par signature Ed25519. Le relais du bureau et du terminal ne chiffre pas de bout en bout entre le navigateur et l’agent.
+Oui : TLS 1.3 entre l’agent et le serveur, avec un certificat épinglé à l’installation et une identité de l’agent vérifiée par signature Ed25519, et HTTPS entre le navigateur et le serveur. Ce n’est pas un chiffrement de bout en bout entre le navigateur et l’agent : le serveur voit ce qu’il relaie.
 
 ### La console a-t-elle une double authentification ?
 
@@ -2353,10 +2361,10 @@ Tactical RMM Oui Visionneuse des journaux d'événements
 - https://docs.tacticalrmm.com/ : Event log viewer
 
 12 Journal d’audit
-PALMI Oui Chaque action, réussite ou échec, en ajout seul
+PALMI Oui Actions sur le parc, réussies ou échouées, avec auteur et date
 
-- /fonctionnalites/journal-d-audit/ : PALMI inscrit chaque action dans un journal d’audit propre à l’organisation : son auteur, sa cible, son résultat et sa date, réussites comme échecs.
-- /fonctionnalites/journal-d-audit/ : le journal est en ajout seul
+- /fonctionnalites/journal-d-audit/ : Journal d’audit : qui a fait quoi, sur quel poste, et quand.
+- /fonctionnalites/journal-d-audit/ : son auteur, sa cible, son résultat et sa date, réussites comme échecs.
 
 Tactical RMM Oui Journal d’audit, qui consigne notamment les opérations sur les fichiers Relu le 24/12/2026
 
@@ -2651,10 +2659,10 @@ PALMI Oui Observateur d’événements lu depuis la console, Windows seulement
 TeamViewer Non vérifié
 
 10 Journal d’audit
-PALMI Oui Chaque action, réussite ou échec, en ajout seul
+PALMI Oui Actions sur le parc, réussies ou échouées, avec auteur et date
 
-- /fonctionnalites/journal-d-audit/ : PALMI inscrit chaque action dans un journal d’audit propre à l’organisation : son auteur, sa cible, son résultat et sa date, réussites comme échecs.
-- /fonctionnalites/journal-d-audit/ : le journal est en ajout seul
+- /fonctionnalites/journal-d-audit/ : Journal d’audit : qui a fait quoi, sur quel poste, et quand.
+- /fonctionnalites/journal-d-audit/ : son auteur, sa cible, son résultat et sa date, réussites comme échecs.
 
 TeamViewer Partiel « Journal d’audit » listé dans l’offre Tensor (licence personnalisée)
 
@@ -2938,10 +2946,10 @@ PALMI Oui Observateur d’événements lu depuis la console, Windows seulement
 MeshCentral Non vérifié
 
 7 Journal d’audit
-PALMI Oui Chaque action, réussite ou échec, en ajout seul
+PALMI Oui Actions sur le parc, réussies ou échouées, avec auteur et date
 
-- /fonctionnalites/journal-d-audit/ : PALMI inscrit chaque action dans un journal d’audit propre à l’organisation : son auteur, sa cible, son résultat et sa date, réussites comme échecs.
-- /fonctionnalites/journal-d-audit/ : le journal est en ajout seul
+- /fonctionnalites/journal-d-audit/ : Journal d’audit : qui a fait quoi, sur quel poste, et quand.
+- /fonctionnalites/journal-d-audit/ : son auteur, sa cible, son résultat et sa date, réussites comme échecs.
 
 MeshCentral Oui Journal des actions effectuées sur l’agent depuis le serveur Relu le 24/12/2026
 
@@ -3002,7 +3010,7 @@ URL: {{SITE_URL}}/comparatifs/palmi-vs-rustdesk/
 
 ## PALMI est-il une alternative libre à RustDesk qui ajoute l'inventaire à la prise en main ?
 
-Oui, pour un parc géré. En plus de la prise en main de l'écran depuis le navigateur, PALMI, logiciel libre (AGPL-3.0) installé sur votre propre serveur, tient l'inventaire de chaque appareil, exécute des scripts, déploie des logiciels et inscrit chaque action dans un journal d'audit. Limites : chaque appareil doit avoir l'agent PALMI, iOS et iPadOS ne sont pas pris en charge, et PALMI ne propose pas de supervision ni d'alertes dans la version examinée.
+Oui, pour un parc géré. En plus de la prise en main de l'écran depuis le navigateur, PALMI, logiciel libre (AGPL-3.0) installé sur votre propre serveur, tient l'inventaire de chaque appareil, exécute des scripts, déploie des logiciels et inscrit les actions sur le parc dans un journal d'audit. Limites : chaque appareil doit avoir l'agent PALMI, iOS et iPadOS ne sont pas pris en charge, et PALMI ne propose pas de supervision ni d'alertes dans la version examinée.
 
 Les preuves sur le site : fonctionnalités, gestion par client, licence, installation.
 
@@ -3209,10 +3217,10 @@ PALMI Oui Observateur d’événements lu depuis la console, Windows seulement
 RustDesk Non vérifié
 
 5 Journal d’audit
-PALMI Oui Chaque action, réussite ou échec, en ajout seul
+PALMI Oui Actions sur le parc, réussies ou échouées, avec auteur et date
 
-- /fonctionnalites/journal-d-audit/ : PALMI inscrit chaque action dans un journal d’audit propre à l’organisation : son auteur, sa cible, son résultat et sa date, réussites comme échecs.
-- /fonctionnalites/journal-d-audit/ : le journal est en ajout seul
+- /fonctionnalites/journal-d-audit/ : Journal d’audit : qui a fait quoi, sur quel poste, et quand.
+- /fonctionnalites/journal-d-audit/ : son auteur, sa cible, son résultat et sa date, réussites comme échecs.
 
 RustDesk Partiel Journal d'audit dans les offres payantes Server Pro
 
@@ -3512,10 +3520,10 @@ NinjaOne Oui Erreurs, avertissements, échecs d’audit ; autres événements 
 - https://www.ninjaone.com/docs/endpoint-management/device-details/ : Other event types appear only if you have a condition set up to monitor for their occurrence.
 
 14 Journal d’audit
-PALMI Oui Chaque action, réussite ou échec, en ajout seul
+PALMI Oui Actions sur le parc, réussies ou échouées, avec auteur et date
 
-- /fonctionnalites/journal-d-audit/ : PALMI inscrit chaque action dans un journal d’audit propre à l’organisation : son auteur, sa cible, son résultat et sa date, réussites comme échecs.
-- /fonctionnalites/journal-d-audit/ : le journal est en ajout seul
+- /fonctionnalites/journal-d-audit/ : Journal d’audit : qui a fait quoi, sur quel poste, et quand.
+- /fonctionnalites/journal-d-audit/ : son auteur, sa cible, son résultat et sa date, réussites comme échecs.
 
 NinjaOne Oui Actions des utilisateurs, événements et changements, journal filtrable Relu le 24/12/2026
 
@@ -3694,7 +3702,7 @@ Pages du site PALMI copiées le 24/12/2026. Elles disent ce que PALMI documente�
 
 - Séparation par client : MSP : « une organisation par client, cloisonnée »
 
-- Journal d'audit : audit : « le journal est en ajout seul »
+- Journal d'audit : audit : « qui a fait quoi, sur quel poste, et quand »
 
 - Journaux Windows : journaux : « lit les journaux d'événements Windows d'un poste depuis la console »
 
@@ -3854,7 +3862,7 @@ Pages du site PALMI copiées le 24/12/2026. Elles disent ce que PALMI documente�
 
 - Séparation par client : MSP : « une organisation par client, cloisonnée »
 
-- Journal d'audit : audit : « le journal est en ajout seul »
+- Journal d'audit : audit : « qui a fait quoi, sur quel poste, et quand »
 
 - Journaux Windows : journaux : « lit les journaux d'événements Windows d'un poste depuis la console »
 
@@ -4014,7 +4022,7 @@ Pages du site PALMI copiées le 24/12/2026. Elles disent ce que PALMI documente�
 
 - Séparation par client : MSP : « une organisation par client, cloisonnée »
 
-- Journal d'audit : audit : « le journal est en ajout seul »
+- Journal d'audit : audit : « qui a fait quoi, sur quel poste, et quand »
 
 - Journaux Windows : journaux : « lit les journaux d'événements Windows d'un poste depuis la console »
 
@@ -4059,7 +4067,7 @@ Pas si vous utilisez la supervision, la sauvegarde ou les tickets : PALMI n'en 
 # Everything you do on a computer, from the console.
 URL: {{SITE_URL}}/en/features/
 
-PALMI is an open-source web console that brings together fleet inventory, remote control, scripts, software deployment, Windows updates and Windows event logs. Every action goes through the agent installed on the device and leaves a trace in the organization’s audit log. Every feature is included; none is held back.
+PALMI is an open-source web console that brings together fleet inventory, remote control, scripts, software deployment, Windows updates and Windows event logs. Actions on the fleet go through the agent installed on the device and leave a trace in the organization’s audit log. Every feature is included; none is held back.
 
 ## What does the console know about each device?
 
@@ -4105,7 +4113,7 @@ PALMI is an open-source web console that brings together fleet inventory, remote
 
 - Windows event logs : The Event Viewer of your computers, read from the console without opening a session.
 
-- Audit log : Who did what, on which device, and when: successes and failures, append-only.
+- Audit log : Who did what, on which device, and when: successes, failures and refusals.
 
 ## Which features on which system?
 
@@ -4598,17 +4606,19 @@ What you need:
 # Audit log: who did what, on which device, and when.
 URL: {{SITE_URL}}/en/features/audit-log/
 
-PALMI writes each action to an audit log that belongs to the organization: its author, target, result and date, failures as well as successes. The entry is written in the same transaction as the action, and the log is append-only.
+PALMI writes actions on the fleet, accounts and access to an audit log that belongs to the organization: author, target, result and date, failures as well as successes. A change to the fleet and its entry are committed together, and PALMI never changes an entry once written.
 
 ## What makes this log reliable?
 
-- Same transaction as the action : An action without a trace is not committed: the audit entry is written with it.
+- Committed with the change : A change to the fleet (script run, deployment, group, setting) and its audit entry are committed in the same transaction. The Security and ForwardedEvents logs, a log export or a recorded terminal session open only if their entry is written. Refusals and actions on accounts are recorded separately.
 
-- Append-only : A database trigger refuses any change or deletion; only retention purging removes old entries.
+- No rewriting : No PALMI feature changes an entry, and a database trigger refuses to modify one. Retention purging removes old entries.
 
 - Two logs : One log per organization, and an instance log for the operator’s actions.
 
 - Successes and failures : A refused sign-in or a forbidden action is recorded just like a successful one.
+
+Its limit: the log attributes users’ actions. It does not protect against an administrator of the server or of the database, who can alter it.
 
 ## How do you read it?
 
@@ -4637,7 +4647,7 @@ PALMI provides an MCP server that lets an AI assistant read an organization’s 
 
 - OAuth sign-in with consent : The MCP client (for example Claude Code, claude.ai or ChatGPT) connects with OAuth 2.1 after a consent screen.
 
-- Limited to the active organization : The AI agent’s requests only cover the chosen organization.
+- Limited to the allowed organizations : The AI agent reaches, with your rights, the organizations you are a member of and where AI access is enabled; the consent screen lists them, and each request names one.
 
 ## What can an AI agent do?
 
@@ -4705,21 +4715,23 @@ The instance administrator creates the organization and invites its members; an 
 # An agent that runs as SYSTEM should be readable.
 URL: {{SITE_URL}}/en/security/
 
-The PALMI agent opens an encrypted connection to your server by itself: no port is opened at the customer site. It accepts only the certificate pinned at install time, every action goes through an authenticated account and leaves a trace in the audit log, and the agent’s code is public.
+The PALMI agent opens an encrypted connection to your server by itself: no port is opened at the customer site. It accepts only the certificate pinned at install time, actions on the fleet go through an authenticated account and leave a trace in the audit log, and the agent’s code is public.
 
 ## How does the agent connect to the server?
 
 - Connection direction : The agent opens an outbound connection to the server (usually on port 443); it opens no listening port on the device
 
-- Encryption : TLS 1.3
+- Encryption : TLS 1.3 only, from the agent to the PALMI server; the proxy in front does not open it
 
 - Server check : The agent accepts only the certificate whose SHA-256 fingerprint was pinned at install time, without asking any certificate authority; a proxy that reissues certificates makes the connection fail
 
-- Agent identity : Ed25519 signature authentication with replay protection; the private key never leaves the device
+- Agent identity : Ed25519 signature authentication with replay protection; no client certificate
+
+- Agent private key : Created on the device and never sent to the server. Encrypted by Windows (DPAPI) for the SYSTEM account; a file reserved for the agent on other systems. An administrator of the device can copy it: no security chip is used
 
 - Enrollment token : Shown only once, stored as a hash, never passed as a command argument
 
-The desktop and terminal relay adds no end-to-end encryption between the browser and the agent: each leg is encrypted, and the server relays.
+The desktop and terminal relay adds no end-to-end encryption between the browser and the agent. The browser talks HTTPS to the proxy, which reaches the PALMI services over HTTP on the server’s internal network; the agent talks TLS to the server. The server therefore sees what it relays: screen, terminal, scripts and files.
 
 ## How is console access protected?
 
@@ -4735,7 +4747,7 @@ The desktop and terminal relay adds no end-to-end encryption between the browser
 
 -
 
-- Audit log : Append-only, written in the same transaction as the action, successes and failures.
+- Audit log : Successes, failures and refusals; a change to the fleet and its entry are committed together.
 
 - Recorded terminal sessions : Output and keystrokes, replayed only by owners and administrators.
 
@@ -4747,9 +4759,13 @@ The desktop and terminal relay adds no end-to-end encryption between the browser
 
 - macOS : Signed with a stable internal certificate, without Developer ID or notarization: Gatekeeper warns on first launch
 
-- Linux : Not signed at this time
+- Linux : Binary and packages not signed at this time; automatic updates are checked, see below
+
+- Android : Signed APK, required by the system
 
 - All : The console shows the binary’s SHA-256 hash, to check on the device
+
+During an automatic update, a Windows, Linux or macOS agent in version 0.17.25 or later refuses a version without an Ed25519 signature valid for its system; it holds the accepted public keys. It then checks the size and the SHA-256 hash of the file. An older agent only checks the size and the hash given by your server. An earlier signed version is still accepted. The Android agent checks the hash and the signer.
 
 ## How do you report a vulnerability?
 
@@ -5025,11 +5041,11 @@ Depending on the device group setting: they must accept, they are only notified,
 
 ### Are actions tracked?
 
-Yes. Each action, successful or refused, is written to the organization’s append-only audit log, and terminal sessions are recorded by default.
+Yes. Actions on the fleet, accounts and access, successful or refused, are written to the organization’s audit log, and terminal sessions are recorded by default.
 
 ### Is traffic encrypted?
 
-Yes: TLS 1.3 between the agent and the server, with a certificate pinned at install time, and an agent identity checked by Ed25519 signature. The desktop and terminal relay does not encrypt end to end between the browser and the agent.
+Yes: TLS 1.3 between the agent and the server, with a certificate pinned at install time and an agent identity checked by Ed25519 signature, and HTTPS between the browser and the server. This is not end-to-end encryption between the browser and the agent: the server sees what it relays.
 
 ### Does the console have two-factor authentication?
 
@@ -6410,10 +6426,10 @@ Tactical RMM Yes Event log viewer
 - https://docs.tacticalrmm.com/ : Event log viewer
 
 12 Audit log
-PALMI Yes Each action, success or failure, append-only
+PALMI Yes Actions on the fleet, successes and failures, with author and date
 
-- /en/features/audit-log/ : Each action, success or failure, with author, target and date.
-- /en/features/audit-log/ : written in the same transaction as the action, and the log is append-only.
+- /en/features/audit-log/ : Audit log: who did what, on which device, and when.
+- /en/features/audit-log/ : its author, target, result and date, failures as well as successes.
 
 Tactical RMM Yes Audit log, which records file operations among other things Rechecked on 24/12/2026
 
@@ -6711,10 +6727,10 @@ PALMI Yes Event Viewer read from the console, Windows only
 TeamViewer Not verified
 
 10 Audit log
-PALMI Yes Each action, success or failure, append-only
+PALMI Yes Actions on the fleet, successes and failures, with author and date
 
-- /en/features/audit-log/ : Each action, success or failure, with author, target and date.
-- /en/features/audit-log/ : written in the same transaction as the action, and the log is append-only.
+- /en/features/audit-log/ : Audit log: who did what, on which device, and when.
+- /en/features/audit-log/ : its author, target, result and date, failures as well as successes.
 
 TeamViewer Partial "Audit log" listed in the Tensor plan (custom license)
 
@@ -7001,10 +7017,10 @@ PALMI Yes Event Viewer read from the console, Windows only
 MeshCentral Not verified
 
 7 Audit log
-PALMI Yes Each action, success or failure, append-only
+PALMI Yes Actions on the fleet, successes and failures, with author and date
 
-- /en/features/audit-log/ : Each action, success or failure, with author, target and date.
-- /en/features/audit-log/ : written in the same transaction as the action, and the log is append-only.
+- /en/features/audit-log/ : Audit log: who did what, on which device, and when.
+- /en/features/audit-log/ : its author, target, result and date, failures as well as successes.
 
 MeshCentral Yes Log of the actions taken on the agent from the server Rechecked on 24/12/2026
 
@@ -7065,7 +7081,7 @@ URL: {{SITE_URL}}/en/compare/palmi-vs-rustdesk/
 
 ## Is PALMI an open-source RustDesk alternative that adds inventory to remote control?
 
-Yes, for a managed fleet. On top of taking control of the screen from the browser, PALMI, open-source software (AGPL-3.0) installed on your own server, keeps the inventory of each device, runs scripts, deploys software and writes each action to an audit log. Limits: each device needs the PALMI agent, iOS and iPadOS are not supported, and PALMI does not provide monitoring or alerts in the version reviewed.
+Yes, for a managed fleet. On top of taking control of the screen from the browser, PALMI, open-source software (AGPL-3.0) installed on your own server, keeps the inventory of each device, runs scripts, deploys software and writes actions on the fleet to an audit log. Limits: each device needs the PALMI agent, iOS and iPadOS are not supported, and PALMI does not provide monitoring or alerts in the version reviewed.
 
 Proof on the site: features, per-customer management, license, installation.
 
@@ -7275,10 +7291,10 @@ PALMI Yes Event Viewer read from the console, Windows only
 RustDesk Not verified
 
 5 Audit log
-PALMI Yes Each action, success or failure, append-only
+PALMI Yes Actions on the fleet, successes and failures, with author and date
 
-- /en/features/audit-log/ : Each action, success or failure, with author, target and date.
-- /en/features/audit-log/ : written in the same transaction as the action, and the log is append-only.
+- /en/features/audit-log/ : Audit log: who did what, on which device, and when.
+- /en/features/audit-log/ : its author, target, result and date, failures as well as successes.
 
 RustDesk Partial Audit log in paid Server Pro plans
 
@@ -7581,10 +7597,10 @@ NinjaOne Yes Errors, warnings and audit failures; other events require a conditi
 - https://www.ninjaone.com/docs/endpoint-management/device-details/ : Other event types appear only if you have a condition set up to monitor for their occurrence.
 
 14 Audit log
-PALMI Yes Each action, success or failure, append-only
+PALMI Yes Actions on the fleet, successes and failures, with author and date
 
-- /en/features/audit-log/ : Each action, success or failure, with author, target and date.
-- /en/features/audit-log/ : written in the same transaction as the action, and the log is append-only.
+- /en/features/audit-log/ : Audit log: who did what, on which device, and when.
+- /en/features/audit-log/ : its author, target, result and date, failures as well as successes.
 
 NinjaOne Yes User actions, device events and changes, filterable audit trail Rechecked on 24/12/2026
 

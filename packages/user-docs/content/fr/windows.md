@@ -48,4 +48,4 @@ Get-Content C:\ProgramData\rmm\logs\agent.log -Tail 50
 
 ## Avertissement de Windows
 
-L’agent n’est pas encore signé : Windows ou l’antivirus peuvent afficher un avertissement « éditeur inconnu ». Vérifiez l’empreinte (étape 2) avant de passer outre. Si l’antivirus bloque le fichier, voir [Dépannage](./troubleshooting.md).
+Depuis la version 0.14, l’agent publié est signé par l’éditeur « PULSE MyIT ». Windows ou l’antivirus peuvent quand même afficher un avertissement, le temps que le fichier soit connu de Microsoft. Un avertissement « éditeur inconnu » indique un agent non signé : version plus ancienne, ou agent construit par votre organisation. Dans tous les cas, vérifiez l’empreinte (étape 2) avant de passer outre. Si l’antivirus bloque le fichier, voir [Dépannage](./troubleshooting.md).

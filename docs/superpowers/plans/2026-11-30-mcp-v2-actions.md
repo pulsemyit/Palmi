@@ -192,7 +192,7 @@ plan ne recopie pas la spec). Contexte v1 : `docs/superpowers/specs/2026-11-30-m
 
 ### Task A7: Documentation et ADR ; land du lot A
 
-- Create: `docs/adr/00NN-actions-des-agents-ia.md` (prochain numéro libre) ; Modify:
+- Create: `docs/adr/0022-actions-des-agents-ia.md` ; Modify:
   `docs/console/mcp.md` (sections Actions, Journalisation), `docs/adr/README.md`.
 - [ ] `seve test` vert, titre de tâche vérifié, `seve land`.
 

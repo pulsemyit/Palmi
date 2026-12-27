@@ -195,7 +195,7 @@ export const COMMUN_FR = {
       ['Sauvegarde des postes, tickets', '[open source](@open-source)', '« Ni ticketing ni CMDB non plus, ni sauvegarde ou antivirus managés »'],
       ['Android', '[bureau à distance](@bureau-a-distance)', 'Voir « Bureau à distance »'],
       ['Séparation par client', '[MSP](@msp)', '« une organisation par client, cloisonnée »'],
-      ['Journal d\'audit', '[audit](@journal-d-audit)', '« le journal est en ajout seul »'],
+      ['Journal d\'audit', '[audit](@journal-d-audit)', '« qui a fait quoi, sur quel poste, et quand »'],
       ['Journaux Windows', '[journaux](@journaux-windows)', '« lit les journaux d\'événements Windows d\'un poste depuis la console »'],
       ['Assistant IA dans la console', '[agents IA](@agents-ia)', 'PALMI expose un serveur MCP ; l\'assistant est celui du client'],
       ['Brancher son assistant (MCP)', '[agents IA](@agents-ia)', '« rien ne s\'exécute sans la validation d\'un humain dans la console »'],

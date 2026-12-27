@@ -4,7 +4,8 @@
   à générer et déposer par un humain**, puis recette TCC sur un Mac)
 - **Date** : 2026-11-30
 - **Lot** : 8 (signature de code), **pour macOS seulement** ; lot 10, phase 2 (bureau distant, ADR
-  0019). Windows : inchangé (agents non signés, lot 8 reporté, `binaires-agent.md`).
+  0019). Windows : inchangé (agents non signés, lot 8 reporté, `binaires-agent.md`) ; *depuis le
+  10/12/2026, signé par Azure Artifact Signing (ADR 0032)*.
 
 ## Question
 

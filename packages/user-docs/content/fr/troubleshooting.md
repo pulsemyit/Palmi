@@ -36,7 +36,7 @@ Le serveur ne connaît pas encore son adresse publique pour les agents ou l’em
 
 ## L’antivirus ou Windows bloque l’agent
 
-L’agent n’est pas encore signé, et un outil de prise en main à distance ressemble, pour un antivirus, à un logiciel malveillant : Windows SmartScreen ou l’antivirus peuvent le bloquer. Vérifiez d’abord son empreinte (voir [Installer sur Windows](./windows.md#etape-2-verifier-l-empreinte-sur-le-poste)). Si le fichier est conforme, débloquez-le avant l’installation :
+Pour un antivirus, un outil de prise en main à distance ressemble à un logiciel malveillant, même signé : Windows SmartScreen ou l’antivirus peuvent le bloquer. Vérifiez d’abord son empreinte (voir [Installer sur Windows](./windows.md#etape-2-verifier-l-empreinte-sur-le-poste)). Si le fichier est conforme, débloquez-le avant l’installation :
 
 ```powershell
 Unblock-File -Path .\rmm-agent.exe

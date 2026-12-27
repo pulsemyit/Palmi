@@ -73,7 +73,7 @@ client OAuth), qui a validé, quoi, où.
 - CDC §6.1 : tests dans le lot ; pas de `let _ =` sur un `Result`, pas d'`unwrap()` hors tests.
 - S11 : aucun secret en argument ni dans le code.
 - i18n FR/EN pour toute chaîne de la console.
-- Un **ADR** (`docs/adr/00NN-actions-des-agents-ia.md`, prochain numéro libre) : contexte, options
+- Un **ADR** (`docs/adr/0022-actions-des-agents-ia.md`) : contexte, options
   (shell direct, élicitation MCP, validation console), test réel, décision.
 - Compatibilité v1 : les 21 outils de lecture ne changent pas ; une organisation sans le nouveau réglage
   se comporte exactement comme aujourd'hui.

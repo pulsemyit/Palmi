@@ -28,8 +28,8 @@ const COMPARATIFS = [
 ]
 
 const STRUCTURE = [
-  { key: 'accueil', home: true, maj: '2026-12-17' },
-  { key: 'fonctionnalites', parent: 'accueil', icon: 'i-inventory-2' },
+  { key: 'accueil', home: true, maj: '2026-12-25' },
+  { key: 'fonctionnalites', parent: 'accueil', icon: 'i-inventory-2', maj: '2026-12-25' },
   { key: 'inventaire', parent: 'fonctionnalites', icon: 'i-inventory-2', voisines: ['agent', 'deploiement-logiciels', 'correctifs-windows'], voir: ['msp'] },
   { key: 'agent', parent: 'fonctionnalites', icon: 'i-computer', voisines: ['inventaire', 'bureau-a-distance', 'deploiement-logiciels'], voir: ['securite'] },
   { key: 'bureau-a-distance', parent: 'fonctionnalites', icon: 'i-screen-share', voisines: ['terminal-a-distance', 'transfert-de-fichiers', 'journal-d-audit'], voir: ['securite', 'comparatifs'] },
@@ -42,13 +42,13 @@ const STRUCTURE = [
   { key: 'fenetres-de-maintenance', parent: 'fonctionnalites', icon: 'i-policy', voisines: ['correctifs-windows', 'deploiement-logiciels', 'taches-planifiees'], voir: ['msp'] },
   { key: 'journaux-windows', parent: 'fonctionnalites', icon: 'i-receipt-long', voisines: ['correctifs-windows', 'terminal-a-distance', 'journal-d-audit'], voir: ['securite'] , maj: '2026-12-26' },
   { key: 'journal-d-audit', parent: 'fonctionnalites', icon: 'i-history', voisines: ['terminal-a-distance', 'bureau-a-distance', 'scripts'], voir: ['securite', 'msp'], maj: '2026-12-27' },
-  { key: 'agents-ia', parent: 'fonctionnalites', icon: 'i-policy', voisines: ['scripts', 'journal-d-audit', 'inventaire'], voir: ['securite', 'comparatifs'] },
+  { key: 'agents-ia', parent: 'fonctionnalites', icon: 'i-policy', maj: '2026-12-25', voisines: ['scripts', 'journal-d-audit', 'inventaire'], voir: ['securite', 'comparatifs'] },
   { key: 'msp', parent: 'accueil', icon: 'i-apartment', voir: ['comparatifs'] },
-  { key: 'securite', parent: 'accueil', icon: 'i-vpn-key', maj: '2026-12-17' },
+  { key: 'securite', parent: 'accueil', icon: 'i-vpn-key', maj: '2026-12-27' },
   { key: 'open-source', parent: 'accueil', icon: 'i-check-circle', maj: '2026-12-17' },
   { key: 'hebergement', parent: 'accueil', icon: 'i-dns', maj: '2026-12-22' },
   { key: 'tarifs', parent: 'accueil', icon: 'i-receipt-long', maj: '2026-12-22', voir: ['comparatifs'] },
-  { key: 'faq', parent: 'accueil', icon: 'i-check-circle', maj: '2026-12-22' },
+  { key: 'faq', parent: 'accueil', icon: 'i-check-circle', maj: '2026-12-25' },
   // documentation d'auto-hébergement (issue #211) : docs-commun.mjs, docs-fr.mjs, docs-en.mjs
   ...STRUCTURE_DOCS,
   ...COMPARATIFS,

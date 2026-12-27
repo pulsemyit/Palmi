@@ -36,7 +36,7 @@ The server does not know its public address for agents or its certificate finger
 
 ## The antivirus or Windows blocks the agent
 
-The agent is not signed yet, and to an antivirus a remote access tool looks like malware: Windows SmartScreen or the antivirus may block it. First check its fingerprint (see [Install on Windows](./windows.md#step-2-check-the-fingerprint-on-the-device)). If the file matches, unblock it before installing:
+To an antivirus, a remote access tool looks like malware, even when signed: Windows SmartScreen or the antivirus may block it. First check its fingerprint (see [Install on Windows](./windows.md#step-2-check-the-fingerprint-on-the-device)). If the file matches, unblock it before installing:
 
 ```powershell
 Unblock-File -Path .\rmm-agent.exe

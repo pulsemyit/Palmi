@@ -1462,7 +1462,7 @@
         "windows": "Run the command in the folder of the downloaded file, then paste the token when asked. It goes through standard input: never as an argument, nor in the history.",
         "linux": "Run the command in the folder of the downloaded package: it installs the package, then asks for the token (hidden input) and passes it to the agent on standard input, never as an argument.",
         "linuxNoPackage": "Install the agent package first, then run this command: it asks for the token (hidden input) and passes it to the agent on standard input, never as an argument.",
-        "macos": "Run the command in the folder of the downloaded file: it removes the quarantine attribute (unsigned agent), then asks for the token (hidden input) and passes it to the agent on standard input. Permissions to grant afterwards: see the macOS install guide."
+        "macos": "Run the command in the folder of the downloaded file: it removes the quarantine attribute (agent not notarized by Apple), then asks for the token (hidden input) and passes it to the agent on standard input. Permissions to grant afterwards: see the macOS install guide."
       },
       "import": {
         "help": "From a copy of the repository (Node 20 or later): the command asks for the instance administrator’s API token (hidden input, never as an argument), downloads the public agents, checks their SHA-256 fingerprints, then publishes them in “Published versions”. It is safe to run again.",

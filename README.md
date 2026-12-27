@@ -44,7 +44,7 @@
 - **Agents** Windows, Linux, macOS et Android ; serveur et agent en Rust, console Nuxt.
 - **Auto-hébergé, sans compte tiers**, sous licence libre AGPL-3.0, agent compris.
 
-La spécification complète est le [cahier des charges](docs/CDC.md) ([PDF](docs/CDC.pdf)) : elle fait foi.
+La spécification complète est le [cahier des charges](docs/CDC.md) : il fait foi.
 
 ## Ce que PALMI ne fait pas
 
@@ -124,7 +124,7 @@ flowchart LR
   end
 
   ops -- "console.&lt;domaine&gt;<br>TLS terminé, liste d'IP" --> caddy
-  agents -- "agents.&lt;domaine&gt;<br>TLS de bout en bout, certificat épinglé" --> caddy
+  agents -- "agents.&lt;domaine&gt;<br>TLS 1.3 jusqu'à rmm-server, certificat épinglé" --> caddy
   caddy -- "interface" --> console
   caddy -- "/api/v1" --> server
   caddy -- "passage TCP" --> server
@@ -138,7 +138,10 @@ flowchart LR
 ```
 
 Deux noms d'hôte, deux écouteurs : le proxy ne termine pas le TLS des agents, et l'hôte de la console
-n'a aucune route vers l'écouteur agents. Le détail est dans
+n'a aucune route vers l'écouteur agents. Le TLS du navigateur se termine dans le proxy, qui joint la
+console et `rmm-server` en HTTP sur le réseau interne. Chaque tronçon est chiffré jusqu'à l'hôte, mais pas
+de bout en bout entre le navigateur et l'appareil : le serveur voit ce qu'il relaie (écran, terminal,
+scripts, fichiers). Le détail est dans
 [`installation.md` § 1](docs/exploitation/installation.md#1-architecture) et
 [`serveur.md`](docs/exploitation/serveur.md).
 

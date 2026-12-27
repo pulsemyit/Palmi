@@ -288,29 +288,29 @@
     },
     "audit": {
       "e": "oui",
-      "fr": "Chaque action, réussite ou échec, en ajout seul",
-      "en": "Each action, success or failure, append-only",
+      "fr": "Actions sur le parc, réussies ou échouées, avec auteur et date",
+      "en": "Actions on the fleet, successes and failures, with author and date",
       "preuves": [
         {
           "f": "palmi/p11-palmi-project-org-fonctionnalites-journal-d-audit.txt",
-          "x": "PALMI inscrit chaque action dans un journal d’audit propre à l’organisation : son auteur, sa cible, son résultat et sa date, réussites comme échecs."
+          "x": "Journal d’audit : qui a fait quoi, sur quel poste, et quand."
         },
         {
           "f": "palmi/p11-palmi-project-org-fonctionnalites-journal-d-audit.txt",
-          "x": "le journal est en ajout seul"
+          "x": "son auteur, sa cible, son résultat et sa date, réussites comme échecs."
         }
       ],
       "preuvesEn": [
         {
           "f": "palmi-en/e11-palmi-project-org-en-features-audit-log.txt",
-          "x": "Each action, success or failure, with author, target and date."
+          "x": "Audit log: who did what, on which device, and when."
         },
         {
           "f": "palmi-en/e11-palmi-project-org-en-features-audit-log.txt",
-          "x": "written in the same transaction as the action, and the log is append-only."
+          "x": "its author, target, result and date, failures as well as successes."
         }
       ],
-      "remarque": "Page Journal d’audit."
+      "remarque": "Page Journal d’audit. Libellé et extraits réduits aux actions sur le parc le 25/12/2026 (#76)."
     },
     "ia": {
       "e": "oui",

@@ -3,28 +3,28 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>{{SITE_URL}}/</loc>
-    <lastmod>2026-12-17</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/</loc>
-    <lastmod>2026-12-17</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/fonctionnalites/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/features/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/"/>
@@ -199,14 +199,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/fonctionnalites/agents-ia/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/agents-ia/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/ai-agents/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/agents-ia/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/features/ai-agents/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/agents-ia/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/ai-agents/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/agents-ia/"/>
@@ -227,14 +227,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/securite/</loc>
-    <lastmod>2026-12-17</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/securite/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/security/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/securite/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/security/</loc>
-    <lastmod>2026-12-17</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/securite/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/security/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/securite/"/>
@@ -283,14 +283,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/faq/</loc>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/faq/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/faq/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/faq/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/faq/</loc>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/faq/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/faq/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/faq/"/>

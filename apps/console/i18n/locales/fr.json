@@ -1462,7 +1462,7 @@
         "windows": "Lancez la commande dans le dossier du fichier téléchargé, puis collez le jeton quand il est demandé. Il passe par l’entrée standard : jamais en argument, ni dans l’historique.",
         "linux": "Lancez la commande dans le dossier du paquet téléchargé : elle installe le paquet, puis demande le jeton (saisie masquée) et le passe à l’agent par l’entrée standard, jamais en argument.",
         "linuxNoPackage": "Installez d’abord le paquet de l’agent, puis lancez cette commande : elle demande le jeton (saisie masquée) et le passe à l’agent par l’entrée standard, jamais en argument.",
-        "macos": "Lancez la commande dans le dossier du fichier téléchargé : elle retire l’attribut de quarantaine (agent non signé), puis demande le jeton (saisie masquée) et le passe à l’agent par l’entrée standard. Autorisations à accorder ensuite : voir le guide d’installation macOS."
+        "macos": "Lancez la commande dans le dossier du fichier téléchargé : elle retire l’attribut de quarantaine (agent non notarisé par Apple), puis demande le jeton (saisie masquée) et le passe à l’agent par l’entrée standard. Autorisations à accorder ensuite : voir le guide d’installation macOS."
       },
       "import": {
         "help": "Depuis une copie du dépôt (Node 20 ou plus) : la commande demande le jeton d’API de l’administrateur de l’instance (saisie masquée, jamais en argument), télécharge les agents publics, vérifie leurs empreintes SHA-256, puis les publie dans « Versions publiées ». Elle est rejouable sans risque.",

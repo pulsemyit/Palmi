@@ -46,7 +46,7 @@ const P = {
   deploie: { f: SRC.deploiement, x: 'MSI, EXE, winget, .deb et .rpm, suivis appareil par appareil.' },
   correctifsFen: { f: SRC.correctifs, x: 'Installation immédiate ou programmée, dans une fenêtre de maintenance si besoin.' },
   windowsSeul: { f: SRC.correctifs, x: 'Sur quels systèmes ? Windows seulement.' },
-  audit: { f: SRC.audit, x: 'PALMI inscrit chaque action dans un journal d’audit propre à l’organisation : son auteur, sa cible, son résultat et sa date, réussites comme échecs.' },
+  audit: { f: SRC.audit, x: 'Journal d’audit : qui a fait quoi, sur quel poste, et quand.' },
   bureau: { f: SRC.bureau, x: 'Prendre la main sur l’écran depuis le navigateur, consentement par groupe.' },
   manques: { f: SRC.libre, x: 'Ni ticketing ni CMDB non plus, ni sauvegarde ou antivirus managés.' }
 }
@@ -63,7 +63,7 @@ const PE = {
   deploie: { f: SRC_EN.deploiement, x: 'MSI, EXE, winget, .deb and .rpm, tracked device by device.' },
   correctifsFen: { f: SRC_EN.correctifs, x: 'within a maintenance window if needed.' },
   windowsSeul: { f: SRC_EN.correctifs, x: 'On which systems? Windows only.' },
-  audit: { f: SRC_EN.audit, x: 'PALMI writes each action to an audit log that belongs to the organization: its author, target, result and date, failures as well as successes.' },
+  audit: { f: SRC_EN.audit, x: 'Audit log: who did what, on which device, and when.' },
   bureau: { f: SRC_EN.bureau, x: 'Take control of the screen from the browser, consent per group.' },
   manques: { f: SRC_EN.libre, x: 'No ticketing or CMDB either, and no' },
   manques2: { f: SRC_EN.libre, x: 'managed backup or antivirus.' }
@@ -89,13 +89,13 @@ export const GEO = {
     fr: {
       title: 'Alternative à RustDesk avec inventaire du parc | PALMI',
       q: 'PALMI est-il une alternative libre à RustDesk qui ajoute l\'inventaire à la prise en main ?',
-      a: 'Oui, pour un parc géré. En plus de la prise en main de l\'écran depuis le navigateur, PALMI, logiciel libre (AGPL-3.0) installé sur votre propre serveur, tient l\'inventaire de chaque appareil, exécute des scripts, déploie des logiciels et inscrit chaque action dans un journal d\'audit. Limites : chaque appareil doit avoir l\'agent PALMI, iOS et iPadOS ne sont pas pris en charge, et PALMI ne propose pas de supervision ni d\'alertes dans la version examinée.',
+      a: 'Oui, pour un parc géré. En plus de la prise en main de l\'écran depuis le navigateur, PALMI, logiciel libre (AGPL-3.0) installé sur votre propre serveur, tient l\'inventaire de chaque appareil, exécute des scripts, déploie des logiciels et inscrit les actions sur le parc dans un journal d\'audit. Limites : chaque appareil doit avoir l\'agent PALMI, iOS et iPadOS ne sont pas pris en charge, et PALMI ne propose pas de supervision ni d\'alertes dans la version examinée.',
       preuves: [P.bureau, P.libre, P.serveur, P.inventaire, P.bibli, P.deploie, P.audit, P.agent, P.ios, P.supervision]
     },
     en: {
       title: 'RustDesk alternative with device inventory | PALMI',
       q: 'Is PALMI an open-source RustDesk alternative that adds inventory to remote control?',
-      a: 'Yes, for a managed fleet. On top of taking control of the screen from the browser, PALMI, open-source software (AGPL-3.0) installed on your own server, keeps the inventory of each device, runs scripts, deploys software and writes each action to an audit log. Limits: each device needs the PALMI agent, iOS and iPadOS are not supported, and PALMI does not provide monitoring or alerts in the version reviewed.',
+      a: 'Yes, for a managed fleet. On top of taking control of the screen from the browser, PALMI, open-source software (AGPL-3.0) installed on your own server, keeps the inventory of each device, runs scripts, deploys software and writes actions on the fleet to an audit log. Limits: each device needs the PALMI agent, iOS and iPadOS are not supported, and PALMI does not provide monitoring or alerts in the version reviewed.',
       preuves: [PE.bureau, PE.libre, PE.serveur, PE.inventaire, PE.bibli, PE.deploie, PE.audit, PE.agent, PE.ios, PE.supervision]
     }
   },

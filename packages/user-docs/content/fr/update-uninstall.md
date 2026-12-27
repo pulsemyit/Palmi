@@ -14,7 +14,7 @@ sudo launchctl kickstart -k system/fr.aidalinfo.rmm-agent
 ```
 
 > [!WARNING]
-> Sur macOS, l’accès complet au disque est à redonner après chaque mise à jour, tant que l’agent n’est pas signé : voir [Installer sur macOS](./macos.md#etape-4-accorder-l-acces-complet-au-disque).
+> Sur macOS, l’accès complet au disque reste acquis après une mise à jour si l’ancien et le nouvel agent sont signés (agents publiés depuis la version 0.1.3). Avec un agent non signé, il est à redonner après chaque mise à jour : voir [Installer sur macOS](./macos.md#etape-4-accorder-l-acces-complet-au-disque).
 
 ## Désinstaller l’agent
 

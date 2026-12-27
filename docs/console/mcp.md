@@ -3,9 +3,13 @@
 Le RMM sert un **serveur MCP** : un agent IA (Claude Code, claude.ai, ChatGPT, tout client MCP) peut lire
 le parc des organisations où vous l'avez autorisé — machines, inventaire, logiciels, correctifs Windows,
 journaux d'événements, scripts, exécutions, déploiements, audit — et, si l'organisation l'autorise,
-**proposer** l'exécution d'un script, que vous **validez vous-même dans la console** (section 5). Aucun
-outil n'agit sans cette validation. Décision et sécurité : ADR 0018 (`docs/adr/0018-serveur-mcp.md`) et
-ADR 0022 (`docs/adr/0022-actions-des-agents-ia.md`).
+**proposer** l'exécution d'un script (section 5) ou une session de dépannage visuel (section 5 bis), que
+vous **validez vous-même dans la console**. Rien ne s'exécute sur un poste sans cette validation. Deux
+limites à connaître : pour un script, vous validez le texte exact ; pour un dépannage visuel, vous validez
+**la session**, pas chaque clic ni chaque frappe de l'agent. Sans validation, l'agent peut seulement retirer
+sa demande (`action_cancel`) ou interrompre une exécution issue d'une demande validée (`execution_cancel`).
+Décision et sécurité : ADR 0018 (`docs/adr/0018-serveur-mcp.md`, lecture) et ADR 0022
+(`docs/adr/0022-actions-des-agents-ia.md`, actions).
 
 ## 1. Allumer le serveur MCP (exploitant)
 
