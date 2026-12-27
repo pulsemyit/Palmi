@@ -1601,10 +1601,10 @@ Télécharger l’APK
 Téléchargez l’APK universel depuis la release Android 0.17.17 (avec SHA256SUMS pour contrôler le fichier), ou activez la page de téléchargement de l’organisation dans la console (Paramètres › Politiques de sécurité), un lien permanent à envoyer à l’utilisateur.
 
 Installer l’application
-Ouvrez le fichier sur le téléphone. Android demande d’autoriser l’installation depuis cette source (« Applications inconnues »), puis Play Protect peut afficher un avertissement : « Plus de détails » › « Installer quand même ». L’application s’appelle PALMI Agent.
+Ouvrez le fichier sur le téléphone. Android demande d’autoriser l’installation depuis cette source (« Applications inconnues »), puis Play Protect peut afficher un avertissement : « Plus de détails » › « Installer quand même ». L’application s’appelle PALMI Agent (« myIT Agent » jusqu’à la version 0.17.26).
 
 Autoriser les paramètres restreints
-Une application installée depuis un fichier ne peut pas activer l’accessibilité tant que l’utilisateur ne l’a pas permis : Paramètres › Applications › PALMI Agent › menu ⋮ › « Autoriser les paramètres restreints ». L’application affiche aussi un écran qui mène au bon réglage.
+Une application installée depuis un fichier ne peut pas activer l’accessibilité tant que l’utilisateur ne l’a pas permis : Paramètres › Applications › PALMI Agent › menu ⋮ › « Autoriser les paramètres restreints ». Cherchez l’application sous le nom indiqué à l’étape 2. L’application affiche aussi un écran qui mène au bon réglage.
 
 Créer le jeton et afficher le QR code
 Dans la console : Appareils › Jetons d’enrôlement › Ajouter un téléphone Android. Choisissez le groupe, la durée et le nombre d’usages. Le QR code d’enrôlement contient le jeton et n’est affiché qu’une fois : ne le diffusez pas.
@@ -5663,10 +5663,10 @@ Download the APK
 Download the universal APK from the Android 0.17.17 release (with SHA256SUMS to check the file), or enable the organization download page in the console (Settings › Security policies), a permanent link to send to the user.
 
 Install the app
-Open the file on the phone. Android asks to allow installing from this source (“Unknown apps”), then Play Protect may show a warning: “More details” › “Install anyway”. The app is called PALMI Agent.
+Open the file on the phone. Android asks to allow installing from this source (“Unknown apps”), then Play Protect may show a warning: “More details” › “Install anyway”. The app is called PALMI Agent (“myIT Agent” up to version 0.17.26).
 
 Allow restricted settings
-An app installed from a file cannot enable accessibility until the user allows it: Settings › Apps › PALMI Agent › ⋮ menu › “Allow restricted settings”. The app also shows a screen that leads to the right setting.
+An app installed from a file cannot enable accessibility until the user allows it: Settings › Apps › PALMI Agent › ⋮ menu › “Allow restricted settings”. Look for the app under the name given in step 2. The app also shows a screen that leads to the right setting.
 
 Create the token and show the QR code
 In the console: Devices › Enrollment tokens › Add an Android phone. Choose the group, the validity and the number of uses. The enrollment QR code contains the token and is shown only once: do not share it.

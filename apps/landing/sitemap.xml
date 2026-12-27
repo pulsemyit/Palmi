@@ -409,14 +409,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/documentation/ajouter-un-appareil/android/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/documentation/ajouter-un-appareil/android/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/docs/add-a-device/android/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/documentation/ajouter-un-appareil/android/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/docs/add-a-device/android/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/documentation/ajouter-un-appareil/android/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/docs/add-a-device/android/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/documentation/ajouter-un-appareil/android/"/>

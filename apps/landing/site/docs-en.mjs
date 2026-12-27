@@ -453,11 +453,11 @@ agents.example.com.    AAAA   2001:db8::10`) + prose(`<p>In the ${c('.env')} fil
           },
           {
             t: 'Install the app',
-            h: prose('<p>Open the file on the phone. Android asks to allow installing from this source (“Unknown apps”), then Play Protect may show a warning: “More details” › “Install anyway”. The app is called PALMI Agent.</p>')
+            h: prose('<p>Open the file on the phone. Android asks to allow installing from this source (“Unknown apps”), then Play Protect may show a warning: “More details” › “Install anyway”. The app is called PALMI Agent (“myIT Agent” up to version 0.17.26).</p>')
           },
           {
             t: 'Allow restricted settings',
-            h: prose('<p>An app installed from a file cannot enable accessibility until the user allows it: Settings › Apps › PALMI Agent › ⋮ menu › “Allow restricted settings”. The app also shows a screen that leads to the right setting.</p>')
+            h: prose('<p>An app installed from a file cannot enable accessibility until the user allows it: Settings › Apps › PALMI Agent › ⋮ menu › “Allow restricted settings”. Look for the app under the name given in step 2. The app also shows a screen that leads to the right setting.</p>')
           },
           {
             t: 'Create the token and show the QR code',

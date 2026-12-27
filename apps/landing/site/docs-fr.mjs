@@ -455,11 +455,11 @@ agents.example.com.    AAAA   2001:db8::10`) + prose(`<p>Dans le fichier ${c('.e
           },
           {
             t: 'Installer l’application',
-            h: prose('<p>Ouvrez le fichier sur le téléphone. Android demande d’autoriser l’installation depuis cette source (« Applications inconnues »), puis Play Protect peut afficher un avertissement : « Plus de détails » › « Installer quand même ». L’application s’appelle PALMI Agent.</p>')
+            h: prose('<p>Ouvrez le fichier sur le téléphone. Android demande d’autoriser l’installation depuis cette source (« Applications inconnues »), puis Play Protect peut afficher un avertissement : « Plus de détails » › « Installer quand même ». L’application s’appelle PALMI Agent (« myIT Agent » jusqu’à la version 0.17.26).</p>')
           },
           {
             t: 'Autoriser les paramètres restreints',
-            h: prose('<p>Une application installée depuis un fichier ne peut pas activer l’accessibilité tant que l’utilisateur ne l’a pas permis : Paramètres › Applications › PALMI Agent › menu ⋮ › « Autoriser les paramètres restreints ». L’application affiche aussi un écran qui mène au bon réglage.</p>')
+            h: prose('<p>Une application installée depuis un fichier ne peut pas activer l’accessibilité tant que l’utilisateur ne l’a pas permis : Paramètres › Applications › PALMI Agent › menu ⋮ › « Autoriser les paramètres restreints ». Cherchez l’application sous le nom indiqué à l’étape 2. L’application affiche aussi un écran qui mène au bon réglage.</p>')
           },
           {
             t: 'Créer le jeton et afficher le QR code',
