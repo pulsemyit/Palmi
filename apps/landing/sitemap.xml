@@ -143,14 +143,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/fonctionnalites/correctifs-windows/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/correctifs-windows/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/windows-updates/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/correctifs-windows/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/features/windows-updates/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/correctifs-windows/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/windows-updates/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/correctifs-windows/"/>

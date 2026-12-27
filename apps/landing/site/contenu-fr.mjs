@@ -397,28 +397,78 @@ export const FR = {
   'correctifs-windows': {
     path: '/fonctionnalites/correctifs-windows/',
     crumb: 'Correctifs Windows',
-    title: 'Correctifs Windows Update à distance · PALMI',
-    description: 'Lister les correctifs Windows en attente de chaque poste (KB, classification, taille), les installer tout de suite ou à l’heure choisie, sans redémarrage imposé.',
+    title: 'Gestion des correctifs Windows à distance · PALMI',
+    description: 'Gestion des correctifs Windows avec PALMI : voir les mises à jour en attente de chaque poste, les installer à distance, sans redémarrage imposé.',
     kick: 'Corriger',
     h1: 'Correctifs Windows : voir ce qui manque, installer à l’heure choisie.',
-    lede: 'PALMI liste les correctifs Windows en attente sur chaque poste, avec leur numéro KB, leur classification et leur taille, puis les installe tout de suite ou à l’heure choisie. L’installation est suivie comme un déploiement, et l’appareil ne redémarre pas de lui-même.',
+    lede: 'La gestion des correctifs Windows de PALMI liste les mises à jour en attente de chaque poste et les installe quand vous le demandez. Elle concerne Windows seulement, et PALMI ne redémarre pas l’appareil de lui-même.',
     resume: 'Correctifs en attente par poste, installés tout de suite ou planifiés.',
     body: [
       {
-        title: 'Comment installer des correctifs ?',
+        title: 'Comment les correctifs sont-ils relevés ?',
         body: points([
-          { icon: 'i-sync', title: 'Rafraîchir la liste', text: 'L’agent interroge Windows Update sur le poste ; la recherche peut prendre jusqu’à 5 minutes.' },
-          { icon: 'i-check-circle', title: 'Choisir les correctifs', text: 'Sélection par numéro KB, classification et taille.' },
-          { icon: 'i-system-update-alt', title: 'Installer maintenant ou plus tard', text: 'Installation immédiate ou programmée, dans une fenêtre de maintenance si besoin.' },
-          { icon: 'i-policy', title: 'Pas de redémarrage imposé', text: 'Certains correctifs demandent un redémarrage : la console l’indique, l’appareil ne redémarre pas de lui-même.' }
+          { icon: 'i-sync', title: 'Chaque jour', text: 'PALMI interroge les postes joints environ toutes les 24 heures. Un poste éteint est relevé à son retour.' },
+          { icon: 'i-computer', title: 'À la demande', text: 'Le bouton « Rafraîchir » relance la recherche sur un poste en ligne. Elle peut prendre jusqu’à 5 minutes.' },
+          { icon: 'i-system-update-alt', title: 'Windows Update ou WSUS', text: 'L’agent interroge la source configurée sur le poste. PALMI ne la change pas.' },
+          { icon: 'i-policy', title: 'Échecs affichés', text: 'La fiche du poste montre la date et le motif d’un relevé en échec, avec le code Windows s’il y en a un.' },
+          { icon: 'i-inventory-2', title: 'Détail de chaque correctif', text: 'Titre, numéro KB, classification, gravité et taille, quand Windows les fournit.' },
+          { icon: 'i-check-circle', title: 'Signalements', text: 'La liste indique les correctifs déjà téléchargés et ceux qui demandent un redémarrage. Ceux masqués sur le poste n’y figurent pas.' }
         ])
       },
       {
-        title: 'Sur quels systèmes ?',
-        alt: true,
-        body: prose('<p>Windows seulement. Sur Linux, les mises à jour passent par des <a href="/fonctionnalites/deploiement-logiciels/">paquets .deb ou .rpm</a> ou par des <a href="/fonctionnalites/scripts/">scripts</a>.</p>')
+        title: 'Comment installer des correctifs ?',
+        body: table(['Depuis', 'Ce qui est installé', 'Quand'], [
+          ['La fiche d’un appareil', 'Les correctifs que vous cochez. « Tout cocher : sécurité » sélectionne ceux de sécurité.', 'Tout de suite'],
+          ['Un nouveau déploiement, sur des appareils ou un groupe', 'Tous les correctifs en attente de chaque appareil, au dernier relevé', 'Tout de suite ou à la date choisie, dans une fenêtre de maintenance si vous le voulez']
+        ], 'Deux façons d’installer des correctifs') + prose(`<p>Un appareil hors ligne attend son retour, pendant 7 jours par défaut. Une ${a('/fonctionnalites/fenetres-de-maintenance/', 'fenêtre de maintenance')} règle le démarrage : une installation commencée va à son terme. Un appareil jamais relevé finit en échec, sans rien installer.</p>`)
+      },
+      {
+        title: 'Que voit-on après l’installation ?',
+        body: points([
+          { icon: 'i-check-circle', title: 'Résultat par correctif', text: 'Le journal de chaque appareil donne l’identifiant Windows du correctif, sa réussite ou son échec, et le code d’erreur.' },
+          { icon: 'i-policy', title: 'Redémarrage signalé', text: 'L’agent ne redémarre jamais le poste. Tant qu’un redémarrage bloque Windows Update, rien de nouveau ne s’installe.' },
+          { icon: 'i-sync', title: 'Relance', text: 'Les appareils en échec ou hors ligne se relancent sans refaire les réussites.' },
+          { icon: 'i-history', title: 'Annulation', text: 'Les appareils en attente ne reçoivent rien. Une installation de correctifs déjà commencée va à son terme.' }
+        ])
+      },
+      {
+        title: 'Qui peut faire quoi ?',
+        body: table(['Action', 'Qui peut le faire'], [
+          ['Voir les correctifs en attente', 'Propriétaire, administrateur, technicien et lecture seule'],
+          ['Rafraîchir, installer, relancer, annuler', 'Propriétaire, administrateur et technicien'],
+          ['Lire le journal d’audit', 'Propriétaire et administrateur']
+        ], 'Droits sur les correctifs Windows') + prose(`<p>Le ${a('/fonctionnalites/journal-d-audit/', 'journal d’audit')} garde les demandes d’installation, les relances, les annulations et les relevés réussis. Une organisation peut désactiver les paquets et les correctifs : il n’y a alors plus de relevé ni d’installation.</p>`)
+      },
+      {
+        title: 'Quelles sont les limites ?',
+        body: points([
+          { icon: 'i-vpn-key', title: 'Licences acceptées pour vous', text: 'Certains correctifs ont un contrat de licence. L’agent l’accepte au nom de l’organisation qui lance l’installation : lancer l’installation vaut acceptation.' },
+          { icon: 'i-computer', title: 'Windows et poste en ligne', text: 'La fonction ne concerne que Windows. Le relevé et l’installation demandent un poste joignable.' },
+          { icon: 'i-policy', title: 'Pas d’approbation automatique', text: 'Aucune règle par classification ou gravité. Rien ne s’installe sans qu’une personne l’ait demandé.' },
+          { icon: 'i-system-update-alt', title: 'Pas de choix différé', text: 'Dans la console, un déploiement programmé prend tous les correctifs en attente. Il ne se répète pas.' },
+          { icon: 'i-inventory-2', title: 'Pas de vue d’ensemble', text: 'Les correctifs se lisent poste par poste. Il n’y a ni liste des manques du parc, ni rapport de conformité.' },
+          { icon: 'i-history', title: 'Pas de retour arrière', text: 'PALMI ne désinstalle pas un correctif et ne permet pas d’en masquer un.' }
+        ])
+      },
+      {
+        title: 'Et avec les outils de Microsoft ?',
+        body: prose(`<ul>
+<li><strong>Windows Update</strong>, intégré à Windows : il ${a('https://learn.microsoft.com/fr-fr/windows/deployment/update/how-windows-update-works', 'recherche, télécharge et installe les mises à jour')} selon les réglages du poste, et ${a('https://learn.microsoft.com/fr-fr/windows/deployment/update/waas-restart', 'gère les redémarrages')}. Pour un poste ou un petit parc où l’installation automatique convient, il suffit.</li>
+<li><strong>WSUS</strong>, sur un serveur Windows : l’administrateur ${a('https://learn.microsoft.com/fr-fr/windows-server/administration/windows-server-update-services/plan/plan-your-wsus-deployment', 'approuve les mises à jour, classe les ordinateurs en groupes et consulte des rapports')}. Microsoft écrit : « ${a('https://learn.microsoft.com/fr-fr/windows-server/administration/windows-server-update-services/get-started/windows-server-update-services-wsus', 'WSUS est déconseillé et n’ajoute plus de nouvelles fonctionnalités.')} Toutefois, elle continue d’être prise en charge pour les déploiements de production et reçoit des mises à jour de sécurité et de qualité en fonction du cycle de vie du produit. »</li>
+<li><strong>Intune</strong> : il ${a('https://learn.microsoft.com/fr-fr/intune/device-updates/windows/', 'pilote les mises à jour Windows par des stratégies')}, avec des délais de report, des échéances, des approbations et des rapports. Les appareils doivent y être inscrits, avec les licences requises. Si c’est déjà le cas, il couvre des règles que PALMI n’a pas.</li>
+</ul>
+<p>PALMI sert à voir et à lancer les correctifs depuis la console où vous gérez déjà vos postes.</p>`)
       }
-    ]
+    ],
+    faq: [{
+      titre: 'Questions fréquentes',
+      questions: [
+        { q: 'PALMI redémarre-t-il les ordinateurs ?', a: '<p>Non. La console signale qu’un redémarrage est requis. C’est vous qui le décidez. Les réglages Windows du poste peuvent toutefois en prévoir un.</p>' },
+        { q: 'Faut-il un serveur WSUS ?', a: '<p>Non. L’agent interroge la source configurée sur le poste : Windows Update, ou votre serveur WSUS si le poste l’utilise.</p>' },
+        { q: 'Les correctifs de sécurité s’installent-ils tout seuls ?', a: '<p>Pas par PALMI. Il les relève chaque jour, mais c’est une personne qui lance l’installation. Windows Update garde ses propres réglages.</p>' },
+        { q: 'Que se passe-t-il si l’ordinateur est éteint ?', a: '<p>L’installation l’attend jusqu’à son échéance, 7 jours après le début par défaut. Ensuite, l’appareil est marqué hors ligne et peut être relancé.</p>' }
+      ]
+    }]
   },
 
   'fenetres-de-maintenance': {

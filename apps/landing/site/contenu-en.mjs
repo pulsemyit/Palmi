@@ -394,28 +394,78 @@ export const EN = {
   'correctifs-windows': {
     path: '/en/features/windows-updates/',
     crumb: 'Windows updates',
-    title: 'Remote Windows Update patching · PALMI',
-    description: 'List the pending Windows updates of each computer (KB, classification, size), install them now or at the time you choose, with no forced restart.',
+    title: 'Remote Windows patch management · PALMI',
+    description: 'Windows patch management with PALMI: see the pending updates of each computer and install them remotely, with no forced restart.',
     kick: 'Patch',
     h1: 'Windows updates: see what is missing, install when you choose.',
-    lede: 'PALMI lists the pending Windows updates of each computer, with their KB number, classification and size, then installs them now or at the time you choose. Installation is tracked like a deployment, and the device does not restart on its own.',
+    lede: 'Windows patch management in PALMI lists the pending updates of each computer and installs them when you ask. It covers Windows only, and PALMI does not restart a computer on its own.',
     resume: 'Pending updates per computer, installed now or scheduled.',
     body: [
       {
-        title: 'How do you install updates?',
+        title: 'How are pending updates collected?',
         body: points([
-          { icon: 'i-sync', title: 'Refresh the list', text: 'The agent queries Windows Update on the computer; the search can take up to 5 minutes.' },
-          { icon: 'i-check-circle', title: 'Choose the updates', text: 'Select by KB number, classification and size.' },
-          { icon: 'i-system-update-alt', title: 'Install now or later', text: 'Immediate or scheduled installation, within a maintenance window if needed.' },
-          { icon: 'i-policy', title: 'No forced restart', text: 'Some updates need a restart: the console says so, the device does not restart on its own.' }
+          { icon: 'i-sync', title: 'Every day', text: 'PALMI queries the computers it can reach about every 24 hours. A computer that is off is queried when it comes back.' },
+          { icon: 'i-computer', title: 'On demand', text: 'The “Refresh” button runs the search again on an online computer. It can take up to 5 minutes.' },
+          { icon: 'i-system-update-alt', title: 'Windows Update or WSUS', text: 'The agent queries the source configured on the computer. PALMI does not change it.' },
+          { icon: 'i-policy', title: 'Failures shown', text: 'The device page shows the date and reason of a failed search, with the Windows code if there is one.' },
+          { icon: 'i-inventory-2', title: 'Details of each update', text: 'Title, KB number, classification, severity and size, when Windows provides them.' },
+          { icon: 'i-check-circle', title: 'Flags', text: 'The list shows updates already downloaded and those that need a restart. Updates hidden on the computer are not listed.' }
         ])
       },
       {
-        title: 'On which systems?',
-        alt: true,
-        body: prose('<p>Windows only. On Linux, updates go through <a href="/en/features/software-deployment/">.deb or .rpm packages</a> or through <a href="/en/features/scripts/">scripts</a>.</p>')
+        title: 'How do you install updates?',
+        body: table(['From', 'What is installed', 'When'], [
+          ['The page of one device', 'The updates you tick. “Select security” picks the security ones.', 'Now'],
+          ['A new deployment, on devices or a group', 'All pending updates of each device, as of the last search', 'Now or on a chosen date, within a maintenance window if you want']
+        ], 'Two ways to install updates') + prose(`<p>An offline device is waited for, 7 days by default. A ${a('/en/features/maintenance-windows/', 'maintenance window')} controls the start: an installation that has begun runs to the end. A device never searched ends in failure, with nothing installed.</p>`)
+      },
+      {
+        title: 'What do you see after installing?',
+        body: points([
+          { icon: 'i-check-circle', title: 'Result for each update', text: 'The log of each device gives the Windows identifier of the update, success or failure, and the error code.' },
+          { icon: 'i-policy', title: 'Restart flagged', text: 'The agent never restarts the computer. While a pending restart blocks Windows Update, nothing new is installed.' },
+          { icon: 'i-sync', title: 'Retry', text: 'Failed or offline devices are run again without redoing the successes.' },
+          { icon: 'i-history', title: 'Cancel', text: 'Waiting devices receive nothing. An update installation already under way runs to the end.' }
+        ])
+      },
+      {
+        title: 'Who can do what?',
+        body: table(['Action', 'Who can do it'], [
+          ['See the pending updates', 'Owner, administrator, technician and read-only'],
+          ['Refresh, install, retry, cancel', 'Owner, administrator and technician'],
+          ['Read the audit log', 'Owner and administrator']
+        ], 'Rights on Windows updates') + prose(`<p>The ${a('/en/features/audit-log/', 'audit log')} keeps installation requests, retries, cancellations and successful searches. An organization can turn packages and updates off: there is then no search and no installation.</p>`)
+      },
+      {
+        title: 'What are the limits?',
+        body: points([
+          { icon: 'i-vpn-key', title: 'Licences accepted for you', text: 'Some updates come with a licence agreement. The agent accepts it on behalf of the organization that starts the installation: starting it means accepting it.' },
+          { icon: 'i-computer', title: 'Windows, computer online', text: 'The feature covers Windows only. Searching and installing need a computer that can be reached.' },
+          { icon: 'i-policy', title: 'No automatic approval', text: 'No rule by classification or severity. Nothing is installed unless a person asked for it.' },
+          { icon: 'i-system-update-alt', title: 'No pick for later', text: 'In the console, a scheduled deployment takes all pending updates. It does not repeat.' },
+          { icon: 'i-inventory-2', title: 'No fleet-wide view', text: 'Updates are read one computer at a time. There is no list of what the fleet is missing and no compliance report.' },
+          { icon: 'i-history', title: 'No rollback', text: 'PALMI does not uninstall an update and cannot hide one.' }
+        ])
+      },
+      {
+        title: 'What about the Microsoft tools?',
+        body: prose(`<ul>
+<li><strong>Windows Update</strong>, built into Windows: it ${a('https://learn.microsoft.com/en-us/windows/deployment/update/how-windows-update-works', 'searches, downloads and installs updates')} according to the computer’s settings, and ${a('https://learn.microsoft.com/en-us/windows/deployment/update/waas-restart', 'handles restarts')}. For one computer or a small fleet where automatic installation is fine, it is enough.</li>
+<li><strong>WSUS</strong>, on a Windows server: the administrator ${a('https://learn.microsoft.com/en-us/windows-server/administration/windows-server-update-services/plan/plan-your-wsus-deployment', 'approves updates, puts computers in groups and reads reports')}. Microsoft writes: “${a('https://learn.microsoft.com/en-us/windows-server/administration/windows-server-update-services/get-started/windows-server-update-services-wsus', 'WSUS is deprecated and is no longer adding new features.')} However, it continues to be supported for production deployments, and receives security and quality updates as per the product lifecycle.”</li>
+<li><strong>Intune</strong>: it ${a('https://learn.microsoft.com/en-us/intune/device-updates/windows/', 'manages Windows updates through policies')}, with deferrals, deadlines, approvals and reports. Devices must be enrolled in it, with the required licences. If that is already your case, it offers rules that PALMI does not have.</li>
+</ul>
+<p>PALMI lets you see and start updates from the console where you already manage your computers.</p>`)
       }
-    ]
+    ],
+    faq: [{
+      titre: 'Frequently asked questions',
+      questions: [
+        { q: 'Does PALMI restart computers?', a: '<p>No. The console says a restart is required. You decide when. The computer’s own Windows settings may still schedule one.</p>' },
+        { q: 'Do you need a WSUS server?', a: '<p>No. The agent queries the source configured on the computer: Windows Update, or your WSUS server if the computer uses it.</p>' },
+        { q: 'Are security updates installed by themselves?', a: '<p>Not by PALMI. It collects them every day, but a person starts the installation. Windows Update keeps its own settings.</p>' },
+        { q: 'What if the computer is off?', a: '<p>The installation waits for it until it expires, 7 days after the start by default. Then the device is marked offline and can be run again.</p>' }
+      ]
+    }]
   },
 
   'fenetres-de-maintenance': {

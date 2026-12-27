@@ -38,7 +38,7 @@ const STRUCTURE = [
   { key: 'scripts', parent: 'fonctionnalites', icon: 'i-terminal', voisines: ['taches-planifiees', 'terminal-a-distance', 'agents-ia'], voir: ['msp', 'comparatifs'] },
   { key: 'taches-planifiees', parent: 'fonctionnalites', icon: 'i-sync', voisines: ['scripts', 'fenetres-de-maintenance', 'deploiement-logiciels'], voir: ['msp'] },
   { key: 'deploiement-logiciels', parent: 'fonctionnalites', icon: 'i-rocket-launch', voisines: ['correctifs-windows', 'fenetres-de-maintenance', 'inventaire'], voir: ['msp', 'comparatifs'] },
-  { key: 'correctifs-windows', parent: 'fonctionnalites', icon: 'i-system-update-alt', voisines: ['fenetres-de-maintenance', 'deploiement-logiciels', 'journaux-windows'], voir: ['msp', 'comparatifs'] },
+  { key: 'correctifs-windows', parent: 'fonctionnalites', icon: 'i-system-update-alt', voisines: ['fenetres-de-maintenance', 'deploiement-logiciels', 'journaux-windows'], voir: ['msp', 'comparatifs'], maj: '2026-12-27' },
   { key: 'fenetres-de-maintenance', parent: 'fonctionnalites', icon: 'i-policy', voisines: ['correctifs-windows', 'deploiement-logiciels', 'taches-planifiees'], voir: ['msp'] },
   { key: 'journaux-windows', parent: 'fonctionnalites', icon: 'i-receipt-long', voisines: ['correctifs-windows', 'terminal-a-distance', 'journal-d-audit'], voir: ['securite'] },
   { key: 'journal-d-audit', parent: 'fonctionnalites', icon: 'i-history', voisines: ['terminal-a-distance', 'bureau-a-distance', 'scripts'], voir: ['securite', 'msp'] },
