@@ -80,8 +80,8 @@ en sombre. Aucun écran n'a de défilement horizontal à 390 px (`scrollWidth �
 | organisation | `/settings/organization` | bouton « Supprimer l'organisation » |
 
 Hors captures : l'interrupteur « Déconnecter les autres sessions » (Paramètres › Sécurité, modale du mot de
-passe) a maintenant un nom accessible (testé dans `palmi-screen-controls.spec.ts`). Le terminal garde le
-titre « {shell} · {nom} » (#131), déjà corrigé au lot 1.
+passe) avait reçu un nom accessible ; il a disparu depuis, la déconnexion étant imposée (#67, ADR 0043, D1).
+Le terminal garde le titre « {shell} · {nom} » (#131), déjà corrigé au lot 1.
 
 ## Captures avant/après du lot 4 (`captures-avant-lot4/`, `captures-apres-lot4/`)
 

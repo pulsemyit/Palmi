@@ -64,7 +64,7 @@ l'instance) ; le prochain branchement repasse par l'écran de consentement. Un j
 reste valable au plus 5 minutes.
 
 Sont aussi coupés, pour toutes les applications de la personne (jetons, pas les consentements) : mot de
-passe réinitialisé, changé avec « Déconnecter mes autres sessions », mot de passe posé par un
+passe changé ou réinitialisé (toutes les autres sessions sont alors fermées), mot de passe posé par un
 administrateur, compte banni, une ou plusieurs sessions fermées (par la personne ou par un
 administrateur), compte supprimé par un administrateur. Un compte banni n'obtient plus aucun jeton. Se
 déconnecter de la console (« Se déconnecter ») ne coupe **pas** les applications branchées : les retirer

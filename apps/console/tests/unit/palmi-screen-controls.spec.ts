@@ -14,10 +14,6 @@ describe('commandes des écrans PALMI', () => {
     expect(toolbar).toContain('h-11 min-[960px]:h-9')
   })
 
-  it('nomme le réglage de révocation des sessions', () => {
-    expect(source('pages/settings/security.vue')).toContain(':aria-label="$t(\'settings.security.password.revokeOthers\')"')
-  })
-
   it.each([fr, en])('nomme les cibles des actions destructives', (locale) => {
     expect(locale.maintenance.deleteAction).not.toBe(locale.common.delete)
     expect(locale.scheduledTasks.deleteAction).not.toBe(locale.common.delete)

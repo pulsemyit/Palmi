@@ -203,8 +203,9 @@ Décisions du commanditaire du 7 décembre 2026.
   rafraîchissement, codes en attente ; les consentements restent). **`/sign-out` ne coupe pas** : un agent
   branché survit à la fermeture du navigateur, comme le prévoit OIDC Back-Channel Logout 1.0 §2.7 pour un
   jeton `offline_access` ; la connexion reste visible et révocable dans « Mes connexions ». Un changement
-  de mot de passe ne coupe que si la case « Déconnecter mes autres sessions » est cochée : sans elle, la
-  session volée elle-même survit.
+  de mot de passe coupe toujours ces jetons (**révisé le 25 décembre 2026**, ADR 0043, D1) : le serveur ferme
+  d'office les autres sessions du compte. Auparavant, il ne coupait que si la case « Déconnecter mes autres
+  sessions » était cochée.
 - **Usurpation (#95).** Une session d'usurpation (`impersonatedBy`, plugin admin) est refusée sur
   `/oauth2/authorize`, `/oauth2/consent` et `/oauth2/continue` (403 `IMPERSONATION_FORBIDDEN`) : aucun
   accès MCP de 14 jours n'est accordé au nom du membre par l'administrateur.

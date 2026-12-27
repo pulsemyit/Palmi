@@ -351,6 +351,7 @@ CDC exige ce que la maquette ne montre pas ; **C** = la maquette et le CDC se co
 | E11 | C | Marque : « myIT · par Aidalinfo » (connexion) et « par Pulse myIT » (barre latérale), domaine `myit.aidalinfo.fr` ; le nom du produit n'est pas arrêté (§5) et le produit ne dépend pas de Pulse (N7). | Nom du produit dans les fichiers de langue (`app.name`), domaine affiché = hôte réel. |
 | E12 | A | Pastille « N agents en ligne » sur l'écran de connexion **avant authentification** : fuite d'information. | Pastille retirée au lot 3 PALMI ; le panneau n’affiche que l’hôte réel : aucun compte d’agents. |
 | E13 | B | Pas d'écran d'activation de la 2FA (seulement « Reconfigurer ») ni d'état d'erreur sur la connexion. | Activation dans Paramètres › Sécurité ; erreurs affichées sous le formulaire. |
+| E31 | C | « Déconnecter mes autres sessions » : interrupteur de la boîte « Modifier le mot de passe ». | Retiré : le serveur ferme d'office les autres sessions, un texte l'annonce avant l'envoi (décision D1 du commanditaire, 24 décembre 2026, #67, ADR 0043). |
 
 ### 5.3 Périmètre fonctionnel (N1–N10 et lots)
 

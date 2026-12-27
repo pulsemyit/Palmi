@@ -1,7 +1,8 @@
 # ADR 0043 — Révocation des droits sur les requêtes et sessions déjà ouvertes
 
 - **Statut :** proposée. Orientations **décidées par l'humain**, sur ses cartes (D1 à D3) ou relayées par l'agent
-  local du poste (D4 à D6). Le délai à inscrire dans la cible (Q2) reste ouvert. Rien n'est implémenté.
+  local du poste (D4 à D6). Le délai à inscrire dans la cible (Q2) reste ouvert. Seul D1 est
+  implémenté (25 décembre 2026, voir « Ordre de mise en œuvre ») ; le reste ne l'est pas.
 - **Date :** 4 décembre 2026, réécrite le 21 décembre 2026 sur le code 0.17.14, décisions reportées
   et base mise à jour (0.17.20) le 24 décembre 2026
 - **Issue :** #67 (CSPN **CS-02**, épopée #61, décision DEC-03 de
@@ -57,8 +58,7 @@ n'est pilotée que par des appels MCP, soumis à la colonne MCP.
 |---|---|---|---|---|---|
 | Déconnexion | immédiat | J | non coupé (décision, ADR 0018) | J | ≤ 30 min |
 | Révocation de ses sessions | immédiat | J | rafraîchissement immédiat, accès J | J | ≤ 30 min |
-| Changement de mot de passe, case cochée (défaut) | immédiat | J | rafraîchissement immédiat, accès J | J | ≤ 30 min |
-| Changement de mot de passe, **case décochée** | **autres sessions conservées** | non révoqué | non révoqué | non révoqué | non révoqué |
+| Changement de mot de passe (D1 : autres sessions fermées d'office, sans choix) | immédiat | J | rafraîchissement immédiat, accès J | J | sans objet : refusé (409) tant qu'une session est ouverte (#105) |
 | Réinitialisation du mot de passe | immédiat | J | rafraîchissement immédiat, accès J | J | ≤ 30 min |
 | Bannissement, suppression du compte, révocation par un administrateur | immédiat | J | rafraîchissement immédiat, accès J | J | ≤ 30 min |
 | Retrait d'un membre | immédiat | J | J | J | ≤ 30 min |
@@ -97,7 +97,7 @@ Transmises par le pilote le 24 décembre 2026. Extraits des réponses entre guil
 
 | Point | Décision de l'humain | Effet sur les textes antérieurs |
 |---|---|---|
-| D1 — Autres sessions au changement de mot de passe | « Oui, d'office : la case disparaît » | Confirme Q5. Remplace le choix laissé à la personne (ADR 0018, #85), à réviser avec le code. |
+| D1 — Autres sessions au changement de mot de passe | « Oui, d'office : la case disparaît » | Confirme Q5. Remplace le choix laissé à la personne (ADR 0018, #85, révisé le 25 décembre 2026 avec le code). |
 | D2 — Retrait d'un client IA | « Client IA retiré : on n'y touche pas » (actions déjà validées) | Maintient l'ADR 0022. |
 | D3 — rmm-server injoignable | « Accepter et rejouer les gestes de sécurité ; refuser seulement retrait de membre et rétrogradation » | Remplace Q6, qui n'exceptait que le bannissement. |
 
@@ -163,7 +163,8 @@ sinon seule la borne `J` s'applique.
 
 ## Test réel
 
-Aucun à ce stade. À produire :
+D1 : `apps/console/tests/integration/mcp-oauth.spec.ts` (« #67 (D1) ») sur Better Auth et PostgreSQL réels, et
+`tests/component/password-change.spec.ts` pour l'écran. Pour les autres étapes, aucun à ce stade. À produire :
 
 - **Sève :** chaque ligne de la matrice avec jeton déjà émis, jeton neuf et rafraîchissement ; courses à
   l'ouverture, au renouvellement et à la reconnexion ; autre compte et autre organisation non touchés ;
@@ -190,5 +191,13 @@ mesure de la recette Windows.
 5. **Recette Windows avec mesure**, puis délai soumis au commanditaire.
 6. **Dossier CSPN** : cible (FS-02), R-04, RES-08, TEST-13 et TEST-18, DEC-03, manifeste.
 
-D1 ne dépend pas de rmm-server et peut être livré seul, avant les autres étapes. rmm-server se déploie avant la
+D1 ne dépend pas de rmm-server et a été livré seul, avant les autres étapes. rmm-server se déploie avant la
 console, qui appelle sa route.
+
+**D1, livré le 25 décembre 2026 (console seule).** `/change-password` impose `revokeOtherSessions` côté serveur
+(`apps/console/server/lib/auth.ts`, `guard`), quelle que soit la valeur envoyée par le client, absente comprise.
+Toutes les sessions du compte sont supprimées ; l'appelant en reçoit une neuve, dans la même organisation active.
+Les accès OAuth (MCP) de la personne sont coupés comme pour ses autres révocations, et l'entrée d'audit
+`user.password.change` réussie porte `otherSessionsRevoked`. L'écran n'a plus de case : un texte annonce la
+fermeture avant l'envoi. Restent bornés par `J`, comme le dit la matrice : les jetons d'API et MCP déjà émis, et les
+terminaux, bureaux et transferts déjà ouverts (étapes 1 à 3).

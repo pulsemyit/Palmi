@@ -98,7 +98,7 @@ beforeAll(async () => {
   server = (request) => (new URL(request.url).pathname.startsWith('/api/auth/') ? auth.handler(request) : web(request))
 
   const ctx = await auth.$context
-  for (const key of ['alice', 'bob', 'carol', 'dave', 'erin', 'frank', 'gina', 'hugo', 'ines', 'jules', 'kim', 'lena', 'admin']) {
+  for (const key of ['alice', 'bob', 'carol', 'dave', 'erin', 'frank', 'gina', 'hugo', 'ines', 'jules', 'kim', 'lena', 'mona', 'nils', 'omar', 'paula', 'quentin', 'admin']) {
     const created = await ctx.internalAdapter.createUser({ email: email(key), name: `${key} ${RUN}`, emailVerified: true, role: key === 'admin' ? 'admin' : 'user' }, { method: 'admin' })
     await ctx.internalAdapter.linkAccount({ userId: created.id, providerId: 'credential', accountId: created.id, password: await ctx.password.hash(PASSWORD) })
     users[key] = created.id
@@ -691,6 +691,73 @@ describe('#85 : révocation des sessions par la personne', () => {
     expect((await kim.post('/sign-out')).status).toBe(200)
     const res = await refresh(clientId, tokens.refresh_token as string)
     expect(res.status, JSON.stringify(res.json)).toBe(200)
+  })
+})
+
+// Décision D1 (ADR 0043) : le serveur impose la déconnexion des autres sessions, quoi qu'envoie le client.
+describe('#67 (D1) : changer son mot de passe ferme les autres sessions, sans choix', () => {
+  const NEXT = `${PASSWORD}-suivant`
+  const openAs = async (client: Client) => (await client.get('/get-session')).json?.user?.id ?? null
+  const sessionsOf = async (key: string) => (await pool.query(`select 1 from "session" where "userId" = $1`, [users[key]])).rowCount
+  const lastChange = (key: string) => audit.entries.filter((e) => e.action === 'user.password.change' && e.actor.userId === users[key]).at(-1)
+
+  for (const [label, key, sent] of [
+    ['champ absent', 'mona', {}],
+    ['revokeOtherSessions: false', 'nils', { revokeOtherSessions: false }],
+  ] as const) {
+    it(`${label} : autre session et accès MCP coupés, session courante gardée, autre compte intact, audit`, async () => {
+      const clientId = await registerClient()
+      const other = await signedIn(key)
+      const tokens = await authorizeAndExchange(other, clientId)
+      const current = await signedIn(key)
+      const stranger = await signedIn('omar')
+      const strangerTokens = await authorizeAndExchange(stranger, clientId)
+      const strangerSessions = await sessionsOf('omar')
+
+      const changed = await current.post('/change-password', { currentPassword: PASSWORD, newPassword: NEXT, ...sent })
+      expect(changed.status, JSON.stringify(changed.json)).toBe(200)
+
+      expect(await openAs(other), 'autre session').toBeNull()
+      expect((await other.get('/token')).status).toBe(401)
+      expect(await openAs(current), 'session courante').toBe(users[key])
+      expect((await current.get('/token')).status).toBe(200)
+      expect(await sessionsOf(key)).toBe(1)
+      expect((await refresh(clientId, tokens.refresh_token as string)).status, 'rafraîchissement MCP').toBeGreaterThanOrEqual(400)
+
+      expect(await openAs(stranger), 'autre compte').toBe(users.omar)
+      expect(await sessionsOf('omar')).toBe(strangerSessions)
+      expect((await refresh(clientId, strangerTokens.refresh_token as string)).status).toBe(200)
+
+      expect(lastChange(key)).toMatchObject({ result: 'success', target: { type: 'user', id: users[key] }, details: { otherSessionsRevoked: 'true' } })
+    })
+  }
+
+  it('mot de passe actuel faux : rien n’est fermé, l’échec audité n’annonce aucune déconnexion', async () => {
+    const clientId = await registerClient()
+    const other = await signedIn('paula')
+    const tokens = await authorizeAndExchange(other, clientId)
+    const current = await signedIn('paula')
+    expect((await current.post('/change-password', { currentPassword: `${PASSWORD}-faux`, newPassword: NEXT })).status).toBe(400)
+    expect([await openAs(other), await openAs(current)]).toEqual([users.paula, users.paula])
+    expect((await refresh(clientId, tokens.refresh_token as string)).status).toBe(200)
+    expect(lastChange('paula')?.result).toBe('failure')
+    expect(lastChange('paula')?.details).not.toHaveProperty('otherSessionsRevoked')
+  })
+
+  it('l’organisation active de la session courante est gardée, sauf si la personne n’en est plus membre', async () => {
+    const create = async (slug: string) => (await auth.api.createOrganization({ body: { name: `MCP ${slug} ${RUN}`, slug: `mcp-${slug}-${RUN}`, userId: users.quentin, metadata: { rmm: { kind: 'client' } } } }))?.id as string
+    orgs.q1 = await create('q1')
+    orgs.q2 = await create('q2')
+    const quentin = await signedIn('quentin')
+    const activeOf = async () => (await quentin.get('/get-session')).json?.session?.activeOrganizationId
+    expect(await activeOf()).toBe(orgs.q1) // la première, à la connexion
+    expect((await quentin.post('/organization/set-active', { organizationId: orgs.q2 })).status).toBe(200)
+    expect((await quentin.post('/change-password', { currentPassword: PASSWORD, newPassword: NEXT, revokeOtherSessions: true })).status).toBe(200)
+    expect(await activeOf()).toBe(orgs.q2)
+
+    await pool.query(`delete from "member" where "organizationId" = $1 and "userId" = $2`, [orgs.q2, users.quentin])
+    expect((await quentin.post('/change-password', { currentPassword: NEXT, newPassword: PASSWORD })).status).toBe(200)
+    expect(await activeOf()).toBe(orgs.q1)
   })
 })
 

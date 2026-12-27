@@ -588,7 +588,7 @@
         "change": "Change",
         "modalTitle": "Change password",
         "current": "Current password",
-        "revokeOthers": "Sign out my other sessions",
+        "otherSessions": "Your other sessions will be closed. This one stays open.",
         "submit": "Change",
         "changed": "Password changed",
         "strength": "Strength: {level}",

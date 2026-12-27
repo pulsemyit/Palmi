@@ -334,16 +334,15 @@ export function isBanned(user: { banned?: unknown; banExpires?: unknown }): bool
  * Actions après lesquelles TOUS les accès OAuth (MCP) d'un compte sont coupés : un jeton de
  * rafraîchissement (`offline_access`) n'est pas lié à la session et survivrait sinon au changement de
  * mot de passe, au bannissement ou à la révocation des sessions (issue #85). Valeur : où lire le compte
- * visé. `session-if-others` : changement de mot de passe, seulement si la personne déconnecte aussi ses
- * autres sessions (case de l'écran). `session-token` : compte de la session désignée, lu AVANT.
+ * visé. `session-token` : compte de la session désignée, lu AVANT.
  *
  * `/sign-out` n'y est pas, par décision (ADR 0018, 2026-12-07) : un agent branché survit à la fermeture
  * du navigateur, comme le prévoit OIDC Back-Channel Logout 1.0 §2.7 pour `offline_access`. La connexion
  * reste visible et révocable dans « Mes connexions ».
  */
-const OAUTH_REVOKING_PATHS: Record<string, 'body.userId' | 'session' | 'session-if-others' | 'session-token' | 'reset-token'> = {
+const OAUTH_REVOKING_PATHS: Record<string, 'body.userId' | 'session' | 'session-token' | 'reset-token'> = {
   '/reset-password': 'reset-token',
-  '/change-password': 'session-if-others',
+  '/change-password': 'session',
   '/revoke-session': 'session',
   '/revoke-sessions': 'session',
   '/revoke-other-sessions': 'session',
@@ -808,6 +807,9 @@ export function buildAuthOptions(deps: AuthDeps) {
       }
     }
     await guardLastActiveOwner(ctx, body)
+    // Changement de mot de passe : les autres sessions du compte tombent toujours, quoi qu'envoie le client
+    // (décision D1, ADR 0043). Better Auth les ferme et en ouvre une neuve pour l'appelant.
+    if (ctx.path === '/change-password') return { context: { body: { ...body, revokeOtherSessions: true } } }
     return undefined
   }
 
@@ -913,9 +915,7 @@ export function buildAuthOptions(deps: AuthDeps) {
   }
 
   /**
-   * Coupe les accès OAuth du compte visé après une action RÉUSSIE de `OAUTH_REVOKING_PATHS`. Un changement
-   * de mot de passe ne coupe que si l'utilisateur déconnecte aussi ses autres sessions : sans la case, la
-   * session volée elle-même survit, et les accès MCP avec elle (même règle). Un échec de
+   * Coupe les accès OAuth du compte visé après une action RÉUSSIE de `OAUTH_REVOKING_PATHS`. Un échec de
    * suppression est journalisé et remonte : l'action a eu lieu, mais l'appelant doit le voir.
    */
   async function revokeOAuthAfter(ctx: HookCtx, returned: unknown) {
@@ -933,7 +933,7 @@ export function buildAuthOptions(deps: AuthDeps) {
     if (where === 'body.userId') userId = text(body.userId)
     else if (where === 'reset-token') userId = resetUser ?? null
     else if (where === 'session-token') userId = sessionUser ?? null
-    else if (where === 'session' || body.revokeOtherSessions === true) userId = (await sessionOf(ctx))?.user.id ?? null
+    else userId = (await sessionOf(ctx))?.user.id ?? null
     if (!userId) return
     try {
       await revokeOAuthTokensOfUser(pool, userId)
@@ -1107,10 +1107,13 @@ export function buildAuthOptions(deps: AuthDeps) {
           // Toute session porte une organisation active dès la connexion (le jeton de la couture en
           // dépend, C1) : la première organisation dont l'utilisateur est membre.
           // Une appartenance désactivée n'est jamais choisie ; si toutes le sont, la connexion est refusée
-          // (issue #315).
-          before: async (session) => {
-            const current = (session as { activeOrganizationId?: string | null }).activeOrganizationId
-            if (current && !(await isMembershipDisabled(pool, session.userId, current))) return { data: session }
+          // (issue #315). La session neuve d'un changement de mot de passe garde celle de la session qu'elle remplace,
+          // si la personne en est toujours membre.
+          before: async (session, ctx) => {
+            const replaced = ctx?.path === '/change-password' ? activeOrganizationOf(ctx.context.session as unknown as SessionLike | null) : null
+            const kept = replaced && (await memberRole(pool, session.userId, replaced)) ? replaced : null
+            const current = (session as { activeOrganizationId?: string | null }).activeOrganizationId ?? kept
+            if (current && !(await isMembershipDisabled(pool, session.userId, current))) return { data: { ...session, activeOrganizationId: current } }
             const first = await firstOrganization(pool, session.userId)
             if (first.disabled) {
               // L'administrateur de l'instance garde son accès à l'instance : un propriétaire d'organisation ne

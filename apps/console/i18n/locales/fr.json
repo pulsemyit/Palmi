@@ -588,7 +588,7 @@
         "change": "Modifier",
         "modalTitle": "Modifier le mot de passe",
         "current": "Mot de passe actuel",
-        "revokeOthers": "Déconnecter mes autres sessions",
+        "otherSessions": "Vos autres sessions seront fermées. Celle-ci reste ouverte.",
         "submit": "Modifier",
         "changed": "Mot de passe modifié",
         "strength": "Robustesse : {level}",

@@ -444,7 +444,7 @@ describe('#105 : session de dépannage visuel d’un agent IA, la console de la 
     }
     expect(wrong).toEqual([])
     expect(refused.length, 'routes éprouvées').toBeGreaterThanOrEqual(30)
-    for (const route of ['/organization/invite-member', '/organization/update-member-role', '/organization/remove-member', '/organization/update', '/admin/set-role', '/admin/impersonate-user', '/two-factor/disable', '/two-factor/get-totp-uri', '/update-user', '/oauth2/consent', '/oauth2/authorize']) {
+    for (const route of ['/organization/invite-member', '/organization/update-member-role', '/organization/remove-member', '/organization/update', '/admin/set-role', '/admin/impersonate-user', '/two-factor/disable', '/two-factor/get-totp-uri', '/update-user', '/change-password', '/oauth2/consent', '/oauth2/authorize']) {
       expect(refused.map((r) => r.path), route).toContain(route)
     }
 

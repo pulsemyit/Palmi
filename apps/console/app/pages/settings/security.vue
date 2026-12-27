@@ -23,7 +23,7 @@ function done(key: string) {
 
 // Mot de passe (boîte « Modifier le mot de passe » de la maquette).
 const pwdOpen = ref(false)
-const pwd = reactive({ current: '', next: '', confirm: '', revokeOthers: true })
+const pwd = reactive({ current: '', next: '', confirm: '' })
 const pwdError = ref<string | null>(null)
 const pwdPending = ref(false)
 const strength = computed(() => {
@@ -33,7 +33,7 @@ const strength = computed(() => {
 const pwdValid = computed(() => !!pwd.current && pwd.next.length >= 12 && strength.value >= 3 && pwd.next === pwd.confirm)
 
 function openPassword() {
-  Object.assign(pwd, { current: '', next: '', confirm: '', revokeOthers: true })
+  Object.assign(pwd, { current: '', next: '', confirm: '' })
   pwdError.value = null
   pwdOpen.value = true
 }
@@ -43,7 +43,8 @@ async function changePassword() {
   pwdPending.value = true
   pwdError.value = null
   try {
-    const { error } = await authClient.changePassword({ currentPassword: pwd.current, newPassword: pwd.next, revokeOtherSessions: pwd.revokeOthers })
+    // Le serveur ferme d'office les autres sessions du compte (ADR 0043, D1) : rien à demander ici.
+    const { error } = await authClient.changePassword({ currentPassword: pwd.current, newPassword: pwd.next })
     if (error) {
       pwdError.value = t(authErrorKey(error))
       return
@@ -205,10 +206,7 @@ function downloadCodes() {
         <input v-model="pwd.confirm" type="password" autocomplete="new-password" class="rmm-input">
         <span v-if="pwd.confirm && pwd.confirm !== pwd.next" class="text-small text-(--err)">{{ $t('auth.reset.mismatch') }}</span>
       </label>
-      <label class="flex items-center gap-4 cursor-pointer">
-        <span class="flex-1 rmm-label">{{ $t('settings.security.password.revokeOthers') }}</span>
-        <USwitch v-model="pwd.revokeOthers" :aria-label="$t('settings.security.password.revokeOthers')" />
-      </label>
+      <p class="m-0 flex gap-2 text-ui text-(--text-2)" data-test="password-other-sessions"><RmmIcon name="info" :size="18" />{{ $t('settings.security.password.otherSessions') }}</p>
       <FormError :message="pwdError" />
     </RmmModal>
 

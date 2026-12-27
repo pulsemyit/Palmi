@@ -111,7 +111,8 @@ export function describeAuthAction(path: string, body: Body, returned: unknown):
     case '/two-factor/disable':
       return { action: path === '/two-factor/enable' ? 'user.two-factor.enable' : 'user.two-factor.disable', targetType: 'user', targetId: null, organizationId: null, details: {} }
     case '/change-password':
-      return { action: 'user.password.change', targetType: 'user', targetId: null, organizationId: null, details: {} }
+      // Réussi, il ferme toujours les autres sessions du compte (auth.ts, `guard` ; ADR 0043, D1).
+      return { action: 'user.password.change', targetType: 'user', targetId: null, organizationId: null, details: returned === undefined ? {} : { otherSessionsRevoked: 'true' } }
     case '/reset-password':
       return { action: 'user.password.reset', targetType: 'user', targetId: null, organizationId: null, details: {} }
     // Serveur d'autorisation du MCP (spec MCP §4.1) : inscription dynamique d'un client (sans session :
