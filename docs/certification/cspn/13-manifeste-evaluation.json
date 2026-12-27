@@ -78,8 +78,8 @@
     },
     {
       "path": "docs/certification/cspn/04-mecanismes-cryptographiques.md",
-      "sha256": "63b2cbd9daadb91ddbd2c5b15b3b2880882f3c9703260a300021c845a9f3ee27",
-      "bytes": 44224,
+      "sha256": "5ca1611151cf6fde6223e42427cc5d0b66a0f0ecd41f32cebc12d87a4543fdc7",
+      "bytes": 44311,
       "status": "draft_not_approved"
     },
     {
@@ -174,8 +174,8 @@
     },
     {
       "path": "docs/certification/cspn/README.md",
-      "sha256": "4f2908b71dc0ccf3794fe3702446eef0c1988290c848f04563975b49dd144a67",
-      "bytes": 10672,
+      "sha256": "313a5ff9aeca348287e642af5e2bc864d303a583013f06fa8e9185c37cc5f889",
+      "bytes": 10928,
       "status": "draft_not_approved"
     },
     {

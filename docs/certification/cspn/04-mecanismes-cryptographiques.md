@@ -189,7 +189,8 @@ fixture Rust.
   dépend entièrement de l'aléa de ce secret** : un secret choisi à la main sort des hypothèses.
 - Les clés JWKS ont une politique de rotation, livrée depuis la 0.17.22 (§ 11). `BETTER_AUTH_SECRET` n'a pas
   d'échéance : son changement suit une [procédure](../../exploitation/cles-de-jetons.md), sans outil de
-  rechiffrement. L'authentification est suivie par [#68](https://github.com/pulsemyit/Palmi/issues/68).
+  rechiffrement. L'authentification est suivie par [#68](https://github.com/pulsemyit/Palmi/issues/68) ;
+  le relevé des paramètres CR-10 et CR-15 est dans la note 18, en accès restreint.
 - **Réserve.** La mise en œuvre du paquet amont reste à instruire par la relecture spécialisée. Ce tableau décrit des
   paramètres, il ne vaut pas revue de la bibliothèque.
 
