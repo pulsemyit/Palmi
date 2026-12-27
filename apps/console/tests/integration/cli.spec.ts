@@ -5,7 +5,7 @@
 // aucun mot de passe en argument ni dans un fichier lisible par d'autres (3, S11), reprise d'une
 // organisation verrouillée par sa liste d'IP, auditée (E8), jeton d'enrôlement réellement utilisable.
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -300,6 +300,26 @@ describe('secrets (critère 3, S11)', () => {
     expect(run.err.join('\n')).toContain('existe déjà')
     expect(readFileSync(file, 'utf8')).toBe('déjà là\n')
     expect(await userExists(email)).toBe(false)
+  })
+})
+
+describe('nom d’un compte : même règle que la console', () => {
+  it('admin create et org add-member : refusé avant toute création, sans fichier de mot de passe', async () => {
+    const email = `nom-${RUN}@amorcage.test`
+    const file = join(dir, 'mdp-nom')
+    for (const name of ['x'.repeat(101), 'Alix\nEssai', 'Alix \u202Eissa', '\u200B']) {
+      for (const command of [['admin', 'create'], ['org', 'add-member', '--org', CLIENT_SLUG, '--role', 'viewer']]) {
+        const run = await cli([...command, '--email', email, '--name', name, '--generate-password', file])
+        expect([run.code, await userExists(email), existsSync(file)], `${command.join(' ')} ${JSON.stringify(name)}`).toEqual([1, false, false])
+        expect(run.err.join('\n')).toContain('--name : 1 à 100 caractères attendus')
+      }
+    }
+    // Un nom vide n'est pas un nom absent : il ne crée pas un compte sans nom.
+    expect((await cli(['org', 'add-member', '--org', CLIENT_SLUG, '--role', 'viewer', '--email', email, '--name', '', '--generate-password', file])).code).toBe(1)
+    expect(await userExists(email)).toBe(false)
+    const ok = await cli(['admin', 'create', '--email', email, '--name', ` ${'x'.repeat(100)} `, '--generate-password', file])
+    expect(ok.code, ok.err.join('\n')).toBe(0)
+    expect((await pool.query(`select "name" from "user" where "email" = $1`, [email])).rows).toEqual([{ name: 'x'.repeat(100) }])
   })
 })
 

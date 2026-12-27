@@ -4,7 +4,8 @@
 // - sans jeton : une adresse, à laquelle un lien est envoyé ;
 // - avec le jeton du lien (`#jeton=…`) : la personne choisit son nom et son mot de passe, le compte est créé et
 //   la session s'ouvre. L'écran de démarrage lui demande ensuite son organisation et ses accords.
-import { PERSON_NAME_MAX, SIGNUP_RESEND_SECONDS, signupLinkToken, type SignupInfo } from '#shared/signup'
+import { PERSON_NAME_MAX } from '#shared/person-name'
+import { SIGNUP_RESEND_SECONDS, signupLinkToken, type SignupInfo } from '#shared/signup'
 
 import { solveAltcha, type AltchaChallenge } from '~/utils/altcha-solver'
 import { authClient } from '~/utils/auth-client'

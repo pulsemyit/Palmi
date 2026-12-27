@@ -11,6 +11,7 @@ import { extname } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 
 import { isOrgRole, type OrgRole } from '../../../shared/access'
+import { checkPersonName, PERSON_NAME_MAX } from '../../../shared/person-name'
 import type { SecretSource } from './secrets'
 
 export class ConfigFileError extends Error {
@@ -101,6 +102,13 @@ export function parseEmail(value: string, where: string): string {
   return email
 }
 
+/** Nom d'un compte : même règle que la console. */
+export function parsePersonName(value: unknown, where: string): string {
+  const checked = checkPersonName(value)
+  if (checked.problem) throw new ConfigFileError(`${where} : 1 à ${PERSON_NAME_MAX} caractères attendus, sans retour à la ligne ni caractère de contrôle ou d'inversion du sens`)
+  return checked.name
+}
+
 export function parseSlug(value: string, where: string): string {
   if (!SLUG.test(value) || value.length > 63) throw new ConfigFileError(`${where} : identifiant court invalide « ${value} » (minuscules, chiffres et tirets, 63 caractères au plus)`)
   return value
@@ -129,7 +137,7 @@ function parseUser(value: unknown, where: string): UserSpec {
   if (!isObj(value)) throw new ConfigFileError(`${where} : objet attendu`)
   return {
     email: parseEmail(text(value, 'email', where, 254), `${where}.email`),
-    name: text(value, 'name', where),
+    name: parsePersonName(value.name, `${where}.name`),
     password: parseSecretSource(value.password, `${where}.password`),
   }
 }

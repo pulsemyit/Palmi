@@ -45,6 +45,7 @@ import { onboardingSchemaPlugin } from './onboarding/schema'
 import { sendPublicMail, type PublicMailGate } from './signup/mail-limit'
 import { signupSchemaPlugin } from './signup/schema'
 import { createAiAccessReader, createAiSessionReader, createOrgRemnantsReader, createRmmOrgIpAllowlist, type AiAccessReader, type AiSessionReader, type OrgRemnantsReader } from './rmm-schema'
+import { checkedUserWrite } from './user-write'
 
 // Courriels chargés à l'envoi, jamais avec ce module : `db:migrate` l'importe, et les fichiers qu'il lit
 // entrent dans l'empreinte de toutes les étapes de la CI (#358, tests/unit/migrate-imports.spec.ts).
@@ -1117,7 +1118,8 @@ export function buildAuthOptions(deps: AuthDeps) {
         create: {
           // Un compte créé depuis une invitation : la clé du lien, reçue par courriel à cette adresse,
           // vaut vérification de l'adresse (revérifiée ici, pas seulement dans la garde).
-          before: async (user, ctx) => {
+          before: async (submitted, ctx) => {
+            const user = checkedUserWrite(submitted)
             const input = (ctx?.body as Record<string, unknown> | undefined) ?? {}
             const invitationId = text(input.invitationId)
             if (ctx?.path === '/sign-up/email' && invitationId && (await isValidSignUpInvitation(pool, config.secret, invitationId, input.invitationKey, user.email))) {
@@ -1126,6 +1128,7 @@ export function buildAuthOptions(deps: AuthDeps) {
             return { data: user }
           },
         },
+        update: { before: async (user) => ({ data: checkedUserWrite(user) }) },
       },
       session: {
         create: {

@@ -44,6 +44,8 @@ describe('fichier d’amorçage', () => {
     ['deux sources sur stdin', (c: any) => (c.organizations[0].members = [{ email: 'b@example.com', name: 'B', role: 'viewer', password: { from: 'stdin' } }]), 'une seule source'],
     ['rôle inconnu', (c: any) => (c.organizations[0].members = [{ email: 'b@example.com', name: 'B', role: 'root' }]), 'owner, admin, technician ou viewer'],
     ['slug invalide', (c: any) => (c.organizations[0].slug = 'Interne Été'), 'identifiant court invalide'],
+    ['nom de 101 caractères', (c: any) => (c.admin.name = 'x'.repeat(101)), 'admin.name : 1 à 100 caractères attendus'],
+    ['nom de membre avec inversion du sens', (c: any) => (c.organizations[0].members = [{ email: 'b@example.com', name: 'B \u202Ea', role: 'viewer' }]), 'organizations[0].members[0].name'],
     ['même fichier de sortie deux fois', (c: any) => (c.admin.password = { from: 'generate', path: '/amorcage/jeton' }), 'désigné deux fois'],
   ])('refuse : %s', (_name, mutate, message) => {
     const config = base()

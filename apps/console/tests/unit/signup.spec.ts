@@ -107,7 +107,7 @@ describe('validation des formulaires', () => {
   it('compte : nom et mot de passe', () => {
     const account = { name: ' Anne-Marie D’Été ', password: 'Un-Mot-De-Passe-42!' }
     expect(parseSignupAccount(account)).toEqual({ name: 'Anne-Marie D’Été', password: account.password })
-    for (const name of [undefined, '', 'x'.repeat(101), 'Voir https://exemple.test', 'a\nb']) expect(refusal(() => parseSignupAccount({ ...account, name })), String(name)).toEqual(['SIGN_UP_INVALID', 'name'])
+    for (const name of [undefined, null, 42, '', '\u200B', 'x'.repeat(101), 'Voir https://exemple.test', 'a\nb', 'Alix \u202Eissa']) expect(refusal(() => parseSignupAccount({ ...account, name })), String(name)).toEqual(['SIGN_UP_INVALID', 'name'])
     for (const password of [undefined, 'court', 'x'.repeat(129)]) expect(refusal(() => parseSignupAccount({ ...account, password }))).toEqual(['SIGN_UP_INVALID', 'password'])
   })
   const organization = { organizationName: ' Cabinet Été & Fils ', country: 'FR', consents: { terms: true, privacy: true } }

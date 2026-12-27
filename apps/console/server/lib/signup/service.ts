@@ -20,7 +20,8 @@ import type { Pool, PoolClient } from 'pg'
 
 import { CREATOR_ROLE } from '../../../shared/access'
 import { COUNTRY_CODES } from '../../../shared/foreign-company'
-import { isSelfServiceOrganization, LEGAL_DOCUMENTS, ORGANIZATION_NAME_MAX, PERSON_NAME_MAX, SELF_SERVICE_ORIGIN, SIGNUP_CONSENTS, SIGNUP_LINK_HOURS, signupLinkPath } from '../../../shared/signup'
+import { checkPersonName } from '../../../shared/person-name'
+import { isSelfServiceOrganization, LEGAL_DOCUMENTS, ORGANIZATION_NAME_MAX, SELF_SERVICE_ORIGIN, SIGNUP_CONSENTS, SIGNUP_LINK_HOURS, signupLinkPath } from '../../../shared/signup'
 import type { AuditSink } from '../audit'
 import { signupExistingMail, signupMail, type MailLocale } from '../mail-templates'
 import type { Mailer } from '../mailer'
@@ -102,6 +103,7 @@ const CAPACITY_LOCK_KEY = 0x524d5355 // « RMSU »
 /** Bornes de Better Auth (auth.ts). */
 const PASSWORD_MIN = 12
 const PASSWORD_MAX = 128
+/** En plus de la règle commune (shared/person-name.ts) : une adresse web ou une balise n'est pas un nom ici. */
 const PERSON_NAME = /^[\p{L}\p{M}'’ .-]+$/u
 const EMAIL = /^[^\s@<>"',;()[\]\\]{1,64}@([^\s@<>"',;()[\]\\]+\.[^\s@<>"',;()[\]\\]{2,})$/
 const CONTROL = /\p{Cc}/u
@@ -134,11 +136,11 @@ export function parseSignupEmail(body: Record<string, unknown>, config: SignupCo
 
 /** Étape 2 : le nom et le mot de passe de la personne. */
 export function parseSignupAccount(body: Record<string, unknown>): { name: string; password: string } {
-  const name = field(body, 'name', PERSON_NAME_MAX)
-  if (!PERSON_NAME.test(name)) throw new SignupError('SIGN_UP_INVALID', 'Invalid field: name', 'name')
+  const checked = checkPersonName(body.name)
+  if (checked.problem || !PERSON_NAME.test(checked.name)) throw new SignupError('SIGN_UP_INVALID', 'Invalid field: name', 'name')
   const password = body.password
   if (typeof password !== 'string' || password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) throw new SignupError('SIGN_UP_INVALID', 'Invalid field: password', 'password')
-  return { name, password }
+  return { name: checked.name, password }
 }
 
 /** Étape 3 : l'organisation et les accords. */

@@ -367,7 +367,6 @@
       "emailInvalid": "Incomplete email address: check it (e.g. first.last{'@'}company.com).",
       "passwordRequired": "Enter your password.",
       "confirmRequired": "Enter the password again.",
-      "nameRequired": "Enter your name.",
       "codeRequired": "Enter the 6-digit code.",
       "codeFormat": "The code has 6 digits.",
       "backupRequired": "Enter a backup code."
@@ -668,6 +667,10 @@
     "PASSWORD_TOO_SHORT": "The password must be at least 12 characters long.",
     "PASSWORD_TOO_LONG": "The password is too long.",
     "PASSWORD_UNCHANGED": "Choose a password different from your current one.",
+    "PERSON_NAME_REQUIRED": "Enter your name.",
+    "PERSON_NAME_TOO_LONG": "The name must be 100 characters or fewer.",
+    "PERSON_NAME_INVALID": "The name contains a character that is not allowed, such as a line break or an invisible character.",
+    "PROFILE_IMAGE_REFUSED": "Profile pictures are not supported.",
     "INVALID_TOKEN": "This link is no longer valid.",
     "USER_ALREADY_EXISTS": "An account already exists for this address.",
     "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL": "An account already exists for this address.",

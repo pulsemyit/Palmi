@@ -20,7 +20,7 @@ import { cancelContractEnd, ContractError, endContract, listContracts, loadReten
 import { createDataPool, createPool, dataDatabaseUrl } from '../db'
 import { createMemoryMailer } from '../mailer'
 import { createRmmAuditSink } from '../rmm-schema'
-import { CONSENT_MODES, ConfigFileError, loadBootstrapSpec, parseEmail, parseSlug, type ConsentMode, type UserSpec } from './bootstrap-config'
+import { CONSENT_MODES, ConfigFileError, loadBootstrapSpec, parseEmail, parsePersonName, parseSlug, type ConsentMode, type UserSpec } from './bootstrap-config'
 import {
   addIpEntry,
   clearIpEntries,
@@ -156,9 +156,9 @@ function passwordSource(values: Values): SecretSource | null {
 
 function userSpec(values: Values, command: string, requireName: boolean): UserSpec {
   const email = parseEmail(need(values, 'email', command), '--email')
-  const name = values.name?.trim()
-  if (requireName && !name) throw new UsageError(`${command} : --name est obligatoire`)
-  return { email, name: name ?? email, password: passwordSource(values) }
+  if (requireName && !values.name?.trim()) throw new UsageError(`${command} : --name est obligatoire`)
+  const name = values.name === undefined ? email : parsePersonName(values.name, '--name')
+  return { email, name, password: passwordSource(values) }
 }
 
 function requireReason(values: Values, command: string): string {

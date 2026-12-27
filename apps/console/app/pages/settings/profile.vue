@@ -2,6 +2,7 @@
 // Paramètres › Profil : nom, adresse (lecture seule), et préférences (langue, thème) de la maquette.
 import { authClient } from '~/utils/auth-client'
 import { authErrorKey } from '~/utils/auth-errors'
+import { focusFirstInvalid, personNameProblem } from '~/utils/auth-validation'
 
 const { t } = useI18n()
 const { language } = useLanguage()
@@ -20,6 +21,10 @@ const pending = ref(false)
 // Clé du message, pas son texte : affiché, il suit un changement de langue.
 const errorKey = ref<string | null>(null)
 const error = computed(() => (errorKey.value ? t(errorKey.value) : null))
+// Nom refusé : message sous le champ à l'envoi, revu à chaque saisie, comme sur les écrans d'authentification.
+const nameField = ref<HTMLElement | null>(null)
+const nameProblem = ref<string | null>(null)
+watch(name, () => { if (nameProblem.value) nameProblem.value = personNameProblem(name.value) })
 
 const theme = computed({
   get: () => (colorMode.value === 'dark' ? 'dark' : 'light'),
@@ -30,6 +35,8 @@ const theme = computed({
 
 async function save() {
   errorKey.value = null
+  nameProblem.value = personNameProblem(name.value)
+  if (nameProblem.value) return focusFirstInvalid(nameField.value)
   pending.value = true
   try {
     const { error: err } = await authClient.updateUser({ name: name.value.trim() })
@@ -56,9 +63,16 @@ function cancel() {
           <RmmAvatar :size="64" class="rounded-full bg-(--accent-soft) text-(--accent-strong)">{{ initials(name || user?.name) }}</RmmAvatar>
         </div>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
-          <label class="flex flex-col gap-1.5">
+          <label ref="nameField" class="flex flex-col gap-1.5">
             <span class="rmm-label">{{ $t('auth.fields.name') }}</span>
-            <input v-model="name" class="rmm-input" autocomplete="name">
+            <input
+              v-model="name"
+              class="rmm-input"
+              autocomplete="name"
+              :aria-invalid="nameProblem ? 'true' : undefined"
+              :aria-describedby="nameProblem ? 'profile-name-error' : undefined"
+            >
+            <FieldError id="profile-name-error" :message="nameProblem && $t(nameProblem)" />
           </label>
           <label class="flex flex-col gap-1.5">
             <span class="rmm-label">{{ $t('auth.fields.email') }}</span>

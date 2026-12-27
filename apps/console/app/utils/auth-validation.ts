@@ -4,6 +4,8 @@
 // champ, ou `null`. Le serveur reste juge du fond (compte, code, solidité du mot de passe).
 import { nextTick } from 'vue'
 
+import { checkPersonName } from '#shared/person-name'
+
 /** Longueur minimale d'un mot de passe, alignée sur Better Auth (server/auth.ts). */
 export const MIN_PASSWORD_LENGTH = 12
 
@@ -20,8 +22,10 @@ export function passwordProblem(value: string): string | null {
   return value ? null : 'auth.validation.passwordRequired'
 }
 
+/** Nom d'une personne : la règle du serveur, et le message de son refus. */
 export function personNameProblem(value: string): string | null {
-  return value.trim() ? null : 'auth.validation.nameRequired'
+  const { problem } = checkPersonName(value)
+  return problem ? `errors.${problem}` : null
 }
 
 /** Nouveau mot de passe (réinitialisation, invitation). */

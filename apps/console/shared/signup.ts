@@ -11,7 +11,6 @@ export const SIGNUP_CONSENTS = {
 } as const satisfies Record<string, readonly LegalDocument[]>
 
 export const ORGANIZATION_NAME_MAX = 100
-export const PERSON_NAME_MAX = 100
 
 /** Origine d'une organisation créée par inscription libre (`metadata.rmm.origin`), non modifiable par l'API. */
 export const SELF_SERVICE_ORIGIN = 'self_service'
