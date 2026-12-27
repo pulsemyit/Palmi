@@ -405,6 +405,49 @@ async fn le_flux_sse_porte_sortie_code_de_retour_et_duree_par_machine() {
     assert!(!text.contains("AUTRE-ORDRE"));
 }
 
+/// Issue #77 : le client coupe la connexion alors que l'ordre d'annulation est déjà parti vers l'agent.
+/// L'entrée `command.cancel` est écrite quand même. L'abandon tombe dès l'ordre parti, avant l'envoi
+/// de la trace à la base ; l'écriture ralentie garantit que la réponse n'arrive pas avant lui.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_annulation_abandonnee_par_le_client_reste_auditee() {
+    let app = app().await;
+    let f = fleet(&app, "PC-ABANDON").await;
+    let user = random_user();
+    let token = app.token(&f.org, &user, "technician");
+    let resp = app
+        .post("/executions", &token, run_body(&[f.machine.id.0]))
+        .await;
+    resp.expect(StatusCode::CREATED);
+    let job = resp.json()["execution"]["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+
+    let slow = SlowAudit::on(&f.org).await;
+    let uri = format!("/executions/{job}/cancel");
+    abandon_once(app.post(&uri, &token, json!({})), || {
+        app.hub
+            .sent_to(&f.agent())
+            .iter()
+            .any(|m| matches!(m, ServerMessage::CancelCommand { .. }))
+    })
+    .await;
+
+    let written = tokio::time::timeout(Duration::from_secs(15), async {
+        while !audit_actions(&app, &f.scope)
+            .await
+            .iter()
+            .any(|(a, actor, _)| a == "command.cancel" && actor == &user)
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    slow.remove().await;
+    assert!(written.is_ok(), "aucune entrée d'audit après l'abandon");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
 async fn l_annulation_est_envoyee_aux_machines_qui_n_ont_pas_fini_et_auditee() {

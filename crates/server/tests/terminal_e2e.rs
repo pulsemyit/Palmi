@@ -888,6 +888,47 @@ async fn desactiver_ou_retirer_une_machine_ferme_ses_sessions_du_relais() {
     server.stop().await;
 }
 
+/// Issue #77 : arrêt du serveur pendant un terminal ouvert. Une fois le processus arrêté, plus rien
+/// n'écrit : la fin de la session, le départ du spectateur et la clôture de l'enregistrement sont
+/// déjà en base, sans attente.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn l_arret_du_serveur_inscrit_la_fin_des_sessions_ouvertes() {
+    let server = Server::start().await;
+    let org = organisation(&server.db, Some("203.0.113.0/24")).await;
+    let owner = server.token(&org.id, &random_id("usr"), "owner");
+    let agent = RunningAgent::enroll(&server, &org).await;
+    let machine = agent.machine(&server.db).await;
+    let (session_id, viewer_token, path) = open_terminal(&server, &owner, &machine).await;
+    let ws = open_viewer(&server, &path, &owner, TECH_IP)
+        .await
+        .expect("jambe spectateur");
+    let mut viewer = Viewer::join(ws, &session_id, &viewer_token).await;
+    viewer.type_text("echo \"vivant-\"ok\n").await;
+    viewer.read_until("vivant-ok").await;
+
+    let db = server.db.clone();
+    server.stop().await;
+
+    let entries = audit(&db, &org, "terminal.").await;
+    let of = |action: &str| {
+        entries
+            .iter()
+            .filter(|e| e.action == action && e.details["session_id"] == session_id.as_str())
+            .collect::<Vec<_>>()
+    };
+    let close = of("terminal.close");
+    assert_eq!(close.len(), 1, "fin de session inscrite : {entries:?}");
+    assert_eq!(close[0].details["reason"], "arrêt du serveur");
+    assert_eq!(of("terminal.leave").len(), 1, "départ du spectateur");
+    let recording = db
+        .get_terminal_recording(&org.scope, session_id.parse().expect("identifiant"))
+        .await
+        .expect("enregistrement");
+    assert!(recording.closed_at.is_some(), "enregistrement clos");
+    agent.stop().await;
+}
+
 /// La jambe spectateur appartient au plan opérateur (S14, lot 4 critère 8) ; les jetons de jambe
 /// sont à usage unique et liés à leur session ; une autre organisation ne voit rien (C3) ; la jambe
 /// agent exige un jeton d'agent valable.

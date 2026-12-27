@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
+import { OPENAPI_CALLBACK_SECRET_HEADER } from '../../server/lib/onboarding/esign'
+import { signupLinkPath } from '../../shared/signup'
+
 const CADDYFILE = fileURLToPath(new URL('../../../../deploy/compose/caddy/Caddyfile', import.meta.url))
 
 function uriFilter(): { pattern: RegExp; replacement: string } {
@@ -61,6 +64,21 @@ describe('Caddyfile : URI du journal d’accès', () => {
 
   it('retire Location des en-têtes de réponse, qui porte le jeton de réinitialisation (issue #102)', () => {
     expect(readFileSync(CADDYFILE, 'utf8')).toMatch(/^\s*resp_headers>Location delete$/m)
+  })
+
+  it("retire l'en-tête de réponse qui porte le jeton d'API de la console (issue #77)", () => {
+    expect(readFileSync(CADDYFILE, 'utf8')).toMatch(/^\s*resp_headers>Set-Auth-Jwt delete$/m)
+  })
+
+  it('retire le secret partagé du rappel de signature (issue #77)', () => {
+    // Nom canonique de Go (`X-Esign-…`), tel que Caddy écrit les en-têtes dans son journal.
+    const canonical = OPENAPI_CALLBACK_SECRET_HEADER.replace(/(^|-)([a-z])/g, (_, dash: string, letter: string) => dash + letter.toUpperCase())
+    expect(readFileSync(CADDYFILE, 'utf8')).toMatch(new RegExp(`^\\s*request>headers>${canonical} delete$`, 'm'))
+  })
+
+  it("ne reçoit jamais le jeton d'inscription, porté par le fragment (issue #77)", () => {
+    const url = new URL(signupLinkPath(secret), 'https://console.example.test')
+    expect(url.pathname + url.search).not.toContain(secret)
   })
 
   it('laisse intactes les autres URI', () => {

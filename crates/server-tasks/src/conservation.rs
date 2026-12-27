@@ -16,8 +16,9 @@
 //!
 //! Journalisé dans l'audit de l'instance : chaque passage qui supprime (ou, en mode test, qui
 //! supprimerait) quelque chose écrit une entrée `instance.retention.purge` (acteur
-//! `system:retention`, compteurs par type, organisations traitées) ; chaque organisation supprimée,
-//! une entrée `organization.data_purged` dans la même transaction que la suppression.
+//! `system:retention`, rétention appliquée, compteurs par type, organisations traitées, étapes en
+//! échec) ; chaque organisation supprimée, une entrée `organization.data_purged` dans la même
+//! transaction que la suppression.
 //!
 //! Mode test (`RMM_RETENTION_DRY_RUN=true`, ou `rmm-server purge-retention --dry-run`) : mêmes
 //! prédicats, lignes comptées, rien n'est supprimé.
@@ -40,6 +41,8 @@ use time::OffsetDateTime;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ConservationReport {
     pub mode: PurgeMode,
+    /// Rétention appliquée à l'historique, en jours : une baisse du réglage se voit au journal.
+    pub retention_days: u32,
     /// Historique : lignes supprimées (ou à supprimer) par règle.
     pub history: BTreeMap<&'static str, u64>,
     /// Organisations dont les données du parc ont été supprimées (ou le seraient).
@@ -88,16 +91,13 @@ impl Conservation {
     ) -> Result<ConservationReport, rmm_server_core::Error> {
         let mut report = ConservationReport {
             mode: self.mode,
+            retention_days: self.retention_days,
             ..ConservationReport::default()
         };
 
-        match db.purge_history(self.retention_days, self.mode).await {
-            Ok(history) => report.history = history.counts,
-            Err(error) => {
-                report.errors += 1;
-                tracing::warn!(%error, "purge de l'historique en échec");
-            }
-        }
+        let history = db.purge_history(self.retention_days, self.mode).await;
+        report.history = history.counts;
+        report.errors += history.errors;
 
         let due = match db.ended_organizations_due(now).await {
             Ok(due) => due,
@@ -169,7 +169,6 @@ impl Conservation {
     }
 }
 
-/// Entrée `instance.retention.purge` : compteurs et identifiants d'organisation seulement.
 /// Coupe les sessions encore ouvertes des agents d'une organisation supprimée (issue #308). Rend
 /// le nombre de sessions coupées.
 fn close_sessions(hub: &dyn AgentHub, agents: &[AgentId]) -> u64 {
@@ -180,6 +179,7 @@ fn close_sessions(hub: &dyn AgentHub, agents: &[AgentId]) -> u64 {
     u64::try_from(closed).unwrap_or(u64::MAX)
 }
 
+/// Entrée `instance.retention.purge` : rétention, compteurs et identifiants d'organisation seulement.
 fn audit_event(report: &ConservationReport) -> AuditEvent {
     let event = AuditEvent::new(RETENTION_PURGE_ACTION)
         .target(
@@ -192,6 +192,7 @@ fn audit_event(report: &ConservationReport) -> AuditEvent {
         )
         .details(json!({
             "dry_run": report.mode.is_dry_run(),
+            "retention_days": report.retention_days,
             "history": counts_json(&report.history),
             "organizations": report.organizations,
             "organization_rows": counts_json(&report.organization_rows),
@@ -288,6 +289,7 @@ mod tests {
     fn le_bilan_ne_porte_que_des_compteurs_et_des_identifiants() {
         let mut report = ConservationReport {
             mode: PurgeMode::DryRun,
+            retention_days: 365,
             ..ConservationReport::default()
         };
         report.history.insert("command_jobs", 2);
@@ -297,6 +299,7 @@ mod tests {
         assert_eq!(event.action, RETENTION_PURGE_ACTION);
         assert_eq!(event.target_id.as_deref(), Some("dry_run"));
         assert_eq!(event.details["dry_run"], json!(true));
+        assert_eq!(event.details["retention_days"], json!(365));
         assert_eq!(event.details["history"], json!({ "command_jobs": 2 }));
         assert_eq!(event.details["organizations"], json!(["org-1"]));
         assert_eq!(event.details["sessions_closed"], json!(0));

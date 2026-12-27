@@ -89,7 +89,7 @@ pub(crate) fn relay_error(error: RelayError) -> ApiError {
             "une session de bureau est déjà ouverte sur cette machine et l'agent IA ne la rejoint \
              pas : attendez sa fin, puis proposez une nouvelle session",
         ),
-        RelayError::Random(_) | RelayError::Audit(_) => {
+        RelayError::Random(_) | RelayError::Audit(_) | RelayError::Interrupted => {
             tracing::error!(%error, "ouverture de session impossible");
             ApiError::internal()
         }

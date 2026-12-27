@@ -14,6 +14,7 @@
 use std::collections::HashSet;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
+use std::task::Poll;
 use std::time::Duration;
 
 use axum::Router;
@@ -1158,4 +1159,63 @@ pub fn openapi_operations() -> HashSet<(String, String)> {
         }
     }
     ops
+}
+
+/// Écriture d'audit ralentie d'une seconde pour une seule organisation, par un déclencheur : un
+/// client simulé peut abandonner sa requête entre une action et sa trace (issue #77).
+pub struct SlowAudit {
+    pool: sqlx::PgPool,
+    name: String,
+}
+
+impl SlowAudit {
+    pub async fn on(org: &OrgId) -> Self {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+        let pool = sqlx::PgPool::connect(&url).await.expect("connexion");
+        let name = format!("lent_{}", Uuid::new_v4().simple());
+        for statement in [
+            format!(
+                "CREATE FUNCTION rmm.{name}() RETURNS trigger LANGUAGE plpgsql AS \
+                 $$ BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$"
+            ),
+            format!(
+                "CREATE TRIGGER {name} BEFORE INSERT ON rmm.audit_log FOR EACH ROW \
+                 WHEN (NEW.organization_id = '{}') EXECUTE FUNCTION rmm.{name}()",
+                org.as_str()
+            ),
+        ] {
+            sqlx::query(&statement)
+                .execute(&pool)
+                .await
+                .expect("écriture ralentie");
+        }
+        Self { pool, name }
+    }
+
+    pub async fn remove(self) {
+        sqlx::query(&format!("DROP FUNCTION rmm.{}() CASCADE", self.name))
+            .execute(&self.pool)
+            .await
+            .expect("déclencheur retiré");
+    }
+}
+
+/// Envoie `call` et l'abandonne dès que `started` est vrai, avant sa réponse : le futur du
+/// gestionnaire est détruit, comme quand hyper perd le client. `started` est relu après chaque
+/// avancée du futur, sans délai : une requête SQL déjà reçue par PostgreSQL irait à son terme même
+/// sans client, et l'abandon ne prouverait rien.
+pub async fn abandon_once(call: impl Future<Output = Resp>, started: impl Fn() -> bool) {
+    let mut call = Box::pin(call);
+    let mut abandoned = std::pin::pin!(std::future::poll_fn(|cx| {
+        match call.as_mut().poll(cx) {
+            Poll::Ready(response) => panic!("réponse avant l'abandon : {}", response.text()),
+            Poll::Pending if started() => Poll::Ready(()),
+            Poll::Pending => Poll::Pending,
+        }
+    }));
+    // Relance périodique : `started` peut changer sans que le futur soit réveillé.
+    while tokio::time::timeout(Duration::from_millis(5), abandoned.as_mut())
+        .await
+        .is_err()
+    {}
 }

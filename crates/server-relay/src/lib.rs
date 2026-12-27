@@ -76,7 +76,9 @@ use rmm_protocol::desktop::{
 };
 use rmm_protocol::ids::{AgentId, SessionId};
 use rmm_protocol::messages::{AgentMessage, ChannelRefusal, Correlation, ServerMessage};
-use rmm_protocol::relay::{ChannelKind, ChannelParams, LegRole, RelayFrame, RelayHello, RelayOpen};
+use rmm_protocol::relay::{
+    ChannelKind, ChannelParams, LegRole, RelayFrame, RelayHello, RelayOpen, TerminalParams,
+};
 use rmm_server_core::{
     AgentEvent, AgentHub, AuditEvent, Database, DispatchError, MachineId, OrgId, OrgScope, Outcome,
     metrics,
@@ -86,6 +88,7 @@ use time::OffsetDateTime;
 use tokio::sync::{broadcast, mpsc};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 pub use ai_viewer::{AiViewer, AiViewerError, Screens};
 pub use authority::{RenewalDenied, ViewerAuthority, ViewerLease};
@@ -160,6 +163,9 @@ pub enum RelayError {
     /// L'ouverture n'a pas pu être journalisée : la session est refermée (pas d'action sans trace).
     #[error("journal d'audit : {0}")]
     Audit(rmm_server_core::Error),
+    /// La tâche qui inscrit l'ouverture s'est arrêtée (panique, arrêt du serveur) : session refermée.
+    #[error("ouverture interrompue")]
+    Interrupted,
 }
 
 /// Jeton d'une jambe spectateur, rendu au navigateur.
@@ -252,6 +258,9 @@ struct Inner {
     hub: Arc<dyn AgentHub>,
     config: RelayConfig,
     sessions: Mutex<HashMap<SessionId, Arc<Session>>>,
+    /// Tâches qui ont encore une trace à écrire (ouverture, fin de session, départ d'un spectateur) :
+    /// l'arrêt du serveur les attend ([`Relay::drain`], #77).
+    tasks: TaskTracker,
 }
 
 struct Session {
@@ -555,6 +564,7 @@ impl Relay {
                 hub,
                 config,
                 sessions: Mutex::new(HashMap::new()),
+                tasks: TaskTracker::new(),
             }),
         })
     }
@@ -573,6 +583,7 @@ impl Relay {
                 hub,
                 config: RelayConfig::default(),
                 sessions: Mutex::new(HashMap::new()),
+                tasks: TaskTracker::new(),
             }),
         }
     }
@@ -872,28 +883,27 @@ impl Relay {
             opened["recorded"] = json!(record);
         }
         let event = target(AuditEvent::new(actions.open)).details(opened);
-        if let Err(error) = self.audit(scope, event).await {
-            // Pas d'action sans trace : la session est refermée tout de suite.
-            session.close("ouverture non journalisée");
-            self.spawn_watch(session, events);
-            return Err(RelayError::Audit(error));
-        }
-        tracing::info!(%session_id, %machine, kind = kind_name(kind), "session du relais ouverte");
-        metrics::RELAY_SESSIONS_OPENED.inc(&[kind_name(kind)]);
-        if let (Some(recorder), Some(params)) = (&session.recording, terminal_params) {
-            recorder.spawn(RecordingContext {
-                session_id,
-                machine,
-                opener: scope.clone(),
-                opened_at: session.opened_at,
-                params,
-                limits: config.recording.clone(),
-                store: Arc::clone(&self.inner.recordings),
-                audit: Arc::clone(&self.inner.audit),
-            });
-        }
         let recorded = session.recording.is_some();
-        self.spawn_watch(session, events);
+        // L'ordre est parti : la suite (trace, enregistrement, surveillance) se fait dans une tâche
+        // détachée, que l'appelant attend. Si le client ferme la connexion, hyper abandonne le
+        // gestionnaire HTTP, pas cette tâche (#77, comme #7 pour les fichiers).
+        let relay = self.clone();
+        let started = Arc::clone(&session);
+        let registered = self.inner.tasks.spawn(async move {
+            relay
+                .register_opening(started, event, terminal_params, events)
+                .await
+        });
+        match registered.await {
+            Ok(result) => result?,
+            Err(error) => {
+                tracing::error!(%session_id, %error, "ouverture de session interrompue");
+                // Aucune surveillance n'est partie : la session est retirée et sa fin inscrite ici.
+                session.close("ouverture interrompue");
+                self.finish(&session).await;
+                return Err(RelayError::Interrupted);
+            }
+        }
         Ok(Opened::New(ViewerGrant {
             session_id,
             token: viewer_secret,
@@ -901,6 +911,40 @@ impl Relay {
             recorded,
             view_only,
         }))
+    }
+
+    /// Suite d'une ouverture dont l'ordre est parti vers l'agent : trace `*.open`, puis
+    /// enregistrement et surveillance. Trace impossible : la session est refermée tout de suite.
+    async fn register_opening(
+        &self,
+        session: Arc<Session>,
+        event: AuditEvent,
+        terminal: Option<TerminalParams>,
+        events: broadcast::Receiver<AgentEvent>,
+    ) -> Result<(), RelayError> {
+        if let Err(error) = self.audit(&session.opener, event).await {
+            // Pas d'action sans trace.
+            session.close("ouverture non journalisée");
+            self.spawn_watch(session, events);
+            return Err(RelayError::Audit(error));
+        }
+        let kind = kind_name(session.kind);
+        tracing::info!(session_id = %session.id, machine = %session.machine, kind, "session du relais ouverte");
+        metrics::RELAY_SESSIONS_OPENED.inc(&[kind]);
+        if let (Some(recorder), Some(params)) = (&session.recording, terminal) {
+            recorder.spawn(RecordingContext {
+                session_id: session.id,
+                machine: session.machine,
+                opener: session.opener.clone(),
+                opened_at: session.opened_at,
+                params,
+                limits: self.inner.config.recording.clone(),
+                store: Arc::clone(&self.inner.recordings),
+                audit: Arc::clone(&self.inner.audit),
+            });
+        }
+        self.spawn_watch(session, events);
+        Ok(())
     }
 
     /// Émet un jeton pour un spectateur de plus sur une session de l'organisation de `scope`.
@@ -970,6 +1014,17 @@ impl Relay {
         }
     }
 
+    /// Attend, au plus `limit`, que les sessions fermées aient écrit leurs traces : fin de session,
+    /// départ des spectateurs, clôture de l'enregistrement (#77). À appeler à l'arrêt du serveur,
+    /// après [`Relay::close_all`] : le processus coupe sinon ces écritures. Rend `false` si le délai
+    /// est dépassé (des traces peuvent manquer).
+    pub async fn drain(&self, limit: Duration) -> bool {
+        self.inner.tasks.close();
+        tokio::time::timeout(limit, self.inner.tasks.wait())
+            .await
+            .is_ok()
+    }
+
     /// Ferme toutes les sessions (terminal, bureau, fichiers) de la machine `machine` dans
     /// l'organisation `org` : machine désactivée ou retirée du parc. Couper le seul canal de
     /// contrôle ne suffit pas, la jambe agent du relais est une connexion à part. Chaque jambe
@@ -1034,7 +1089,7 @@ impl Relay {
     /// prévient l'agent et journalise la durée.
     fn spawn_watch(&self, session: Arc<Session>, mut events: broadcast::Receiver<AgentEvent>) {
         let relay = self.clone();
-        tokio::spawn(async move {
+        self.inner.tasks.spawn(async move {
             let mut tick = tokio::time::interval(WATCH_PERIOD);
             let mut listening = true;
             loop {
@@ -1459,6 +1514,8 @@ impl Relay {
         E: Display,
         <S as Sink<Outgoing>>::Error: Display,
     {
+        // Tenu jusqu'à la trace du départ : l'arrêt du serveur attend cette jambe ([`Relay::drain`]).
+        let _pending_trace = self.inner.tasks.token();
         let config = &self.inner.config;
         let attached =
             match leg::read_hello(&mut socket, config.hello_timeout, LegRole::Viewer).await {

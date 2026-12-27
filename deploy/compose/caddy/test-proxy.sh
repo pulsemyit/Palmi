@@ -22,7 +22,8 @@
 #      `Authorization`), ni le cookie de session, ni les jetons portés par l'URI (réinitialisation,
 #      vérification d'adresse, invitation, code OAuth, liens de la page de téléchargement Android) ou par
 #      `Referer`, ni l'en-tête de réponse `Location` (redirection de réinitialisation qui porte
-#      `?token=<jeton>`, issue #102), mais journalise bien la requête ;
+#      `?token=<jeton>`, issue #102), ni le jeton d'API rendu par `Set-Auth-Jwt`, ni le secret du
+#      rappel de signature `X-Esign-Callback-Secret` (issue #77), mais journalise bien la requête ;
 set -eu
 
 work=$(mktemp -d)
@@ -65,6 +66,10 @@ cat > "$work/backends" <<'EOF'
 	# Comme Better Auth : le lien du courriel redirige vers la page avec le jeton en requête (#102).
 	@reset path /api/auth/reset-password/*
 	redir @reset "/reset-password?token={http.request.uri.path.3}" 302
+	# Comme Better Auth : la session rend le jeton d'API dans un en-tête de réponse (#77). La valeur vient
+	# de Cookie, que le journal ne garde pas.
+	@session path /api/auth/get-session
+	header @session Set-Auth-Jwt "{http.request.header.Cookie}"
 	respond "console xff={http.request.header.X-Forwarded-For} path={http.request.uri.path}"
 }
 :8080 {
@@ -162,7 +167,18 @@ for path in "/api/auth/reset-password/$secret?callbackURL=%2Freset-password" \
     -H "Referer: https://console.rmm.localhost/reset-password?token=$secret" \
     "https://console.rmm.localhost$path"
 done
+# Jeton d'API rendu par la session, secret du rappel de signature (#77).
+curl -sk --resolve console.rmm.localhost:443:127.0.0.1 -o /dev/null -D "$work/session.headers" \
+  -H "Cookie: better-auth.session_token=$secret" "https://console.rmm.localhost/api/auth/get-session"
+grep -i '^set-auth-jwt:' "$work/session.headers" | grep -q "$secret" \
+  || fail "Set-Auth-Jwt absent de la réponse : son absence du journal ne prouverait rien"
+curl -sk --resolve console.rmm.localhost:443:127.0.0.1 -o /dev/null -X POST \
+  -H "X-Esign-Callback-Secret: $secret" "https://console.rmm.localhost/api/public/esign/openapi"
 sleep 1
+for path in /api/auth/get-session /api/public/esign/openapi; do
+  grep -qF "\"uri\":\"$path\"" "$work/proxy.log" \
+    || { cat "$work/proxy.log" >&2; fail "journal d'accès : requête $path absente"; }
+done
 grep -q 'journal-sans-secret' "$work/proxy.log" || { cat "$work/proxy.log" >&2; fail "journal d'accès : requête témoin absente"; }
 # Début de chaque URI journalisée (sans `&`, que l'encodeur JSON pourrait échapper).
 for masked in '"uri":"/api/auth/reset-password/REDACTED?callbackURL=%2Freset-password"' \
@@ -182,8 +198,8 @@ if grep -q "$secret" "$work/proxy.log"; then
   fail "journal d'accès : le jeton ou le cookie apparaît en clair"
 fi
 echo "6. journal d'accès : requêtes journalisées sans Sec-WebSocket-Protocol, Authorization, Cookie,"
-echo "   Referer, Location ni jeton dans l'URI (réinitialisation, vérification d'adresse, invitation,"
-echo "   code OAuth, liens de la page de téléchargement Android)"
+echo "   Referer, Location, Set-Auth-Jwt, X-Esign-Callback-Secret ni jeton dans l'URI (réinitialisation,"
+echo "   vérification d'adresse, invitation, code OAuth, liens de la page de téléchargement Android)"
 stop_proxy
 
 # --- Liste qui exclut le client (127.0.0.1) -------------------------------------------------------

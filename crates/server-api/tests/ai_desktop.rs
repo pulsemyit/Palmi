@@ -277,8 +277,8 @@ async fn ai_session_refusals(app: &TestApp, org: &OrgId, user: &str) -> Vec<Refu
     refusals
 }
 
-/// Propose une session par l'outil MCP, la valide dans la console, raccorde l'agent du poste.
-async fn opened_session(app: &TestApp, f: &Fleet, user: &str) -> (Uuid, String, Agent, SessionId) {
+/// Propose une session par l'outil MCP : identifiant de la demande et jeton de l'agent IA.
+async fn proposed_session(app: &TestApp, f: &Fleet, user: &str) -> (Uuid, String) {
     let mcp = app.mcp_actions_token(user, &[(&f.org, "technician")]);
     let proposed = app
         .mcp_tool(
@@ -304,7 +304,12 @@ async fn opened_session(app: &TestApp, f: &Fleet, user: &str) -> (Uuid, String, 
         desktop_open(app, f).is_none(),
         "rien n'est ouvert avant la validation"
     );
+    (id, mcp)
+}
 
+/// Propose une session par l'outil MCP, la valide dans la console, raccorde l'agent du poste.
+async fn opened_session(app: &TestApp, f: &Fleet, user: &str) -> (Uuid, String, Agent, SessionId) {
+    let (id, mcp) = proposed_session(app, f, user).await;
     let token = app.token(&f.org, user, "technician");
     let approved = app
         .post(&format!("/ai-actions/{id}/approve"), &token, json!({}))
@@ -322,6 +327,45 @@ async fn opened_session(app: &TestApp, f: &Fleet, user: &str) -> (Uuid, String, 
 }
 
 // ---------------------------------------------------------------- scénarios
+
+/// Issue #77 : la personne valide, puis sa connexion se coupe alors que l'ordre d'ouverture est déjà
+/// parti vers le poste. La demande va jusqu'à sa décision et la session garde ses traces, ouverture
+/// et fin.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_validation_abandonnee_par_le_client_garde_ses_traces() {
+    let app = app().await;
+    let f = fleet(&app, "PC-ABANDON").await;
+    enable_desktop(&app, &f.org).await;
+    let user = random_user();
+    let (id, _) = proposed_session(&app, &f, &user).await;
+    let token = app.token(&f.org, &user, "technician");
+
+    let slow = SlowAudit::on(&f.org).await;
+    let uri = format!("/ai-actions/{id}/approve");
+    let opened = || desktop_open(&app, &f).is_some();
+    abandon_once(app.post(&uri, &token, json!({})), opened).await;
+
+    let mut status = Value::Null;
+    for _ in 0..300 {
+        let request = app.get(&format!("/ai-actions/{id}"), &token).await;
+        status = request.json()["status"].clone();
+        if status == "approved" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    slow.remove().await;
+    assert_eq!(status, "approved", "décision enregistrée");
+    for action in ["desktop.open", "desktop.ai_session.open"] {
+        assert_eq!(audited(&app, &f.org, action).await.len(), 1, "{action}");
+    }
+    app.post(&format!("/ai-actions/{id}/stop"), &token, json!({}))
+        .await
+        .expect(StatusCode::OK);
+    let close = audited(&app, &f.org, "desktop.ai_session.close").await;
+    assert_eq!(close.len(), 1, "fin de session");
+}
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]

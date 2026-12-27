@@ -25,6 +25,8 @@ struct MemoryAudit {
     events: Mutex<Vec<(OrgId, String, AuditEvent)>>,
     /// Actions dont l'écriture échoue (journal indisponible).
     failing: Mutex<HashSet<String>>,
+    /// Durée de chaque écriture (base lente).
+    delay: Mutex<Option<Duration>>,
 }
 
 impl MemoryAudit {
@@ -58,8 +60,14 @@ impl AuditSink for MemoryAudit {
             });
         }
         let actor = format!("{:?}", scope.actor());
-        lock(&self.events).push((scope.org_id().clone(), actor, event));
-        Box::pin(async { Ok(()) })
+        let delay = *lock(&self.delay);
+        Box::pin(async move {
+            if let Some(delay) = delay {
+                tokio::time::sleep(delay).await;
+            }
+            lock(&self.events).push((scope.org_id().clone(), actor, event));
+            Ok(())
+        })
     }
 }
 
@@ -730,6 +738,64 @@ async fn un_agent_qui_ne_rejoint_pas_ferme_la_session_et_previent_le_spectateur(
     fx.gone(id).await;
     let close = fx.audit.find("terminal.close").remove(0).2;
     assert_eq!(close.details["agent_attached"], false);
+}
+
+/// Issue #77 : le client coupe la connexion alors que l'ordre d'ouverture est déjà parti vers l'agent ;
+/// le gestionnaire HTTP est abandonné pendant l'écriture de l'audit. La session garde sa trace
+/// d'ouverture, son enregistrement et sa surveillance, donc sa trace de fin.
+#[tokio::test]
+async fn une_ouverture_abandonnee_par_le_client_garde_ses_traces_et_son_enregistrement() {
+    let fx = fixture_with(RelayConfig {
+        agent_attach_timeout: Duration::from_millis(300),
+        ..config()
+    });
+    *lock(&fx.audit.delay) = Some(Duration::from_millis(100));
+    let mut opening = Box::pin(
+        fx.relay
+            .open_session(&fx.scope, fx.machine, fx.agent, terminal()),
+    );
+    while fx.hub.sent().is_empty() {
+        tokio::select! {
+            biased;
+            opened = &mut opening => panic!("ouverture rendue avant l'abandon : {opened:?}"),
+            () = tokio::time::sleep(Duration::from_millis(1)) => {}
+        }
+    }
+    // Le futur du gestionnaire est détruit, comme quand hyper perd le client.
+    drop(opening);
+    let id = match fx.hub.sent().remove(0) {
+        ServerMessage::OpenChannel { relay, .. } => relay.session_id,
+        other => panic!("ordre d'ouverture attendu, envoyé {other:?}"),
+    };
+
+    fx.gone(id).await;
+    assert_eq!(fx.audit.actions(), ["terminal.open", "terminal.close"]);
+    assert_eq!(lock(&fx.recordings.created).len(), 1, "enregistrement créé");
+    assert!(
+        fx.recordings.closed(id).is_some(),
+        "enregistrement clos à la fin de la session"
+    );
+}
+
+/// Issue #77 : à l'arrêt du serveur, le processus attend la trace de fin de chaque session, le départ
+/// de ses spectateurs et la clôture de l'enregistrement, même si la base est lente ; l'attente est bornée.
+#[tokio::test]
+async fn l_arret_attend_les_traces_de_fin_dans_un_delai_borne() {
+    let fx = fixture();
+    let (id, _agent, _viewer) = fx.connected().await;
+    *lock(&fx.audit.delay) = Some(Duration::from_millis(500));
+    fx.relay.close_all("arrêt du serveur");
+    assert!(
+        !fx.relay.drain(Duration::from_millis(50)).await,
+        "délai dépassé : signalé"
+    );
+    assert!(fx.relay.drain(STEP).await, "écritures terminées");
+
+    let mut close = fx.audit.find("terminal.close");
+    assert_eq!(close.len(), 1);
+    assert_eq!(close.remove(0).2.details["reason"], "arrêt du serveur");
+    assert_eq!(fx.audit.find("terminal.leave").len(), 1);
+    assert!(fx.recordings.closed(id).is_some());
 }
 
 #[tokio::test]

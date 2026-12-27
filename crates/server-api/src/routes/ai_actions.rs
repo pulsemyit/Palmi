@@ -264,12 +264,32 @@ pub(crate) async fn approve_ai_action(
     // Issue #49 : pas de validation pendant qu'un agent IA tient un poste pour la personne. Après la
     // lecture : une demande d'une autre organisation reste introuvable (C3).
     crate::ai_desktop::refuse_while_ai_session(&state, &ctx, None).await?;
-    if current.kind == AiActionKind::DesktopSession {
-        return approve_desktop(&state, &ctx, &current).await;
-    }
+    // Dans une tâche détachée, que le gestionnaire attend : si le client ferme la connexion, une
+    // demande réservée va jusqu'à sa décision, et une session ouverte garde sa trace et la
+    // surveillance de son échéance (#77, comme #7 pour les fichiers).
+    let state = state.0.clone();
+    let approved = tokio::spawn(async move {
+        if current.kind == AiActionKind::DesktopSession {
+            approve_desktop(&state, &ctx, &current).await
+        } else {
+            approve_execution(&state, &ctx, id).await
+        }
+    });
+    approved.await.map_err(|error| {
+        tracing::error!(%error, "validation d'une demande d'agent IA interrompue");
+        ApiError::internal()
+    })?
+}
+
+/// Validation d'une exécution : réservation, puis création et envoi.
+async fn approve_execution(
+    state: &ApiState,
+    ctx: &Ctx,
+    id: Uuid,
+) -> Result<Json<AiActionDto>, ApiError> {
     let reserved = state.db().reserve_ai_action_request(&ctx.scope, id).await?;
     // Réservée : elle ne revient jamais en attente, elle finit approuvée ou refusée.
-    let outcome = match execute_reserved(&state, &ctx.scope, &reserved).await {
+    let outcome = match execute_reserved(state, &ctx.scope, &reserved).await {
         Ok(execution_id) => AiActionOutcome::Approved { execution_id },
         Err(refusal) => {
             state
@@ -294,7 +314,7 @@ pub(crate) async fn approve_ai_action(
         .db()
         .finish_ai_action_request(&ctx.scope, id, outcome)
         .await?;
-    Ok(Json(ai_action_dto(&state, &ctx.scope, finished).await?))
+    Ok(Json(ai_action_dto(state, &ctx.scope, finished).await?))
 }
 
 fn conflict(code: &'static str, message: impl Into<String>) -> ApiError {

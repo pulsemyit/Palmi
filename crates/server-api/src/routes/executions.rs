@@ -19,7 +19,7 @@ use rmm_protocol::command::{CommandStatus, ParameterValue, RunCommand, ScriptPar
 use rmm_protocol::ids::JobId;
 use rmm_protocol::messages::{AgentMessage, ServerMessage};
 use rmm_server_core::repo::commands::{
-    MAX_STORED_OUTPUT_BYTES, NewCommandJob, ParameterInput, ResultStatus,
+    CommandJob, MAX_STORED_OUTPUT_BYTES, NewCommandJob, ParameterInput, ResultStatus,
 };
 use rmm_server_core::repo::scripts::ParameterSpec;
 use rmm_server_core::{
@@ -604,23 +604,51 @@ pub(crate) async fn cancel_execution(
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<(StatusCode, Json<CancelledExecutionDto>), ApiError> {
     let job = state.db().get_command_job(&ctx.scope, JobId(id)).await?;
+    // Dans une tâche détachée, que le gestionnaire attend : si le client ferme la connexion, les
+    // ordres partis ont toujours leur entrée d'audit (#77, comme #7 pour les fichiers).
+    let state = state.0.clone();
+    let cancelled = tokio::spawn(async move { cancel_job(&state, &ctx.scope, &job).await });
+    let notified = cancelled.await.map_err(|error| {
+        tracing::error!(%error, "annulation interrompue");
+        ApiError::internal()
+    })??;
+    let body = CancelledExecutionDto {
+        notified: notified.into_iter().map(|m| m.0).collect(),
+    };
+    Ok((StatusCode::ACCEPTED, Json(body)))
+}
+
+/// Annule `job` : passages en file clos, ordre envoyé aux machines qui n'ont pas fini, entrée
+/// `command.cancel`. Une lecture en échec n'empêche ni les autres ordres ni l'entrée, écrite en
+/// échec ; l'erreur est rendue ensuite. Rend les machines prévenues.
+async fn cancel_job(
+    state: &ApiState,
+    scope: &OrgScope,
+    job: &CommandJob,
+) -> Result<Vec<MachineId>, ApiError> {
     // Passages planifiés pas encore envoyés : clos sans agent à prévenir.
-    let dequeued = state
-        .db()
-        .cancel_queued_commands(&ctx.scope, job.id)
-        .await?;
-    // L'état suffit pour annuler : pas de sortie chargée (#93).
-    let results = state
-        .db()
-        .list_command_result_states(&ctx.scope, job.id)
-        .await?;
+    let dequeued = state.db().cancel_queued_commands(scope, job.id).await?;
     let mut notified = Vec::new();
     let mut unreachable = Vec::new();
+    let mut failure = None;
+    // L'état suffit pour annuler : pas de sortie chargée (#93).
+    let results = match state.db().list_command_result_states(scope, job.id).await {
+        Ok(results) => results,
+        Err(error) => {
+            failure = Some(error);
+            Vec::new()
+        }
+    };
     for result in results.iter().filter(|r| !is_terminal(r.status)) {
-        let machine = state
-            .db()
-            .get_machine(&ctx.scope, result.machine_id)
-            .await?;
+        let machine = match state.db().get_machine(scope, result.machine_id).await {
+            Ok(machine) => machine,
+            Err(error) => {
+                tracing::warn!(machine_id = %result.machine_id, %error, "annulation : machine illisible");
+                unreachable.push(result.machine_id);
+                failure = Some(error);
+                continue;
+            }
+        };
         let order = ServerMessage::CancelCommand { job_id: job.id };
         match state.hub().send(&machine.agent_id, order) {
             Ok(()) => notified.push(result.machine_id),
@@ -630,24 +658,24 @@ pub(crate) async fn cancel_execution(
             }
         }
     }
-    state
-        .db()
-        .record_audit(
-            &ctx.scope,
-            AuditEvent::new("command.cancel")
-                .target("command_job", job.id)
-                .details(json!({
-                    "notified": notified,
-                    "unreachable": unreachable,
-                    "dequeued": dequeued,
-                    "ai_action_request_id": job.ai_action_request_id,
-                })),
-        )
-        .await?;
-    let body = CancelledExecutionDto {
-        notified: notified.into_iter().map(|m| m.0).collect(),
-    };
-    Ok((StatusCode::ACCEPTED, Json(body)))
+    let event = AuditEvent::new("command.cancel")
+        .target("command_job", job.id)
+        .outcome(if failure.is_none() {
+            Outcome::Success
+        } else {
+            Outcome::Failure
+        })
+        .details(json!({
+            "notified": notified,
+            "unreachable": unreachable,
+            "dequeued": dequeued,
+            "ai_action_request_id": job.ai_action_request_id,
+        }));
+    state.db().record_audit(scope, event).await?;
+    match failure {
+        Some(error) => Err(error.into()),
+        None => Ok(notified),
+    }
 }
 
 #[cfg(test)]

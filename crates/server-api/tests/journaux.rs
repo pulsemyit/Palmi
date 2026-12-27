@@ -826,8 +826,13 @@ async fn deux_exports_simultanes_sur_une_machine_le_second_est_refuse() {
     let app = app().await;
     let f = fleet(&app, "PC-01").await;
     let other = fleet(&app, "PC-02").await;
+    // Le premier export tient sa machine dès que sa requête est chez l'agent : la barrière la lui fait
+    // garder jusqu'au refus du second. Une seule page suffit (4 événements demandés), l'échéance de
+    // l'export n'est donc pas relue après l'ouverture.
+    let gate = ReplyGate::new();
     app.hub.set_rogue_event_log(Some(RogueEventLog {
-        delay: std::time::Duration::from_millis(300),
+        records: 4,
+        gate: Some(gate.clone()),
         ..RogueEventLog::default()
     }));
     let token = app.token(&f.org, &random_user(), "viewer");
@@ -836,17 +841,24 @@ async fn deux_exports_simultanes_sur_une_machine_le_second_est_refuse() {
     let (id, other_id) = (f.machine.id, other.machine.id);
     let (here, there) = (uri(id), uri(other_id));
 
-    let (first, second, elsewhere) = tokio::join!(
-        app.get(&here, &token),
-        async {
-            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
-            app.get(&here, &token).await
-        },
-        async {
-            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
-            app.get(&there, &other_token).await
-        },
-    );
+    let refusal = async {
+        gate.arrivals(1).await;
+        let second = app.get(&here, &token).await;
+        let (elsewhere, ()) = tokio::join!(app.get(&there, &other_token), async {
+            // L'autre machine est chez son agent alors que la première est encore tenue.
+            gate.arrivals(2).await;
+            gate.open();
+        });
+        (second, elsewhere)
+    };
+    // Garde-fou, pas un ordonnancement : un second export admis à tort attendrait la barrière ; le
+    // test échoue alors au lieu de bloquer le job.
+    let (first, (second, elsewhere)) =
+        tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            tokio::join!(app.get(&here, &token), refusal)
+        })
+        .await
+        .expect("machine tenue puis refus attendu, barrière ouverte");
     first.expect(StatusCode::OK);
     assert_eq!(
         first.text().matches("\r\n").count(),

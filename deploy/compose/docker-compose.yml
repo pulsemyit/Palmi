@@ -111,6 +111,9 @@ services:
     restart: unless-stopped
     <<: *hardening
     mem_limit: ${RMM_SERVER_MEM_LIMIT:-2g}
+    # Arrêt : fermeture des sessions d'agents (10 s au plus), puis écriture des dernières traces des
+    # sessions à distance (5 s au plus). Le défaut de Docker (10 s) pouvait couper ces écritures (#77).
+    stop_grace_period: 30s
     depends_on:
       db:
         condition: service_healthy

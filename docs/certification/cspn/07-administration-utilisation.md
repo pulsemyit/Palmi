@@ -3,9 +3,9 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-ADMIN-001 |
-| Révision / date | 0.2 — 25 décembre 2026 |
+| Révision / date | 0.3 — 27 décembre 2026 (journaux et traces, DOS-15 / #77) |
 | État | Projet : matrice et règle d'enrôlement approuvées (§ 2.5), points « à compléter » ouverts, parcours à rejouer par un tiers sur les artefacts candidats (§ 11) |
-| Base | Version 0.17.24, commit 442640e3, plus les correctifs de #72 (acteur réel au journal, aucune modification sous l'identité d'un membre sauf la révocation d'un client MCP, connexion récente pour les rôles et les invitations), à livrer dans la version suivante |
+| Base | Version 0.17.24, commit 442640e3, plus les correctifs de #72 (acteur réel au journal, aucune modification sous l'identité d'un membre sauf la révocation d'un client MCP, connexion récente pour les rôles et les invitations), livrés dans la 0.17.25, et ceux de #77 (traces d'une session interrompue, de l'arrêt et de la purge, § 7), à livrer dans la version suivante |
 | Pilote proposé | Exploitation et responsable sécurité |
 
 ## 1. Responsabilités et limites
@@ -266,6 +266,8 @@ L'enregistrement peut devenir incomplet. L'écran le marque comme tronqué, le j
 | `output_limit` (20 Mio de sortie) | Continue ; les saisies restent enregistrées | Rouvrir une session si la trace complète est nécessaire |
 | `input_limit` (4 Mio de saisie) | Session fermée | Utiliser un transfert de fichier plutôt qu'un collage |
 
+Si le poste du technicien perd sa connexion pendant l'ouverture, la session garde son entrée d'ouverture, son enregistrement et son entrée de fin. À l'arrêt normal du serveur, la fin des sessions ouvertes est inscrite avec le motif « arrêt du serveur ». Après un arrêt brutal, une session peut rester sans entrée de fin : la rapprocher de l'heure de l'incident.
+
 Recommandation : contrôler ces événements chaque jour, et noter les gestes à la main tant que l'état dure. Si une session non enregistrée est inacceptable, couper l'interrupteur « Terminal » jusqu'au rétablissement : le produit ne bloque pas la session de lui-même.
 
 ## 6. Accès MCP/IA
@@ -291,36 +293,78 @@ Une action faite par un administrateur de l'instance sous l'identité d'un membr
 
 **Entrées écrites par la version 0.17.24 ou une version antérieure** : pour une action sur le compte d'un membre ou la révocation d'un client MCP, l'acteur inscrit est le membre représenté et l'administrateur réel n'est que dans le détail `impersonatedBy` ; un refus opposé pendant une session d'agent IA n'y mentionne pas l'administrateur. Ces entrées ne sont pas réécrites. Une entrée qui porte `impersonatedBy` sans `impersonatedUserId` est de ce type : lire l'administrateur dans `impersonatedBy`.
 
+**Ce que le journal ne contient pas.** À dire à qui lit un relevé :
+
+| Absent du journal d'audit | Où le chercher |
+| --- | --- |
+| Déconnexion, changement d'organisation active, nom et image du compte | Nulle part |
+| Compte concerné par une réinitialisation faite avec un lien | L'entrée `user.password.reset` donne l'heure et l'adresse, sans nommer le compte de façon sûre : la rapprocher de la connexion suivante |
+| Demande de lien « mot de passe oublié » | Un envoi raté : sortie de `console`. La demande elle-même : nulle part |
+| Annulation des liens de réinitialisation en attente | Pas d'entrée propre : elle suit tout mot de passe changé, réinitialisé ou imposé. Un échec : sortie de `console` |
+| Lecture du journal d'audit lui-même | Journal d'accès du proxy : adresse et heure, pas la personne |
+| Requête sans connexion valable ; refus de la liste d'IP par la console | Journaux du proxy et de la console |
+| Changement de la durée de rétention | Registre de l'exploitant (§ 10) ; la durée appliquée figure dans chaque entrée `instance.retention.purge` |
+| Contenu d'un bureau à distance, clics et frappes d'une personne | Nulle part : seuls l'ouverture, les arrivées, les départs et la fin sont tracés |
+
+Une action de compte (console) est inscrite **après** avoir été faite. Si l'écriture échoue, une action d'administration de l'instance renvoie l'erreur `AUDIT_WRITE_FAILED` ; pour les autres, seule la sortie du conteneur `console` porte la ligne `[audit] écriture impossible`. Conserver cette sortie et la surveiller.
+
 ### 7.2 Exporter
 
 - **Journaux d'événements d'un poste** : export CSV ou JSON, audité.
 - **Enregistrement de terminal** : une ligne JSON par événement, par l'API.
-- **Journal d'audit : aucune fonction d'export.** Pour un dossier, relever les pages de l'API (200 entrées au plus par page) sur une période fermée, noter les filtres, la date et l'auteur du relevé, calculer une empreinte et ranger le tout hors du serveur. La sauvegarde de la base contient aussi le journal.
+- **Journal d'audit : aucune fonction d'export.** La sauvegarde de la base contient le journal. Pour un dossier, faire un relevé à la main :
+  1. choisir une période **terminée** depuis au moins une heure, une action en cours pouvant encore écrire ;
+  2. lire toutes les pages de l'API (200 entrées au plus par page), sans filtre d'action ni de résultat ;
+  3. noter la période, la date et l'auteur du relevé, et la version du serveur ;
+  4. calculer l'empreinte SHA-256 des fichiers et la remettre à une personne qui n'administre pas le serveur ;
+  5. ranger le relevé hors du serveur.
 
-Conservation par défaut : 365 jours pour l'audit et les enregistrements ([conservation](../../exploitation/conservation.md)). Relever ce qui doit durer davantage avant l'échéance.
+  Ce relevé prouve l'état du journal **au moment où il est fait**, pas ce qui a pu être retiré avant. Un numéro d'entrée absent n'est pas une anomalie à lui seul : une opération annulée en consomme un.
+
+Conservation par défaut : 365 jours pour l'audit et les enregistrements ([conservation](../../exploitation/conservation.md)). Relever ce qui doit durer davantage avant l'échéance. **En fin de contrat, le journal de l'organisation est supprimé 30 jours après la résiliation, même récent** : faire le relevé avant.
 
 ### 7.3 Limites et alertes
 
-Les tables d'audit refusent la modification, mais cela ne les rend pas inviolables face au propriétaire de la base ou de l'hôte. Un export continu hors du domaine d'administration du RMM reste à spécifier si cette protection est recherchée.
+Le journal est **attribué, sans réécriture** : aucune route de l'application ne modifie ni ne supprime une entrée. Cela ne le rend pas inviolable face à la personne qui administre la base ou l'hôte, ni face à un service compromis : le guide la suppose de confiance (H-01). Aujourd'hui, seul un relevé remis à une autre personne et gardé hors du serveur (§ 7.2) échappe à sa portée. Un envoi continu vers un collecteur externe, désactivé par défaut, est **prévu mais pas développé** ([ADR 0045](../../adr/0045-integrite-et-export-du-journal-d-audit.md), décision du 26 décembre 2026).
 
-Définir des seuils et alertes pour saturation de logs, reconnexions anormales, échecs de signature, changement de privilège, exécution de masse, pertes d'enregistrement et échec d'export. Masquer tokens, cookies, URL à capacité et secrets dans toutes les couches, y compris le proxy.
+Le produit n'envoie aucune alerte sur son journal. À surveiller par l'exploitant :
+
+| Signal | Où | Conduite |
+| --- | --- | --- |
+| `[audit] écriture impossible` | Sortie de `console` | Vérifier la base ; noter l'action, son auteur et l'heure au registre |
+| `terminal.recording.degraded` | Audit de l'organisation | § 5.2 |
+| `audit.denials_throttled` | Audit de l'organisation | Refus trop nombreux pour être tous inscrits : chercher leur origine |
+| `instance.retention.purge` avec l'issue `failure`, ou une valeur `retention_days` inattendue | Audit de l'instance | Lire le journal de `rmm-server` ; confirmer le changement de réglage |
+| « des fins de session n'ont pas pu être inscrites » | Sortie de `rmm-server`, à l'arrêt | Relever les sessions ouvertes sans entrée de fin |
+| `rmm_db_errors_total` en hausse | Métriques | Vérifier la base |
+
+Ajouter des seuils pour les reconnexions anormales, les changements de privilège et les exécutions de masse. Garder l'hôte synchronisé (H-07) : `rmm-server` date ses entrées avec l'horloge de la base, la console avec la sienne.
+
+Aucun secret ne doit figurer dans un journal. Le proxy livré retire jetons, cookies, clés d'invitation, liens à capacité et en-têtes secrets de son journal d'accès. Un autre proxy placé devant la console doit appliquer la même règle, en-têtes de réponse compris. Le texte des scripts lancés et ce qui est tapé dans un terminal sont, eux, conservés : ne pas y saisir de secret.
 
 ### 7.4 Limites ouvertes et mesures temporaires
 
-État relevé le 23 décembre 2026. Les huit issues ci-dessous sont **fermées, avec le label « à recetter »** : la correction est dans le code, la recette sur les artefacts candidats n'est pas faite.
+État relevé le 23 décembre 2026, complété le 25 pour les issues de traçabilité (#7, #20, #22, #24, #28 à #30, #32, #58). Toutes sont **fermées** sauf **#22, rouverte** : la correction est dans le code, la recette sur les artefacts candidats n'est pas faite.
 
 | Issue | Dans le code | Reste ouvert | Mesure applicable maintenant |
 | --- | --- | --- | --- |
 | #2 Transfert de machine | Travaux en attente clos, machine désactivée exigée | Recette avec un travail en cours | Suivre l'ordre du § 4.4 : annuler et attendre avant de transférer |
 | #6 Action sous une autre identité | Acteur réel dans tous les journaux de la console, toute modification refusée sauf la révocation d'un client MCP, pas de jeton d'API | Recette de bout en bout ; choix par organisation (#68) | Réserver cette fonction au support, avec référence d'intervention ; pour les anciennes entrées, § 7.1 |
+| #7, #29 Fichiers : trace des modifications et des parcours | Issue inscrite même si le client abandonne la requête | Recette de bout en bout | Relever `file.*` après une intervention |
 | #17 Désactivation pendant une connexion | État relu après l'inscription de l'agent | Recette sur poste réel | Contrôler que la machine reste hors ligne après désactivation |
 | #18 Téléchargements d'une machine désactivée | Refusés | Recette sur poste réel | Désactiver plutôt que seulement déconnecter |
+| #20 Secrets dans les journaux d'accès | Jetons et liens à capacité masqués ; deux en-têtes ajoutés par #77 | Revue sur les artefacts candidats, proxy de l'exploitant compris | § 7.3 |
+| #22 Rôles PostgreSQL (**ouverte**) | Installation Compose : trois rôles, ni `rmm-server` ni le rôle de la console pour le parc n'ont de droit sur les comptes (commit `23860b33`, postérieur à la réouverture) | Base managée à rôle unique : séparation non appliquée (ADR 0031, « Limites ») ; clôture de l'issue à revoir | Suivre l'installation Compose ; réserver l'accès à la base ; tenir des relevés hors du serveur (§ 7.2) |
+| #24, #32 Actions de compte et refus | Chemins modifiants tracés ou déclarés sans trace ; refus classés `denied` | Écriture après l'action (§ 7.1) | Surveiller `[audit] écriture impossible` |
+| #28 Arrivées et départs des spectateurs | Arrivée refusée si elle ne peut pas être tracée ; départ inscrit au mieux | Recette à deux techniciens | Comparer `*.join` et `*.leave` |
+| #30 Purge de rétention | Exécutée chaque heure et inscrite ; une règle en échec n'arrête plus les autres | Recette d'une purge planifiée | § 7.3 |
 | #49 Indépendance de l'approbation humaine (IA) | Console gelée pendant une session IA de bureau | Recette avec une session réelle | Garder les fonctions IA coupées ; sinon, approuver depuis un autre poste |
 | #51 Taille des enregistrements | Plafonds par session, relecture en flux | Mesure de la taille cumulée en recette | Surveiller l'espace disque de la base |
 | #55 Trace des troncatures | Événement d'audit et marque visible | La session continue sans trace complète | § 5.2 |
 | #57 Arrêt après coupure d'une fonctionnalité | Annulation permise au rôle seul | Recette avec un travail en cours | Annuler les travaux avant de couper (§ 4.6) |
+| #58 Paramètres réellement exécutés | Paramètres et valeurs précédentes d'une version de paquet inscrits | Recette d'une relance après modification | Lire l'entrée de l'exécution, pas la bibliothèque |
 
-Issues ouvertes qui bornent ce guide : **#67** (révocation) et **#68** (second facteur, secours).
+Issues ouvertes qui bornent ce guide : **#22** (rôles PostgreSQL), **#67** (révocation), **#68** (second facteur, secours) et **#77** (envoi continu du journal, prévu et pas développé).
 
 ## 8. Maintenance et mise à jour
 

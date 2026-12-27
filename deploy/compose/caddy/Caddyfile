@@ -148,7 +148,9 @@
 	# REDACTED (même règle que `pathForLog` de la console). `Referer` est retiré : une page ouverte avec
 	# `?token=…` le recopierait. `Location` est retiré des en-têtes de réponse : la redirection de
 	# `/api/auth/reset-password/<jeton>` porte `?token=<jeton>`, celle de l'autorisation OAuth `?code=…`
-	# (issue #102). Toute entrée qui journalise (Traefik du cluster compris) doit appliquer la même règle.
+	# (issue #102). `X-Esign-Callback-Secret` (rappel du prestataire de signature) est un secret partagé ;
+	# `Set-Auth-Jwt` est le jeton d'API que `/api/auth/get-session` rend à la console (issue #77).
+	# Toute entrée qui journalise (Traefik du cluster compris) doit appliquer la même règle.
 	log {
 		output stdout
 		format filter {
@@ -159,9 +161,11 @@
 				request>headers>Cookie delete
 				request>headers>Sec-Websocket-Protocol delete
 				request>headers>Proxy-Authorization delete
+				request>headers>X-Esign-Callback-Secret delete
 				resp_headers>Set-Cookie delete
 				resp_headers>Sec-Websocket-Protocol delete
 				resp_headers>Location delete
+				resp_headers>Set-Auth-Jwt delete
 			}
 			wrap json
 		}

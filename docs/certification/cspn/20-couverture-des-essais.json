@@ -942,7 +942,10 @@
         "crates/server-api/tests/roles.rs::les_refus_en_rafale_sont_audites_dans_une_limite",
         "apps/console/tests/integration/impersonation.spec.ts::chaque route d’écriture de la console est refusée et auditée, les sept actions sur un membre comprises",
         "apps/console/tests/integration/auth.spec.ts::l'action faite sous l'identité d'un autre est auditée avec l'administrateur réel (impersonatedBy)",
-        "apps/console/tests/integration/console-securite.spec.ts::chaque chemin modifiant (POST) de Better Auth est audité, ou déclaré sans audit avec sa raison"
+        "apps/console/tests/integration/console-securite.spec.ts::chaque chemin modifiant (POST) de Better Auth est audité, ou déclaré sans audit avec sa raison",
+        "crates/server-relay/src/tests.rs::une_ouverture_abandonnee_par_le_client_garde_ses_traces_et_son_enregistrement",
+        "crates/server-api/tests/executions.rs::une_annulation_abandonnee_par_le_client_reste_auditee",
+        "crates/server-api/tests/ai_desktop.rs::une_validation_abandonnee_par_le_client_garde_ses_traces"
       ],
       "missing": "Exhaustivité et intégrité du journal : limites connues suivies par #77.",
       "blocked_by": [
@@ -967,9 +970,11 @@
       "tests": [
         "apps/console/tests/integration/console-securite.spec.ts::action d’administration de l’instance dont l’audit échoue : erreur AUDIT_WRITE_FAILED ; ailleurs, au mieux",
         "crates/server-relay/src/tests.rs::base_en_echec_la_session_continue_et_l_enregistrement_est_tronque",
-        "crates/server-relay/src/tests.rs::file_saturee_la_session_n_attend_pas_et_l_enregistrement_est_tronque"
+        "crates/server-relay/src/tests.rs::file_saturee_la_session_n_attend_pas_et_l_enregistrement_est_tronque",
+        "crates/server-relay/src/tests.rs::l_arret_attend_les_traces_de_fin_dans_un_delai_borne",
+        "crates/server/tests/terminal_e2e.rs::l_arret_du_serveur_inscrit_la_fin_des_sessions_ouvertes"
       ],
-      "missing": "Comportement et alerte quand le journal ou son export échoue : à décider, puis à éprouver.",
+      "missing": "Aucune alerte n'est envoyée quand l'écriture du journal échoue. Envoi continu prévu par l'ADR 0045, pas développé : sa panne sera à éprouver ensuite.",
       "blocked_by": [
         77
       ],
@@ -992,7 +997,8 @@
         "crates/server-core/src/db_tests.rs::la_purge_respecte_la_retention",
         "crates/server-core/tests/db_terminal_recordings.rs::la_purge_supprime_les_enregistrements_hors_retention_et_leurs_lots",
         "crates/server-core/tests/db_robustesse.rs::e3_l_historique_d_execution_est_purge_a_la_retention",
-        "crates/server-core/tests/db_fin_de_contrat.rs::les_donnees_sont_supprimees_a_l_echeance_et_pas_avant"
+        "crates/server-core/tests/db_fin_de_contrat.rs::les_donnees_sont_supprimees_a_l_echeance_et_pas_avant",
+        "crates/server-tasks/tests/conservation.rs::une_regle_en_echec_n_efface_ni_les_autres_ni_le_bilan_de_la_purge"
       ],
       "missing": "Aucun test ne joue le passage planifié : seules les suppressions elles-mêmes sont éprouvées.",
       "blocked_by": [],
@@ -1371,7 +1377,9 @@
         "crates/server/tests/observabilite.rs::aucun_secret_dans_les_journaux",
         "crates/server-api/tests/executions.rs::les_parametres_d_un_script_partent_en_variables_et_les_secrets_ne_sont_jamais_conserves",
         "apps/console/tests/unit/ip-filter.spec.ts::journal des refus : ni chaîne de requête, ni jeton de réinitialisation, ni identifiant d’invitation",
-        "crates/server-core/src/db_tests.rs::s11_le_jeton_est_stocke_hache"
+        "crates/server-core/src/db_tests.rs::s11_le_jeton_est_stocke_hache",
+        "apps/console/tests/unit/caddyfile-log.spec.ts::retire l'en-tête de réponse qui porte le jeton d'API de la console (issue #77)",
+        "apps/console/tests/unit/caddyfile-log.spec.ts::retire le secret partagé du rappel de signature (issue #77)"
       ],
       "platforms": [
         "linux_amd64",

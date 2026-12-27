@@ -527,11 +527,22 @@ fn spawn_watch(state: ApiState, session: Arc<AiDesktopSession>) {
 
 /// Termine une session (une seule fois) : retirée du registre, spectateur interne parti (la
 /// session du relais, ouverte pour l'agent IA, est terminée pour tous), demande close et auditée
-/// (`desktop.ai_session.close`).
-pub(crate) async fn finish(state: &ApiState, session: &AiDesktopSession, reason: &str) {
+/// (`desktop.ai_session.close`). Dans une tâche détachée, que l'appelant attend : une requête
+/// abandonnée par le client n'interrompt pas la fin, qui ne serait plus reprise (#77).
+pub(crate) async fn finish(state: &ApiState, session: &Arc<AiDesktopSession>, reason: &str) {
     if session.finished.swap(true, Ordering::AcqRel) {
         return;
     }
+    let (state, session, reason) = (state.clone(), Arc::clone(session), reason.to_owned());
+    let request_id = session.request_id;
+    let ended = tokio::spawn(async move { end(&state, &session, &reason).await });
+    if let Err(error) = ended.await {
+        tracing::error!(%error, %request_id, "fin de session d'agent IA interrompue");
+    }
+}
+
+/// Fin effective d'une session, une seule fois ([`finish`]).
+async fn end(state: &ApiState, session: &AiDesktopSession, reason: &str) {
     lock(&state.ai_desktop().sessions).remove(&session.request_id);
     // La session du relais est peut-être déjà finie : son motif est le vrai.
     let reason = session.viewer.closed().unwrap_or_else(|| reason.to_owned());

@@ -84,8 +84,8 @@
     },
     {
       "path": "docs/certification/cspn/05-menaces-et-risques.md",
-      "sha256": "6505a4677c6aa7a8954403e713c9b3846c8d6bb2ce5ece8178e08e9851c15ad3",
-      "bytes": 12127,
+      "sha256": "13288a90d79a23f730c5334999dc1b4cde2242e23441383569bc93bf16e9f649",
+      "bytes": 12619,
       "status": "draft_not_approved"
     },
     {
@@ -96,8 +96,8 @@
     },
     {
       "path": "docs/certification/cspn/07-administration-utilisation.md",
-      "sha256": "bc6bc16ef2fcbfd33ea856231043b94e6378395efe1912188ceeef1b6586eb79",
-      "bytes": 33374,
+      "sha256": "ebaf045dcd66e268ab43e2ae2413118da0a849f56c9b931105d1d7954c0cbbf0",
+      "bytes": 39418,
       "status": "draft_not_approved"
     },
     {
@@ -108,8 +108,8 @@
     },
     {
       "path": "docs/certification/cspn/09-matrice-exigences-preuves.md",
-      "sha256": "04264d8accbf1ad3ccd9df86c19bc5e3d3c8c6ddecd133144f45b2f5cc0de0b9",
-      "bytes": 46998,
+      "sha256": "534f92c529b4abab3fb2376bd237569ff385a2de5cf26d2a13d50ca6a7c2b927",
+      "bytes": 51461,
       "status": "draft_not_approved"
     },
     {
@@ -156,14 +156,14 @@
     },
     {
       "path": "docs/certification/cspn/20-couverture-des-essais.json",
-      "sha256": "befd5c6ec2b7843c9f1c062dd05c86acd9a7e6731344433486f7df3d7ec257d7",
-      "bytes": 54721,
+      "sha256": "b19161afd7529cf254f091c28cbbe9e41f28fc42307a34e4593960d15bf9b4e0",
+      "bytes": 55697,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/20-preuves-et-couverture.md",
-      "sha256": "2c16e604c52e740790f6d686e5e85c380ebc8bfb2c7d5d5eef9a774971210367",
-      "bytes": 44918,
+      "sha256": "3e437a192108548595e7e7985b6a10839964312a6457be28748ff293e6896106",
+      "bytes": 45787,
       "status": "draft_not_approved"
     },
     {

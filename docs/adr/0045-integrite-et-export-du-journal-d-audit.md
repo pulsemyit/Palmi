@@ -1,0 +1,160 @@
+# ADR 0045 — Intégrité du journal d'audit et export indépendant
+
+- **Statut :** acceptée le 26 décembre 2026 (choix de l'humain, carte c_z6x9vv) : l'état actuel d'abord, puis un
+  envoi continu vers un collecteur externe, désactivé par défaut. **Cet envoi est prévu, pas développé** ; il sera
+  suivi à part.
+- **Date :** rédigée le 25 décembre 2026, décision le 26
+- **Issue :** #77 (CSPN **DOS-15**, épopée #61). Voisines : #22 (rôles PostgreSQL), #76 (garanties annoncées),
+  #72 (acteur réel).
+- **Complète :** ADR 0011 (journal de l'instance), 0024 (enregistrement du terminal), 0031 (rôles PostgreSQL),
+  0034 (conservation et fin de contrat).
+- **Base examinée :** `main`, commit `d56a6935` (version déclarée 0.17.24). Les lignes citées sont celles de ce
+  commit. Lecture du code ; les essais cités sont ceux du dépôt, pas des résultats sur un artefact candidat.
+  Constats confrontés le 27 décembre 2026 aux changements de `main` jusqu'à `5b12290f` (0.17.25).
+
+## Contexte
+
+L'exigence S8 du CDC parlait d'un journal « non répudiable ». L'humain a choisi le 25 décembre 2026 de dire
+« journal attribué, sans réécriture » (carte c_gtdij1, #76, qui modifie le CDC) : le journal ne protège pas contre
+un administrateur du serveur ou de la base. La cible CSPN l'écrit déjà (FS-08, T-07). Cette ADR fixe jusqu'où le
+produit ira, et ce qu'il faudra construire pour le tenir.
+
+### Ce qui existe
+
+| Point | Constat | Référence |
+| --- | --- | --- |
+| Deux journaux | Un par organisation, un pour l'instance | `0004_ip_audit.up.sql:17`, `0009_audit_instance.up.sql:7` |
+| Action du parc et sa trace | Même transaction : l'une n'existe pas sans l'autre | `crates/server-core/src/db.rs:276-296` |
+| Action envoyée à un agent (terminal, bureau, fichiers, annulation) | Trace écrite juste après l'envoi, hors transaction : l'envoi ne s'annule pas | `crates/server-relay/src/lib.rs` (`open`), `routes/files.rs:140` |
+| Refus et lectures sensibles | Écrits à part. Un refus non inscrit reste un refus ; la lecture du journal *Security* échoue si elle ne peut pas être tracée | `crates/server-api/src/auth.rs:152`, `routes/eventlogs.rs` |
+| Actions de compte de la console | Trace écrite **après** l'action. En cas d'échec, erreur `AUDIT_WRITE_FAILED` pour l'administration de l'instance, ligne d'erreur dans la sortie du conteneur pour le reste | `apps/console/server/lib/auth.ts:818-912` |
+| Modification d'une entrée | Refusée par un déclencheur, que le propriétaire des tables peut retirer (ADR 0031) | `0004_ip_audit.up.sql:34-43`, `0017_enregistrement_terminal.up.sql:55` |
+| Suppression d'une entrée | Aucune route ne le permet ; seules les purges ci-dessous suppriment. Les services et l'administrateur de la base en gardent le pouvoir | ADR 0031, « Limites » |
+| Rétention | 365 jours, de 1 à 3 650, purge horaire inscrite au journal de l'instance | `crates/server-core/src/config.rs:123`, `crates/server-tasks/src/conservation.rs` |
+| Fin de contrat | À J+30, le journal de l'organisation est supprimé avec ses données, même récent | `crates/server-core/src/repo/retention.rs:178`, ADR 0034 |
+| Horloge | Celle de la base pour `rmm-server`, celle du processus pour la console | `0004_ip_audit.up.sql:20`, `apps/console/server/lib/rmm-schema.ts:103` |
+| Export | Aucun. L'API rend des pages ; la sauvegarde de la base contient le journal | `crates/server-api/src/routes/audit.rs:20` |
+
+### Actions sans trace, ou tracées ailleurs
+
+- Déconnexion, changement d'organisation active, nom et image du compte : non tracés, avec leur raison dans le
+  code (`apps/console/server/lib/audit.ts:207-211`). La question posée par #76 sur ce point reste ouverte.
+- Réinitialisation du mot de passe avec un lien : l'entrée `user.password.reset` ne nomme pas le compte de façon
+  sûre, car la personne n'a en général pas de session. La demande du lien et l'annulation des autres liens en
+  attente n'ont pas d'entrée propre.
+- Lecture du journal d'audit lui-même : non tracée.
+- Requête sans jeton valable (401) et refus de la liste d'IP de la console : journal du processus seulement.
+- Changement de la durée de rétention : c'est une variable d'environnement, donc un geste de l'exploitant. La
+  valeur appliquée figure désormais dans chaque entrée de purge.
+- Arrêt brutal (coupure, `SIGKILL`) : une session ouverte garde son entrée d'ouverture sans entrée de fin.
+  Rien ne la clôt au redémarrage.
+- Déplacements, clics et contenu d'un bureau à distance : jamais enregistrés ; seul le terminal l'est.
+
+### Corrigé avec cette ADR
+
+Ces défauts ne demandaient aucun choix d'architecture. Chacun a son essai de non-régression.
+
+| Défaut | Correction | Essai |
+| --- | --- | --- |
+| Une ouverture de session à distance abandonnée par le client pouvait perdre sa trace et son enregistrement | Trace, enregistrement et surveillance dans une tâche que l'abandon n'interrompt pas | `crates/server-relay/src/tests.rs` : `une_ouverture_abandonnee_par_le_client_garde_ses_traces_et_son_enregistrement` |
+| Même défaut pour l'annulation d'une exécution | Idem ; une lecture en échec n'empêche plus la trace | `crates/server-api/tests/executions.rs` : `une_annulation_abandonnee_par_le_client_reste_auditee` |
+| Même défaut pour la validation et la fin d'une session d'agent IA | Idem | `crates/server-api/tests/ai_desktop.rs` : `une_validation_abandonnee_par_le_client_garde_ses_traces` |
+| À l'arrêt du serveur, la fin des sessions pouvait ne pas être inscrite | Le serveur attend ces écritures, 5 s au plus, et signale un dépassement | `tests.rs` : `l_arret_attend_les_traces_de_fin_dans_un_delai_borne` ; `crates/server/tests/terminal_e2e.rs` : `l_arret_du_serveur_inscrit_la_fin_des_sessions_ouvertes` |
+| Une règle de purge en échec arrêtait les suivantes et effaçait le bilan de ce qui était déjà supprimé | Chaque règle est tentée ; le bilan compte tout, avec l'issue `failure` | `crates/server-tasks/tests/conservation.rs` : `une_regle_en_echec_n_efface_ni_les_autres_ni_le_bilan_de_la_purge` |
+| Deux en-têtes secrets restaient dans le journal d'accès du proxy | Retirés | `apps/console/tests/unit/caddyfile-log.spec.ts` ; `deploy/compose/caddy/test-proxy.sh` |
+
+## Adversaires
+
+| Adversaire | Aujourd'hui | Avec l'envoi continu (prévu, pas développé) |
+| --- | --- | --- |
+| Utilisateur de l'application, administrateur d'organisation ou d'instance compris | **Couvert** : aucune route ne modifie ni ne supprime une entrée, et la durée de rétention ne se règle pas depuis l'application | Couvert |
+| Agent ou poste compromis | **Couvert** pour le journal des autres organisations. Ce qu'il rapporte sur lui-même n'est pas une preuve | Idem |
+| Service compromis (`rmm-server` ou console) | Non couvert | Entrées déjà exportées : altération **détectable**. Entrées suivantes : non couvert, le service peut mentir ou se taire |
+| Administrateur de la base ou de l'hôte | Non couvert : supposé de confiance (H-01) | Idem ligne précédente |
+| Administrateur du RMM **et** du collecteur | Non couvert | Non couvert : les deux rôles doivent être tenus par des personnes différentes |
+
+Conséquence pour les textes : « non répudiable » n'est tenable dans aucun cas. La formule retenue, « journal
+attribué, sans réécriture », décrit l'état actuel et reste vraie ensuite. « Altération détectable après export » ne
+pourra s'y ajouter qu'une fois l'envoi continu développé, éprouvé et activé. Le CDC et le site relèvent de #76, pas de cette ADR.
+
+## Modèle visé
+
+La décision du 26 décembre porte sur le modèle de confiance et le mode d'export. Le schéma et les règles ci-dessous
+sont le point de départ du développement, pas une description de l'existant.
+
+### Événement
+
+| Champ | Aujourd'hui | Cible |
+| --- | --- | --- |
+| Identifiant | `id` par table | Identifiant unique et stable, le même dans l'interface et à l'export |
+| Date | `occurred_at`, deux horloges | `occurred_at`, plus la date d'enregistrement donnée par la base |
+| Auteur réel | `actor_kind`, `actor_id` | Inchangé |
+| Personne représentée | Détail `impersonatedUserId` | Champ du schéma exporté |
+| Organisation | `organization_id`, absente du journal de l'instance | Inchangé |
+| Machine | Cible, ou détail `machine_id` | Champ du schéma exporté |
+| Action, cible, résultat, IP | Présents | Inchangé |
+| Paramètres | `details` ; jamais la valeur d'un paramètre secret | Inchangé. Le texte des scripts y figure en entier : le collecteur doit être protégé comme la base |
+| Corrélation | `session_id`, `job_id` ou `request_id` dans `details`, selon l'action | Champ unique, qui relie la demande, l'ordre et le résultat |
+| Version du schéma | Absente | Présente |
+
+### Règles de l'export
+
+- **Pas de trou silencieux.** L'ordre des `id` n'est pas celui des validations : deux transactions simultanées
+  peuvent se valider dans l'ordre inverse, et une transaction annulée laisse un `id` vide. Lire « après le
+  dernier `id` » peut donc oublier une entrée. L'export ne lit que les transactions antérieures à la plus
+  ancienne encore ouverte (`pg_snapshot_xmin`), puis pose son propre numéro, continu.
+- **Pas de doublon ambigu.** Livraison « au moins une fois » ; l'identifiant stable permet au destinataire
+  d'écarter une répétition.
+- **Horloge.** Hôte synchronisé (H-07). L'écart entre la date de l'événement et celle de la réception révèle une
+  dérive ou un retard.
+- **Rétention.** Une entrée non exportée n'est pas purgée. La copie exportée a sa propre durée, fixée par le
+  destinataire. En fin de contrat, elle survit à J+30 : c'est à prévoir dans l'accord de sous-traitance.
+- **Panne.** L'export ne bloque ni une action ni l'écriture locale. Le retard se voit (âge de la plus ancienne
+  entrée non exportée) et déclenche une alerte.
+- **Alertes.** Retard d'export, trou de numérotation, échec d'écriture d'audit, `terminal.recording.degraded`,
+  purge en `failure`, `audit.denials_throttled`.
+- **Secrets.** Mêmes règles que le journal : ni jeton, ni cookie, ni URL à capacité, ni valeur d'un paramètre
+  secret.
+
+## Options
+
+| | A. Administrateur de confiance | B. Export continu vers un collecteur tiers | C. Chaîne d'empreintes scellée |
+| --- | --- | --- | --- |
+| Principe | Aucun export dans le produit. L'exploitant relève le journal et range la copie ailleurs | `rmm-server` envoie chaque entrée à un collecteur (syslog sur TLS, RFC 5425) tenu par une autre personne | Chaque entrée porte l'empreinte de la précédente. Un sceau périodique est déposé hors de l'hôte |
+| Revendication | Celle de la cible actuelle | Toute altération d'une entrée déjà exportée est détectable, et l'original reste lisible | Une altération antérieure au dernier sceau est détectable, sans retrouver l'original |
+| Fenêtre sans protection | Tout l'intervalle entre deux relevés | Le retard d'export | L'intervalle entre deux sceaux |
+| À développer | Rien | File d'export, client TLS et son secret, réglages, mesures, alertes, guide | Migration, écriture en série des entrées, dépôt des sceaux, outil de vérification |
+| Coût d'exploitation | Relevés à tenir | Un collecteur et une seconde personne responsable | Un dépôt externe et une vérification régulière |
+| Effet sur le dossier CSPN | Aucun | Une interface sortante et un secret de plus à évaluer | Un mécanisme cryptographique de plus à évaluer |
+| Limite principale | Dépend de la discipline de l'exploitant | Le contenu du journal sort du serveur | Écrire en série ralentit les actions simultanées ; un journal effacé ne se reconstitue pas |
+
+B et C peuvent se cumuler. C seule ne répond pas au critère de #77 qui compare l'interface au collecteur.
+
+## Décision
+
+Réponse de l'humain, le 26 décembre 2026 (carte c_z6x9vv) : « L'état actuel d'abord, puis un envoi continu vers un
+collecteur externe, désactivé par défaut. » Soit **A maintenant, puis B**. C n'est pas retenue.
+
+- **Maintenant (A).** L'administrateur du serveur et de la base est supposé de confiance (H-01). L'exploitant fait
+  des relevés à la main et les garde hors du serveur (guide d'administration, § 7.2). C'est déjà ce que dit la cible
+  CSPN : le dossier n'attend aucun développement.
+- **Ensuite (B).** Envoi continu, désactivé par défaut. Il apporte la preuve utile en cas de litige : l'original,
+  chez quelqu'un d'autre. Le protocole est lu par les collecteurs courants, sans agent propre au produit.
+- **Revendication.** Celle de B n'entre dans la cible qu'après les essais ci-dessous, et seulement pour une
+  installation où l'envoi est activé.
+- **C** ajouterait de la cryptographie et de la contention pour une preuve plus faible que B.
+
+## À préciser avant de développer B
+
+- Qui tient le collecteur : une personne qui n'administre ni le serveur ni la base.
+- Portée : toute l'instance, ou un collecteur possible par organisation.
+
+## Essais à prévoir pour B
+
+1. Même échantillon dans l'interface et chez le collecteur, sans doublon ni trou, avec des transactions
+   simultanées validées dans le désordre.
+2. Collecteur arrêté puis relancé : reprise complète, alerte pendant la panne, aucune entrée purgée avant export.
+3. Entrée supprimée ou modifiée en base par son administrateur : écart signalé par la comparaison.
+4. Action réussie, refusée, faite sous l'identité d'un membre, expirée, puis arrêt du serveur : traces attendues
+   des deux côtés.
+5. Aucun secret témoin chez le collecteur.

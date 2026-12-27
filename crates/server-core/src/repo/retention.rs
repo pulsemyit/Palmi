@@ -195,6 +195,9 @@ pub struct HistoryPurge {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HistoryReport {
     pub counts: BTreeMap<&'static str, u64>,
+    /// Règles interrompues par une erreur, reprises au passage suivant. Leurs lots déjà supprimés sont
+    /// dans `counts`.
+    pub errors: u64,
 }
 
 impl HistoryReport {
@@ -258,6 +261,21 @@ impl Database {
         retention_days: u32,
         mode: PurgeMode,
     ) -> Result<u64> {
+        let mut rows = 0;
+        self.apply_history_rule(rule, retention_days, mode, &mut rows)
+            .await?;
+        Ok(rows)
+    }
+
+    /// Une règle ; `rows` reçoit les lignes au fil des lots : chaque lot est validé à part, ceux
+    /// d'avant une erreur sont supprimés et restent comptés (#77).
+    async fn apply_history_rule(
+        &self,
+        rule: &HistoryRule,
+        retention_days: u32,
+        mode: PurgeMode,
+        rows: &mut u64,
+    ) -> Result<()> {
         let days = i32::try_from(retention_days).unwrap_or(i32::MAX);
         if mode.is_dry_run() {
             let count: i64 = sqlx::query_scalar(&format!(
@@ -267,7 +285,8 @@ impl Database {
             .bind(days)
             .fetch_one(self.pool())
             .await?;
-            return Ok(u64::try_from(count).unwrap_or(0));
+            *rows = u64::try_from(count).unwrap_or(0);
+            return Ok(());
         }
         // Par lots : `ctid` désigne la ligne dans la table, sans dépendre de sa clé.
         let statement = format!(
@@ -276,7 +295,6 @@ impl Database {
             table = rule.table,
             predicate = rule.predicate
         );
-        let mut deleted = 0;
         loop {
             let done = sqlx::query(&statement)
                 .bind(days)
@@ -284,32 +302,38 @@ impl Database {
                 .execute(self.pool())
                 .await?
                 .rows_affected();
-            deleted += done;
+            *rows += done;
             if done < u64::try_from(BATCH).unwrap_or(u64::MAX) {
-                return Ok(deleted);
+                return Ok(());
             }
         }
     }
 
-    /// Un passage de toutes les règles de l'historique ([`HISTORY_RULES`]).
-    pub async fn purge_history(
-        &self,
-        retention_days: u32,
-        mode: PurgeMode,
-    ) -> Result<HistoryReport> {
+    /// Un passage de toutes les règles de l'historique ([`HISTORY_RULES`]). Une règle en échec
+    /// n'arrête pas les autres : elle est comptée dans [`HistoryReport::errors`], et ce qu'elle a déjà
+    /// supprimé reste au bilan (#77).
+    pub async fn purge_history(&self, retention_days: u32, mode: PurgeMode) -> HistoryReport {
         let mut report = HistoryReport::default();
         for rule in &HISTORY_RULES {
-            let count = self.history_rule(rule, retention_days, mode).await?;
-            report.counts.insert(rule.kind, count);
+            let mut rows = 0;
+            if let Err(error) = self
+                .apply_history_rule(rule, retention_days, mode, &mut rows)
+                .await
+            {
+                report.errors += 1;
+                tracing::warn!(%error, rule = rule.kind, rows, "purge de l'historique : règle en échec");
+            }
+            report.counts.insert(rule.kind, rows);
         }
         tracing::info!(
             retention_days,
             dry_run = mode.is_dry_run(),
             total = report.total(),
+            errors = report.errors,
             counts = %counts_json(&report.counts),
             "purge de l'historique"
         );
-        Ok(report)
+        report
     }
 
     /// Supprime les exécutions et les déploiements terminés plus vieux que la rétention

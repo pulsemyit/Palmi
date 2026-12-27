@@ -19,8 +19,8 @@
 //!
 //! Démarrage : configuration (E1), connexion à la base et migrations (E2), remise hors ligne des
 //! machines, matériel cryptographique, puis les deux écouteurs. Arrêt propre sur signal : la
-//! disponibilité passe à faux, les sessions d'agents sont fermées proprement, puis le processus
-//! rend la main.
+//! disponibilité passe à faux, les sessions d'agents sont fermées proprement, les sessions du relais
+//! écrivent leur trace de fin (attente bornée), puis le processus rend la main.
 
 // Les tests peuvent `expect` (lint `expect_used` du workspace). Dispense portée par chaque crate
 // (et non par un `clippy.toml`, que les chaînes de construction des binaires ne copient pas).
@@ -49,6 +49,10 @@ use tokio_util::sync::CancellationToken;
 use crate::config::AppConfig;
 use crate::jwks::JwksCaches;
 use crate::probes::Probes;
+
+/// À l'arrêt, temps laissé aux sessions du relais pour écrire leurs dernières traces (fin de session,
+/// départ d'un spectateur, clôture de l'enregistrement) une fois les écouteurs fermés (#77).
+const RELAY_DRAIN: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Préfixe des chemins du dépôt des binaires (`/packages/{déploiement}/{machine}/{jeton}`), servis
 /// en HTTP simple par l'écouteur agents.
@@ -350,7 +354,16 @@ pub async fn run_with_listeners(
     // L'écouteur agents ne s'arrête que sur `shutdown` (les sessions du relais ont reçu une fin
     // propre) ; l'écouteur opérateur suit.
     shutdown.cancel();
-    if operator.await.is_err() {
+    let operator = operator.await;
+    // Une requête encore en cours à l'arrêt a pu ouvrir une session après la fermeture des autres.
+    relay.close_all("arrêt du serveur");
+    if !relay.drain(RELAY_DRAIN).await {
+        tracing::error!(
+            sessions = relay.session_count(),
+            "arrêt : des fins de session n'ont pas pu être inscrites au journal d'audit à temps"
+        );
+    }
+    if operator.is_err() {
         return Err(RunError::OperatorTask);
     }
     if scheduler_task.await.is_err() {
