@@ -47,13 +47,20 @@ publié), comme zig.
    *Correction du 2026-12-16 (issue #50)* : la construction de nuit passe par un job à part, `nightly`, qui
    ne cite aucun secret de signature : non signée, le `.p12` n'est plus déchiffré chaque nuit. Seuls le
    tag (commit de `main`, sinon run `untrusted` sans secret) et `seve ci dispatch` sur `main` signent.
+   *Révision du 2026-12-27 (issue #75)* : **au tag, l'absence de signature est un échec**, comme pour Windows
+   (ADR 0032). Réponse de l'humain du 25 décembre 2026 (carte `c_whlmkr`) : « Oui, échec, comme pour Windows ».
+   L'étape « Garde de signature (tag) » (`build/agent-macos/check-signature.sh`) lit le manifeste après la
+   construction et arrête le run avant tout artefact et toute release Sève si le binaire universel et son archive
+   ne sont pas signés par le certificat versionné. À la demande, une construction sans les secrets reste verte et
+   non signée ; la nuit ne change pas.
 3. **La signature** : `agent-macos.yml` passe le `.p12` et son mot de passe à `seve/docker-build`
    (montages BuildKit `RUN --mount=type=secret`, absents de l'image et de son historique) et
    l'empreinte comme argument de construction `SIGNING_CERT_SHA1` : BuildKit **ignore le contenu des
    secrets dans sa clé de cache**, l'empreinte y entre, si bien qu'une construction signée ne
    réutilise jamais une étape faite sans les secrets. Le Dockerfile ne pose `SIGN_COMMAND =
    build/agent-macos/sign.sh` que si **les deux** fichiers secrets sont présents et non vides ;
-   `sign.sh` refuse un `.p12` dont le certificat n'a pas l'empreinte attendue. Sinon : construction verte, binaire **non signé** (signature ad hoc de l'éditeur de liens
+   `sign.sh` refuse un `.p12` dont le certificat n'a pas l'empreinte attendue. Sinon : construction verte
+   (au tag, la garde du point 2 fait ensuite échouer le run), binaire **non signé** (signature ad hoc de l'éditeur de liens
    sur arm64), journal « signature DÉSACTIVÉE : secrets absents ». `sign.sh` décode le `.p12` dans un
    dossier 0700 effacé en sortie et appelle `rcodesign sign --binary-identifier
    fr.aidalinfo.rmm-agent --timestamp-url none` (pas d'horodatage : inutile sans notarisation, et le
@@ -77,6 +84,9 @@ publié), comme zig.
   verte (binaire non signé), vérifié dans les runs de tâche. Le binaire livré n'est signé que par le certificat de production (secrets).
 - **Non vérifié en CI** : la reconnaissance par TCC sur un Mac (recette, `agent-macos.md` § 10.2,
   étapes 5 et 6 : `codesign -d -r-`, mise à jour sans nouveau clic).
+- **Garde du tag (2026-12-27)** : `build/agent-macos/tests/ci.sh` la joue sur les manifestes du vrai `finalize.sh`
+  (signé, non signé, autre outil, autre certificat, signature partielle) et `tools/origine-livraison.test.mjs`
+  vérifie sa place dans le workflow. Elle ne tournera pour de bon qu'au prochain tag.
 
 ## Conséquences
 
@@ -86,5 +96,7 @@ publié), comme zig.
   la quarantaine, § 3.2) ; un MDM ne peut toujours pas l'autoriser par un profil PPPC fondé sur un
   Developer ID *(à confirmer : un PPPC peut désigner une exigence de code quelconque, y compris ce
   certificat, pour l'accessibilité)*.
+- Un tag `v*` sans les secrets (absents, retirés, vides) est **rouge** depuis le 2026-12-27, et la version n'a pas
+  d'agent macOS : redéposer les secrets (`agent-macos.md` § 9), puis relancer le run du tag.
 - Expiration dans 10 ans : un nouveau certificat signifie de nouvelles autorisations TCC partout ;
   à planifier comme un changement de version majeure.

@@ -2,9 +2,11 @@
 # manifest.json (image build/agent-macos/Dockerfile : compilation croisée par cargo-zigbuild, sans
 # SDK Apple), puis publication en artefact du run. Signé par le certificat INTERNE quand le run reçoit
 # les secrets de livraison RMM_MACOS_SIGNING_* : tag `v*` et `seve ci dispatch agent-macos.yml` sur un
-# commit de `main` (ADR 0017) ; sinon NON signé, construction verte quand même ; jamais notarisé. Le
-# manifeste le dit (`signed`, `signing`). Pas d'essai d'installation : aucun runner macOS (la
-# vérification sur un Mac réel est manuelle, voir la doc). Hors gate du land (trop long).
+# commit de `main` (ADR 0017) ; jamais notarisé. Sans les secrets : NON signé, et le manifeste le dit
+# (`signed`, `signing`) ; à la demande, la construction reste verte ; au TAG, elle échoue avant tout artefact
+# et toute release (« Garde de signature (tag) », issue #75), comme agent-windows.yml. Pas d'essai
+# d'installation : aucun runner macOS (la vérification sur un Mac réel est manuelle, voir la doc). Hors gate
+# du land (trop long).
 # Quand (docs/exploitation/ci.md) : à la demande (recette), à la release (tag `v*`), et chaque nuit
 # en construction seule, SANS artefact ni secret (une étape inchangée depuis la veille est prouvée par
 # le cache).
@@ -89,6 +91,13 @@ jobs:
         run: node tools/release/verifier-dist.mjs dist --commit "${{ seve.sha }}"
       - name: Manifeste
         run: cat dist/manifest.json
+      # Au tag, la signature par le certificat interne est exigée (choix de l'éditeur du 25 décembre 2026,
+      # ADR 0017) : jamais d'artefact ni de release Sève d'un agent macOS non signé. À la demande, un binaire
+      # non signé reste vert ; la nuit passe par le job `nightly`, qui ne publie rien.
+      - name: Garde de signature (tag)
+        if: ${{ startsWith(seve.ref, 'refs/tags/') }}
+        cache: false
+        run: sh build/agent-macos/check-signature.sh dist
       # Signature détachée des mises à jour (ADR 0044), après la construction et ses gardes : le secret n'est
       # remis qu'à cette étape. Au tag, sans clé ou avec une clé inconnue des agents : échec avant la release.
       - name: Signature des mises à jour (Ed25519)
@@ -107,9 +116,10 @@ jobs:
           name: agent-macos
           path: dist
       # Releases Sève PUBLIQUES (issue #203) : au tag v* seulement, version = tag sans « v », sans
-      # expiration. Page et fichiers lisibles sans compte sous l'identifiant opaque du canal
-      # (`<serveur Sève>/public/r/<id>`), avec le SHA256SUMS des fichiers publiés ; journaux et artefacts du
-      # run restent privés. Rendre privée une version : docs/exploitation/release.md.
+      # expiration, après la « Garde de signature (tag) ». Page et fichiers lisibles sans compte sous
+      # l'identifiant opaque du canal (`<serveur Sève>/public/r/<id>`), avec le SHA256SUMS des fichiers
+      # publiés ; journaux et artefacts du run restent privés. Rendre privée une version :
+      # docs/exploitation/release.md.
       - name: Empreintes (agent-macos)
         if: ${{ startsWith(seve.ref, 'refs/tags/v') }}
         cache: false
@@ -123,7 +133,7 @@ jobs:
           version: ${{ seve.ref_name }}
           public: true
           notes: |
-            Agent RMM pour macOS : archive d'installation et binaire universel, sans notarisation Apple. Signature par le certificat interne : champs « signed » et « signing » de manifest.json. Ce qui change et comment mettre à jour :
+            Agent RMM pour macOS : binaire universel signé par le certificat interne de l'éditeur, sans Developer ID ni notarisation Apple, et son archive d'installation. Ce qui change et comment mettre à jour :
             docs/exploitation/notes-de-version.md du dépôt. Vérifier les fichiers reçus : sha256sum -c SHA256SUMS.
           files: |
             dist/archives/*.tar.gz

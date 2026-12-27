@@ -47,6 +47,10 @@ panneau rend lui-même le menu (maquette 1d : « pas de popover HTML possible pa
    supervision commune relance avec un délai croissant (5 s à 5 min). L'hôte qui disparaît en cours
    de route (GNOME relancé) ne tue pas l'assistant : l'icône revient avec lui.
 
+*Révision du 2026-12-27 (RUSTSEC-2026-0724)* : `ksni` passe de 0.3.8 à **0.4.0** et `zbus` de 5 à **6.9.0**, seule
+branche corrigée. Le comportement décrit ici ne change pas : même licence, même API bloquante, même refus sans hôte au
+démarrage.
+
 ## Vérification
 
 - **En CI (`seve test`)** : menu (vide, plusieurs sessions, « Tout terminer », hors ligne), durées,

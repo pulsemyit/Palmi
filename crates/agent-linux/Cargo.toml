@@ -31,10 +31,10 @@ rmm-desktop = { path = "../desktop" }
 x11rb = { version = "0.13.1", features = ["randr", "xtest"] }
 # Icône des sessions (StatusNotifierItem et dbusmenu sur le bus de session) : Rust pur sur zbus,
 # licence Unlicense ; API bloquante (son propre fil et son moteur tokio). ADR 0023.
-ksni = { version = "0.3.8", features = ["blocking"] }
+ksni = { version = "0.4.0", features = ["blocking"] }
 # Bureau distant Wayland (ADR 0025). GNOME : D-Bus de Mutter par zbus (Rust pur, déjà tiré par
-# `ksni`), sur un moteur tokio propre à l'assistant.
-zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }
+# `ksni`), sur un moteur tokio propre à l'assistant. 6.9.0 au moins : RUSTSEC-2026-0724.
+zbus = { version = "6.9.0", default-features = false, features = ["tokio"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 futures-util = "0.3"
 serde = "1"

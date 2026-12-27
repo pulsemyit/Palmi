@@ -18,7 +18,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ksni::blocking::TrayMethods;
 use ksni::menu::StandardItem;
-use ksni::{MenuItem, OfflineReason, ToolTip};
+use ksni::{MenuItem, ToolTip};
 use rmm_desktop::tray::view::{self, Machine};
 use rmm_desktop::tray::{HelperRequest, Lang, MAX_LINE, MenuState, decode_line, encode_line};
 use rmm_protocol::ids::SessionId;
@@ -138,7 +138,7 @@ impl ksni::Tray for SessionsTray {
                 .into(),
                 Entry::Action { label, action } => StandardItem {
                     label: menu_label(&label),
-                    activate: Box::new(move |tray: &mut Self| tray.act(action)),
+                    activate: Box::new(move |tray: &mut Self, _| tray.act(action)),
                     ..StandardItem::default()
                 }
                 .into(),
@@ -146,9 +146,9 @@ impl ksni::Tray for SessionsTray {
             .collect()
     }
 
-    fn watcher_offline(&self, reason: OfflineReason) -> bool {
+    fn tray_unavailable(&self, reason: ksni::Error) -> bool {
         // Hôte redémarré (GNOME relancé…) : on reste, l'icône revient avec lui.
-        tracing::warn!(?reason, "hôte StatusNotifier absent : icône en attente");
+        tracing::warn!(%reason, "hôte StatusNotifier absent : icône en attente");
         true
     }
 }

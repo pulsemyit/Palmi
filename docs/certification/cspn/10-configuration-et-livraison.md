@@ -3,8 +3,8 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-CM-001 |
-| Révision / date | 0.3 — 25 décembre 2026 (DOS-10 / #75) |
-| État | Chaîne relevée sur une version publiée ; outil de paquet disponible ; aucun candidat gelé |
+| Révision / date | 0.4 — 27 décembre 2026 : choix de l'éditeur du 25 décembre inscrits (§ 11), preuves à demander (§ 9.1) ; 0.3 — 25 décembre 2026 (DOS-10 / #75) |
+| État | Chaîne relevée sur une version publiée ; outil de paquet disponible ; cinq choix faits (§ 11) ; aucune preuve de l'exploitant de Sève obtenue (§ 9) ; aucun candidat gelé |
 | Révision examinée | `1b9b3d73` (après la 0.17.24) et les changements de #75 ; artefacts lus : 0.17.20, `ff711e80` |
 | Pilote proposé | Responsable livraison, validation sécurité |
 
@@ -57,14 +57,14 @@ sont de catégorie `delivery`.
 | Image rmm-landing (site public) | `main.yml:234`, `build/landing/Dockerfile` | même run | Même label (lu, `Dockerfile:22-27`) | Aucune | Registre privé seulement ; hors du périmètre proposé |
 | Archives d'images, amd64 et arm64 | `images.yml:42`, `:106`, `:172` | `r_il10r0aaz5nh8p9h` | Comme ci-dessus | Aucune | Releases Sève privées, sans expiration |
 | Agent Windows x86_64 et arm64 | `agent-windows.yml:47`, `build/agent-windows/Dockerfile` | `r_oi9zxksjl9fob9gv` | `manifest.json`, champ `commit` (constaté) | Azure Artifact Signing, horodatée ; vérifiée pendant la construction (constaté, § 2.3) | Releases Sève publiques, sans expiration |
-| Agent macOS universel et archive | `agent-macos.yml:32`, `build/agent-macos/Dockerfile` | `r_71iuob8usafuj4ag` | idem | Certificat interne, sans Developer ID ni notarisation (constaté) | idem |
+| Agent macOS universel et archive | `agent-macos.yml:34`, `build/agent-macos/Dockerfile` | `r_71iuob8usafuj4ag` | idem | Certificat interne, sans Developer ID ni notarisation (constaté) | idem |
 | Agent Android (APK) | `agent-android.yml:27`, `build/agent-android/Dockerfile` | `r_jkoc80ew34rqhvuv` | idem | Clé de production, un seul signataire attendu (constaté) | idem ; l'AAB n'est pas publié |
 | Agent Linux (deb, rpm, binaire), amd64 et arm64 | `agent-linux.yml:23`, `build/agent-linux/Dockerfile` | `r_j7coau7unvkz2cem` | idem | **Aucune** : signature reportée (constaté, `"signed": false`) | idem |
 
 Deux points à ne pas perdre de vue :
 
 - **L'image du registre et l'archive de la release sont deux constructions du même commit.** Leurs empreintes
-  diffèrent (constaté pour les trois images). Le paquet candidat doit dire laquelle est l'objet évalué (§ 11).
+  diffèrent (constaté pour les trois images). **L'objet évalué est l'image du registre** (§ 11, choix 1).
 - Pour les trois images du registre, l'empreinte construite, analysée, poussée et relue sur le registre public est la
   même (constaté, journal du run et lecture du registre). Le registre ne dit pas quel run a poussé une image : ce lien
   vient du journal du run.
@@ -94,7 +94,7 @@ dans l'image de construction, et la construction échoue si elle échoue.
 | Agent | Outil et contrôle | Constaté | Si la signature manque au tag |
 | --- | --- | --- | --- |
 | Windows | `osslsigncode` : chaîne, éditeur attendu, horodatage (`build/agent-windows/verify.sh`, appelé par `finalize.sh:75`) ; la chaîne est aussi essayée à chaque construction avec une autorité jetable, refus compris | Journal de `r_oi9zxksjl9fob9gv`, pour les deux exécutables | Run rouge avant toute release (`agent-windows.yml:110`) |
-| macOS | `rcodesign` : certificat attendu, identifiant, hardened runtime (`build/agent-macos/verify.sh`, appelé par `finalize.sh:129`) | Journal de `r_71iuob8usafuj4ag` | Run vert, binaire non signé et déclaré tel (politique de l'[ADR 0017](../../adr/0017-signature-agent-macos.md)) ; le paquet candidat l'écrit comme un manque |
+| macOS | `rcodesign` : certificat attendu, identifiant, hardened runtime (`build/agent-macos/verify.sh`, appelé par `finalize.sh:129`) | Journal de `r_71iuob8usafuj4ag` | Run rouge avant tout artefact et toute release : « Garde de signature (tag) », `build/agent-macos/check-signature.sh` ([ADR 0017](../../adr/0017-signature-agent-macos.md)). **Lu**, ajouté le 27 décembre 2026 (§ 11, choix 5) ; à constater à la première étiquette posée après l'intégration. Jusqu'à la 0.17.26, le run restait vert et le binaire se déclarait non signé |
 | Android | `apksigner` : un seul signataire, certificat épinglé (`build/agent-android/package.sh:110`) | Journal de `r_jkoc80ew34rqhvuv` | Run rouge (`agent-android.yml:52`) |
 | Linux | Aucun pour la signature de fichier (signature détachée de mise à jour depuis la 0.17.25, § 4) | — | Sans objet : signature reportée |
 
@@ -116,7 +116,9 @@ refait hors de la CI (`paquet-livraison.mjs signatures`), sur un poste qui poss�
   ([`release.md` § 2](../../exploitation/release.md)).
 - Une analyse est reprise sans être rejouée si l'image et la base de vulnérabilités sont inchangées ; elle est refaite
   dès que la base change (lu, documentation de Sève).
-- **Aucune politique n'est écrite pour les `HIGH`** : ni délai, ni responsable, ni registre d'exceptions (§ 11, #80).
+- **Une `HIGH` ne bloque pas la publication** : choix de l'éditeur (§ 11, choix 4). En contrepartie, un délai écrit et un
+  registre d'exceptions, définis et tenus par [#80](https://github.com/pulsemyit/Palmi/issues/80)
+  ([document 11](11-vulnerabilites-et-maintenance.md)). Rien n'en est fixé ici.
 - Les dépendances Rust et npm ont, elles, un audit bloquant à chaque vérification et une veille chaque nuit sans nouveau
   commit (`audit-quotidien.yml`, #41).
 
@@ -134,7 +136,9 @@ L'issue décrit la 0.9.0. Revérifié sur le code actuel :
 | Artefacts disponibles seulement 30 jours | Releases Sève sans expiration depuis, et paquet autonome (§ 10) |
 | Signature Windows reportée | Faite par Azure Artifact Signing ([ADR 0032](../../adr/0032-signature-agent-windows-azure-artifact-signing.md)) |
 
-Reste vrai : aucun candidat gelé, aucune provenance **signée**, agent Linux non signé, réglages de Sève non prouvés. Depuis la 0.17.25, les binaires de mise à jour Windows, Linux et macOS portent en plus une signature détachée (§ 4) ; elle n'est pas une provenance signée, et les paquets `.deb` et `.rpm` n'en portent pas.
+Reste vrai : aucun candidat gelé, aucune provenance **signée** (choix assumé, § 11), agent Linux non signé, réglages de
+Sève non prouvés. Depuis la 0.17.25, les binaires de mise à jour Windows, Linux et macOS portent en plus une signature
+détachée (§ 4) ; elle n'est pas une provenance signée, et les paquets `.deb` et `.rpm` n'en portent pas.
 
 ## 3. Procédure de gel proposée
 
@@ -142,7 +146,8 @@ Reste vrai : aucun candidat gelé, aucune provenance **signée**, agent Linux no
 2. Figer les systèmes et options du périmètre ; vérifier que les fonctions exclues sont réellement inactives.
 3. Exécuter les contrôles Sève prévus par CLAUDE.md ; conserver les résultats complets, y compris les étapes réutilisées et les entrées qui justifient le cache.
 4. Effectuer une nouvelle recherche de vulnérabilités au jour du gel ; aucun résultat ancien ne devient une veille actuelle par simple réemploi.
-5. Construire depuis les sources approuvées, identifier le runner et les composants de build.
+5. Construire depuis les sources approuvées, identifier le runner et les composants de build. Publier les images au
+   registre public : ce sont elles, désignées par leur empreinte, qui sont évaluées (§ 11, choix 1).
 6. Signer les artefacts selon la politique approuvée, puis refaire la vérification hors de la CI (`paquet-livraison.mjs signatures`).
 7. Inscrire la version et le commit dans le [manifeste d'évaluation](13-manifeste-evaluation.json) : par le responsable de livraison et par la commande du § 1, jamais à la main. Déposer les SBOM par cible et les fournitures cryptographiques de cette version, puis assembler le paquet avec `--candidat`.
 8. Réinstaller depuis ce seul paquet sur le banc vierge, puis consigner les essais.
@@ -209,18 +214,47 @@ Vérifier : aucune donnée secrète, identité/version exacte, origine des sourc
 
 ## 9. Ce qui reste à prouver, et par qui
 
-Rien de ce tableau ne se déduit du dépôt. Aucun de ces essais n'a été tenté pendant #75.
+Rien de ce paragraphe ne se déduit du dépôt. **Au 27 décembre 2026, aucune de ces preuves n'est obtenue**, et aucun de ces
+essais n'a été tenté pendant #75.
+
+### 9.1 Preuves à demander à l'exploitant de Sève
+
+L'éditeur garde le réglage actuel des clés de signature, « prouvé par l'exploitant de Sève » (§ 11, choix 3). Sans ces
+pièces, la protection des clés n'est qu'une règle lue dans [`ci.md` § 5](../../exploitation/ci.md), où seuls des runs de branche
+classés `untrusted` ont été constatés. La demande n'est pas envoyée ; l'exploitant qui atteste est à nommer.
+
+Chaque pièce porte la date du relevé, la version de Sève en service, le nom de son auteur et la commande ou l'écran d'où elle
+vient. **Aucune valeur de secret, même tronquée.** Elle va avec les pièces à diffusion restreinte, pas dans ce dépôt public.
+
+| N° | Question | Pièce attendue | Ce qui la rend recevable |
+| --- | --- | --- | --- |
+| PS-01 | Quel Sève construit et signe ? | Version ou commit du serveur et de chaque runner ; hébergement ; personnes qui les administrent | Même version que pendant la construction du candidat, ou liste des changements entre les deux |
+| PS-02 | Quels runs reçoivent un secret de livraison ? | Réglages effectifs du dépôt : branche de livraison, règles pour une étiquette, un lancement à la demande, une tâche et la nuit ; endroit du code de Sève qui les applique | Les réglages exportés, pas la documentation |
+| PS-03 | Une source non autorisée en est-elle privée ? (TEST-36) | Journaux d'un essai avec des **valeurs factices**, dans un dépôt prévu pour cela : étiquette hors de `main`, lancement à la demande sur une branche, vérification d'une tâche, construction de nuit | Les quatre cas ne reçoivent rien et ne publient rien. Un cinquième, étiquette sur `main`, reçoit la valeur factice : sans ce témoin, l'essai ne prouve rien |
+| PS-04 | Quels secrets existent, et pour quel usage ? | Liste des secrets du dépôt **et** de l'organisation (`seve secrets list`) : nom, usage, environnement, date de dépôt | Y sont les huit secrets de signature `RMM_*_SIGNING_*` et les jetons d'envoi au registre cités par les workflows, d'usage `livraison` ; tout autre secret remis à un run de livraison est expliqué |
+| PS-05 | Qui peut lire, remplacer ou supprimer un secret ? | Comptes et rôles ; réponse écrite à : une valeur déposée peut-elle être relue, et par qui ? Chiffrement au repos, garde de sa clé, présence dans les sauvegardes | Chaque compte est rattaché à une personne ou à un service nommé ; les comptes d'agents sont listés à part |
+| PS-06 | Qui peut déclencher une livraison ? | Comptes qui peuvent intégrer dans `main`, poser une étiquette, lancer ou relancer un run de livraison, ou passer outre une vérification rouge | Droits effectifs, accès automatiques et délégués compris |
+| PS-07 | Où s'exécutent les runs qui signent ? | Inventaire des runners : identifiant, machine, système, labels, niveau de confiance, administrateurs, date de mise à jour | Il dit quels runners peuvent recevoir un run de livraison |
+| PS-08 | Un run non approuvé peut-il atteindre un run qui signe ? | Description de l'isolation entre jobs : compte, conteneur, réseau, démon Docker et BuildKit partagés ou non, nettoyage entre deux jobs | Elle répond pour le cas d'un même runner servant une tâche puis une livraison |
+| PS-09 | Une étape reprise peut-elle venir d'un run non approuvé ? | Réglage effectif de la reprise : ce qui entre dans l'empreinte, qui écrit les résultats repris par une livraison | Accompagné d'une reconstruction du candidat **sans reprise**, comparée à la livraison (écarts expliqués, § 2.2) |
+| PS-10 | Une clé peut-elle rester après la construction ? | Confirmation que les secrets montés sont absents des journaux, des résultats repris, des artefacts et des sauvegardes des runners | Recherche de la valeur factice de PS-03 dans ces lieux, sans résultat |
+| PS-11 | Quel runner a construit chaque artefact du candidat ? | Certificat du commit (`seve proof <commit> --json`) et, pour chaque job de livraison, son runner et ses étapes reprises | Chaque artefact du paquet y a son run et son runner |
+| PS-12 | Qui a eu accès aux clés, et quand ? | Journal des secrets (`seve secrets log` : dépôts, changements, suppressions), et journal des remises aux runs et des changements de droits s'il existe | Il couvre la période du dépôt des clés à la construction du candidat, ou dit ce qui n'est pas journalisé |
+| PS-13 | Combien de temps ces traces restent-elles ? | Durée de conservation des journaux, du certificat et du journal de PS-12 | Proposé : au moins jusqu'à la décision de certification ; sinon, archivage au gel |
+
+PS-11 et la reconstruction de PS-09 attendent le candidat ; tout le reste peut se demander dès maintenant. Un changement de
+réglage après le relevé oblige à le refaire. Une réponse défavorable, ou une réponse manquante, rouvre le choix 3.
+
+### 9.2 Preuves attendues d'autres personnes
 
 | À prouver | Ce qui est lu aujourd'hui | Preuve attendue | Par qui |
 | --- | --- | --- | --- |
-| Une source non autorisée (branche, étiquette hors de `main`) ne reçoit aucune clé et ne livre rien (TEST-36) | Règle décrite dans [`ci.md` § 5](../../exploitation/ci.md) ; runs de branche en `untrusted` constatés à cette occasion | Essai avec des valeurs factices, dans un espace prévu pour cela ; export de la configuration | Exploitant de Sève |
-| Qui peut lancer un run de livraison, poser une étiquette, écrire sur `main`, lire ou changer un secret | — | Export daté des droits, des secrets (noms et usages seulement) et des règles de protection | Exploitant de Sève ; propriétaire du dépôt GitHub |
-| Quel runner a construit chaque artefact, son isolation et son administration | Labels demandés par les workflows (`[linux, docker, amd64]`) | Inventaire des runners, versions, isolation, comptes d'administration | Exploitant de Sève |
-| Confiance accordée aux étapes reprises d'un run à l'autre | Règle décrite par la documentation de Sève | Réglage effectif, et reconstruction du candidat sans reprise comparée à la livraison | Exploitant de Sève |
-| Conservation des journaux et des preuves de run au-delà de la remise | Artefacts de run : 30 jours ; releases : sans expiration | Durée de conservation des journaux et du certificat de commit, ou archivage au gel | Exploitant de Sève ; responsable livraison |
-| Droits d'écriture sur les registres d'images, immuabilité côté registre | Étiquette refusée si elle existe déjà (étape de publication) | Réglage du registre, liste des clés | Exploitant du registre |
-| Garde et rotation des clés de signature | ADR 0017, 0020 et 0032 | Procédure et registre des accès (#70, #80) | Responsable sécurité |
+| Qui peut écrire sur `main`, poser ou déplacer une étiquette `v*` sur GitHub | — | Export daté des règles de protection et des droits, application Sève comprise | Propriétaire du dépôt GitHub |
+| Droits d'écriture sur le registre public, dont viennent les images évaluées ; immuabilité côté registre | Étiquette refusée si elle existe déjà (étape de publication) | Réglage du registre, liste des clés et de leurs droits | Exploitant du registre |
+| Garde et rotation des clés de signature hors de Sève | ADR 0017, 0020, 0032 et 0044 | Procédure et registre des accès (#70, #80) | Responsable sécurité |
+| Conservation des pièces remises | Artefacts de run : 30 jours ; releases : sans expiration | Lieu et durée d'archivage du paquet et des preuves | Responsable livraison |
 | Signatures refaites sur les fichiers remis | Journaux de construction | Sortie de `paquet-livraison.mjs signatures` sur le candidat, tous outils présents | Responsable livraison |
+| Empreinte de `SHA256SUMS` reçue par un autre canal (§ 11, choix 2) | Prévu par l'outil et le bordereau | Bordereau rempli : les deux canaux, l'expéditeur, le destinataire, les dates | Responsable livraison ; laboratoire |
 | Installation depuis le seul paquet, sur un banc vierge | — | Compte rendu d'essai (#79) | Personne extérieure à l'équipe |
 
 ## 10. Paquet de livraison
@@ -231,7 +265,7 @@ d'une adresse. Procédure d'exploitation : [`release.md` § 6](../../exploitatio
 | Pièce | Contenu | Contrôle |
 | --- | --- | --- |
 | `releases/<canal>/` | Fichiers des agents ou archives d'images, et la fiche de la release Sève | Empreinte et taille de chaque fichier, version, commit, signature déclarée |
-| `images/<nom>/` | Image du registre, copiée sans changer son empreinte, et son origine | Empreinte recalculée depuis le contenu, étiquette, plateforme, commit |
+| `images/<nom>/` | **Objet évalué** : image du registre, copiée sans changer son empreinte, et son origine | Empreinte recalculée depuis le contenu, étiquette, plateforme, commit |
 | `preuves/seve-proof.json` | Certificat Sève du commit | Même commit ; chaque run de livraison cité est réussi et `delivery` |
 | `sources/source.tar` | Sources exactes du commit | Commit inscrit dans l'archive ; empreinte des entrées de construction |
 | `documents/` | Ce dossier, les guides d'exploitation, les recettes, les ADR et `SECURITY.md`, que les guides font suivre | Empreintes du [manifeste d'évaluation](13-manifeste-evaluation.json) |
@@ -244,20 +278,27 @@ d'une adresse. Procédure d'exploitation : [`release.md` § 6](../../exploitatio
 - Une version retirée (`tools/release/versions-retirees.json`) n'est ni assemblée, ni acceptée à la vérification, ni
   publiée par `publish-agents.mjs`.
 - **Limite.** Le contrôle prouve que le paquet est entier et cohérent. Il ne prouve pas qui l'a produit : ni le
-  certificat Sève ni les manifestes ne sont signés. L'empreinte de `SHA256SUMS` se transmet donc par un autre canal, en
-  attendant le choix du § 11.
+  certificat Sève ni les manifestes ne sont signés. L'origine tient à l'empreinte de `SHA256SUMS`, transmise par un autre
+  canal : c'est la preuve retenue par l'éditeur (§ 11, choix 2).
+- **Archives d'images.** L'outil accepte aussi les archives des releases (`rmm-*-linux-*`). Ce ne sont pas les images évaluées
+  (§ 11, choix 1) : ne pas les déposer dans un paquet candidat.
 - **Constaté** le 24 décembre 2026 : essai de l'outil sur un poste, hors CI, avec les pièces publiées de la 0.17.20
   (sept canaux de release, trois images). Paquet assemblé et vérifié, statut « essai » ; manques écrits : commit absent de rmm-caddy, SBOM,
   fournitures cryptographiques, version non désignée comme candidate. Signatures non refaites, faute des outils.
 
-## 11. Choix ouverts, à trancher par l'éditeur
+## 11. Choix de l'éditeur
 
-**Les cinq choix sont ouverts au 25 décembre 2026.** Rien n'est décidé ici. Chaque choix retenu donnera lieu à un ADR.
+**Les cinq choix ont été faits par l'humain le 25 décembre 2026**, en réponse à cinq cartes de Sève Desktop. Les réponses sont
+citées telles quelles ; la raison d'un choix n'y figure pas. Options écartées et décision :
+[ADR 0047](../../adr/0047-origine-et-remise-d-une-livraison.md) pour les choix 1 à 4,
+[ADR 0017](../../adr/0017-signature-agent-macos.md) pour le choix 5. L'accord du laboratoire sur les choix 1 et 2 reste à obtenir.
 
-| Choix | Options | Ce que chacune implique |
-| --- | --- | --- |
-| Objet évalué pour les images | A. image du registre ; B. archive de la release ; C. les deux, une seule construction | A : celle que l'exploitant installe par défaut. B : installation sans réseau, autre empreinte. C : changer `main.yml` et `images.yml` pour publier la même image |
-| Format de provenance | A. empreinte de `SHA256SUMS` transmise par un autre canal (état actuel) ; B. paquet signé par une clé de l'éditeur ; C. attestation signée par la plateforme de construction (type SLSA) | A : rien à installer, repose sur une procédure. B : une clé de plus à garder. C : dépend d'un développement dans Sève |
-| Séparation des clés | A. réglage actuel, prouvé par l'exploitant ; B. approbation humaine avant tout run qui signe ; C. signature sur un poste ou un service distinct de la construction | A : sans développement. B : une personne disponible à chaque version. C : chaîne de livraison à refaire |
-| Vulnérabilités `HIGH` des images | A. informatif, avec délai et registre d'exceptions ; B. bloquant si un correctif existe ; C. bloquant toujours | A : discipline humaine. B : filtre absent de l'étape Sève, à développer. C : versions bloquées sans action possible |
-| Signature macOS absente au tag | A. run vert, déclaré non signé (ADR 0017) ; B. run rouge, comme Windows | A : état actuel. B : des secrets absents bloquent la version macOS |
+| Choix | Question et réponse | Conséquences | Ce qui reste |
+| --- | --- | --- | --- |
+| 1. Objet évalué pour les images (option A) | Carte `c_43w8fe`, « Quelle image du serveur faire évaluer : celle du registre, l'archive de la release, ou les deux ? » : **« Celle du registre »** | Sont évaluées rmm-server, rmm-console et rmm-caddy (linux/amd64) du registre public, désignées par leur empreinte. Le paquet les contient déjà et les exige d'un candidat. Les archives des releases Sève, d'une autre empreinte, et les images arm64 sont hors de l'objet évalué. `main.yml` et `images.yml` ne changent pas | Droits et immuabilité du registre à prouver (§ 9.2). L'image PostgreSQL, tierce, garde sa propre question ([06](06-installation-securisee.md) § 10) |
+| 2. Preuve d'origine (option A) | Carte `c_rdv0s5`, « Comment prouver que le paquet de livraison vient bien de vous ? » : **« Empreinte transmise par un autre canal »** | L'empreinte de `SHA256SUMS` part par un autre canal que le paquet. Ni paquet signé, ni attestation signée de la construction : le dossier ne revendique **aucune provenance signée**. La preuve vaut ce que vaut le second canal | Désigner l'expéditeur et convenir des deux canaux avec le laboratoire (#83) |
+| 3. Clés de signature (option A) | Carte `c_gm34zn`, « Comment protéger les clés qui signent les versions pendant la construction ? » : **« Garder le réglage actuel, prouvé par l'exploitant de Sève »** | Aucun développement. Ni approbation humaine avant chaque run qui signe, ni signature sur un poste distinct : qui peut livrer depuis `main` peut faire signer. La protection repose sur Sève, donc sur ses preuves | **Tout le § 9.1** : aucune pièce obtenue |
+| 4. Vulnérabilités `HIGH` des images (option A) | Carte `c_vs4s98`, « Une faille classée HIGH dans une image doit-elle bloquer la publication d'une version ? » : **« Non : délai écrit et registre d'exceptions »** | La chaîne ne change pas : `CRITICAL` bloque, `HIGH` est au rapport (§ 2.4) | Délai, registre et suivi : [#80](https://github.com/pulsemyit/Palmi/issues/80), [document 11](11-vulnerabilites-et-maintenance.md). Rien n'est fixé ici |
+| 5. Signature macOS absente à l'étiquette (option B) | Carte `c_whlmkr`, « Si la signature macOS manque au moment du tag, la construction doit-elle échouer ? » : **« Oui, échec, comme pour Windows »** | Fait le 27 décembre 2026 : à l'étiquette, le run macOS s'arrête avant tout artefact et toute release (§ 2.3). À la demande, une construction sans secret reste verte et se déclare non signée ; la nuit ne reçoit aucun secret. L'agent macOS reste hors du périmètre évalué | À constater à la prochaine étiquette. `publish-agents.mjs` refuse un agent Windows non signé, pas un agent macOS non signé issu d'un lancement à la demande : la carte ne portait que sur l'étiquette, **non tranché** |
+
+Revenir sur un de ces choix demande une nouvelle décision de l'éditeur, inscrite ici et dans l'ADR.

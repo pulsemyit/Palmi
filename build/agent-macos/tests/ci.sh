@@ -3,6 +3,8 @@
 # pose le hardened runtime et verify.sh refuse un binaire qui ne l'a pas (issue #52, ADR 0033), avec
 # un rcodesign simulé (sortie de print-signature-info au format de rcodesign 0.29) et un .p12 jetable
 # fabriqué par openssl. La signature réelle se prouve par la construction (agent-macos.yml).
+# check-signature.sh (garde du tag, issue #75) est jugé sur les manifestes du vrai finalize.sh, outils LLVM
+# simulés : le chemin de livraison ne tourne qu'au tag.
 #
 #   sh build/agent-macos/tests/ci.sh
 set -eu
@@ -99,6 +101,51 @@ info 'CodeSignatureFlags(RUNTIME)' 'CodeSignatureFlags(RUNTIME)' | sed 's/^ *fla
 check "verify.sh : drapeaux illisibles refusés" '! verify'
 info 'CodeSignatureFlags(RUNTIME)' 'CodeSignatureFlags(RUNTIME)' | sed "s/H\"$lower\"/H\"0000000000000000000000000000000000000000\"/" > "$work/info.out"
 check "verify.sh : autre certificat refusé" '! verify'
+
+# --- check-signature.sh : garde du tag (issue #75, ADR 0017), sur les manifestes de finalize.sh ----
+cat > "$work/bin/llvm-objdump" <<'FAKE'
+#!/bin/sh
+for f do :; done
+echo "$f:"
+case " $* " in
+  *" --dylibs-used "*) printf '\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1.0.0)\n' ;;
+  *) printf '      cmd LC_BUILD_VERSION\n    minos 13.0\n   ntools 1\n      cmd LC_CODE_SIGNATURE\n' ;;
+esac
+FAKE
+printf '#!/bin/sh\necho "x86_64 arm64"\n' > "$work/bin/llvm-lipo"
+printf '%s\n' '#!/bin/sh' 'printf signe >> "$1"' > "$work/bin/fausse-signature"
+chmod +x "$work/bin/llvm-objdump" "$work/bin/llvm-lipo" "$work/bin/fausse-signature"
+pinned=$(tr -d '[:space:]' < "$scripts/signing-cert.sha1")
+finalize() { # <dossier> [signing] [empreinte] : sans signing, comme sans les secrets
+  mkdir -p "$1/bin/x86_64-apple-darwin" "$1/bin/aarch64-apple-darwin" "$1/bin/universal-apple-darwin"
+  printf '\317\372\355\376\007\000\000\001' > "$1/bin/x86_64-apple-darwin/rmm-agent"
+  printf '\317\372\355\376\014\000\000\001' > "$1/bin/aarch64-apple-darwin/rmm-agent"
+  printf '\312\376\272\276\000\000\000\002' > "$1/bin/universal-apple-darwin/rmm-agent"
+  PATH="$work/bin:$PATH" SIGNING="${2:-none}" SIGNING_CERT_SHA1="${3:-}" SIGN_COMMAND="${2:+fausse-signature}" \
+    VERIFY_COMMAND="${2:+true}" sh "$scripts/finalize.sh" "$1" "$root/Cargo.toml" "$scripts/install.sh" > "$work/finalize.log" 2>&1
+}
+guard() { sh "$scripts/check-signature.sh" "$1" > "$work/guard.log" 2>&1; }
+altered() { # <expression sed> : manifeste signé, modifié
+  mkdir -p "$work/altere"
+  sed "$1" "$work/interne/manifest.json" > "$work/altere/manifest.json"
+  ! cmp -s "$work/interne/manifest.json" "$work/altere/manifest.json"
+}
+check "garde du tag : agent signé par le certificat interne accepté" \
+  'finalize "$work/interne" internal "$pinned" && guard "$work/interne"'
+check "garde du tag : secrets absents, agent non signé refusé, secrets à vérifier nommés" \
+  'finalize "$work/nu" && ! guard "$work/nu" && grep -q "signing.:.none" "$work/guard.log" && grep -q "RMM_MACOS_SIGNING_P12_PASSWORD" "$work/guard.log"'
+check "garde du tag : autre outil de signature refusé" \
+  'finalize "$work/autre-outil" custom "$pinned" && ! guard "$work/autre-outil" && grep -q "signing.:.custom" "$work/guard.log"'
+check "garde du tag : autre certificat refusé" \
+  'finalize "$work/autre-cert" internal 0000000000000000000000000000000000000000 && ! guard "$work/autre-cert" && grep -q "signing-cert.sha1" "$work/guard.log"'
+check "garde du tag : signed: false sous signing: internal refusé" \
+  'altered "s/^  \"signed\": true,/  \"signed\": false,/" && ! guard "$work/altere" && grep -q "manifeste signed: false" "$work/guard.log"'
+check "garde du tag : binaire universel non signé refusé" \
+  'altered "/universal-apple-darwin/s/\"signed\": true/\"signed\": false/" && ! guard "$work/altere" && grep -q "universal-apple-darwin/rmm-agent non signé" "$work/guard.log"'
+check "garde du tag : archive non signée refusée" \
+  'altered "/\"path\": \"archives/s/\"signed\": true/\"signed\": false/" && ! guard "$work/altere" && grep -q "archives/.* non signé" "$work/guard.log"'
+check "garde du tag : manifeste absent refusé" \
+  'mkdir "$work/vide" && ! guard "$work/vide" && grep -q "manifest.json absent" "$work/guard.log"'
 
 [ "$failures" = 0 ] || { echo "$failures échec(s)" >&2; exit 1; }
 echo "scripts de signature de l'agent macOS : tout est vert"

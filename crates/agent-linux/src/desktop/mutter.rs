@@ -13,6 +13,7 @@
 //! en crans.
 
 use std::collections::HashMap;
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -21,7 +22,7 @@ use futures_util::StreamExt;
 use rmm_desktop::DesktopError;
 use rmm_desktop::geometry::Rect;
 use rmm_protocol::messages::DisplayFailure;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
 use super::wayland::{Opened, Output, Seat, StartFailure};
 
@@ -138,9 +139,9 @@ type Mode = (
     f64,
     f64,
     Vec<f64>,
-    HashMap<String, OwnedValue>,
+    HashMap<String, OwnedVariant>,
 );
-type PhysicalMonitor = (MonitorSpec, Vec<Mode>, HashMap<String, OwnedValue>);
+type PhysicalMonitor = (MonitorSpec, Vec<Mode>, HashMap<String, OwnedVariant>);
 type LogicalMonitor = (
     i32,
     i32,
@@ -148,14 +149,14 @@ type LogicalMonitor = (
     u32,
     bool,
     Vec<MonitorSpec>,
-    HashMap<String, OwnedValue>,
+    HashMap<String, OwnedVariant>,
 );
 /// Réponse de `DisplayConfig.GetCurrentState`.
 type CurrentState = (
     u32,
     Vec<PhysicalMonitor>,
     Vec<LogicalMonitor>,
-    HashMap<String, OwnedValue>,
+    HashMap<String, OwnedVariant>,
 );
 
 /// Écrans à enregistrer : connecteur du premier moniteur de chaque écran logique, principal.
@@ -169,7 +170,7 @@ pub fn monitors_to_record(logical: &[LogicalMonitor]) -> Vec<(String, bool)> {
 }
 
 /// Rectangle logique d'un flux, lu dans sa propriété `Parameters` (`position`, `size`).
-pub fn stream_rect(parameters: &HashMap<String, OwnedValue>) -> Option<Rect> {
+pub fn stream_rect(parameters: &HashMap<String, OwnedVariant>) -> Option<Rect> {
     let pair = |key: &str| -> Option<(i32, i32)> {
         let value = parameters.get(key)?;
         <(i32, i32)>::try_from(value.try_clone().ok()?).ok()
@@ -240,15 +241,15 @@ impl MutterSession {
     fn notify(
         &self,
         method: &'static str,
-        body: &(impl serde::Serialize + zbus::zvariant::DynamicType),
+        body: &(impl serde::Serialize + zbus::DynamicType),
     ) -> Result<(), DesktopError> {
         // Sans attendre la réponse (comme gnome-remote-desktop) : un mouvement de souris ne coûte
         // pas un aller-retour sur le bus ; l'ordre des appels est celui de l'envoi.
         let message = zbus::Message::method_call(self.session.as_str(), method)
-            .and_then(|builder| builder.destination(REMOTE_DESKTOP))
-            .and_then(|builder| builder.interface("org.gnome.Mutter.RemoteDesktop.Session"))
-            .and_then(|builder| builder.with_flags(zbus::message::Flags::NoReplyExpected))
-            .and_then(|builder| builder.build(body))
+            .destination(REMOTE_DESKTOP)
+            .interface("org.gnome.Mutter.RemoteDesktop.Session")
+            .with_flags(zbus::message::Flags::NO_REPLY_EXPECTED)
+            .build(body)
             .map_err(|e| DesktopError::other(method, e.to_string()))?;
         let send = self.connection.send(&message);
         self.runtime
@@ -302,7 +303,7 @@ async fn call<B>(
     body: &B,
 ) -> Result<zbus::Message, zbus::Error>
 where
-    B: serde::Serialize + zbus::zvariant::DynamicType,
+    B: serde::Serialize + zbus::DynamicType,
 {
     connection
         .call_method(Some(destination), path, Some(interface), method, body)
@@ -379,11 +380,11 @@ async fn open() -> Result<OpenSession, MutterError> {
     )
     .await
     .map_err(refused)?;
-    let id: OwnedValue = reply.body().deserialize().map_err(protocol)?;
+    let id: OwnedVariant = reply.body().deserialize().map_err(protocol)?;
     let id = String::try_from(id).map_err(protocol)?;
 
-    let mut options: HashMap<&str, Value<'_>> = HashMap::new();
-    options.insert("remote-desktop-session-id", Value::from(id.as_str()));
+    let mut options: HashMap<&str, Variant<'_>> = HashMap::new();
+    options.insert("remote-desktop-session-id", Variant::from(id.as_str()));
     let reply = call(
         &connection,
         SCREEN_CAST,
@@ -398,8 +399,8 @@ async fn open() -> Result<OpenSession, MutterError> {
 
     let mut streams = Vec::new();
     for (connector, primary) in wanted {
-        let mut options: HashMap<&str, Value<'_>> = HashMap::new();
-        options.insert("cursor-mode", Value::from(CURSOR_EMBEDDED));
+        let mut options: HashMap<&str, Variant<'_>> = HashMap::new();
+        options.insert("cursor-mode", Variant::from(CURSOR_EMBEDDED));
         let reply = call(
             &connection,
             SCREEN_CAST,
@@ -418,27 +419,22 @@ async fn open() -> Result<OpenSession, MutterError> {
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(SCREEN_CAST)
-        .map_err(protocol)?
         .interface("org.gnome.Mutter.ScreenCast.Stream")
-        .map_err(protocol)?
         .member("PipeWireStreamAdded")
-        .map_err(protocol)?
-        .build();
-    let mut added = zbus::MessageStream::for_match_rule(rule, &connection, Some(16))
+        .build()
+        .map_err(protocol)?;
+    let mut added = zbus::MessageStream::for_match_rule(rule, &connection, NonZeroUsize::new(16))
         .await
         .map_err(refused)?;
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(REMOTE_DESKTOP)
-        .map_err(protocol)?
         .path(session.as_str())
-        .map_err(protocol)?
         .interface("org.gnome.Mutter.RemoteDesktop.Session")
-        .map_err(protocol)?
         .member("Closed")
-        .map_err(protocol)?
-        .build();
-    let closing = zbus::MessageStream::for_match_rule(rule, &connection, Some(4))
+        .build()
+        .map_err(protocol)?;
+    let closing = zbus::MessageStream::for_match_rule(rule, &connection, NonZeroUsize::new(4))
         .await
         .map_err(refused)?;
     call(
@@ -483,8 +479,8 @@ async fn open() -> Result<OpenSession, MutterError> {
         )
         .await
         .map_err(refused)?;
-        let value: OwnedValue = reply.body().deserialize().map_err(protocol)?;
-        let parameters = HashMap::<String, OwnedValue>::try_from(value).map_err(protocol)?;
+        let value: OwnedVariant = reply.body().deserialize().map_err(protocol)?;
+        let parameters = HashMap::<String, OwnedVariant>::try_from(value).map_err(protocol)?;
         let logical = stream_rect(&parameters)
             .ok_or_else(|| MutterError::Protocol(format!("taille du flux {connector} inconnue")))?;
         let node = nodes
@@ -536,11 +532,11 @@ mod tests {
         let mut parameters = HashMap::new();
         parameters.insert(
             "position".to_owned(),
-            OwnedValue::try_from(Value::from((1280i32, 0i32))).expect("valeur"),
+            OwnedVariant::try_from(Variant::from((1280i32, 0i32))).expect("valeur"),
         );
         parameters.insert(
             "size".to_owned(),
-            OwnedValue::try_from(Value::from((1024i32, 768i32))).expect("valeur"),
+            OwnedVariant::try_from(Variant::from((1024i32, 768i32))).expect("valeur"),
         );
         assert_eq!(
             stream_rect(&parameters),

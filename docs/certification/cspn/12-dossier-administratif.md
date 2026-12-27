@@ -239,7 +239,7 @@ Avant envoi, vérifier la concordance avec le [README](../../../README.md) et le
 
 ## 9. Bordereau des fournitures
 
-**État au 25 décembre 2026, commit `d56a6935` ; révisions de 02, 05, 06 et 09 mises à jour le 27 décembre 2026. Aucune pièce n'est approuvée ni remise.** « Formelle » : attendue au démarrage selon CER-P-02 v5.0 ([01](01-referentiel-et-livrables.md) § 3). « Appui » : pièce de soutien. La liste exigée par CER-F-01 V14.8 reste à confronter.
+**État au 25 décembre 2026, commit `d56a6935` ; révisions de 02, 05, 06, 09 et 10 mises à jour le 27 décembre 2026. Aucune pièce n'est approuvée ni remise.** « Formelle » : attendue au démarrage selon CER-P-02 v5.0 ([01](01-referentiel-et-livrables.md) § 3). « Appui » : pièce de soutien. La liste exigée par CER-F-01 V14.8 reste à confronter.
 
 | Pièce | Nature | État réel | Ce qui manque | Suivi |
 | --- | --- | --- | --- | --- |
@@ -248,7 +248,7 @@ Avant envoi, vérifier la concordance avec le [README](../../../README.md) et le
 | Fourniture cryptographique ([04](04-mecanismes-cryptographiques.md)) | Formelle | Préparation relue le 25 décembre ; binaires de la 0.17.20 | Relecture par une personne compétente ; relevés sur le candidat | #64 |
 | Guide d'installation ([06](06-installation-securisee.md)) | Formelle | Projet, révision 0.5 ; étapes serveur jouées par l'éditeur | Relecture par un tiers ; procédure du profil ; agent Windows | #71, #79 |
 | Guide d'administration ([07](07-administration-utilisation.md)) | Formelle | Projet, révision 0.2, sur 0.17.24 et correctifs à livrer | Points à compléter ; parcours joués par un tiers | #72, #79 |
-| Produit, sources et paquet ([10](10-configuration-et-livraison.md)) | Formelle | **Aucun candidat.** Outil de paquet disponible, essayé sur 0.17.20 | Cinq choix ouverts (10 § 11), réglages de Sève à prouver (10 § 9), gel | **#75, en cours** ; #83 |
+| Produit, sources et paquet ([10](10-configuration-et-livraison.md)) | Formelle | **Aucun candidat.** Outil de paquet disponible, essayé sur 0.17.20 | Cinq choix faits le 25 décembre 2026 (10 § 11). Manquent : preuves de l'exploitant de Sève (10 § 9.1), canaux de remise à convenir, SBOM et fournitures crypto du candidat, gel | **#75, en cours** ; #83 |
 | Banc et comptes d'essai | Formelle | Non constitué | OS à figer, répartition des moyens (DV-09) | #78, #79 |
 | Exclusion des options ([17](17-inventaire-variantes-exclues.md)) | Appui | Révision 0.10, sur 0.17.26 : inventaire et comportement attendu ; profil non développé | Développement, essais TEST-26 et TEST-27 | #65 |
 | Architecture ([03](03-architecture-et-flux.md)) | Appui | Révision 0.1, encore sur 0.9.0 | Mise à jour (RES-16) | #63 |

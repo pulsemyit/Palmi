@@ -3,7 +3,7 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-INST-001 |
-| Révision / date | 0.5 — 27 décembre 2026 (décisions reportées aux § 1, 8, 9 et 10 ; 0.4 : 25 décembre, 0.3 : 24 décembre, 0.2 : 23 décembre) |
+| Révision / date | 0.5 — 27 décembre 2026 (décisions reportées aux § 1, 4, 8, 9 et 10 ; 0.4 : 25 décembre, 0.3 : 24 décembre, 0.2 : 23 décembre) |
 | État | Projet de guide. Étapes serveur jouées par l'éditeur sur un hôte vierge et jetable ([recette](../../recette/installation-profil-cspn.md)) ; installation depuis le paquet remis, sauvegarde et reprise répétées par l'éditeur sur la 0.17.24 ([compte rendu](../../recette/installation-reprise-banc-local.md)) ; relecture par une personne extérieure **non réalisée** ([protocole](21-essai-installation-et-reprise.md)) ; non approuvé |
 | Base de code | version 0.17.20, commit `ff711e80a800e60baa1b3e98e8475f042e26a7f0` (la révision 0.1 portait sur 0.9.0) |
 | Pilote proposé | Exploitation, avec validation sécurité |
@@ -78,10 +78,12 @@ d'exploitation nominatif. Appartenir au groupe `docker` équivaut à être root 
 
 1. Comparer la version, le commit et les empreintes reçus à ceux du [manifeste](13-manifeste-evaluation.json),
    obtenu par un autre canal. Pour un paquet de livraison, contrôler son contenu avec l'empreinte de `SHA256SUMS`
-   reçue par un autre canal ([`release.md` § 6](../../exploitation/release.md)). **À compléter** : aucun paquet candidat
-   n'existe encore, et le paquet n'est pas signé ([10](10-configuration-et-livraison.md) § 11,
-   [#75](https://github.com/pulsemyit/Palmi/issues/75)).
-2. Mettre en place les sources et les images, sous le compte d'exploitation, par **une** des deux voies.
+   reçue par un autre canal ([`release.md` § 6](../../exploitation/release.md)). Le paquet n'est pas signé, par choix de
+   l'éditeur : **son origine ne tient qu'à cette empreinte**, ne pas continuer sans elle
+   ([10](10-configuration-et-livraison.md) § 11, choix 2). **À compléter** : aucun paquet candidat n'existe encore.
+2. Mettre en place les sources et les images, sous le compte d'exploitation, par **une** des deux voies. Toutes deux donnent
+   l'image du registre, celle qui est évaluée (10 § 11, choix 1). Ne pas prendre les archives d'images des releases Sève
+   ([`release.md` § 5](../../exploitation/release.md)) : construites à part, elles ont une autre empreinte.
 
    **Voie A — depuis le paquet remis** (celle de l'essai par un tiers) :
 
@@ -351,7 +353,7 @@ configuration, elles **n'ont encore aucun effet dans le produit** : ne rien conf
 | Inscription libre ouverte : réglage, avertissement et contrôle N10 à écrire avec son développement | sujet à part |
 | Versions exactes d'OS, navigateur, Windows ; version et empreintes candidates | l'éditeur, au gel |
 | Image PostgreSQL absente du paquet de livraison : l'y ajouter, ou garder Docker Hub comme source déclarée. **Non tranché** | l'éditeur, [#79](https://github.com/pulsemyit/Palmi/issues/79) |
-| Signature du paquet de livraison : choix ouvert ([10](10-configuration-et-livraison.md) § 11) | l'éditeur, [#75](https://github.com/pulsemyit/Palmi/issues/75) |
+| Canal et expéditeur de l'empreinte de `SHA256SUMS`, à convenir avec le destinataire ([10](10-configuration-et-livraison.md) § 11, choix 2) | l'éditeur, à la remise ([#83](https://github.com/pulsemyit/Palmi/issues/83)) |
 
 ## 11. Exploiter ensuite
 

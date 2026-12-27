@@ -7,7 +7,8 @@
 //   - la signature des mises à jour (ADR 0044) se pose après ce contrôle, qui la précède dans le même job, et avant
 //     les empreintes, l'artefact et les releases ;
 //   - images.yml : au tag, Trivy bloque sur CRITICAL avant la release de chaque archive d'image ;
-//   - la note de release macOS n'affirme pas une signature que rien n'exige au tag (ADR 0017).
+//   - au tag, et au tag seulement, un agent Windows ou macOS non signé arrête le run avant toute publication
+//     (ADR 0032 et 0017) ; la demande et la nuit restent vertes.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -16,6 +17,7 @@ const read = (path) => readFileSync(path, 'utf8')
 const COMMIT_ARG = 'GIT_COMMIT=${{ seve.sha }}'
 const TAG = "if: ${{ startsWith(seve.ref, 'refs/tags/v') }}"
 const CHECK = 'node tools/release/verifier-dist.mjs dist --commit "${{ seve.sha }}"'
+const PUBLISHES = /uses: seve\/(upload-artifact|release)@|sha256sums\.sh/
 
 /** Jobs d'un workflow : `{ name, steps }`, chaque étape en texte (jobs à 2 espaces, étapes à 6). */
 export function jobs (text) {
@@ -97,7 +99,7 @@ export function checkUpdateSigning (text, os) {
   let seen = 0
   for (const job of jobs(text)) {
     const at = job.steps.findIndex((s) => s.includes('sign-update.mjs sign'))
-    const publishes = job.steps.findIndex((s) => /uses: seve\/(upload-artifact|release)@|sha256sums\.sh/.test(s))
+    const publishes = job.steps.findIndex((s) => PUBLISHES.test(s))
     if (at < 0) {
       if (publishes >= 0) errors.push(`${job.name} : publication sans signature des mises à jour`)
       continue
@@ -157,8 +159,52 @@ test('images.yml : au tag, Trivy bloque sur CRITICAL avant la release de chaque 
   assert.equal(releases, 3)
 })
 
-test('agent-macos.yml : la note de release renvoie à manifest.json pour la signature', () => {
+/** Écarts de la garde de signature : au tag seulement, après le contrôle des empreintes, avant tout ce qui publie. */
+export function checkTagSignature (text, command) {
+  const errors = []
+  let seen = 0
+  for (const job of jobs(text)) {
+    const at = job.steps.findIndex((s) => s.includes(command))
+    const publishes = job.steps.findIndex((s) => PUBLISHES.test(s))
+    if (at < 0) {
+      if (publishes >= 0) errors.push(`${job.name} : publication sans garde de signature`)
+      continue
+    }
+    seen++
+    const step = job.steps[at]
+    const control = job.steps.findIndex((s) => s.includes(`run: ${CHECK}`))
+    if (publishes < 0) errors.push(`${job.name} : garde de signature dans un job qui ne publie rien`)
+    else if (publishes < at) errors.push(`${job.name} : publication avant la garde de signature`)
+    if (control < 0 || control > at) errors.push(`${job.name} : garde de signature avant le contrôle des empreintes`)
+    if (!step.includes("\n        if: ${{ startsWith(seve.ref, 'refs/tags/') }}\n")) errors.push(`${job.name} : garde de signature non réservée au tag`)
+    if (/^ {8}continue-on-error:/m.test(step)) errors.push(`${job.name} : garde de signature non bloquante`)
+  }
+  return { errors, seen }
+}
+
+const GUARDS = { windows: 'sh build/agent-windows/check-dist.sh signe dist', macos: 'run: sh build/agent-macos/check-signature.sh dist' }
+
+test('agents Windows et macOS : au tag, non signé = échec avant toute publication', () => {
+  for (const [os, command] of Object.entries(GUARDS)) {
+    assert.deepEqual(checkTagSignature(read(`.seve/workflows/agent-${os}.yml`), command), { errors: [], seen: 1 }, os)
+  }
+  const step = (name, body) => `      - name: ${name}\n${body}`
+  const tag = "        if: ${{ startsWith(seve.ref, 'refs/tags/') }}\n"
+  const control = step('C', `        run: ${CHECK}\n`)
+  const guard = step('G', `${tag}        ${GUARDS.macos}\n`)
+  const publish = step('P', '        uses: seve/upload-artifact@v1\n')
+  const check = (...steps) => checkTagSignature(`jobs:\n  j:\n    steps:\n${steps.join('')}`, GUARDS.macos).errors.length
+  assert.equal(check(control, guard, publish), 0)
+  assert.equal(check(control, publish), 1)
+  assert.equal(check(control, publish, guard), 1)
+  assert.equal(check(guard, control, publish), 1)
+  assert.equal(check(control, guard), 1, 'la nuit, qui ne publie rien, resterait rouge')
+  assert.equal(check(control, guard.replace(tag, ''), publish), 1, 'la demande non signée reste verte')
+  assert.equal(check(control, guard.replace(tag, `${tag}        continue-on-error: true\n`), publish), 1)
+})
+
+test('agent-macos.yml : la note de release dit la signature que la garde du tag exige, et ses limites', () => {
   const release = jobs(read('.seve/workflows/agent-macos.yml')).flatMap((j) => j.steps).find((s) => s.includes('uses: seve/release@'))
-  assert.match(release, /manifest\.json/)
-  assert.doesNotMatch(release, /signés par le certificat interne/)
+  assert.match(release, /signé par le certificat interne/)
+  assert.match(release, /sans Developer ID ni notarisation Apple/)
 })

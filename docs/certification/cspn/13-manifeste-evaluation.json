@@ -90,8 +90,8 @@
     },
     {
       "path": "docs/certification/cspn/06-installation-securisee.md",
-      "sha256": "da1543a3338f06df188afcaa902a7dd08c2f970b2d7774b759f677ccbe2d85fe",
-      "bytes": 28092,
+      "sha256": "7abc591a1dc03fb21d4dc95e68f205c18eb7be95b699439b5c4ea7e20c15c5ae",
+      "bytes": 28467,
       "status": "draft_not_approved"
     },
     {
@@ -114,8 +114,8 @@
     },
     {
       "path": "docs/certification/cspn/10-configuration-et-livraison.md",
-      "sha256": "74e1fac2f67653058de8989b77847d59e02d0d65ca4c37a5d232137c4229d021",
-      "bytes": 28696,
+      "sha256": "ae3754318718d9a8e50b5b2f9b590d2129560ff016f910339fcbb0962cbb7684",
+      "bytes": 35879,
       "status": "draft_not_approved"
     },
     {
@@ -126,26 +126,26 @@
     },
     {
       "path": "docs/certification/cspn/12-dossier-administratif.md",
-      "sha256": "b01c448225db3ed62ac256aa434e3efffe9848df9200133532249fff32df8971",
-      "bytes": 38702,
+      "sha256": "98ac115b915d5333eb37797554c67f8c1263455c1b0c177d70d931de1c5450cc",
+      "bytes": 38811,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/14-registre-issues.md",
-      "sha256": "119f40567ea104b5fafa8fa45547c67541c40c3ba5d64247d2aabe61a5d026f0",
-      "bytes": 74243,
+      "sha256": "40b73db900cd23fc3add49509cb92d84a947b8dabc5c0711ab62e62089117fa9",
+      "bytes": 74507,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/15-suivi-evaluation.md",
-      "sha256": "b5b06eccaf70537afeb429a983ff1567efec9e2a997deafd30227902bff68555",
-      "bytes": 11211,
+      "sha256": "990492a32f193a4bd268480b32a6cde9b0fb14bc69ad404419a952489b25b6a6",
+      "bytes": 11589,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/16-perimetre-et-applicabilite.md",
-      "sha256": "568136153cc703992d548fac55ba39cf6448f1ab4285667fb949d3d4d749867d",
-      "bytes": 44390,
+      "sha256": "592dee6a347a6c8d4e8d216350829e36600ae3a9743694cc602b3a7d686771bc",
+      "bytes": 44454,
       "status": "draft_not_approved"
     },
     {
@@ -180,8 +180,8 @@
     },
     {
       "path": "docs/certification/cspn/README.md",
-      "sha256": "3fecc45d258511b6a5726cf1df005edbbaecfabea0d24077c44e4e2230be32e6",
-      "bytes": 12070,
+      "sha256": "cf55529843117a7181dfe1c78845b66e8da4a0abb0e4626a662880789869f275",
+      "bytes": 12109,
       "status": "draft_not_approved"
     },
     {

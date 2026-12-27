@@ -275,7 +275,8 @@ jobs:
   # Scripts de construction de l'agent Windows : version du binaire de recette (recette-version.sh),
   # garde des binaires extraits (check-dist.sh), étape de signature des finalize.sh Windows, Linux et
   # macOS (issue #39) et signature Azure de l'agent Windows (sign.sh, verify.sh, ADR 0032), sur des copies
-  # temporaires, de faux binaires et des outils simulés ; hardened runtime de la signature macOS (#52).
+  # temporaires, de faux binaires et des outils simulés ; hardened runtime de la signature macOS (#52) et garde
+  # du tag (check-signature.sh, #75).
   agent-build-scripts:
     runs-on: [linux]
     timeout-minutes: 5
@@ -283,8 +284,8 @@ jobs:
       - name: Scripts de construction de l'agent Windows (tests)
         inputs: ['build/agent-windows/**', 'build/agent-linux/finalize.sh', 'build/agent-linux/Dockerfile', 'build/agent-macos/finalize.sh', 'build/agent-macos/Dockerfile', '.seve/workflows/agent-windows.yml', 'Cargo.toml', 'Cargo.lock']
         run: sh build/agent-windows/tests/ci.sh
-      - name: Scripts de signature de l'agent macOS (tests, hardened runtime #52)
-        inputs: ['build/agent-macos/sign.sh', 'build/agent-macos/verify.sh', 'build/agent-macos/tests/**']
+      - name: Scripts de signature de l'agent macOS (tests, hardened runtime #52, garde du tag #75)
+        inputs: ['build/agent-macos/*.sh', 'build/agent-macos/signing-cert.sha1', 'build/agent-macos/tests/**', 'Cargo.toml']
         run: sh build/agent-macos/tests/ci.sh
 
   # Version du produit (docs/exploitation/release.md) : tests de tools/release/version.mjs, puis cohérence
