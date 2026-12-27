@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "type": "seve_run",
+  "id": "r_oxld5e7or74qy38j",
+  "workflow": ".seve/workflows/tache.yml",
+  "event": "snapshot",
+  "attempt": 1,
+  "commit": "179f0d6768b0c8cb303e54f343ddf5404af54e35",
+  "status": "failed",
+  "started_at": "2026-12-25T19:46:24.177Z",
+  "finished_at": "2026-12-25T19:53:30.083Z",
+  "platform": [
+    "amd64",
+    "linux"
+  ],
+  "commands_from": {
+    "path": ".seve/workflows/checks.yml",
+    "commit": "179f0d6768b0c8cb303e54f343ddf5404af54e35",
+    "sha256": "24baab21b976b772f74ac80f585111299714a8ce96b120de238dae51b52ba75c"
+  },
+  "logs": {
+    "j_my3eigjx1i3mxj5nbk": {
+      "stdout": {
+        "sha256": "fc06815860aff9af2f182d0bf2ba9e14bd6073d7b10560c5e788eeed312a45a6",
+        "bytes": 8275
+      },
+      "stderr": {
+        "sha256": "00c0984f029ae9829da139c360e81f42e71b84d8ff3c44474f590a8e833cffc9",
+        "bytes": 7371
+      }
+    }
+  },
+  "steps": [
+    {
+      "name": "Tests base de données (server-tasks)",
+      "job": "checks / rust-db",
+      "command": "cargo test -p rmm-server-tasks --locked -- --ignored --test-threads=1 --nocapture",
+      "status": "failed",
+      "fingerprint": "3c3ef75dd9332b98e95da811b4199e206d2b6007367fc9d2b89b5a9f6fc180b2",
+      "log": "j_my3eigjx1i3mxj5nbk",
+      "origin": null
+    }
+  ],
+  "tests": {
+    "crates/server-tasks/tests/purge_planifiee.rs::la_boucle_du_planificateur_purge_ce_qui_depasse_la_retention": {
+      "result": "failed",
+      "step": 0
+    }
+  }
+}

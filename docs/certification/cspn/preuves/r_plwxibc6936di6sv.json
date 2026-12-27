@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "type": "seve_run",
+  "id": "r_plwxibc6936di6sv",
+  "workflow": ".seve/workflows/tache.yml",
+  "event": "snapshot",
+  "attempt": 1,
+  "commit": "a1b8de52d31ceed0ce3a9e14988bd8a6b56b657e",
+  "status": "passed",
+  "started_at": "2026-12-27T09:35:54.084Z",
+  "finished_at": "2026-12-27T09:40:20.807Z",
+  "platform": [
+    "amd64",
+    "linux"
+  ],
+  "commands_from": {
+    "path": ".seve/workflows/checks.yml",
+    "commit": "a1b8de52d31ceed0ce3a9e14988bd8a6b56b657e",
+    "sha256": "3c6eed43bb709cb7a0fd0cd6fa4c6b667a69a8a9f8cb684459011ad560522f68"
+  },
+  "logs": {
+    "j_my5nl20zw0tyvyqevf": {
+      "stdout": {
+        "sha256": "2be8a9b552491d7a98f77887b720fa25be01faaf839e99b16a5f88aade5032f9",
+        "bytes": 14299
+      },
+      "stderr": {
+        "sha256": "4f8c0252631b94a72d7a8fd7f7a920aedc2d732ebf2ffe9ec27634086aaa3ba3",
+        "bytes": 7781
+      }
+    }
+  },
+  "steps": [
+    {
+      "name": "Tests base de données (server-tasks)",
+      "job": "checks / rust-db",
+      "command": "cargo test -p rmm-server-tasks --locked -- --ignored --test-threads=1 --nocapture",
+      "status": "passed",
+      "fingerprint": "18166a3f82aee17f590694f9c99829aaaf1d97a900c8e6f6714fb03e30b2767f",
+      "log": "j_my5nl20zw0tyvyqevf",
+      "origin": null
+    },
+    {
+      "name": "Tests base de données (server-gateway, server)",
+      "job": "checks / rust-db",
+      "command": "cargo test -p rmm-server-gateway -p rmm-server --locked -- --ignored --nocapture",
+      "status": "passed",
+      "fingerprint": "481567bff708e29d80dac1370df0e8e1441e62b5d939745b2f29c91e376a6af1",
+      "log": "j_my5nl20zw0tyvyqevf",
+      "origin": null
+    }
+  ],
+  "tests": {
+    "crates/server-tasks/tests/conservation.rs::une_regle_en_echec_n_efface_ni_les_autres_ni_le_bilan_de_la_purge": {
+      "result": "passed",
+      "step": 0
+    },
+    "crates/server-tasks/tests/purge_planifiee.rs::la_boucle_du_planificateur_purge_ce_qui_depasse_la_retention": {
+      "result": "passed",
+      "step": 0
+    },
+    "crates/server/tests/purge_periodique.rs::le_serveur_demarre_applique_la_retention_reglee": {
+      "result": "passed",
+      "step": 1
+    }
+  }
+}

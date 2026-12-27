@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "type": "seve_run",
+  "id": "r_gq62t13kcuwymyi5",
+  "workflow": ".seve/workflows/tache.yml",
+  "event": "snapshot",
+  "attempt": 1,
+  "commit": "2af27b5bc31bb6032311992a6dce754a8353214f",
+  "status": "failed",
+  "started_at": "2026-12-25T19:55:06.291Z",
+  "finished_at": "2026-12-25T20:01:19.810Z",
+  "platform": [
+    "amd64",
+    "linux"
+  ],
+  "commands_from": {
+    "path": ".seve/workflows/checks.yml",
+    "commit": "2af27b5bc31bb6032311992a6dce754a8353214f",
+    "sha256": "24baab21b976b772f74ac80f585111299714a8ce96b120de238dae51b52ba75c"
+  },
+  "logs": {
+    "j_my3etng932vhv19q5x": {
+      "stdout": {
+        "sha256": "b6aadc4612a993c08182b20830ee3dedeff44c8c9de776f2d6063eb8604ec13f",
+        "bytes": 4891
+      },
+      "stderr": {
+        "sha256": "69dc13c9ded84c7e1263942b0f12115ac3e83d942e0cd6994b943aa72377a8b9",
+        "bytes": 12887
+      }
+    }
+  },
+  "steps": [
+    {
+      "name": "Tests base de données (server-gateway, server)",
+      "job": "checks / rust-db",
+      "command": "cargo test -p rmm-server-gateway -p rmm-server --locked -- --ignored --nocapture",
+      "status": "failed",
+      "fingerprint": "1b758834789fafe45432a354fcb320beef6cb944a260559a38c98c5170aebc5f",
+      "log": "j_my3etng932vhv19q5x",
+      "origin": null
+    }
+  ],
+  "tests": {
+    "crates/server/tests/purge_periodique.rs::le_serveur_demarre_applique_la_retention_reglee": {
+      "result": "failed",
+      "step": 0
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "type": "seve_run",
+  "id": "r_939sb6th0xc3y1a2",
+  "workflow": ".seve/workflows/tache.yml",
+  "event": "snapshot",
+  "attempt": 1,
+  "commit": "bd052138e5721b1d047352c07d8c8ec5bef15acb",
+  "status": "passed",
+  "started_at": "2026-12-25T19:30:13.509Z",
+  "finished_at": "2026-12-25T19:44:27.447Z",
+  "platform": [
+    "amd64",
+    "linux"
+  ],
+  "commands_from": {
+    "path": ".seve/workflows/checks.yml",
+    "commit": "bd052138e5721b1d047352c07d8c8ec5bef15acb",
+    "sha256": "24baab21b976b772f74ac80f585111299714a8ce96b120de238dae51b52ba75c"
+  },
+  "logs": {
+    "j_my3dxniaoinzbs7jm8": {
+      "stdout": {
+        "sha256": "6215014fe27a78370d67b0583950a4126db9f912062237e609533a803f154a9e",
+        "bytes": 13844
+      },
+      "stderr": {
+        "sha256": "c5e570961c206d102cd386505631b8fec551761b9e5ca88f68bfc240154132c6",
+        "bytes": 28300
+      }
+    }
+  },
+  "steps": [
+    {
+      "name": "Tests base de données (server-tasks)",
+      "job": "checks / rust-db",
+      "command": "cargo test -p rmm-server-tasks --locked -- --ignored --test-threads=1 --nocapture",
+      "status": "passed",
+      "fingerprint": "c629fee43258f3510b26d6f3ceaf2b7b172f30b3d2ece0b35c2220c02f8ec8ed",
+      "log": "j_my3dxniaoinzbs7jm8",
+      "origin": null
+    },
+    {
+      "name": "Tests base de données (server-gateway, server)",
+      "job": "checks / rust-db",
+      "command": "cargo test -p rmm-server-gateway -p rmm-server --locked -- --ignored --nocapture",
+      "status": "passed",
+      "fingerprint": "c9e42b7283744d21dc7aba791af853924367fe3892cee3563628174e05e23ceb",
+      "log": "j_my3dxniaoinzbs7jm8",
+      "origin": null
+    }
+  ],
+  "tests": {
+    "crates/server-tasks/tests/purge_planifiee.rs::la_boucle_du_planificateur_purge_ce_qui_depasse_la_retention": {
+      "result": "passed",
+      "step": 0
+    },
+    "crates/server/tests/purge_periodique.rs::le_serveur_demarre_applique_la_retention_reglee": {
+      "result": "passed",
+      "step": 1
+    }
+  }
+}

@@ -998,9 +998,11 @@
         "crates/server-core/tests/db_terminal_recordings.rs::la_purge_supprime_les_enregistrements_hors_retention_et_leurs_lots",
         "crates/server-core/tests/db_robustesse.rs::e3_l_historique_d_execution_est_purge_a_la_retention",
         "crates/server-core/tests/db_fin_de_contrat.rs::les_donnees_sont_supprimees_a_l_echeance_et_pas_avant",
-        "crates/server-tasks/tests/conservation.rs::une_regle_en_echec_n_efface_ni_les_autres_ni_le_bilan_de_la_purge"
+        "crates/server-tasks/tests/conservation.rs::une_regle_en_echec_n_efface_ni_les_autres_ni_le_bilan_de_la_purge",
+        "crates/server-tasks/tests/purge_planifiee.rs::la_boucle_du_planificateur_purge_ce_qui_depasse_la_retention",
+        "crates/server/tests/purge_periodique.rs::le_serveur_demarre_applique_la_retention_reglee"
       ],
-      "missing": "Aucun test ne joue le passage planifié : seules les suppressions elles-mêmes sont éprouvées.",
+      "missing": "Le passage planifié n'est joué que sur les journaux d'audit ; les enregistrements de terminal suivent la même liste de règles, sans essai depuis la boucle.",
       "blocked_by": [],
       "candidate": {
         "result": "not_executed",
@@ -1501,6 +1503,22 @@
       ],
       "before": "r_9z4v0yzc01nu1ui9",
       "after": "r_qw0zs7pt9handobh"
+    },
+    {
+      "subject": "Purge de conservation lancée par la boucle du planificateur (#30)",
+      "tests": [
+        "crates/server-tasks/tests/purge_planifiee.rs::la_boucle_du_planificateur_purge_ce_qui_depasse_la_retention"
+      ],
+      "before": "r_oxld5e7or74qy38j",
+      "after": "r_plwxibc6936di6sv"
+    },
+    {
+      "subject": "Durée de conservation réglée transmise au planificateur du serveur démarré (#30)",
+      "tests": [
+        "crates/server/tests/purge_periodique.rs::le_serveur_demarre_applique_la_retention_reglee"
+      ],
+      "before": "r_gq62t13kcuwymyi5",
+      "after": "r_plwxibc6936di6sv"
     }
   ]
 }
