@@ -154,7 +154,7 @@ La bibliothèque OpenSSL présente dans son image n'est pas utilisée par le bin
 | npm | Aucun correctif local ; deux versions imposées dans `pnpm-workspace.yaml` (`cross-spawn` 7.1.2, `tar` 8), motifs écrits sur place |
 | Go | Aucun `replace` dans `go.mod` ; le `main.go` du projet ne fait que choisir les modules de Caddy |
 | Données | Polices Geist renommées, contenu inchangé (`NOTICE`) |
-| Images de base | Aucun paquet ajouté aux images finales. Caddy : les cinq couches de l'image de base, plus le binaire et le `Caddyfile` |
+| Images de base | Aucun paquet ajouté aux images finales. Caddy, pour la 0.17.20 : les cinq couches de l'image de base, plus le binaire et le `Caddyfile`. Après la 0.17.26, ses paquets Alpine sont mis à jour à la construction ([document 10](10-configuration-et-livraison.md), § 2.2) : leurs versions sont à relever sur l'image, pas à déduire de l'image de base |
 
 ### Non embarqué
 

@@ -21,8 +21,10 @@
 # Mise à jour (Go et réseau sur un job `seve run`, jamais en local) : dans caddy/build,
 #   go get github.com/caddyserver/caddy/v2@v<version> github.com/mholt/caddy-l4@v<version> && go mod tidy
 # puis rapatrier go.mod et go.sum, et monter les images `caddy:<version>-builder` et `caddy:<version>`
-# ci-dessous (empreintes) à la même version de Caddy.
-FROM --platform=$BUILDPLATFORM caddy:2.11.9-builder@sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb AS builder
+# ci-dessous (empreintes) à la même version de Caddy, ainsi que CADDY_VERSION (étape `runtime`).
+FROM --platform=$BUILDPLATFORM caddy:2.11.9-builder@sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb AS outils
+
+FROM outils AS builder
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
@@ -31,9 +33,61 @@ RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} CGO_ENABLED=0 GOTOOLCHAIN=auto GOFLAGS
     go build -trimpath -ldflags '-s -w' -o /out/caddy . \
  && ls -l /out/caddy
 
-FROM caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 AS runtime
+FROM caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 AS base
+
+# Paquets Alpine de l'image officielle, mis à jour. L'amont ne reconstruit pas `caddy:<version>` quand
+# Alpine corrige un paquet : son étiquette, donc l'empreinte ci-dessus, garde les anciens (busybox, OpenSSL,
+# zlib) jusqu'à la version suivante. Monter l'empreinte n'y suffit pas.
+#   - Sur la plateforme de l'hôte, sans émulation : `apk --root --arch` écrit les fichiers de la cible dans
+#     /racine, `--no-scripts` n'exécute aucun de ses programmes. Ces paquets n'en ont pas besoin : les liens
+#     de busybox et le magasin de certificats sont ceux de l'image de base.
+#   - Révisions MINIMALES, pas exactes : Alpine retire une révision de ses dépôts dès la suivante ; un
+#     épinglage exact ferait échouer `docker compose build` et `install.sh --construire` peu après chaque
+#     version. Les dépôts sont signés, vérifiés par les clés de l'image de base. Sous le minimum (miroir en
+#     retard), la construction échoue.
+#   - Nouveau correctif Alpine : relever le minimum ci-dessous. C'est aussi ce qui fait rejouer cette étape,
+#     que le cache de construction garderait sinon telle quelle.
+FROM outils AS paquets
+ARG TARGETARCH
+ARG PAQUETS_MINIMUM="busybox=1.37.0-r35 busybox-binsh=1.37.0-r35 ssl_client=1.37.0-r35 libcrypto3=3.5.10-r0 libssl3=3.5.10-r0 zlib=1.4-r0"
+COPY --from=base / /racine/
+RUN set -eu; \
+    case "${TARGETARCH}" in \
+      amd64) arch=x86_64 ;; \
+      arm64) arch=aarch64 ;; \
+      *) echo "architecture non prise en charge : ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    rm /racine/usr/bin/caddy; \
+    apk --root /racine --arch "$arch" --no-cache --no-scripts upgrade; \
+    apk --root /racine --arch "$arch" list --installed | sort; \
+    for minimum in ${PAQUETS_MINIMUM}; do \
+      nom=${minimum%%=*}; \
+      version=$(awk -v nom="$nom" '/^P:/ { p = substr($0, 3) } /^V:/ && p == nom { print substr($0, 3) }' \
+        /racine/lib/apk/db/installed); \
+      case "$(apk version --test "${version:-0}" "${minimum#*=}")" in \
+        '='|'>') ;; \
+        *) echo "$nom : ${version:-absent}, ${minimum#*=} attendu au moins" >&2; exit 1 ;; \
+      esac; \
+    done
+
+# Racine recopiée d'un bloc plutôt que par-dessus l'image officielle : les fichiers des anciens paquets
+# n'y restent pas. La configuration de l'image officielle est donc reprise ici à l'identique.
+FROM scratch AS runtime
+COPY --from=paquets /racine/ /
 COPY --from=builder /out/caddy /usr/bin/caddy
 COPY caddy/Caddyfile /etc/caddy/Caddyfile
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    CADDY_VERSION=v2.11.9 \
+    XDG_CONFIG_HOME=/config \
+    XDG_DATA_HOME=/data
+LABEL org.opencontainers.image.version="${CADDY_VERSION}" \
+      org.opencontainers.image.url="https://caddyserver.com" \
+      org.opencontainers.image.documentation="https://caddyserver.com/docs" \
+      org.opencontainers.image.vendor="Light Code Labs" \
+      org.opencontainers.image.licenses="Apache-2.0"
+EXPOSE 80 443 443/udp 2019
+WORKDIR /srv
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
 
 # --- Vérifications (cible `check`, construite par .seve/workflows/images.yml) -----------------------
 
@@ -41,7 +95,18 @@ COPY caddy/Caddyfile /etc/caddy/Caddyfile
 # production puis ceux du mode local. L'image elle-même sert : construire `check` pour la plateforme de
 # l'hôte (linux/amd64 sur les runners), sans quoi ce RUN demanderait une émulation.
 FROM runtime AS check-caddy
-RUN caddy version && caddy list-modules | grep -E '^layer4\.handlers\.proxy$'
+# Racine mise à jour hors de l'image : ses programmes tournent, ses liens et dossiers tiennent toujours, et
+# les fichiers des paquets sont ceux de la base (`apk audit` ne sort que les écarts), certificats compris.
+RUN set -eu; \
+    apk audit --system > /tmp/ecarts; \
+    if [ -s /tmp/ecarts ]; then echo "fichiers différents de leur paquet :" >&2; cat /tmp/ecarts >&2; exit 1; fi; \
+    for lien in $(busybox --list-full); do \
+      [ -e "/$lien" ] || { echo "commande busybox sans lien : /$lien" >&2; exit 1; }; \
+    done; \
+    [ "$(stat -c %a /config/caddy /data/caddy | sort -u)" = 1777 ]; \
+    [ -s /etc/ssl/certs/ca-certificates.crt ]; \
+    [ "$(caddy version | cut -d ' ' -f 1)" = "$CADDY_VERSION" ]; \
+    caddy list-modules | grep -E '^layer4\.handlers\.proxy$'
 # Chaque reverse_proxy (/mcp et /api/v1 vers rmm-server:8080, le reste vers console:3000) a un keepalive
 # amont explicite (trois `idle_timeout` dans la configuration adaptée), sous le délai d'inactivité de l'amont : valeurs
 # vérifiées par apps/console/tests/unit/caddyfile-keepalive.spec.ts, à chaque `seve test`.
@@ -68,7 +133,7 @@ COPY caddy/test-proxy.sh /usr/local/bin/test-proxy.sh
 RUN sh /usr/local/bin/test-proxy.sh
 
 # docker-compose.yml (et la surcharge locale) avec .env.example : syntaxe, interpolation, références.
-FROM --platform=$BUILDPLATFORM docker:29.10.1-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25 AS check-compose
+FROM --platform=$BUILDPLATFORM docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS check-compose
 WORKDIR /repo/deploy/compose
 COPY . ./
 # Contextes de construction référencés par docker-compose.yml (vides ici : seule la syntaxe compte).
@@ -147,7 +212,7 @@ RUN set -eu; \
     echo ok > /compose-ok
 
 # Rôles PostgreSQL (issue #22) sur un vrai serveur, celui de l'image du compose : test-roles.sh.
-FROM postgres:17.12-trixie@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 AS check-roles
+FROM postgres:17.12-trixie@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57 AS check-roles
 COPY postgres/ /roles/
 RUN sh /roles/test-roles.sh && echo ok > /roles-ok
 
@@ -159,7 +224,8 @@ COPY --from=check-roles /roles-ok /
 # Image par défaut (dernière étape) : Caddy avec layer4.
 FROM runtime
 # Commit de construction (issue #75), comme rmm-server et rmm-console ; « unknown » pour une image construite
-# à la main par docker compose. Les labels non cités (version, licence, éditeur) restent ceux de l'image Caddy.
+# à la main par docker compose. Les labels non cités (version, licence, éditeur) sont ceux de l'image Caddy,
+# repris dans l'étape `runtime`.
 ARG GIT_COMMIT=unknown
 LABEL org.opencontainers.image.title="rmm-caddy" \
       org.opencontainers.image.description="Caddy avec le module layer4, entrée de l'installation docker compose" \

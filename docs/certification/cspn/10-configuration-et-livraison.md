@@ -77,6 +77,7 @@ Deux points à ne pas perdre de vue :
 | Images de base, frontend Docker, outils téléchargés | Figés par empreinte ; un contrôle statique refuse un retour en arrière | Lu ; contrôle exécuté à chaque vérification | `tools/entrees-figees.test.mjs` |
 | SDK et CRT Microsoft (agent Windows) | Figés par version. Leur contenu est vérifié par `xwin` contre le manifeste de Microsoft, pas contre une empreinte du dépôt | Lu ; contrôle exécuté à chaque vérification | `build/agent-windows/Dockerfile` ; `tools/entrees-figees.test.mjs` |
 | Paquets système du constructeur | Installés depuis les dépôts Debian au jour de la construction, version non figée. Inventoriés, avec les outils auxiliaires, pour la 0.17.20 ; à refaire au gel | Lu | `build/*/Dockerfile` (`apt-get install`) ; [document 19](19-inventaire-et-sbom.md) |
+| Paquets Alpine de l'image Caddy | Mis à jour à la construction depuis les dépôts signés d'Alpine. Révision minimale écrite et contrôlée, **version exacte non figée** : deux constructions éloignées peuvent différer. Versions installées inscrites au journal de construction | Lu, postérieur à la 0.17.26 ; contrôle exécuté à chaque construction | `deploy/compose/caddy/Dockerfile` (étape `paquets`) ; `tools/entrees-figees.test.mjs` |
 | Secrets de signature Windows | Montés dans une étape neuve, qui ne reçoit de la compilation que les binaires à signer (#291) | Lu, postérieur à la 0.17.20 ; contrôle exécuté à chaque vérification | `build/agent-windows/check-etape-secrets.sh`, `check-a-signer.sh` |
 | Reproductibilité bit à bit | Non démontrée : voir les deux constructions du § 2.1 | Constaté | — |
 | État partagé entre constructions | Aucun montage de cache BuildKit dans les Dockerfile livrés | Lu ; contrôle exécuté à chaque vérification | `tools/entrees-figees.test.mjs` |
@@ -128,7 +129,7 @@ L'issue décrit la 0.9.0. Revérifié sur le code actuel :
 | Trivy informatif partout | Bloquant sur `CRITICAL` avant toute publication (§ 2.4) |
 | Cache pnpm partagé entre constructions (#10) | Retiré, et refusé par un contrôle statique |
 | `signed: true` déduit du seul changement d'empreinte du fichier (#39) | Vérification cryptographique obligatoire avant d'écrire `signed: true` |
-| Outils et frontend Docker non figés (#40) | Figés par empreinte, le SDK Microsoft par version ; restent les paquets système (§ 2.2) |
+| Outils et frontend Docker non figés (#40) | Figés par empreinte, le SDK Microsoft par version ; restent les paquets système et ceux de l'image Caddy (§ 2.2) |
 | Clés de signature citées par des runs qui ne livrent pas (#50) | Citées par les seuls jobs de l'étiquette et de la demande (`tools/secrets-signature.test.mjs`) |
 | Artefacts disponibles seulement 30 jours | Releases Sève sans expiration depuis, et paquet autonome (§ 10) |
 | Signature Windows reportée | Faite par Azure Artifact Signing ([ADR 0032](../../adr/0032-signature-agent-windows-azure-artifact-signing.md)) |

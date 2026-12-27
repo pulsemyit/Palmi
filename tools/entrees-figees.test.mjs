@@ -89,3 +89,20 @@ test('Caddy : module Go versionné avec go.sum, plus de xcaddy', () => {
     assert.match(sum, new RegExp(`^${module.replace(/[./]/g, '\\$&')} v\\S+ h1:`, 'm'), `${module} absent de go.sum`)
   }
 })
+
+// L'image officielle `caddy` n'est pas reconstruite quand Alpine corrige un paquet : sans l'étape `paquets`,
+// l'image livrée garde des paquets en retard de correctifs, même avec l'empreinte la plus récente. Leurs
+// révisions sont des minimums (Alpine retire les anciennes de ses dépôts), contrôlés à la construction.
+test('Caddy : image livrée tirée de la racine aux paquets Alpine mis à jour, révisions minimales écrites', () => {
+  const text = read('deploy/compose/caddy/Dockerfile')
+  const stages = text.split(/^(?=FROM )/m).slice(1)
+  const stage = (name) => stages.find((s) => new RegExp(`^FROM .* AS ${name}$`, 'm').test(s))
+  assert.match(stage('base'), /^FROM caddy:\S+@sha256:/)
+  assert.match(stage('paquets'), /^COPY --from=base \/ \/racine\/$/m)
+  assert.match(stage('paquets'), /apk --root \/racine .*--no-scripts upgrade;/)
+  assert.match(stage('runtime'), /^FROM scratch AS runtime\nCOPY --from=paquets \/racine\/ \/$/m)
+  assert.match(stages.at(-1), /^FROM runtime$/m, 'la dernière étape, publiée, part de runtime')
+  const minimums = /^ARG PAQUETS_MINIMUM="([^"]+)"$/m.exec(stage('paquets'))?.[1].split(' ') ?? []
+  assert.ok(minimums.length > 0, 'PAQUETS_MINIMUM vide')
+  for (const minimum of minimums) assert.match(minimum, /^[a-z0-9_-]+=\d[\w.]*-r\d+$/, minimum)
+})

@@ -4,7 +4,7 @@
 # du compose. AUCUN artefact. Contexte de construction : deploy.
 #
 #   docker buildx build -f deploy/backup/tests/Dockerfile --target check deploy
-FROM postgres:17.12-trixie@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 AS essai
+FROM postgres:17.12-trixie@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57 AS essai
 RUN apt-get update && apt-get install -y --no-install-recommends age openssh-client openssl \
   && rm -rf /var/lib/apt/lists/*
 COPY backup/ /deploy/backup/

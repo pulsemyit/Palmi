@@ -136,25 +136,25 @@ RUN set -eu; \
     cargo test --locked -p rmm-agent --lib -- exec::unix pty --nocapture
 
 # Essais d'installation réels (amd64 seulement : pas d'émulation sur les runners). Images épinglées.
-FROM debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 AS test-debian12
+FROM debian:12@sha256:b67460dbc208490b4a9bc304fbf64bdbba683ac535343686e2fe5639eeffd9e6 AS test-debian12
 COPY --from=builder /out/ /dist/
 COPY --from=builder /test-packages/ /test-packages/
 COPY build/agent-linux/test-install.sh /usr/local/bin/test-install.sh
 RUN sh /usr/local/bin/test-install.sh deb debian
 
-FROM debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 AS test-debian13
+FROM debian:13@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c AS test-debian13
 COPY --from=builder /out/ /dist/
 COPY --from=builder /test-packages/ /test-packages/
 COPY build/agent-linux/test-install.sh /usr/local/bin/test-install.sh
 RUN sh /usr/local/bin/test-install.sh deb debian
 
-FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b AS test-ubuntu2404
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS test-ubuntu2404
 COPY --from=builder /out/ /dist/
 COPY --from=builder /test-packages/ /test-packages/
 COPY build/agent-linux/test-install.sh /usr/local/bin/test-install.sh
 RUN sh /usr/local/bin/test-install.sh deb ubuntu
 
-FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS test-ubuntu2604
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS test-ubuntu2604
 COPY --from=builder /out/ /dist/
 COPY --from=builder /test-packages/ /test-packages/
 COPY build/agent-linux/test-install.sh /usr/local/bin/test-install.sh

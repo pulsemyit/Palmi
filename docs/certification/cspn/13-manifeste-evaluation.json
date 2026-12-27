@@ -114,8 +114,8 @@
     },
     {
       "path": "docs/certification/cspn/10-configuration-et-livraison.md",
-      "sha256": "ee16380b1012306fbfefee14ffda886aa07f1205b1ae4208b67e1c2fd7b2d9ec",
-      "bytes": 28215,
+      "sha256": "74e1fac2f67653058de8989b77847d59e02d0d65ca4c37a5d232137c4229d021",
+      "bytes": 28696,
       "status": "draft_not_approved"
     },
     {
@@ -150,8 +150,8 @@
     },
     {
       "path": "docs/certification/cspn/19-inventaire-et-sbom.md",
-      "sha256": "eb87b6fdaa1ffc2a54f18b3f3323266a9e1042968073abe9e773f6215369c34b",
-      "bytes": 19742,
+      "sha256": "25063e6e4996c798e70042c38aec77b7ecc00c145baeaf03c9f7ea9b701fe2c0",
+      "bytes": 19973,
       "status": "draft_not_approved"
     },
     {
