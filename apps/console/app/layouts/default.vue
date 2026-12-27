@@ -13,7 +13,8 @@ import type { SidebarNavEntry } from '~/components/SidebarNav.vue'
 import { headerCrumbs as buildCrumbs } from '~/utils/breadcrumbs'
 import { ACTIVE_ORGANIZATION } from '~/composables/useCapabilities'
 
-const { t, locale, locales, setLocale } = useI18n()
+const { t, locale, locales } = useI18n()
+const { setLocale } = useLanguage()
 const colorMode = useColorMode()
 const route = useRoute()
 const crumbs = useBreadcrumbs()

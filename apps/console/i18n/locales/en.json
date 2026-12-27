@@ -123,7 +123,9 @@
   },
   "languages": {
     "fr": "Français",
-    "en": "English"
+    "en": "English",
+    "unchanged": "The language has not changed",
+    "loadFailed": "“{language}” could not be loaded. Check your connection, then try again or reload the page."
   },
   "roles": {
     "owner": "Owner",
@@ -573,7 +575,7 @@
     },
     "preferences": {
       "title": "Preferences",
-      "description": "Interface language and appearance.",
+      "description": "Interface language and appearance. These choices apply to this browser, not to your account.",
       "language": "Language",
       "languageHint": "Language of the interface and emails.",
       "theme": "Theme",

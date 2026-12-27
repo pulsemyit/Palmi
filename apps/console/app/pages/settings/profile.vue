@@ -3,7 +3,8 @@
 import { authClient } from '~/utils/auth-client'
 import { authErrorKey } from '~/utils/auth-errors'
 
-const { t, locale, setLocale } = useI18n()
+const { t } = useI18n()
+const { language } = useLanguage()
 const toast = useToast()
 const colorMode = useColorMode()
 const { user } = useConsole()
@@ -16,12 +17,10 @@ watch(user, (u) => {
   if (u && !name.value) name.value = u.name
 })
 const pending = ref(false)
-const error = ref<string | null>(null)
+// Clé du message, pas son texte : affiché, il suit un changement de langue.
+const errorKey = ref<string | null>(null)
+const error = computed(() => (errorKey.value ? t(errorKey.value) : null))
 
-const language = computed({
-  get: () => locale.value,
-  set: (v: string) => setLocale(v as 'fr' | 'en'),
-})
 const theme = computed({
   get: () => (colorMode.value === 'dark' ? 'dark' : 'light'),
   set: (v: string) => {
@@ -30,12 +29,12 @@ const theme = computed({
 })
 
 async function save() {
-  error.value = null
+  errorKey.value = null
   pending.value = true
   try {
     const { error: err } = await authClient.updateUser({ name: name.value.trim() })
     if (err) {
-      error.value = t(authErrorKey(err))
+      errorKey.value = authErrorKey(err)
       return
     }
     toast.add({ title: t('settings.saved'), icon: 'i-material-symbols-check-circle-outline-rounded' })
@@ -77,7 +76,7 @@ function cancel() {
         </select>
       </SettingsRow>
       <SettingsRow :label="$t('settings.preferences.theme')" :description="$t('settings.preferences.themeHint')">
-        <SegmentedControl v-model="theme" :options="[{ value: 'light', label: $t('settings.preferences.light'), icon: 'light-mode' }, { value: 'dark', label: $t('settings.preferences.dark'), icon: 'dark-mode' }]" />
+        <SegmentedControl v-model="theme" @pick="theme = $event" :options="[{ value: 'light', label: $t('settings.preferences.light'), icon: 'light-mode' }, { value: 'dark', label: $t('settings.preferences.dark'), icon: 'dark-mode' }]" />
       </SettingsRow>
     </SettingsCard>
     <div class="flex justify-end gap-2.5">

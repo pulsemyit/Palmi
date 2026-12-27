@@ -10,7 +10,8 @@ import { formatBytes } from '~/utils/parc-format'
 
 definePageMeta({ layout: false })
 
-const { t, locale, locales, setLocale } = useI18n()
+const { t, locale, locales } = useI18n()
+const { setLocale } = useLanguage()
 const route = useRoute()
 const { client, open } = usePublicDownload()
 
@@ -20,7 +21,9 @@ const passwordRequired = ref(false)
 const apk = ref<PublicApk | null>(null)
 const password = ref('')
 const submitting = ref(false)
-const failure = ref<string | null>(null)
+const refusal = ref<Exclude<DownloadGrant, { kind: 'ok' }> | null>(null)
+// Texte refait à chaque changement de langue : le refus est gardé, pas sa traduction.
+const failure = computed(() => (refusal.value ? failureText(refusal.value) : null))
 const lastUrl = ref<string | null>(null)
 
 useHead({
@@ -62,12 +65,12 @@ function failureText(grant: Exclude<DownloadGrant, { kind: 'ok' }>): string {
 
 async function download() {
   if (submitting.value) return
-  failure.value = null
+  refusal.value = null
   submitting.value = true
   try {
     const grant = await client.link(slug.value, passwordRequired.value ? password.value : undefined)
     if (grant.kind !== 'ok') {
-      failure.value = failureText(grant)
+      refusal.value = grant
       if (grant.kind === 'not_found') state.value = 'not_found'
       return
     }

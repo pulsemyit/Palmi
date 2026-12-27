@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
 
+import { THEME_GUARD_SCRIPT, THEME_STORAGE_KEY } from './app/utils/theme-preference'
+
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string, repository?: { url?: string } }
 
 /**
@@ -34,6 +36,8 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'fr' },
+      // Retire un réglage de thème inconnu avant le script de @nuxtjs/color-mode, ajouté après ceux d'ici.
+      script: [{ innerHTML: THEME_GUARD_SCRIPT }],
       // Icônes d'onglet PALMI (spec #166, § 3) : le favicon SVG du kit, plus `favicon.ico` et
       // `apple-touch-icon.png` produits par scripts/brand-icons.mjs. Pas de manifeste en v1.
       link: [
@@ -63,7 +67,7 @@ export default defineNuxtConfig({
   colorMode: {
     preference: 'system',
     fallback: 'light',
-    storageKey: 'rmm-color-mode',
+    storageKey: THEME_STORAGE_KEY,
   },
   icon: {
     // Icônes servies depuis @iconify-json/material-symbols (aucun appel à un service tiers).

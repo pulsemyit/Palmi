@@ -123,7 +123,9 @@
   },
   "languages": {
     "fr": "Français",
-    "en": "English"
+    "en": "English",
+    "unchanged": "La langue n’a pas changé",
+    "loadFailed": "« {language} » n’a pas pu être chargé. Vérifiez votre connexion, puis réessayez ou rechargez la page."
   },
   "roles": {
     "owner": "Propriétaire",
@@ -573,7 +575,7 @@
     },
     "preferences": {
       "title": "Préférences",
-      "description": "Langue et apparence de l’interface.",
+      "description": "Langue et apparence de l’interface. Ces choix valent pour ce navigateur, pas pour votre compte.",
       "language": "Langue",
       "languageHint": "Langue de l’interface et des e-mails.",
       "theme": "Thème",
