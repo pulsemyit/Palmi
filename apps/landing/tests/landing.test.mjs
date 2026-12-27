@@ -686,6 +686,21 @@ test('la maquette du terminal nomme le vrai service Windows de l’agent', () =>
   }
 })
 
+test('la documentation Android nomme l’application comme elle s’affiche sur le téléphone', () => {
+  for (const [strings, page] of [
+    ['values', 'documentation/ajouter-un-appareil/android/index.html'],
+    ['values-en', 'en/docs/add-a-device/android/index.html']
+  ]) {
+    const app = readFileSync(join(ROOT, '../../android/res', strings, 'strings.xml'), 'utf8')
+    const name = app.match(/<string name="app_name">([^<]+)<\/string>/)?.[1]
+    assert.equal(name, 'PALMI Agent', `android/res/${strings}`)
+    assert.ok(!app.includes('myIT Agent'), `android/res/${strings} : ancien nom`)
+    const text = ordinaire(readFileSync(join(ROOT, page), 'utf8'))
+    assert.ok(text.includes(name), `${page} : ${name}`)
+    assert.ok(!text.includes('myIT Agent'), `${page} : ancien nom`)
+  }
+})
+
 test('le site ne dit plus l’agent Windows non signé', () => {
   for (const file of ['site/contenu-fr.mjs', 'site/contenu-en.mjs', 'llms.txt', 'llms-full.txt', 'securite/index.html', 'en/security/index.html']) {
     const text = readFileSync(join(ROOT, file), 'utf8')

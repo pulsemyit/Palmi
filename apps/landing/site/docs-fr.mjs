@@ -282,7 +282,7 @@ agents.example.com.    AAAA   2001:db8::10`) + prose(`<p>Dans le fichier ${c('.e
           { icon: 'i-computer', title: 'Windows', text: 'Windows 10 et 11, Windows Server (x64), Windows 11 ARM64 : service SYSTEM.', href: P.windows },
           { icon: 'i-terminal', title: 'Linux', text: 'Paquets .deb (Debian, Ubuntu) et .rpm (Rocky, AlmaLinux, Fedora), x86_64 et aarch64.', href: P.linux },
           { icon: 'i-computer', title: 'macOS', text: 'Apple Silicon et Intel : binaire universel, démon launchd, autorisations à accorder.', href: P.macos },
-          { icon: 'i-screen-share', title: 'Android', text: 'Application myIT Agent en assistance accompagnée, enrôlée par QR code.', href: P.android }
+          { icon: 'i-screen-share', title: 'Android', text: 'Application PALMI Agent en assistance accompagnée, enrôlée par QR code.', href: P.android }
         ], 'fr', { two: true })
       },
       {
@@ -438,10 +438,10 @@ agents.example.com.    AAAA   2001:db8::10`) + prose(`<p>Dans le fichier ${c('.e
     path: '/documentation/ajouter-un-appareil/android/',
     crumb: 'Android',
     title: 'Installer l’agent PALMI sur Android (APK, QR code)',
-    description: 'Installer l’application myIT Agent sur Android 10 ou plus : télécharger l’APK, l’installer, scanner le QR code d’enrôlement et accorder les autorisations.',
+    description: 'Installer l’application PALMI Agent sur Android 10 ou plus : télécharger l’APK, l’installer, scanner le QR code d’enrôlement et accorder les autorisations.',
     kick: 'Documentation · Ajouter un appareil',
     h1: 'Installer l’agent sur Android.',
-    lede: 'L’application myIT Agent s’installe depuis un fichier APK, hors du Play Store, sur Android 10 ou plus récent. Elle s’enrôle en scannant un QR code de la console et sert à l’assistance accompagnée : l’utilisateur accepte chaque prise en main.',
+    lede: 'L’application PALMI Agent s’installe depuis un fichier APK, hors du Play Store, sur Android 10 ou plus récent. Elle s’enrôle en scannant un QR code de la console et sert à l’assistance accompagnée : l’utilisateur accepte chaque prise en main.',
     resume: 'APK universel, enrôlement par QR code, assistance accompagnée.',
     body: construire([
       {
@@ -455,11 +455,11 @@ agents.example.com.    AAAA   2001:db8::10`) + prose(`<p>Dans le fichier ${c('.e
           },
           {
             t: 'Installer l’application',
-            h: prose('<p>Ouvrez le fichier sur le téléphone. Android demande d’autoriser l’installation depuis cette source (« Applications inconnues »), puis Play Protect peut afficher un avertissement : « Plus de détails » › « Installer quand même ». L’application s’appelle myIT Agent.</p>')
+            h: prose('<p>Ouvrez le fichier sur le téléphone. Android demande d’autoriser l’installation depuis cette source (« Applications inconnues »), puis Play Protect peut afficher un avertissement : « Plus de détails » › « Installer quand même ». L’application s’appelle PALMI Agent.</p>')
           },
           {
             t: 'Autoriser les paramètres restreints',
-            h: prose('<p>Une application installée depuis un fichier ne peut pas activer l’accessibilité tant que l’utilisateur ne l’a pas permis : Paramètres › Applications › myIT Agent › menu ⋮ › « Autoriser les paramètres restreints ». L’application affiche aussi un écran qui mène au bon réglage.</p>')
+            h: prose('<p>Une application installée depuis un fichier ne peut pas activer l’accessibilité tant que l’utilisateur ne l’a pas permis : Paramètres › Applications › PALMI Agent › menu ⋮ › « Autoriser les paramètres restreints ». L’application affiche aussi un écran qui mène au bon réglage.</p>')
           },
           {
             t: 'Créer le jeton et afficher le QR code',

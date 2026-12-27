@@ -1,6 +1,6 @@
 # Install on Android
 
-Install the myIT Agent app on an Android phone or tablet, connect it to the console, then take control with the user’s consent. The app is not on the Play Store: it is installed from a file (APK).
+Install the PALMI Agent app on an Android phone or tablet, connect it to the console, then take control with the user’s consent. The app is not on the Play Store: it is installed from a file (APK).
 
 ## Prerequisites
 
@@ -36,13 +36,13 @@ On the phone, open the link (or scan the QR code with the camera), then tap **Do
 1. **Unknown apps**: Android asks you to allow installing from the browser. Tap “Settings”, turn on “Allow from this source”, then go back and tap “Install”.
 2. **Play Protect**: if it shows a warning, tap “More details”, then “Install anyway”.
 
-The app is called **myIT Agent**.
+The app is called **PALMI Agent** (“myIT Agent” up to version 0.17.26).
 
 ## Step 3: allow restricted settings
 
 An app installed from a file cannot turn on an accessibility service until the user allows it: Android shows “Restricted setting”. Before turning on accessibility (step 5):
 
-1. Open the app’s info page: **Settings › Apps › myIT Agent**.
+1. Open the app’s info page: **Settings › Apps › PALMI Agent**.
 2. Tap **⋮** at the top right, then **Allow restricted settings**, and confirm.
 
 You do not have to look for that page: as long as remote control is not turned on, the app shows the **Turn on remote control** screen, whose button opens the right setting (the app info page if Android blocks it, otherwise the accessibility service). Then come back to the app: it checks by itself and moves on.
@@ -69,7 +69,7 @@ In the console:
 > [!WARNING]
 > The enrollment QR code contains the token: it is shown only once. Show it to the phone before closing the window, and do not share it.
 
-On the phone, open myIT Agent: the “Connect this device” screen appears. Tap **Scan the QR code**, allow camera access, then frame the enrollment QR code. The link it reads fills in the screen: check it, then tap **Connect**. Nothing is connected without this tap.
+On the phone, open PALMI Agent: the “Connect this device” screen appears. Tap **Scan the QR code**, allow camera access, then frame the enrollment QR code. The link it reads fills in the screen: check it, then tap **Connect**. Nothing is connected without this tap.
 
 > [!NOTE]
 > Scan this QR code **from the app**, not with the phone’s camera app: the camera app cannot open an enrollment link. Camera images stay on the phone: they are neither saved nor sent.

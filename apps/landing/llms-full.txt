@@ -1352,7 +1352,7 @@ Installer l’agent PALMI demande trois choses : l’adresse des agents, l’em
 
 - macOS : Apple Silicon et Intel : binaire universel, démon launchd, autorisations à accorder.
 
-- Android : Application myIT Agent en assistance accompagnée, enrôlée par QR code.
+- Android : Application PALMI Agent en assistance accompagnée, enrôlée par QR code.
 
 ## Que faut-il préparer avant d’installer un agent ?
 
@@ -1593,7 +1593,7 @@ Le Mac apparaît dans Appareils au bout de quelques secondes.
 # Installer l’agent sur Android.
 URL: {{SITE_URL}}/documentation/ajouter-un-appareil/android/
 
-L’application myIT Agent s’installe depuis un fichier APK, hors du Play Store, sur Android 10 ou plus récent. Elle s’enrôle en scannant un QR code de la console et sert à l’assistance accompagnée : l’utilisateur accepte chaque prise en main.
+L’application PALMI Agent s’installe depuis un fichier APK, hors du Play Store, sur Android 10 ou plus récent. Elle s’enrôle en scannant un QR code de la console et sert à l’assistance accompagnée : l’utilisateur accepte chaque prise en main.
 
 ## Comment installer l’agent sur un téléphone ou une tablette ?
 
@@ -1601,10 +1601,10 @@ Télécharger l’APK
 Téléchargez l’APK universel depuis la release Android 0.17.17 (avec SHA256SUMS pour contrôler le fichier), ou activez la page de téléchargement de l’organisation dans la console (Paramètres › Politiques de sécurité), un lien permanent à envoyer à l’utilisateur.
 
 Installer l’application
-Ouvrez le fichier sur le téléphone. Android demande d’autoriser l’installation depuis cette source (« Applications inconnues »), puis Play Protect peut afficher un avertissement : « Plus de détails » › « Installer quand même ». L’application s’appelle myIT Agent.
+Ouvrez le fichier sur le téléphone. Android demande d’autoriser l’installation depuis cette source (« Applications inconnues »), puis Play Protect peut afficher un avertissement : « Plus de détails » › « Installer quand même ». L’application s’appelle PALMI Agent.
 
 Autoriser les paramètres restreints
-Une application installée depuis un fichier ne peut pas activer l’accessibilité tant que l’utilisateur ne l’a pas permis : Paramètres › Applications › myIT Agent › menu ⋮ › « Autoriser les paramètres restreints ». L’application affiche aussi un écran qui mène au bon réglage.
+Une application installée depuis un fichier ne peut pas activer l’accessibilité tant que l’utilisateur ne l’a pas permis : Paramètres › Applications › PALMI Agent › menu ⋮ › « Autoriser les paramètres restreints ». L’application affiche aussi un écran qui mène au bon réglage.
 
 Créer le jeton et afficher le QR code
 Dans la console : Appareils › Jetons d’enrôlement › Ajouter un téléphone Android. Choisissez le groupe, la durée et le nombre d’usages. Le QR code d’enrôlement contient le jeton et n’est affiché qu’une fois : ne le diffusez pas.
@@ -5414,7 +5414,7 @@ Installing the PALMI agent takes three things: the agents address, the fingerpri
 
 - macOS : Apple Silicon and Intel: universal binary, launchd daemon, permissions to grant.
 
-- Android : myIT Agent app for attended assistance, enrolled by QR code.
+- Android : PALMI Agent app for attended assistance, enrolled by QR code.
 
 ## What should I prepare before installing an agent?
 
@@ -5655,7 +5655,7 @@ The Mac appears in Devices within a few seconds.
 # Install the agent on Android.
 URL: {{SITE_URL}}/en/docs/add-a-device/android/
 
-The myIT Agent app installs from an APK file, outside the Play Store, on Android 10 or newer. It enrolls by scanning a QR code from the console and is used for attended assistance: the user accepts each remote-control session.
+The PALMI Agent app installs from an APK file, outside the Play Store, on Android 10 or newer. It enrolls by scanning a QR code from the console and is used for attended assistance: the user accepts each remote-control session.
 
 ## How do I install the agent on a phone or tablet?
 
@@ -5663,10 +5663,10 @@ Download the APK
 Download the universal APK from the Android 0.17.17 release (with SHA256SUMS to check the file), or enable the organization download page in the console (Settings › Security policies), a permanent link to send to the user.
 
 Install the app
-Open the file on the phone. Android asks to allow installing from this source (“Unknown apps”), then Play Protect may show a warning: “More details” › “Install anyway”. The app is called myIT Agent.
+Open the file on the phone. Android asks to allow installing from this source (“Unknown apps”), then Play Protect may show a warning: “More details” › “Install anyway”. The app is called PALMI Agent.
 
 Allow restricted settings
-An app installed from a file cannot enable accessibility until the user allows it: Settings › Apps › myIT Agent › ⋮ menu › “Allow restricted settings”. The app also shows a screen that leads to the right setting.
+An app installed from a file cannot enable accessibility until the user allows it: Settings › Apps › PALMI Agent › ⋮ menu › “Allow restricted settings”. The app also shows a screen that leads to the right setting.
 
 Create the token and show the QR code
 In the console: Devices › Enrollment tokens › Add an Android phone. Choose the group, the validity and the number of uses. The enrollment QR code contains the token and is shown only once: do not share it.

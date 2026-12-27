@@ -23,8 +23,8 @@ for needle in \
   "VS_VERSION_INFO" \
   "StringFileInfo" \
   "CompanyNamePULSE MyIT" \
-  "ProductNamePulse RMM" \
-  "FileDescriptionPulse RMM Agent" \
+  "ProductNamePALMI" \
+  "FileDescriptionPALMI Agent" \
   "OriginalFilenamermm-agent.exe" \
   "FileVersion$version" \
   "ProductVersion$version"
@@ -32,4 +32,4 @@ do
   tr -d '\000' < "$exe" | LC_ALL=C grep -aqF "$needle" \
     || fail "$exe : VERSIONINFO absente ou incomplète (« $needle » introuvable)"
 done
-echo "$exe : VERSIONINFO présente (PULSE MyIT, Pulse RMM, version $version)"
+echo "$exe : VERSIONINFO présente (PULSE MyIT, PALMI, version $version)"

@@ -54,10 +54,10 @@ check "la version de recette passe le contrôle de l agent (caractères, 64 au p
 # Chaîne en UTF-16LE (octet nul après chaque caractère ASCII), comme dans la ressource VERSIONINFO.
 utf16() { printf "$(printf '%s' "$1" | sed 's/./&\\000/g')"; }
 # VERSIONINFO simulée : clés et valeurs séparées par le terminateur et le bourrage (octets nuls).
-fake_versioninfo() { # <version> [éditeur]
+fake_versioninfo() { # <version> [éditeur] [produit]
   utf16 VS_VERSION_INFO; printf '\000\000\275\004\357\376'; utf16 StringFileInfo; printf '\000\000'
-  for pair in "CompanyName=${2:-PULSE MyIT}" "FileDescription=Pulse RMM Agent" "FileVersion=$1" \
-    "OriginalFilename=rmm-agent.exe" "ProductName=Pulse RMM" "ProductVersion=$1"; do
+  for pair in "CompanyName=${2:-PULSE MyIT}" "FileDescription=PALMI Agent" "FileVersion=$1" \
+    "OriginalFilename=rmm-agent.exe" "ProductName=${3:-PALMI}" "ProductVersion=$1"; do
     printf '\000\000\064\000'; utf16 "${pair%%=*}"; printf '\000\000'; utf16 "${pair#*=}"; printf '\000\000'
   done
 }
@@ -108,6 +108,9 @@ check "check-versioninfo : ressource à la version attendue acceptée" \
 fake_versioninfo "$current" "Autre Editeur" > "$work/vi-editeur.exe"
 check "check-versioninfo : autre éditeur refusé" \
   '! sh "$scripts/check-versioninfo.sh" "$work/vi-editeur.exe" "$current" 2> /dev/null'
+fake_versioninfo "$current" "PULSE MyIT" "Pulse RMM" > "$work/vi-ancien-nom.exe"
+check "check-versioninfo : ancien nom du produit refusé" \
+  '! sh "$scripts/check-versioninfo.sh" "$work/vi-ancien-nom.exe" "$current" 2> /dev/null'
 printf 'MZ...FileVersion%s...CompanyNamePULSE MyIT' "$current" > "$work/vi-ascii.exe"
 check "check-versioninfo : chaînes ASCII éparses sans ressource refusées" \
   '! sh "$scripts/check-versioninfo.sh" "$work/vi-ascii.exe" "$current" 2> /dev/null'

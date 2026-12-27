@@ -115,7 +115,7 @@ jobs:
           version: ${{ seve.ref_name }}
           public: true
           notes: |
-            Agent RMM pour Android : APK universel (arm64-v8a, x86_64) signé par la clé de production. Ce qui change et comment mettre à jour :
+            Agent PALMI pour Android : APK universel (arm64-v8a, x86_64) signé par la clé de production. Ce qui change et comment mettre à jour :
             docs/exploitation/notes-de-version.md du dépôt. Vérifier les fichiers reçus : sha256sum -c SHA256SUMS.
           files: |
             dist/apk/*.apk

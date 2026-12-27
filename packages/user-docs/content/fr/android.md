@@ -1,6 +1,6 @@
 # Installer sur Android
 
-Installer l’application myIT Agent sur un téléphone ou une tablette Android, la relier à la console, puis prendre la main avec l’accord de l’utilisateur. L’application n’est pas sur le Play Store : elle s’installe depuis un fichier (APK).
+Installer l’application PALMI Agent sur un téléphone ou une tablette Android, la relier à la console, puis prendre la main avec l’accord de l’utilisateur. L’application n’est pas sur le Play Store : elle s’installe depuis un fichier (APK).
 
 ## Prérequis
 
@@ -36,13 +36,13 @@ Sur le téléphone, ouvrez le lien (ou scannez le QR code avec l’appareil phot
 1. **Applications inconnues** : Android demande d’autoriser l’installation depuis le navigateur. Touchez « Paramètres », activez « Autoriser depuis cette source », puis revenez en arrière et touchez « Installer ».
 2. **Play Protect** : s’il affiche un avertissement, touchez « Plus de détails », puis « Installer quand même ».
 
-L’application s’appelle **myIT Agent**.
+L’application s’appelle **PALMI Agent** (« myIT Agent » jusqu’à la version 0.17.26).
 
 ## Étape 3 : autoriser les paramètres restreints
 
 Une application installée depuis un fichier ne peut pas activer de service d’accessibilité tant que l’utilisateur ne l’a pas permis : Android affiche « Paramètre restreint ». Avant d’activer l’accessibilité (étape 5) :
 
-1. Ouvrez la fiche de l’application : **Paramètres › Applications › myIT Agent**.
+1. Ouvrez la fiche de l’application : **Paramètres › Applications › PALMI Agent**.
 2. Touchez **⋮** en haut à droite, puis **Autoriser les paramètres restreints**, et confirmez.
 
 Vous n’avez pas à chercher cette fiche : tant que le contrôle à distance n’est pas activé, l’application affiche l’écran **Activer le contrôle à distance**, dont le bouton ouvre le bon réglage (la fiche de l’application si Android bloque, sinon le service d’accessibilité). Revenez ensuite dans l’application : elle vérifie d’elle-même et passe à la suite.
@@ -69,7 +69,7 @@ Dans la console :
 > [!WARNING]
 > Le QR code d’enrôlement contient le jeton : il n’est affiché qu’une seule fois. Montrez-le au téléphone avant de fermer la fenêtre, et ne le diffusez pas.
 
-Sur le téléphone, ouvrez myIT Agent : l’écran « Relier cet appareil » s’affiche. Touchez **Scanner le QR code**, autorisez l’accès à la caméra, puis cadrez le QR code d’enrôlement. Le lien lu remplit l’écran : vérifiez-le, puis touchez **Relier**. Rien n’est relié sans ce geste.
+Sur le téléphone, ouvrez PALMI Agent : l’écran « Relier cet appareil » s’affiche. Touchez **Scanner le QR code**, autorisez l’accès à la caméra, puis cadrez le QR code d’enrôlement. Le lien lu remplit l’écran : vérifiez-le, puis touchez **Relier**. Rien n’est relié sans ce geste.
 
 > [!NOTE]
 > Scannez ce QR code **depuis l’application**, pas avec l’appareil photo du téléphone : l’appareil photo ne sait pas ouvrir un lien d’enrôlement. Les images de la caméra restent sur le téléphone : elles ne sont ni enregistrées ni envoyées.

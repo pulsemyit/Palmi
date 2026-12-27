@@ -50,7 +50,7 @@ L’identité gardée est liée au serveur d’origine : un autre serveur la ref
 
 L’autorisation **Mises à jour de l’application** doit être accordée dans l’application : voir [Installer sur Android](./android.md#etape-5-accorder-les-autorisations).
 
-**Désinstallation.** Dans l’application, ouvrez **Réglages**, puis **Délier cet appareil** et confirmez : le téléphone n’est plus joignable par la console, et il faudra un nouveau QR code d’enrôlement pour le relier. Désinstallez ensuite l’application comme toute autre : **Paramètres › Applications › myIT Agent › Désinstaller**.
+**Désinstallation.** Dans l’application, ouvrez **Réglages**, puis **Délier cet appareil** et confirmez : le téléphone n’est plus joignable par la console, et il faudra un nouveau QR code d’enrôlement pour le relier. Désinstallez ensuite l’application comme toute autre : **Paramètres › Applications › PALMI Agent › Désinstaller**.
 
 ## Retirer le poste de la console
 

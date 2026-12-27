@@ -185,7 +185,7 @@ NOTE-01 v4.0 exige du laboratoire un rapport structuré, des fiches de tests et 
 | Sujet | Décidé | Reste à obtenir |
 | --- | --- | --- |
 | Éditeur et commanditaire | PULSE MYIT porte la demande : humain, 25 décembre 2026 | Concepteur et titulaire du certificat, pouvoirs de signature, coordonnées, **hors du dépôt** (ADM-01) |
-| Produit | Nom présenté PALMI : humain, 25 décembre 2026 | Version candidate (#83) ; renommage de l'agent Windows |
+| Produit | Nom présenté PALMI : humain, 25 décembre 2026 | Version candidate (#83), construite après le renommage de l'agent Windows (fait dans le code le 27 décembre 2026) |
 | Configuration | Console, serveur, agent Windows x86_64, auto-hébergement, sans IA : humain, 25 décembre 2026. Caddy et PostgreSQL inclus, Stripe et Feedback Hub exclus : délégation, 17 décembre 2026 | Décision écrite, versions de Windows et de l'hôte, preuves d'exclusion (#65) |
 | Laboratoire | — | Domaines logiciel, web et cryptographie en cours de validité ; indépendance ; chiffrage ([12](12-dossier-administratif.md) § 4 à 6) |
 | Éligibilité | IA hors périmètre | Avis du CCN. La [FAQ de l'ANSSI][FAQ-A] exclut un produit dont la sécurité repose sur l'IA, et renvoie au CCN pour une intégration fonctionnelle |

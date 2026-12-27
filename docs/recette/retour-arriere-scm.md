@@ -223,8 +223,8 @@ au cas A.
   `rmm-agent-recovery` (`sc.exe create rmm-agent-recovery binPath= "\"C:\Program Files\rmm\rmm-agent.exe\" recover" start= auto obj= LocalSystem`,
   invite `cmd` administrateur ; depuis PowerShell 5.1, écrire l'argument `'\"<chemin>\" recover'`), le
   laisser arrêté, puis lancer un cas A → `agent.log` montre « gardien du retour arrière désarmé »
-  **avant** « gardien du retour arrière enregistré » (7045 sous le nom « Agent RMM (retour
-  arrière) »), puis le cas A se déroule normalement. Pour un faux gardien **non arrêté** :
+  **avant** « gardien du retour arrière enregistré » (7045 sous le nom « PALMI Agent (retour
+  arrière) » ; « Agent RMM (retour arrière) » si N est en 0.17.26 ou antérieure), puis le cas A se déroule normalement. Pour un faux gardien **non arrêté** :
   `binPath= "C:\Windows\System32\PING.EXE -n 600 127.0.0.1"`, `sc start` juste avant la campagne
   (il reste `START_PENDING` jusqu'à l'abandon du SCM, 30 s) → bascule retardée jusqu'à cet abandon ;
   avec `ServicesPipeTimeout` (`HKLM\SYSTEM\CurrentControlSet\Control`) porté à 120000 et un

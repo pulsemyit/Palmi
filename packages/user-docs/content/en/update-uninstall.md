@@ -50,7 +50,7 @@ The kept identity is tied to the original server: another server rejects it. Uni
 
 The **App updates** permission must be granted in the app: see [Install on Android](./android.md#step-5-grant-the-permissions).
 
-**Uninstall.** In the app, open **Settings**, then **Disconnect this device** and confirm: the phone can no longer be reached from the console, and a new enrollment QR code will be needed to connect it again. Then uninstall the app like any other: **Settings › Apps › myIT Agent › Uninstall**.
+**Uninstall.** In the app, open **Settings**, then **Disconnect this device** and confirm: the phone can no longer be reached from the console, and a new enrollment QR code will be needed to connect it again. Then uninstall the app like any other: **Settings › Apps › PALMI Agent › Uninstall**.
 
 ## Remove the device from the console
 

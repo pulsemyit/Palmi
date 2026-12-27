@@ -9,10 +9,10 @@
 
 /// Éditeur : le même que le signataire Authenticode (`CN=PULSE MyIT`, ADR 0032).
 pub const COMPANY_NAME: &str = "PULSE MyIT";
-/// Nom du produit, celui de l'application Android (« Pulse RMM »).
-pub const PRODUCT_NAME: &str = "Pulse RMM";
+/// Nom du produit, celui de la console et de l'application Android.
+pub const PRODUCT_NAME: &str = "PALMI";
 /// Description du fichier (colonne « Description » du gestionnaire des tâches).
-pub const FILE_DESCRIPTION: &str = "Pulse RMM Agent";
+pub const FILE_DESCRIPTION: &str = "PALMI Agent";
 /// Nom sous lequel la chaîne de construction livre le binaire (`build/agent-windows/Dockerfile`).
 pub const ORIGINAL_FILENAME: &str = "rmm-agent.exe";
 pub const INTERNAL_NAME: &str = "rmm-agent";
@@ -125,8 +125,8 @@ mod tests {
         assert!(script.contains("PRODUCTVERSION 0,11,0,0\n"));
         assert!(script.contains("FILEFLAGS 0x0\n"));
         assert!(script.contains("VALUE \"CompanyName\", \"PULSE MyIT\"\n"));
-        assert!(script.contains("VALUE \"ProductName\", \"Pulse RMM\"\n"));
-        assert!(script.contains("VALUE \"FileDescription\", \"Pulse RMM Agent\"\n"));
+        assert!(script.contains("VALUE \"ProductName\", \"PALMI\"\n"));
+        assert!(script.contains("VALUE \"FileDescription\", \"PALMI Agent\"\n"));
         assert!(script.contains("VALUE \"FileVersion\", \"0.11.0\"\n"));
         assert!(script.contains("VALUE \"ProductVersion\", \"0.11.0\"\n"));
         assert!(script.contains("VALUE \"OriginalFilename\", \"rmm-agent.exe\"\n"));

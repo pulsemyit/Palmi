@@ -31,10 +31,11 @@ pub use native::{
 
 /// Nom du service (clé du registre, `sc query rmm-agent`).
 pub const SERVICE_NAME: &str = "rmm-agent";
-/// Nom affiché dans la console des services.
-pub const DISPLAY_NAME: &str = "Agent RMM";
+/// Nom affiché dans la console des services. Jamais un identifiant : le service se désigne par
+/// [`SERVICE_NAME`].
+pub const DISPLAY_NAME: &str = "PALMI Agent";
 /// Description affichée dans la console des services.
-pub const DESCRIPTION: &str = "Agent d'administration à distance : connexion sortante vers le serveur RMM, inventaire, \
+pub const DESCRIPTION: &str = "Agent d'administration à distance : connexion sortante vers le serveur PALMI, inventaire, \
      exécution de commandes et lecture des journaux.";
 /// Argument de ligne de commande qui fait entrer le binaire dans le mode service.
 pub const SERVICE_ARGUMENT: &str = "service";
@@ -43,9 +44,9 @@ pub const SERVICE_ARGUMENT: &str = "service";
 /// moment de la bascule, sur son propre binaire, et désenregistré à la confirmation.
 pub const RECOVERY_SERVICE_NAME: &str = "rmm-agent-recovery";
 /// Nom affiché du gardien.
-pub const RECOVERY_DISPLAY_NAME: &str = "Agent RMM (retour arrière)";
+pub const RECOVERY_DISPLAY_NAME: &str = "PALMI Agent (retour arrière)";
 /// Description du gardien.
-pub const RECOVERY_DESCRIPTION: &str = "Remet la version précédente de l'agent RMM si la nouvelle ne démarre pas après une mise \
+pub const RECOVERY_DESCRIPTION: &str = "Remet la version précédente de l'agent PALMI si la nouvelle ne démarre pas après une mise \
      à jour. Supprimé dès que la mise à jour est confirmée.";
 /// Sous-commande du gardien (aucune option, aucun secret).
 pub const RECOVERY_ARGUMENT: &str = "recover";
@@ -237,6 +238,25 @@ mod tests {
         assert_ne!(RECOVERY_ARGUMENT, SERVICE_ARGUMENT);
         assert!(!RECOVERY_ARGUMENT.contains(' '));
         assert!(CONTROL_TIMEOUT >= Duration::from_secs(30));
+    }
+
+    #[test]
+    fn les_textes_affiches_portent_le_nom_du_produit_et_l_identifiant_ne_change_pas() {
+        assert_eq!(DISPLAY_NAME, "PALMI Agent");
+        // Le SCM refuse deux services de même nom affiché.
+        assert_ne!(RECOVERY_DISPLAY_NAME, DISPLAY_NAME);
+        for text in [
+            DISPLAY_NAME,
+            DESCRIPTION,
+            RECOVERY_DISPLAY_NAME,
+            RECOVERY_DESCRIPTION,
+        ] {
+            assert!(text.contains("PALMI"), "{text}");
+            assert!(!text.contains("RMM"), "{text}");
+        }
+        // Identifiants des services : les changer casserait les agents installés.
+        assert_eq!(SERVICE_NAME, "rmm-agent");
+        assert_eq!(RECOVERY_SERVICE_NAME, "rmm-agent-recovery");
     }
 
     #[test]

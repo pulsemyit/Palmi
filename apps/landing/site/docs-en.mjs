@@ -280,7 +280,7 @@ agents.example.com.    AAAA   2001:db8::10`) + prose(`<p>In the ${c('.env')} fil
           { icon: 'i-computer', title: 'Windows', text: 'Windows 10 and 11, Windows Server (x64), Windows 11 ARM64: SYSTEM service.', href: P.windows },
           { icon: 'i-terminal', title: 'Linux', text: '.deb packages (Debian, Ubuntu) and .rpm (Rocky, AlmaLinux, Fedora), x86_64 and aarch64.', href: P.linux },
           { icon: 'i-computer', title: 'macOS', text: 'Apple Silicon and Intel: universal binary, launchd daemon, permissions to grant.', href: P.macos },
-          { icon: 'i-screen-share', title: 'Android', text: 'myIT Agent app for attended assistance, enrolled by QR code.', href: P.android }
+          { icon: 'i-screen-share', title: 'Android', text: 'PALMI Agent app for attended assistance, enrolled by QR code.', href: P.android }
         ], 'en', { two: true })
       },
       {
@@ -436,10 +436,10 @@ agents.example.com.    AAAA   2001:db8::10`) + prose(`<p>In the ${c('.env')} fil
     path: '/en/docs/add-a-device/android/',
     crumb: 'Android',
     title: 'Install the PALMI agent on Android (APK, QR code)',
-    description: 'Install the myIT Agent app on Android 10 or newer: download the APK, install it, scan the enrollment QR code and grant the permissions.',
+    description: 'Install the PALMI Agent app on Android 10 or newer: download the APK, install it, scan the enrollment QR code and grant the permissions.',
     kick: 'Documentation · Add a device',
     h1: 'Install the agent on Android.',
-    lede: 'The myIT Agent app installs from an APK file, outside the Play Store, on Android 10 or newer. It enrolls by scanning a QR code from the console and is used for attended assistance: the user accepts each remote-control session.',
+    lede: 'The PALMI Agent app installs from an APK file, outside the Play Store, on Android 10 or newer. It enrolls by scanning a QR code from the console and is used for attended assistance: the user accepts each remote-control session.',
     resume: 'Universal APK, QR code enrollment, attended assistance.',
     body: construire([
       {
@@ -453,11 +453,11 @@ agents.example.com.    AAAA   2001:db8::10`) + prose(`<p>In the ${c('.env')} fil
           },
           {
             t: 'Install the app',
-            h: prose('<p>Open the file on the phone. Android asks to allow installing from this source (“Unknown apps”), then Play Protect may show a warning: “More details” › “Install anyway”. The app is called myIT Agent.</p>')
+            h: prose('<p>Open the file on the phone. Android asks to allow installing from this source (“Unknown apps”), then Play Protect may show a warning: “More details” › “Install anyway”. The app is called PALMI Agent.</p>')
           },
           {
             t: 'Allow restricted settings',
-            h: prose('<p>An app installed from a file cannot enable accessibility until the user allows it: Settings › Apps › myIT Agent › ⋮ menu › “Allow restricted settings”. The app also shows a screen that leads to the right setting.</p>')
+            h: prose('<p>An app installed from a file cannot enable accessibility until the user allows it: Settings › Apps › PALMI Agent › ⋮ menu › “Allow restricted settings”. The app also shows a screen that leads to the right setting.</p>')
           },
           {
             t: 'Create the token and show the QR code',

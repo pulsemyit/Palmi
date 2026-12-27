@@ -199,7 +199,7 @@ La construction et la livraison (registres publics, SDK Microsoft, signature) re
 | ID | Constat du 4 décembre 2026 | État au 27 décembre 2026 |
 | --- | --- | --- |
 | N-01 | Aucun en-tête HSTS ni CSP global | **Corrigé** (#23) : cinq en-têtes posés (`Caddyfile:52-59`). La CSP ne restreint pas l'origine des scripts (RES-11) |
-| N-02 | Le produit porte plusieurs noms | **Tranché, non réalisé** : PALMI. L'agent Windows s'annonce encore « Pulse RMM », l'application Android « myIT Agent » (D-04) |
+| N-02 | Le produit porte plusieurs noms | **Tranché, fait dans le code** le 27 décembre 2026, à livrer : PALMI. Jusqu'à la 0.17.26, l'agent Windows s'annonce « Pulse RMM » et l'application Android « myIT Agent » (D-04) |
 | N-03 | L'éditeur exploite aussi une instance, hors du profil proposé | **Tranché** : hors périmètre (D-05). La communication devra le dire |
 | N-04 | Dépôt privé | **Dépassé** : dépôt public, constaté les 25 et 27 décembre 2026 (D-06) |
 | N-05 | Sources contradictoires sur la signature macOS | **Levé** le 24 décembre 2026 ([10](10-configuration-et-livraison.md) § 2.3) ; agent hors périmètre |
@@ -291,10 +291,11 @@ l'humain du 25 décembre 2026 (`c_umrcl4`).
 ### D-04 — Nom commercial, version candidate et parties
 
 **Réponses de l'humain, 25 décembre 2026** (en tête du § 6) : le nom présenté est **PALMI** et la société qui porte la demande est
-**PULSE MYIT**. Une décision écrite reste à verser. L'écart relevé en N-02 demeure : l'agent Windows
-s'annonce encore « Pulse RMM » (`crates/agent-windows-host/src/versioninfo.rs`) et l'application Android « myIT Agent »
-(`android/res/values/strings.xml`). Leur renommage, suite de cette réponse, est prévu dans un sujet à part ; il n'est
-**pas réalisé**.
+**PULSE MYIT**. Une décision écrite reste à verser. L'écart relevé en N-02 est corrigé **dans le code** le 27 décembre
+2026 : l'agent Windows s'annonce « PALMI » et « PALMI Agent » (`crates/agent-windows-host/src/versioninfo.rs`,
+`crates/agent-windows/src/service/mod.rs`), l'application Android « PALMI Agent » (`android/res/values/strings.xml`).
+Les agents publiés gardent les anciens noms jusqu'à la prochaine version, et le résultat reste à constater sur un poste
+installé. Hors périmètre, les agents Linux et macOS s'annoncent encore « RMM ».
 
 Restent à fournir par l'éditeur, sans valeur proposée ici : personne morale
 conceptrice, titulaire du certificat, signataire et pouvoir, responsable produit, responsable sécurité,
