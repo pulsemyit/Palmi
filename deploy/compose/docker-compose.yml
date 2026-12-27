@@ -144,6 +144,10 @@ services:
       # Purges en mode test : comptées et journalisées, rien n'est supprimé (docs/exploitation/conservation.md).
       RMM_RETENTION_DRY_RUN: ${RMM_RETENTION_DRY_RUN:-false}
       RMM_LOG: ${RMM_LOG:-info}
+      # Bornes du serveur (docs/exploitation/serveur.md, « Dimensionnement ») : connexions ouvertes sur
+      # l'écouteur opérateur, gros messages d'agents analysés en même temps.
+      RMM_OPERATOR_MAX_CONNECTIONS: ${RMM_OPERATOR_MAX_CONNECTIONS:-1024}
+      RMM_AGENT_MAX_CONCURRENT_LARGE_MESSAGES: ${RMM_AGENT_MAX_CONCURRENT_LARGE_MESSAGES:-2}
       # Mode d'exploitation, le même que la console : self-hosted (défaut) ou hosted (service facturé).
       RMM_HOSTING_MODE: ${RMM_HOSTING_MODE:-self-hosted}
       # Serveur MCP (ADR 0018, POST /mcp sur l'écouteur opérateur, routé par Caddy) : lecture du parc par
@@ -174,6 +178,11 @@ services:
       rmm:
         ipv4_address: ${RMM_NETWORK_PREFIX:-172.30.0}.30
         ipv6_address: ${RMM_NETWORK_PREFIX_V6:-fd72:6d6d:0:0}::30
+    # Descripteurs ouverts : un par connexion d'agent, de console ou d'API. Fixés ici, car le défaut dépend
+    # de l'hôte (1 024 sur certains) ; à garder au-dessus de RMM_OPERATOR_MAX_CONNECTIONS plus le nombre
+    # d'agents.
+    ulimits:
+      nofile: 65536
 
   # Migration Better Auth (tables du schéma `auth`, fixé par la console) : commande explicite de l'image, lancée une fois
   # avant la console à chaque `docker compose up` (idempotente), jamais cachée dans son démarrage.

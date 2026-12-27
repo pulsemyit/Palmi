@@ -32,6 +32,10 @@ pub struct GatewayConfig {
     /// attendent (P6 : pas d'effondrement quand tout le parc revient en même temps). Seul un pair
     /// qui a déjà envoyé `AgentHello` et `AgentAuth` en prend une : un pair muet n'en retient pas.
     pub max_concurrent_handshakes: usize,
+    /// Gros messages d'agents admis (plus de 64 Kio) analysés en même temps, toutes sessions
+    /// confondues ; les suivants attendent leur tour, sans retenir les messages ordinaires. Un fil
+    /// d'exécution chacun.
+    pub max_concurrent_large_messages: usize,
     /// Ordres en attente d'écriture par session ; au-delà, l'envoi échoue au lieu de grossir sans fin.
     pub outgoing_queue: usize,
 }
@@ -45,6 +49,7 @@ impl Default for GatewayConfig {
             preauth_timeout: Duration::from_secs(5),
             max_pending_connections: 1024,
             max_concurrent_handshakes: 32,
+            max_concurrent_large_messages: 2,
             outgoing_queue: 1024,
         }
     }
@@ -88,6 +93,12 @@ impl GatewayConfig {
             return Err(ConfigError::Invalid {
                 name: "max_concurrent_handshakes",
                 reason: "de 1 à 4096",
+            });
+        }
+        if !(1..=64).contains(&self.max_concurrent_large_messages) {
+            return Err(ConfigError::Invalid {
+                name: "max_concurrent_large_messages",
+                reason: "de 1 à 64",
             });
         }
         if !(1..=65_536).contains(&self.outgoing_queue) {
@@ -161,6 +172,14 @@ mod tests {
             },
             GatewayConfig {
                 max_pending_connections: 0,
+                ..base
+            },
+            GatewayConfig {
+                max_concurrent_large_messages: 0,
+                ..base
+            },
+            GatewayConfig {
+                max_concurrent_large_messages: 65,
                 ..base
             },
             GatewayConfig {

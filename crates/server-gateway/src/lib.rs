@@ -25,6 +25,7 @@
 
 mod cert_validity;
 mod config;
+mod decoding;
 mod gateway;
 mod handshake;
 mod hub;

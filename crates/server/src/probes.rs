@@ -15,6 +15,13 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use rmm_server_core::Database;
 
+/// Sonde de vivacité.
+const LIVENESS_PATH: &str = "/healthz";
+/// Sonde de disponibilité.
+const READINESS_PATH: &str = "/readyz";
+/// Chemins des sondes : l'écouteur opérateur y répond aussi sur une connexion refusée faute de place.
+pub const PROBE_PATHS: [&str; 2] = [LIVENESS_PATH, READINESS_PATH];
+
 /// Délai maximal de la vérification de la base par `/readyz`.
 const DATABASE_CHECK_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -60,8 +67,8 @@ impl Probes {
     /// Routes des sondes.
     pub fn router(&self) -> Router {
         Router::new()
-            .route("/healthz", get(liveness))
-            .route("/readyz", get(readiness))
+            .route(LIVENESS_PATH, get(liveness))
+            .route(READINESS_PATH, get(readiness))
             .with_state(self.clone())
     }
 }

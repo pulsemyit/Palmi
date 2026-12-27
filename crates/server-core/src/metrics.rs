@@ -486,6 +486,11 @@ pub static API_REQUEST_DURATION: Histogram = Histogram::new(
     &["method", "route", "status"],
     API_LATENCY_BUCKETS,
 );
+pub static OPERATOR_CONNECTIONS_REFUSED: Counter = Counter::new(
+    "rmm_operator_connections_refused_total",
+    "Connexions refusees par l'ecouteur operateur, toutes ses places prises (RMM_OPERATOR_MAX_CONNECTIONS).",
+    &[],
+);
 
 // Base de données.
 
@@ -513,7 +518,7 @@ enum Metric {
 }
 
 /// Toutes les familles, dans l'ordre du rendu.
-static ALL: [Metric; 22] = [
+static ALL: [Metric; 23] = [
     Metric::Gauge(&BUILD_INFO),
     Metric::Gauge(&AGENTS_CONNECTED),
     Metric::Counter(&AGENT_HANDSHAKES),
@@ -533,6 +538,7 @@ static ALL: [Metric; 22] = [
     Metric::Counter(&PACKAGE_DOWNLOADS),
     Metric::Counter(&PACKAGE_DOWNLOAD_BYTES),
     Metric::Histogram(&API_REQUEST_DURATION),
+    Metric::Counter(&OPERATOR_CONNECTIONS_REFUSED),
     Metric::Counter(&DB_ERRORS),
     Metric::Gauge(&DB_POOL_CONNECTIONS),
     Metric::Gauge(&DB_POOL_MAX_CONNECTIONS),

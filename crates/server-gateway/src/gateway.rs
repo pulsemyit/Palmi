@@ -59,6 +59,7 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::{ConfigError, GatewayConfig};
+use crate::decoding::LargeDecoder;
 use crate::handshake::{self, Admitted, HandshakeContext, HandshakeFailure, Refusals};
 use crate::hub::Hub;
 use crate::identity::{IdentityError, ServerIdentity};
@@ -114,6 +115,8 @@ pub enum GatewayError {
     Config(#[from] ConfigError),
     #[error(transparent)]
     Identity(#[from] IdentityError),
+    #[error("fils d'analyse des gros messages non démarrés : {0}")]
+    Decoder(#[source] std::io::Error),
     #[error("un relais est déjà rattaché à la passerelle")]
     RelayAlreadyAttached,
     #[error("des chemins HTTP sont déjà rattachés à la passerelle")]
@@ -145,6 +148,8 @@ struct Shared {
     pending: Arc<Semaphore>,
     /// Vérifications de signature et admissions en base en cours.
     handshakes: Semaphore,
+    /// Analyse des gros messages de toutes les sessions.
+    large_messages: LargeDecoder,
     /// Refus récents (machine désactivée, jeton mort) : ni réaudités ni recalculés.
     refusals: Refusals,
     relay: OnceLock<RelayRoute>,
@@ -221,6 +226,8 @@ impl Gateway {
                 acceptor,
                 pending: Arc::new(Semaphore::new(config.max_pending_connections)),
                 handshakes: Semaphore::new(config.max_concurrent_handshakes),
+                large_messages: LargeDecoder::start(config.max_concurrent_large_messages)
+                    .map_err(GatewayError::Decoder)?,
                 refusals: Refusals::new(),
                 relay: OnceLock::new(),
                 http: OnceLock::new(),
@@ -410,6 +417,7 @@ async fn connection(
         peer,
         shutdown,
         relay: shared.relay.get().map(|route| route.relay.clone()),
+        large_messages: shared.large_messages.clone(),
     };
     session::run(ws, admitted, &ctx).await;
 }

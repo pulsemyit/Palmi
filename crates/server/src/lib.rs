@@ -343,7 +343,10 @@ pub async fn run_with_listeners(
     let operator = tokio::spawn(operator::serve(
         operator_listener,
         router,
-        operator::OperatorLimits::default(),
+        operator::OperatorLimits {
+            max_connections: config.operator_max_connections,
+            ..operator::OperatorLimits::default()
+        },
         shutdown.clone(),
     ));
 

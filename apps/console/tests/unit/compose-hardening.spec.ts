@@ -24,6 +24,7 @@ interface ComposeService {
   tmpfs?: string[]
   pids_limit?: number
   mem_limit?: string
+  ulimits?: { nofile?: number }
 }
 
 function services(): Record<string, ComposeService> {
@@ -48,6 +49,13 @@ describe('docker-compose.yml : profil d’exécution (issue #36)', () => {
     expect(svc.tmpfs).toContain('/tmp')
     expect(svc.pids_limit).toBeGreaterThan(0)
     expect(svc.mem_limit).toMatch(/^(\$\{RMM_[A-Z]+_MEM_LIMIT:-\d+[mg]\}|\d+[mg])$/)
+  })
+
+  it('rmm-server : assez de descripteurs pour ses connexions, quel que soit le défaut de l’hôte', () => {
+    const server = all['rmm-server']
+    const connections = Number(/:-(\d+)\}$/.exec(server?.environment?.RMM_OPERATOR_MAX_CONNECTIONS ?? '')?.[1])
+    expect(connections).toBeGreaterThan(0)
+    expect(server?.ulimits?.nofile).toBeGreaterThanOrEqual(connections * 4)
   })
 
   it('ne rend que les capacités nécessaires', () => {

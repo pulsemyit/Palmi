@@ -1,6 +1,6 @@
 //! Bornes d'une session d'agent authentifiée (#4, #5, #94), contre une vraie base (job
 //! `rust-db`) : textes reçus bornés, inventaire espacé, audit d'origine agent borné, débit ralenti,
-//! trames illisibles sanctionnées.
+//! trames illisibles sanctionnées, gros messages analysés à tour de rôle.
 
 // Crate de test : les tests peuvent `expect` (lint `expect_used` du workspace).
 #![allow(clippy::expect_used)]
@@ -13,8 +13,9 @@ use common::*;
 use futures_util::SinkExt;
 use rmm_agent::tls::WsStream;
 use rmm_protocol::codec;
+use rmm_protocol::eventlog::{EventLevel, EventLogPage, EventRecord};
 use rmm_protocol::handshake::{Arch, OsFamily};
-use rmm_protocol::ids::SessionId;
+use rmm_protocol::ids::{RequestId, SessionId};
 use rmm_protocol::inventory::{InstalledSoftware, Inventory, OsInfo};
 use rmm_protocol::messages::{
     AgentError, AgentErrorCode, AgentMessage, ChannelRefusal, Correlation,
@@ -277,5 +278,86 @@ async fn des_trames_illisibles_en_rafale_coupent_la_session() {
     }
     let (hub, id) = (&gateway.hub, agent.agent_id());
     eventually("session coupée", move || async move { !hub.is_online(&id) }).await;
+    gateway.stop().await;
+}
+
+/// Page de journal de plus de 3 Mio, comme en rend un poste très bavard.
+fn event_page() -> AgentMessage {
+    let record = EventRecord {
+        record_id: 1,
+        log: "System".into(),
+        provider: "Service Control Manager".into(),
+        event_id: 7036,
+        level: EventLevel::Information,
+        time_created: OffsetDateTime::UNIX_EPOCH,
+        computer: "PC-COMPTA-01".into(),
+        user_sid: None,
+        task: None,
+        keywords: None,
+        message: Some("Le service est entré dans l'état en cours d'exécution.".into()),
+        raw_xml: "<Event><System><EventID>7036</EventID></System></Event>".into(),
+        reduced: false,
+        time_unknown: false,
+    };
+    AgentMessage::EventLogPage {
+        request_id: RequestId::new_random(),
+        page: EventLogPage {
+            records: vec![record; 11_500],
+            next_cursor: None,
+            page_size: 1000,
+        },
+    }
+}
+
+/// Une seule place d'analyse, quatre agents qui envoient chacun une grosse page : toutes sont traitées,
+/// et les messages ordinaires d'un autre agent, envoyés après elles, passent sans attendre leur tour.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn les_messages_ordinaires_passent_pendant_l_analyse_des_gros() {
+    const BUSY: usize = 4;
+    const ORDINARY: usize = 10;
+
+    let db = database(5).await;
+    let dir = tempfile::tempdir().expect("répertoire");
+    let config = GatewayConfig {
+        max_concurrent_large_messages: 1,
+        ..quiet_config()
+    };
+    let gateway = TestGateway::start_with(dir.path(), None, config).await;
+    let scope = system(&random_org());
+    let group = group(&db, &scope).await;
+    let uses = u32::try_from(BUSY + 1).expect("u32");
+    let secret = token(&db, &scope, &group, uses, time::Duration::hours(1)).await;
+    let mut connected = Vec::new();
+    for n in 0..=BUSY {
+        let agent = SimAgent::new(&format!("PC-{n}"));
+        let (ws, _) = agent
+            .connect(&gateway.url(), gateway.fingerprint, Some(&secret))
+            .await
+            .expect("enrôlement");
+        connected.push((agent.agent_id(), ws));
+    }
+    let (ordinary, mut ordinary_ws) = connected.pop().expect("agent ordinaire");
+    let mut events = gateway.hub.subscribe();
+
+    let page = codec::encode(&event_page()).expect("encodage");
+    assert!(page.len() > 3 << 20, "{} octets", page.len());
+    for (_, ws) in &mut connected {
+        ws.send(Message::text(page.clone())).await.expect("envoi");
+    }
+    for n in 0..ORDINARY {
+        send(&mut ordinary_ws, &update_status(&format!("9.9.{n}"))).await;
+    }
+    let mut order = Vec::new();
+    for _ in 0..BUSY + ORDINARY {
+        order.push(received(&mut events, 1).await.agent == ordinary);
+    }
+    let last_ordinary = order.iter().rposition(|ordinary| *ordinary);
+    let last_page = order.iter().rposition(|ordinary| !*ordinary);
+    assert_eq!(order.iter().filter(|ordinary| !**ordinary).count(), BUSY);
+    assert!(
+        last_ordinary < last_page,
+        "messages ordinaires retenus derrière les gros : {order:?}"
+    );
     gateway.stop().await;
 }

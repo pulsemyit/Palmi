@@ -5,6 +5,7 @@
 //! | `DATABASE_URL`, `RMM_DB_MAX_CONNECTIONS`, `RMM_TRUSTED_PROXIES`, `RMM_AUDIT_RETENTION_DAYS` | — | socle (`rmm-server-core`) |
 //! | `RMM_AGENT_LISTEN` | `0.0.0.0:8443` | écouteur agents (TLS 1.3, ouvert à toute IP) |
 //! | `RMM_OPERATOR_LISTEN` | `0.0.0.0:8080` | écouteur opérateur (sondes, console ; derrière le proxy inverse) |
+//! | `RMM_OPERATOR_MAX_CONNECTIONS` | `1024` | connexions ouvertes en même temps sur l'écouteur opérateur, WebSockets et flux SSE compris (1 à 65536) : au-delà, `503 server_busy` |
 //! | `RMM_METRICS_LISTEN` | vide (désactivé) | écouteur des métriques Prometheus (`GET /metrics`), sur une adresse interne jamais publiée |
 //! | `RMM_DATA_DIR` | `/var/lib/rmm-server` | matériel cryptographique du serveur |
 //! | `RMM_AGENT_TLS_CERT`, `RMM_AGENT_TLS_KEY` | vides | certificat fourni (PEM) ; sinon généré |
@@ -12,6 +13,7 @@
 //! | `RMM_AGENT_HEARTBEAT_SECS` | `30` | intervalle des `Ping` aux agents |
 //! | `RMM_AGENT_HANDSHAKE_TIMEOUT_SECS` | `15` | délai maximal d'une poignée de main |
 //! | `RMM_AGENT_MAX_CONCURRENT_HANDSHAKES` | `32` | poignées de main menées en parallèle |
+//! | `RMM_AGENT_MAX_CONCURRENT_LARGE_MESSAGES` | `2` | gros messages d'agents (plus de 64 Kio) analysés en même temps (1 à 64) ; les suivants attendent leur tour |
 //! | `RMM_HOSTING_MODE` | `self-hosted` | mode d'exploitation : `hosted` active le relevé quotidien des appareils facturables et sa route de lecture ; la console lit la même variable (ADR 0035) |
 //! | `RMM_LOG` | `info` | niveau des journaux (syntaxe `EnvFilter`) |
 //! | `RMM_CONSOLE_JWKS_URL` | **obligatoire** sauf API désactivée | JWKS de la console (`https://<console>/api/auth/jwks`) ; absent : démarrage refusé. `http://` admis seulement vers une adresse de bouclage, privée ou un nom sans point (réseau compose : `http://console:3000/api/auth/jwks`) |
@@ -53,6 +55,8 @@ use rmm_server_core::{HostingMode, ServerConfig};
 use rmm_server_gateway::{GatewayConfig, IdentityFiles};
 use rmm_server_tasks::SchedulerConfig;
 
+use crate::operator::DEFAULT_MAX_CONNECTIONS;
+
 /// Répertoire des données par défaut.
 pub const DEFAULT_DATA_DIR: &str = "/var/lib/rmm-server";
 
@@ -73,6 +77,8 @@ pub struct AppConfig {
     pub core: ServerConfig,
     pub agent_listen: SocketAddr,
     pub operator_listen: SocketAddr,
+    /// Connexions ouvertes en même temps sur l'écouteur opérateur, au plus.
+    pub operator_max_connections: usize,
     /// Écouteur des métriques (E3) ; absent : métriques non servies.
     pub metrics_listen: Option<SocketAddr>,
     /// URL de la jambe agent du relais envoyée aux agents : `/relay` (résolue par l'agent contre
@@ -348,11 +354,18 @@ impl AppConfig {
         let heartbeat = number(&lookup, "RMM_AGENT_HEARTBEAT_SECS", 30)?;
         let handshake_timeout = number(&lookup, "RMM_AGENT_HANDSHAKE_TIMEOUT_SECS", 15)?;
         let handshakes = number(&lookup, "RMM_AGENT_MAX_CONCURRENT_HANDSHAKES", 32)?;
+        let gateway_defaults = GatewayConfig::default();
+        let large_messages = number(
+            &lookup,
+            "RMM_AGENT_MAX_CONCURRENT_LARGE_MESSAGES",
+            u64::try_from(gateway_defaults.max_concurrent_large_messages).unwrap_or(u64::MAX),
+        )?;
         let gateway = GatewayConfig {
             heartbeat: Duration::from_secs(heartbeat),
             handshake_timeout: Duration::from_secs(handshake_timeout),
             max_concurrent_handshakes: usize::try_from(handshakes).unwrap_or(usize::MAX),
-            ..GatewayConfig::default()
+            max_concurrent_large_messages: usize::try_from(large_messages).unwrap_or(usize::MAX),
+            ..gateway_defaults
         };
         gateway.validate()?;
         let api = api_from_lookup(&lookup)?;
@@ -406,6 +419,17 @@ impl AppConfig {
         }
         let agent_listen = address(&lookup, "RMM_AGENT_LISTEN", "0.0.0.0:8443")?;
         let operator_listen = address(&lookup, "RMM_OPERATOR_LISTEN", "0.0.0.0:8080")?;
+        let operator_max_connections = usize::try_from(number(
+            &lookup,
+            "RMM_OPERATOR_MAX_CONNECTIONS",
+            u64::try_from(DEFAULT_MAX_CONNECTIONS).unwrap_or(u64::MAX),
+        )?)
+        .ok()
+        .filter(|n| (1..=65_536).contains(n))
+        .ok_or_else(|| AppConfigError::Invalid {
+            name: "RMM_OPERATOR_MAX_CONNECTIONS",
+            reason: "de 1 à 65536 connexions".into(),
+        })?;
         let metrics_listen = match value(&lookup, "RMM_METRICS_LISTEN") {
             None => None,
             Some(_) => Some(address(&lookup, "RMM_METRICS_LISTEN", "")?),
@@ -423,6 +447,7 @@ impl AppConfig {
             core,
             agent_listen,
             operator_listen,
+            operator_max_connections,
             metrics_listen,
             relay_public_url,
             relay_max_sessions_per_org,
@@ -721,6 +746,8 @@ mod tests {
         assert_eq!(cfg.identity.data_dir, PathBuf::from(DEFAULT_DATA_DIR));
         assert!(cfg.identity.provided_tls.is_none());
         assert_eq!(cfg.gateway, GatewayConfig::default());
+        assert_eq!(cfg.gateway.max_concurrent_large_messages, 2);
+        assert_eq!(cfg.operator_max_connections, 1024);
         assert_eq!(cfg.log, "info");
         assert_eq!(cfg.api, None);
         assert_eq!(
@@ -1119,6 +1146,8 @@ mod tests {
             ("RMM_AGENT_HEARTBEAT_SECS", "20"),
             ("RMM_AGENT_HANDSHAKE_TIMEOUT_SECS", "5"),
             ("RMM_AGENT_MAX_CONCURRENT_HANDSHAKES", "8"),
+            ("RMM_AGENT_MAX_CONCURRENT_LARGE_MESSAGES", "3"),
+            ("RMM_OPERATOR_MAX_CONNECTIONS", "200"),
             ("RMM_LOG", "debug,sqlx=warn"),
         ])
         .expect("config");
@@ -1136,6 +1165,8 @@ mod tests {
         assert_eq!(cfg.gateway.heartbeat, Duration::from_secs(20));
         assert_eq!(cfg.gateway.handshake_timeout, Duration::from_secs(5));
         assert_eq!(cfg.gateway.max_concurrent_handshakes, 8);
+        assert_eq!(cfg.gateway.max_concurrent_large_messages, 3);
+        assert_eq!(cfg.operator_max_connections, 200);
         assert_eq!(cfg.log, "debug,sqlx=warn");
     }
 
@@ -1147,6 +1178,11 @@ mod tests {
             ("RMM_AGENT_HEARTBEAT_SECS", "0"),
             ("RMM_AGENT_HEARTBEAT_SECS", "trente"),
             ("RMM_AGENT_MAX_CONCURRENT_HANDSHAKES", "0"),
+            ("RMM_AGENT_MAX_CONCURRENT_LARGE_MESSAGES", "0"),
+            ("RMM_AGENT_MAX_CONCURRENT_LARGE_MESSAGES", "65"),
+            ("RMM_OPERATOR_MAX_CONNECTIONS", "0"),
+            ("RMM_OPERATOR_MAX_CONNECTIONS", "65537"),
+            ("RMM_OPERATOR_MAX_CONNECTIONS", "beaucoup"),
             ("RMM_AGENT_TLS_CERT", "/etc/rmm/agents.crt"),
         ];
         for (name, value) in invalid {

@@ -19,6 +19,9 @@
 //! continue d'envoyer ses `Ping`, et ce temps ne compte pas comme un silence de l'agent.
 //!
 //! Bornes d'une session (#4, #5, #94) :
+//! - gros messages : analysés à tour de rôle entre toutes les sessions ([`decoding`]) ; pendant ce
+//!   temps, la boucle ne lit pas la trame suivante mais continue d'envoyer `Ping` et ordres, et
+//!   l'attente ne compte pas comme un silence de l'agent ;
 //! - débit : seau à jetons des messages et des octets reçus ; au-delà, la boucle cesse de lire
 //!   le temps de rembourser la dette (contre-pression TCP), sans compter ce temps comme un
 //!   silence de l'agent ;
@@ -57,13 +60,14 @@ use rmm_server_relay::Relay;
 use serde_json::json;
 use time::OffsetDateTime;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::GatewayConfig;
+use crate::decoding::{self, Decoded, LargeDecoder};
 use crate::handshake::Admitted;
 use crate::hub::{self, Hub, Registration};
 use crate::limits::{self, TokenBucket};
@@ -140,6 +144,27 @@ pub(crate) struct SessionContext {
     pub(crate) shutdown: CancellationToken,
     /// Relais rattaché : un refus de canal n'est audité que pour une de ses sessions.
     pub(crate) relay: Option<Relay>,
+    /// Analyse des gros messages, commune à toutes les sessions.
+    pub(crate) large_messages: LargeDecoder,
+}
+
+/// Trames illisibles d'une session : journalisées pour les premières, comptées toutes.
+#[derive(Default)]
+struct InvalidFrames(u32);
+
+impl InvalidFrames {
+    /// Compte une trame illisible ; la fin de la session si elle en a trop envoyé.
+    fn note(&mut self, agent: &AgentId, what: &str) -> Option<SessionEnd> {
+        self.0 += 1;
+        if self.0 <= LOGGED_INVALID_FRAMES {
+            tracing::warn!(agent_id = %agent, what, "trame d'agent ignorée");
+        }
+        if self.0 <= MAX_INVALID_FRAMES {
+            return None;
+        }
+        tracing::warn!(agent_id = %agent, "trop de trames illisibles : session coupée");
+        Some(SessionEnd::ProtocolViolation)
+    }
 }
 
 /// Retire la session du registre quand la tâche se termine, même interrompue.
@@ -479,7 +504,9 @@ impl Session<'_> {
         // Lecture suspendue jusqu'à cet instant : l'agent a dépassé son débit.
         let mut resume_at: Option<Instant> = None;
         let mut throttled: u64 = 0;
-        let mut invalid: u32 = 0;
+        let mut invalid = InvalidFrames::default();
+        // Gros message en cours d'analyse ; la trame suivante n'est lue qu'après lui.
+        let mut decoding: Option<oneshot::Receiver<Decoded>> = None;
         loop {
             let dead_at = last_frame + config.dead_after();
             tokio::select! {
@@ -501,7 +528,8 @@ impl Session<'_> {
                     // Le temps passé sans lire n'est pas un silence de l'agent.
                     last_frame = Instant::now();
                 }
-                () = tokio::time::sleep_until(dead_at), if slot.is_some() && resume_at.is_none() => {
+                () = tokio::time::sleep_until(dead_at),
+                    if slot.is_some() && resume_at.is_none() && decoding.is_none() => {
                     tracing::warn!(
                         agent_id = %self.agent,
                         silence_secs = config.dead_after().as_secs(),
@@ -525,7 +553,27 @@ impl Session<'_> {
                         return end;
                     }
                 }
-                frame = ws.next(), if slot.is_some() && resume_at.is_none() => {
+                decoded = async {
+                    match decoding.as_mut() {
+                        Some(decoding) => decoding.await,
+                        None => std::future::pending().await,
+                    }
+                }, if decoding.is_some() => {
+                    decoding = None;
+                    // Le temps passé sans lire n'est pas un silence de l'agent.
+                    last_frame = Instant::now();
+                    let end = match decoded {
+                        Ok(decoded) => {
+                            self.accept(decoded, &mut slot, &mut last_refresh, &mut invalid)
+                        }
+                        Err(_) => Some(SessionEnd::ConnectionLost("analyse interrompue".into())),
+                    };
+                    if let Some(end) = end {
+                        return end;
+                    }
+                }
+                frame = ws.next(),
+                    if slot.is_some() && resume_at.is_none() && decoding.is_none() => {
                     let frame = match frame {
                         None => return SessionEnd::ConnectionLost("fin du flux".into()),
                         Some(Err(error)) => return SessionEnd::ConnectionLost(error.to_string()),
@@ -547,46 +595,57 @@ impl Session<'_> {
                             );
                         }
                     }
-                    let mut invalid_frame = |what: &str| {
-                        invalid += 1;
-                        if invalid <= LOGGED_INVALID_FRAMES {
-                            tracing::warn!(agent_id = %self.agent, what, "trame d'agent ignorée");
+                    let end = match frame {
+                        Message::Text(text) if decoding::is_large(text.len()) => {
+                            decoding = Some(self.ctx.large_messages.decode(text));
+                            None
                         }
-                        invalid > MAX_INVALID_FRAMES
-                    };
-                    match frame {
-                        Message::Text(text) => match codec::decode::<AgentMessage>(text.as_str()) {
-                            Ok(AgentMessage::Pong { .. }) => {
-                                if last_refresh.elapsed() >= LAST_SEEN_REFRESH
-                                    && let Some(reserved) = slot.take()
-                                {
-                                    last_refresh = Instant::now();
-                                    reserved.send(Write::Status(MachineStatus::Online, None));
-                                }
-                            }
-                            Ok(message) => {
-                                if let Some(reserved) = slot.take() {
-                                    reserved.send(Write::Message(message, text.len()));
-                                }
-                            }
-                            Err(error) => {
-                                tracing::debug!(agent_id = %self.agent, %error, "trame d'agent illisible");
-                                if invalid_frame("trame illisible") {
-                                    tracing::warn!(agent_id = %self.agent, "trop de trames illisibles : session coupée");
-                                    return SessionEnd::ProtocolViolation;
-                                }
-                            }
-                        },
+                        Message::Text(text) => self.accept(
+                            decoding::decode(&text),
+                            &mut slot,
+                            &mut last_refresh,
+                            &mut invalid,
+                        ),
                         Message::Close(_) => return SessionEnd::ClosedByAgent,
-                        Message::Binary(_) => {
-                            if invalid_frame("trame binaire inattendue") {
-                                tracing::warn!(agent_id = %self.agent, "trop de trames illisibles : session coupée");
-                                return SessionEnd::ProtocolViolation;
-                            }
-                        }
-                        Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {}
+                        Message::Binary(_) => invalid.note(&self.agent, "trame binaire inattendue"),
+                        Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => None,
+                    };
+                    if let Some(end) = end {
+                        return end;
                     }
                 }
+            }
+        }
+    }
+
+    /// Met un message analysé dans la file de l'enregistreur, à la place réservée ; rend la fin de la
+    /// session si l'agent a envoyé trop de trames illisibles.
+    fn accept(
+        &self,
+        (decoded, size): Decoded,
+        slot: &mut Option<mpsc::Permit<'_, Write>>,
+        last_refresh: &mut Instant,
+        invalid: &mut InvalidFrames,
+    ) -> Option<SessionEnd> {
+        match decoded {
+            Ok(AgentMessage::Pong { .. }) => {
+                if last_refresh.elapsed() >= LAST_SEEN_REFRESH
+                    && let Some(reserved) = slot.take()
+                {
+                    *last_refresh = Instant::now();
+                    reserved.send(Write::Status(MachineStatus::Online, None));
+                }
+                None
+            }
+            Ok(message) => {
+                if let Some(reserved) = slot.take() {
+                    reserved.send(Write::Message(message, size));
+                }
+                None
+            }
+            Err(error) => {
+                tracing::debug!(agent_id = %self.agent, %error, "trame d'agent illisible");
+                invalid.note(&self.agent, "trame illisible")
             }
         }
     }
@@ -1187,6 +1246,7 @@ mod tests {
             peer: IpAddr::from([127, 0, 0, 1]),
             shutdown: CancellationToken::new(),
             relay: None,
+            large_messages: LargeDecoder::start(1).expect("fil d'analyse"),
         };
         let admitted = Admitted {
             agent_id,
@@ -1219,6 +1279,161 @@ mod tests {
         assert!(!hub.is_online(&agent_id));
         let stored = db.get_machine(&scope, machine).await.expect("machine");
         assert_eq!(stored.status, MachineStatus::Offline);
+    }
+
+    /// Enrôle un agent et fait vivre sa session sur un tuyau en mémoire ; rend le côté de l'agent.
+    async fn connected(
+        ctx: &Arc<SessionContext>,
+        scope: &OrgScope,
+        group: rmm_server_core::GroupId,
+        hostname: &str,
+    ) -> (AgentId, WebSocketStream<tokio::io::DuplexStream>) {
+        use rmm_server_core::repo::enrollment::NewEnrollmentToken;
+        use tokio_tungstenite::tungstenite::protocol::Role;
+
+        let (_, secret) = ctx
+            .db
+            .create_enrollment_token(
+                scope,
+                NewEnrollmentToken {
+                    group_id: group,
+                    label: "jeton de test".into(),
+                    valid_for: time::Duration::hours(1),
+                    max_uses: 1,
+                },
+            )
+            .await
+            .expect("jeton");
+        let mut seed = [0u8; 32];
+        getrandom::fill(&mut seed).expect("aléa");
+        let public = ed25519_dalek::SigningKey::from_bytes(&seed)
+            .verifying_key()
+            .to_bytes();
+        let agent_id = AgentId::from_public_key(&public);
+        let info = AgentInfo {
+            agent_version: "0.1.0".into(),
+            os: OsFamily::Linux,
+            arch: rmm_protocol::handshake::Arch::X86_64,
+            hostname: hostname.into(),
+            os_version: "12".into(),
+            capabilities: Vec::new(),
+            on_probation: false,
+        };
+        let admitted = Admitted {
+            agent_id,
+            session: ctx
+                .db
+                .enroll_agent_from(secret.expose(), &public, &info, None)
+                .await
+                .expect("enrôlement"),
+            info,
+            accepted: codec::encode(&ServerMessage::Ping { seq: 0 }).expect("encodage"),
+        };
+        let (client, server) = tokio::io::duplex(64 * 1024);
+        let server = WebSocketStream::from_raw_socket(server, Role::Server, None).await;
+        let client = WebSocketStream::from_raw_socket(client, Role::Client, None).await;
+        let ctx = Arc::clone(ctx);
+        tokio::spawn(async move { run(server, admitted, &ctx).await });
+        (agent_id, client)
+    }
+
+    fn agent_error(text: String) -> Message {
+        use rmm_protocol::messages::{AgentError, AgentErrorCode};
+
+        let message = AgentMessage::Error {
+            correlation: Correlation::None,
+            error: AgentError {
+                code: AgentErrorCode::Internal,
+                message: text,
+            },
+        };
+        Message::text(codec::encode(&message).expect("encodage"))
+    }
+
+    /// Un gros message qui attend son tour ne retient ni les autres sessions, ni les battements de la
+    /// sienne, et cette attente n'est pas un silence de l'agent. Son tour venu, il est
+    /// traité avant ceux que l'agent a envoyés après lui.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+    async fn un_gros_message_en_attente_ne_retient_que_sa_session() {
+        use rmm_server_core::repo::groups::ConsentMode;
+        use rmm_server_core::{DatabaseConfig, OrgId};
+
+        const LIMIT: Duration = Duration::from_secs(20);
+
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL (job rust-db)");
+        let config = DatabaseConfig::new(url, 4).expect("DATABASE_URL valide");
+        let db = Database::connect(&config).await.expect("base");
+        let org = OrgId::new(format!("org_{}", uuid::Uuid::new_v4().simple())).expect("org");
+        let scope = OrgScope::system_for(org, "test");
+        let group = db
+            .create_group(&scope, "Postes", ConsentMode::Prompt)
+            .await
+            .expect("groupe");
+        // File sans fil d'analyse pour l'instant : le gros message attend.
+        let (decoder, worker) = LargeDecoder::channel();
+        let ctx = Arc::new(SessionContext {
+            db,
+            hub: Arc::new(Hub::new(16)),
+            config: GatewayConfig {
+                heartbeat: Duration::from_secs(1),
+                missed_heartbeats: 2,
+                ..GatewayConfig::default()
+            },
+            peer: IpAddr::from([127, 0, 0, 1]),
+            shutdown: CancellationToken::new(),
+            relay: None,
+            large_messages: decoder,
+        });
+        let mut events = ctx.hub.subscribe();
+        let mut next_event = async || {
+            let event = tokio::time::timeout(LIMIT, events.recv())
+                .await
+                .expect("message non traité")
+                .expect("événement");
+            let AgentMessage::Error { error, .. } = event.message else {
+                panic!("erreur attendue");
+            };
+            (event.agent, error.message)
+        };
+        let (waiting, mut waiting_ws) = connected(&ctx, &scope, group.id, "PC-GROS").await;
+        let (other, mut other_ws) = connected(&ctx, &scope, group.id, "PC-ORDINAIRE").await;
+        let large = agent_error("g".repeat(decoding::LARGE_MESSAGE_BYTES));
+        waiting_ws.send(large).await.expect("envoi");
+        waiting_ws
+            .send(agent_error("suite".into()))
+            .await
+            .expect("envoi");
+
+        // Trois battements, au-delà des deux qui font tenir un agent muet pour mort.
+        for n in 0..6 {
+            other_ws
+                .send(agent_error(n.to_string()))
+                .await
+                .expect("envoi");
+            assert_eq!(next_event().await, (other, n.to_string()));
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        assert!(ctx.hub.is_online(&waiting), "session en attente coupée");
+        let last_ping = tokio::time::timeout(LIMIT, async {
+            loop {
+                if let Some(Ok(Message::Text(text))) = waiting_ws.next().await
+                    && let Ok(ServerMessage::Ping { seq }) = codec::decode(text.as_str())
+                    && seq >= 2
+                {
+                    return seq;
+                }
+            }
+        })
+        .await
+        .expect("battements arrêtés pendant l'attente");
+        assert!(last_ping >= 2);
+
+        std::thread::spawn(move || worker.run());
+        let (agent, text) = next_event().await;
+        assert_eq!((agent, text.len()), (waiting, 1024), "gros message d'abord");
+        assert_eq!(next_event().await, (waiting, "suite".to_owned()));
+        ctx.shutdown.cancel();
     }
 
     #[test]
