@@ -90,7 +90,7 @@ ancienne.
 | 5 | Aucune procédure pour la perte du seul dépôt de paquets, ni de tableau par volume | corrigé : `sauvegarde.md` § 7. **Rejoué** en extrayant les commandes du guide |
 | 6 | Changement de `BETTER_AUTH_SECRET` : le signal envoyé avant que la console réponde laisse l'API refuser les jetons | corrigé : `cles-de-jetons.md`. Ordre corrigé non rejoué |
 | 7 | L'image PostgreSQL n'est pas dans le paquet : il faut joindre Docker Hub | **choix de l'éditeur** (guide 06 § 10) |
-| 8 | Page de connexion restée ouverte pendant une restauration : la première connexion réussit mais ne tient pas, la seconde passe. L'audit de la connexion relit l'ancien cookie et l'efface | non corrigé ici, défaut de la console à traiter à part ; signalé par `restaurer.sh` |
+| 8 | Page de connexion restée ouverte pendant une restauration : la première connexion réussit mais ne tient pas, la seconde passe. L'audit de la connexion relit l'ancien cookie et l'efface | non corrigé ici, défaut de la console à traiter à part ; signalé par `restaurer.sh`. **Suite (27/12)** : corrigé dans la console (`apps/console/server/lib/auth.ts`), éprouvé par `sign-in-stale-cookie.spec.ts`, avertissement de `restaurer.sh` retiré. Non rejoué sur le banc |
 
 ## Non joué
 

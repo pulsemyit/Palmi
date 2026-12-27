@@ -497,6 +497,10 @@ export function buildAuthOptions(deps: AuthDeps) {
 
   async function sessionOf(ctx: HookCtx): Promise<SessionLike | null> {
     if (ctx.context.session) return ctx.context.session as unknown as SessionLike
+    // La réponse ouvre déjà une session (connexion, second facteur) : le cookie de la requête ne compte plus. Le
+    // relire ferait renvoyer par Better Auth l'expiration ou la prolongation de cet ANCIEN cookie, à la place de
+    // celui de la session neuve, et l'audit nommerait l'ancien compte.
+    if (ctx.context.newSession) return null
     try {
       return ((await getSessionFromCtx(ctx)) as unknown as SessionLike | null) ?? null
     } catch (error) {

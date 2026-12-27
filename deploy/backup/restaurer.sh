@@ -534,10 +534,9 @@ Restauration terminée. Reste à faire, dans cet ordre :
      S'il y mène déjà, les machines se reconnectent dès maintenant. Sur un retour arrière, filtrer les
      ports 80 et 443 sur le pare-feu placé devant le serveur ; sur un serveur neuf, voir le guide.
      Guide : docs/exploitation/sauvegarde.md, § 5 étape 4 et § 8 « Retour arrière ».
-  2. Se connecter à la console avec un compte existant (comptes, organisations et jetons restaurés ; une
-     page de connexion restée ouverte peut demander de se connecter deux fois), puis refaire, d'après votre
-     registre d'exploitation : membres, machines désactivées, jetons d'enrôlement, accès des agents d'IA,
-     clés de jetons (docs/exploitation/cles-de-jetons.md).
+  2. Se connecter à la console avec un compte existant (comptes, organisations et jetons restaurés), puis
+     refaire, d'après votre registre d'exploitation : membres, machines désactivées, jetons d'enrôlement,
+     accès des agents d'IA, clés de jetons (docs/exploitation/cles-de-jetons.md).
   3. Ensuite seulement, ouvrir le service : remettre les valeurs notées dans .env (docker compose up -d),
      lever le filtrage, faire pointer agents.<domaine> vers CE serveur.
   4. Suivre le retour du parc (reconnexion seule, repli plafonné à 30 s ; P6 : moins de 5 min) :
