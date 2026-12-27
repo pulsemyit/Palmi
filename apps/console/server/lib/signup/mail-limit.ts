@@ -73,10 +73,13 @@ export function createPublicMailGate(pool: Pool, secret: string): PublicMailGate
   }
 }
 
-/** Envoi en arrière-plan, s'il est admis : ni son existence ni sa durée ne se lisent dans la réponse. */
-export function sendPublicMail(gate: PublicMailGate, kind: PublicMailKind, email: string, send: () => Promise<void>): void {
+/**
+ * Envoi en arrière-plan, s'il est admis (`gate` nul : aucun plafond) : ni son existence ni sa durée ne se lisent
+ * dans la réponse. Un échec, préparation du courriel comprise, va au journal du serveur.
+ */
+export function sendPublicMail(gate: PublicMailGate | null, kind: PublicMailKind, email: string, send: () => Promise<void>): void {
   const run = async () => {
-    if (await gate(email, kind)) await send()
+    if (!gate || (await gate(email, kind))) await send()
   }
   void run().catch((error: unknown) => console.error(`[courriel] envoi impossible (${kind})`, error))
 }

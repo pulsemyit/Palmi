@@ -473,9 +473,10 @@ describe('mot de passe oublié et double authentification', () => {
   it('lien de réinitialisation par courriel, nouveau mot de passe accepté', async () => {
     const anon = new Client(auth)
     expect((await anon.post('/request-password-reset', { email: 'lecture@rmm.test', redirectTo: '/reset-password' })).status).toBe(200)
-    const mail = mailer.sent.filter((m) => m.to === 'lecture@rmm.test').at(-1)
-    const token = mail?.text.match(/reset-password\/([^?\s]+)/)?.[1]
-    expect(token).toBeTruthy()
+    // L'envoi n'est pas attendu par la réponse.
+    const received = () => mailer.sent.filter((m) => m.to === 'lecture@rmm.test').at(-1)?.text.match(/reset-password\/([^?\s]+)/)?.[1]
+    await expect.poll(received).toBeTruthy()
+    const token = received()
     const newPassword = `${PASSWORD}-neuf`
     expect((await anon.post('/reset-password', { newPassword, token })).status).toBe(200)
     await new Client(auth).signIn('lecture@rmm.test', newPassword)

@@ -588,7 +588,7 @@ describe('plafond des courriels d’une même adresse', () => {
     expect(resets('admin')).toBe(6)
     const shut = authWith({ open: false })
     for (let i = 0; i < 2; i++) await requestReset('admin', shut)
-    expect(resets('admin')).toBe(8)
+    await vi.waitFor(() => expect(resets('admin')).toBe(8))
   })
 })
 

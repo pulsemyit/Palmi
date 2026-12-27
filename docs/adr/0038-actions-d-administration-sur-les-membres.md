@@ -178,6 +178,11 @@ jeton (30 minutes) et le même courriel que « Mot de passe oublié ». L'admini
 Better Auth ne signale pas un échec d'envoi : `sendPasswordResetLink` relève le résultat réel, et la route
 répond `RESET_LINK_NOT_SENT` (audit en échec) si le courriel n'est pas parti.
 
+Un mot de passe réinitialisé, changé par la personne connectée ou imposé par l'administrateur de l'instance
+(`/admin/set-user-password`) annule tous les liens en attente du compte, qu'ils viennent de la personne ou d'un
+administrateur (`revokeResetLinksAfter`) : Better Auth ne consomme que celui qui a servi. La demande faite par
+« Mot de passe oublié », elle, répond sans attendre l'envoi ; un envoi raté va au journal du serveur.
+
 Envois limités (`RESET_LINK_LIMIT`) : 3 par période de 10 minutes, par administrateur et par personne visée, toutes
 organisations confondues. Au-delà,
 429 `RESET_LINK_RATE_LIMITED` avec `Retry-After`, audité. Une demande refusée par les règles ne compte pas ; un envoi
@@ -203,5 +208,7 @@ langue de la personne visée.
   - la preuve d'identité de moins de 15 minutes (reconnexion ou code TOTP), et l'audit.
 - `tests/integration/mcp-oauth.spec.ts` : jetons du MCP d'un compte à sécuriser.
 - `tests/component/member-admin.spec.ts` : fiche d'un membre et page « Sécuriser mon compte ».
+- `tests/integration/password-reset.spec.ts` : annulation des liens en attente du compte, réponse uniforme à la
+  demande d'un lien, résultat de l'envoi rendu à l'administrateur.
 - `tests/integration/c3-console.spec.ts` : la route est éprouvée par l'organisation A contre chaque membre de
   B, pour chaque action, et classée dans `ROUTES`.

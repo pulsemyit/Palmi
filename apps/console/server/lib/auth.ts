@@ -118,7 +118,8 @@ export interface AuthDeps {
   billing?: BillingRuntime | null
   /**
    * Plafond des courriels demandés sans session vers une même adresse (signup/mail-limit.ts). Donné quand
-   * l'inscription libre est ouverte ; l'envoi n'est alors plus attendu par la réponse. Absent : aucun plafond.
+   * l'inscription libre est ouverte. Absent : aucun plafond. La réponse à une demande de réinitialisation
+   * n'attend l'envoi dans aucun des deux cas.
    */
   publicMail?: PublicMailGate | null
 }
@@ -471,9 +472,10 @@ export function buildAuthOptions(deps: AuthDeps) {
   const mcpEnabled = config.mcpEnabled === true
   /**
    * Compte visé par une réinitialisation de mot de passe, lu AVANT (le jeton est consommé par l'endpoint),
-   * par jeton : repris par le crochet `after` pour couper ses accès OAuth.
+   * par requête : repris par les étapes du crochet `after`. Pas par jeton : une tentative refusée avec le même
+   * lien, au même moment, ferait oublier le compte à celle qui réussit.
    */
-  const resetTargets = new Map<string, string>()
+  const resetTargets = new WeakMap<Request, string>()
   /** Compte d'une session révoquée par l'administrateur (`/admin/revoke-user-session`), lu AVANT. */
   const sessionTokenTargets = new Map<string, string>()
   /**
@@ -490,6 +492,8 @@ export function buildAuthOptions(deps: AuthDeps) {
 
   // Contexte d'un crochet (celui que reçoit `getSessionFromCtx`).
   type HookCtx = Parameters<typeof getSessionFromCtx>[0]
+
+  const resetTargetOf = (ctx: HookCtx): string | null => (ctx.request && resetTargets.get(ctx.request)) ?? null
 
   async function sessionOf(ctx: HookCtx): Promise<SessionLike | null> {
     if (ctx.context.session) return ctx.context.session as unknown as SessionLike
@@ -656,9 +660,9 @@ export function buildAuthOptions(deps: AuthDeps) {
     if (ctx.path === '/reset-password') {
       const token = text(body.token) ?? text(query.token)
       const verification = token ? await ctx.context.internalAdapter.findVerificationValue(`reset-password:${token}`) : null
-      if (token && verification && typeof verification.value === 'string') {
+      if (verification && typeof verification.value === 'string') {
         await refuseUnchangedPassword(ctx, verification.value, body.newPassword)
-        resetTargets.set(token, verification.value)
+        if (ctx.request) resetTargets.set(ctx.request, verification.value)
       }
       return undefined
     }
@@ -922,16 +926,13 @@ export function buildAuthOptions(deps: AuthDeps) {
     const where = OAUTH_REVOKING_PATHS[ctx.path ?? '']
     if (!where) return
     const body = (ctx.body && typeof ctx.body === 'object' ? ctx.body : {}) as Record<string, unknown>
-    const token = text(body.token) ?? text((ctx.query as Record<string, unknown> | undefined)?.token)
-    const resetUser = where === 'reset-token' && token ? resetTargets.get(token) : undefined
-    if (token) resetTargets.delete(token)
     const sessionToken = where === 'session-token' ? text(body.sessionToken) : null
     const sessionUser = sessionToken ? sessionTokenTargets.get(sessionToken) : undefined
     if (sessionToken) sessionTokenTargets.delete(sessionToken)
     if (returned === undefined || isAPIError(returned)) return
     let userId: string | null = null
     if (where === 'body.userId') userId = text(body.userId)
-    else if (where === 'reset-token') userId = resetUser ?? null
+    else if (where === 'reset-token') userId = resetTargetOf(ctx)
     else if (where === 'session-token') userId = sessionUser ?? null
     else userId = (await sessionOf(ctx))?.user.id ?? null
     if (!userId) return
@@ -944,21 +945,38 @@ export function buildAuthOptions(deps: AuthDeps) {
   }
 
   /**
-   * Changement de mot de passe exigé par un administrateur (issue #315) : levé par un changement
-   * (`/change-password`) ou une réinitialisation (`/reset-password`, compte lu AVANT par la garde) réussis.
-   * Avant `revokeOAuthAfter`, qui oublie le compte de la réinitialisation.
+   * Compte dont le mot de passe vient d'être changé par la personne (`/change-password`) ou réinitialisé
+   * (`/reset-password`, compte lu AVANT par la garde) ; `null` pour toute autre action ou un échec.
    */
+  async function renewedPasswordAccount(ctx: HookCtx, returned: unknown): Promise<string | null> {
+    if (returned === undefined || isAPIError(returned)) return null
+    if (ctx.path === '/reset-password') return resetTargetOf(ctx)
+    if (ctx.path !== '/change-password') return null
+    return (await sessionOf(ctx))?.user.id ?? text((returned as { user?: { id?: unknown } } | null)?.user?.id)
+  }
+
+  /** Changement de mot de passe exigé par un administrateur (issue #315) : levé par un mot de passe renouvelé. */
   async function clearPasswordRequirementAfter(ctx: HookCtx, returned: unknown) {
-    if (ctx.path !== '/change-password' && ctx.path !== '/reset-password') return
-    if (returned === undefined || isAPIError(returned)) return
-    let userId: string | null = null
-    if (ctx.path === '/change-password') userId = (await sessionOf(ctx))?.user.id ?? text((returned as { user?: { id?: unknown } } | null)?.user?.id)
-    else {
-      const body = (ctx.body && typeof ctx.body === 'object' ? ctx.body : {}) as Record<string, unknown>
-      const token = text(body.token) ?? text((ctx.query as Record<string, unknown> | undefined)?.token)
-      userId = token ? (resetTargets.get(token) ?? null) : null
-    }
+    const userId = await renewedPasswordAccount(ctx, returned)
     if (userId) await pool.query(`update "user" set "passwordChangeRequired" = false where "id" = $1 and "passwordChangeRequired" is true`, [userId])
+  }
+
+  /**
+   * Mot de passe renouvelé par la personne, ou imposé par l'administrateur de l'instance : les liens de
+   * réinitialisation en attente du compte sont annulés, demandés par la personne ou par un administrateur. Better
+   * Auth ne consomme que celui qui a servi (une ligne `reset-password:<jeton>` par lien, dont la valeur est le
+   * compte). Un échec est journalisé et remonte, comme pour les accès OAuth.
+   */
+  async function revokeResetLinksAfter(ctx: HookCtx, returned: unknown) {
+    const imposed = ctx.path === '/admin/set-user-password' && returned !== undefined && !isAPIError(returned)
+    const userId = imposed ? text((ctx.body as Record<string, unknown> | undefined)?.userId) : await renewedPasswordAccount(ctx, returned)
+    if (!userId) return
+    try {
+      await pool.query(`delete from "verification" where "identifier" like 'reset-password:%' and "value" = $1`, [userId])
+    } catch (error) {
+      console.error('[auth] liens de réinitialisation non annulés', ctx.path, userId, error)
+      throw error
+    }
   }
 
   /** Codes TOTP faux par session ouverte (mémoire du processus, une seule instance : voir `RATE_LIMIT`). */
@@ -1024,16 +1042,19 @@ export function buildAuthOptions(deps: AuthDeps) {
       resetPasswordTokenExpiresIn: RESET_TTL_SECONDS,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }, request) => {
-        const { localeFromHeaders, resetPasswordMail } = await mailTemplates()
         const delivery = resetDelivery.getStore()
-        const message = resetPasswordMail(localeFromHeaders(request?.headers ?? delivery?.headers), user.email, user.name, url)
-        // Lien demandé par un administrateur : ni plafonné ni mis en arrière-plan, son résultat est relevé.
-        if (deps.publicMail && !delivery) {
-          sendPublicMail(deps.publicMail, 'reset', user.email, () => mailer.send(message))
+        const send = async () => {
+          const { localeFromHeaders, resetPasswordMail } = await mailTemplates()
+          await mailer.send(resetPasswordMail(localeFromHeaders(request?.headers ?? delivery?.headers), user.email, user.name, url))
+        }
+        // « Mot de passe oublié » : jamais attendu, la durée de la réponse ne dit pas si l'adresse a un compte.
+        if (!delivery) {
+          sendPublicMail(deps.publicMail ?? null, 'reset', user.email, send)
           return
         }
-        await mailer.send(message)
-        if (delivery) delivery.sent = true
+        // Lien demandé par un administrateur : ni plafonné ni mis en arrière-plan, son résultat est relevé.
+        await send()
+        delivery.sent = true
       },
     },
     emailVerification: {
@@ -1148,7 +1169,7 @@ export function buildAuthOptions(deps: AuthDeps) {
         // Chaque étape s'exécute même si une précédente échoue (un audit impossible ne doit pas laisser
         // les accès OAuth d'un compte banni) ; la première erreur remonte ensuite.
         let firstError: unknown = null
-        for (const step of [recordAudit, clearPasswordRequirementAfter, revokeOAuthAfter, stepUpAfter]) {
+        for (const step of [recordAudit, clearPasswordRequirementAfter, revokeResetLinksAfter, revokeOAuthAfter, stepUpAfter]) {
           try {
             await step(ctx, ctx.context.returned)
           } catch (error) {
