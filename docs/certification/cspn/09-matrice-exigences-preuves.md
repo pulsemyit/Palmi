@@ -247,7 +247,7 @@ Les identifiants stables et numéros proviennent des créations effectuées pour
 | DOS-01 | [#62][i62] | Périmètre, éligibilité et référentiel | 01, 02, 12, 16 |
 | DOS-02 | [#63][i63] | Cible et traçabilité | 02, 05, 09 |
 | DOS-03 | [#64][i64] | Fournitures cryptographiques | 04, 13 |
-| DOS-17 | [#65][i65] | Désactivation effective des exclusions | 02, 03, 06 |
+| DOS-17 | [#65][i65] | Désactivation effective des exclusions | 02, 03, 06, 17 |
 | CS-01 | [#66][i66] | Identité du client OAuth approuvé | 02, 07, 08 |
 | CS-02 | [#67][i67] | Révocation des droits et sessions | 02, 07, 08 |
 | CS-03 | [#68][i68] | Authentification privilégiée | 02, 04, 07, 08 |

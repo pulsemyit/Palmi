@@ -250,7 +250,7 @@ Avant envoi, vérifier la concordance avec le [README](../../../README.md) et le
 | Guide d'administration ([07](07-administration-utilisation.md)) | Formelle | Projet, révision 0.2, sur 0.17.24 et correctifs à livrer | Points à compléter ; parcours joués par un tiers | #72, #79 |
 | Produit, sources et paquet ([10](10-configuration-et-livraison.md)) | Formelle | **Aucun candidat.** Outil de paquet disponible, essayé sur 0.17.20 | Cinq choix ouverts (10 § 11), réglages de Sève à prouver (10 § 9), gel | **#75, en cours** ; #83 |
 | Banc et comptes d'essai | Formelle | Non constitué | OS à figer, répartition des moyens (DV-09) | #78, #79 |
-| Exclusion des options (document 17) | Appui | Absent du dossier ; profil non développé | Développement, essais TEST-26 et TEST-27 | #65 |
+| Exclusion des options ([17](17-inventaire-variantes-exclues.md)) | Appui | Révision 0.10, sur 0.17.26 : inventaire et comportement attendu ; profil non développé | Développement, essais TEST-26 et TEST-27 | #65 |
 | Architecture ([03](03-architecture-et-flux.md)) | Appui | Révision 0.1, encore sur 0.9.0 | Mise à jour (RES-16) | #63 |
 | Menaces ([05](05-menaces-et-risques.md)), matrice ([09](09-matrice-exigences-preuves.md)) | Appui | Révisions 0.5 et 0.4, sur 0.17.20 | Résultats d'essais | #63, #78 |
 | Plan d'essais ([08](08-plan-evaluation-et-recette.md)) | Appui | 46 cas, **aucun déclaré exécuté** | Campagne sur le candidat | #78, #82 |

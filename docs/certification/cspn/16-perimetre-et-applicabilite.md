@@ -54,7 +54,7 @@ agents **et** dans le serveur, sans binaire propre), `packages/api-client` (emba
 
 ## 2. Variantes et options, et ce qui reste exposé quand elles sont coupées
 
-Cette section prépare la décision D-02 et le chantier [#65](https://github.com/pulsemyit/Palmi/issues/65). Le détail des interfaces et des commandes d'activation de chaque variante candidate à l'exclusion est tenu par le document 17 de #65, à relier ici dès son intégration.
+Cette section prépare la décision D-02 et le chantier [#65](https://github.com/pulsemyit/Palmi/issues/65). Le détail des interfaces et des commandes d'activation de chaque variante candidate à l'exclusion est tenu par le [document 17](17-inventaire-variantes-exclues.md) de #65.
 
 | ID | Option | Interrupteur et défaut | Ce qui **reste monté** quand l'option est coupée | Suivi |
 | --- | --- | --- | --- | --- |
@@ -236,8 +236,7 @@ inventaire, est incluse par l'humain et reste **à développer** pour l'auto-hé
 [cible](02-cible-de-securite.md), §6.2.
 
 **Éléments exclus et preuves d'exclusion attendues.** Le mécanisme d'exclusion (D-02) et les essais
-relèvent de [#65](https://github.com/pulsemyit/Palmi/issues/65), document 17 du dossier (à relier dès
-son intégration). Une option exclue n'est pas réputée absente tant que la preuve n'est pas produite.
+relèvent de [#65](https://github.com/pulsemyit/Palmi/issues/65), [document 17](17-inventaire-variantes-exclues.md) du dossier. Une option exclue n'est pas réputée absente tant que la preuve n'est pas produite.
 
 | Élément exclu | Ce qui reste exposé au commit de base (§2) | Preuve d'exclusion attendue |
 | --- | --- | --- |

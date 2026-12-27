@@ -21,7 +21,8 @@ et contrôle. Ce qui n'est pas arrêté est marqué **à compléter** (§ 10).
 Dans le produit évalué : console, `rmm-server`, Caddy, PostgreSQL, agent Windows x86_64, en auto-hébergement
 seul. Hors profil : IA et MCP, Stripe, Feedback Hub, agents Linux, macOS, Android et Windows ARM64. Ces choix
 sont confirmés par l'humain ([périmètre § 6](16-perimetre-et-applicabilite.md)) ; il ne s'agit ni d'une décision
-écrite de l'éditeur, ni d'un avis du laboratoire.
+écrite de l'éditeur, ni d'un avis du laboratoire. Inventaire des interfaces exclues et comportement attendu du
+profil : [document 17](17-inventaire-variantes-exclues.md).
 
 | Élément | Valeur jouée le 23 décembre 2026 | Valeur du profil |
 | --- | --- | --- |
@@ -278,7 +279,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: <adresse autorisé
 **Exemptions permanentes.** Même avec toutes les options vides, ces trois chemins et les ressources statiques
 (`/_nuxt/*`, `/fonts/*`, `/brand/*`, icônes, `/email/rmm-hub.png`) échappent à la liste d'IP. Le webhook et le
 formulaire répondent qu'ils sont inactifs ; la page `/d/…` s'affiche sans donnée. Leur retrait dans
-le profil certifié relève de [#65](https://github.com/pulsemyit/Palmi/issues/65) et **n'est pas développé** (§ 9).
+le profil certifié relève de [#65](https://github.com/pulsemyit/Palmi/issues/65) et **n'est pas développé** (§ 9 ;
+[document 17](17-inventaire-variantes-exclues.md), § 4.3).
 
 Relire ensuite les adresses vues par Caddy : `docker compose logs caddy | grep -o '"remote_ip":"[^"]*"' | sort | uniq -c`
 doit montrer les adresses des deux machines. Les passerelles internes (`172.30.0.1`, `fd72:6d6d::1`) ne doivent
@@ -316,7 +318,7 @@ contrôle du § 7 les détecte. La colonne « Verdict » est celle de `install.s
 | N4 | Liste séparée par des virgules | Caddy ne démarre pas : console **et** agents injoignables | refus |
 | N5 | Plage invalide, ou IPv4 écrite en IPv6 (`::ffff:…`) | plage invalide : Caddy et la console ne démarrent pas | refus |
 | N6 | `RMM_CONSOLE_URL` en `http://` | la console démarre, authentification en erreur 500 | refus |
-| N7 | `RMM_MCP_RESOURCE` renseignée | MCP servi, ses points publics échappent à la liste d'IP | refus |
+| N7 | `RMM_MCP_RESOURCE` renseignée | MCP servi, ses points publics échappent à la liste d'IP. Variable vide : MCP et OAuth en 404, mais les routes REST et les écrans IA restent servis ([document 17](17-inventaire-variantes-exclues.md), § 4.2) | refus |
 | N8 | `RMM_HOSTING_MODE=hosted` | sans Stripe, la console ne démarre pas ; avec, facturation active | refus |
 | N9 | `STRIPE_*` en auto-hébergement | ignoré, sans arrêt | alerte |
 | N10 | Feedback Hub, onboarding, formulaires du site ou inscription libre renseignés | script tiers ou appels sortants possibles ; inscription libre : la console ne démarre pas en auto-hébergement (lecture du code). Elle est incluse dans le profil visé, mais **pas encore développée** pour lui (§ 9) : la règle la refuse jusque-là | refus |
@@ -334,10 +336,10 @@ configuration, elles **n'ont encore aucun effet dans le produit** : ne rien conf
 
 | Sujet | Décision | État dans le code |
 | --- | --- | --- |
-| Profil certifié, [#65](https://github.com/pulsemyit/Palmi/issues/65) | Un profil d'instance activé explicitement ; fonctions de l'offre hébergée toutes exclues ; règles d'activation et de sortie retenues | **Rien** : aucune variable de profil n'est lue, et les exemptions du § 7.2 demeurent |
+| Profil certifié, [#65](https://github.com/pulsemyit/Palmi/issues/65) | Un profil d'instance activé explicitement (`RMM_PROFILE=cspn`) ; fonctions de l'offre hébergée toutes exclues, l'inscription libre suivant sa propre ligne ci-dessous ; règles d'activation et de sortie retenues ([document 17](17-inventaire-variantes-exclues.md), § 2) | **Rien** : aucune variable de profil n'est lue, et les exemptions du § 7.2 demeurent |
 | Mise à jour automatique de l'agent, DS-06, [#63](https://github.com/pulsemyit/Palmi/issues/63) | Un réglage de l'agent qui refuse la mise à jour, et le retrait des routes de campagne et de téléchargement par l'agent côté serveur | **Rien** : la mise à jour automatique n'est pas désactivable |
-| Versions de l'agent Windows, DS-07, [#65](https://github.com/pulsemyit/Palmi/issues/65) | La console propose toutes les versions, la dernière certifiée par défaut ; l'administrateur de l'instance les publie ; l'éditeur déclare les versions certifiées par une liste signée ; un agent non certifié est accepté, avec avertissement, trace et écart affiché | La publication est déjà réservée à l'administrateur de l'instance. **Rien** ne distingue une version certifiée : la console propose la plus récente |
-| Inscription libre, DS-08, [#63](https://github.com/pulsemyit/Palmi/issues/63) | Incluse, adaptée à l'auto-hébergement sans Stripe ; réseaux autorisés par défaut, ouverture possible par l'exploitant avec avertissement | **Rien** : refusée hors mode hébergé (N10) |
+| Versions de l'agent Windows, DS-07, [#65](https://github.com/pulsemyit/Palmi/issues/65) | La console propose toutes les versions, la dernière certifiée par défaut ; l'administrateur de l'instance les publie ; l'éditeur déclare les versions certifiées par une liste signée ; un agent non certifié est accepté, avec avertissement, trace et écart affiché ([document 17](17-inventaire-variantes-exclues.md), § 5.4) | La publication est déjà réservée à l'administrateur de l'instance. **Rien** ne distingue une version certifiée : la console propose la plus récente |
+| Inscription libre, DS-08, [#63](https://github.com/pulsemyit/Palmi/issues/63) | Incluse, adaptée à l'auto-hébergement sans Stripe ; réseaux autorisés par défaut, ouverture possible par l'exploitant avec avertissement ([document 17](17-inventaire-variantes-exclues.md), § 5.5) | **Rien** : refusée hors mode hébergé (N10) |
 | Contrôle de la configuration | Une option de `install.sh check` qui signale les écarts sans empêcher le démarrage | Développé (§ 7.0) |
 
 ## 10. À compléter
@@ -345,7 +347,7 @@ configuration, elles **n'ont encore aucun effet dans le produit** : ne rien conf
 | Point | Attendu de |
 | --- | --- |
 | Activer le profil certifié et couper la mise à jour de l'agent : procédure à écrire une fois le § 9 développé | #65 et #63 |
-| Versions de l'agent Windows (§ 9) : conditions de la publication dans le profil, clé qui signe la liste des versions certifiées et import de cette liste | #65, puis l'éditeur |
+| Versions de l'agent Windows (§ 9) : conditions de la publication dans le profil, clé qui signe la liste des versions certifiées et import de cette liste ([document 17](17-inventaire-variantes-exclues.md), § 10) | #65, puis l'éditeur |
 | Inscription libre ouverte : réglage, avertissement et contrôle N10 à écrire avec son développement | sujet à part |
 | Versions exactes d'OS, navigateur, Windows ; version et empreintes candidates | l'éditeur, au gel |
 | Image PostgreSQL absente du paquet de livraison : l'y ajouter, ou garder Docker Hub comme source déclarée. **Non tranché** | l'éditeur, [#79](https://github.com/pulsemyit/Palmi/issues/79) |

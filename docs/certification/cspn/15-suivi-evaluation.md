@@ -48,7 +48,7 @@ sans équivalence automatique avec une gravité de vulnérabilité.
 
 | Décision | Choix à formaliser | Approbation recherchée / lien |
 | --- | --- | --- |
-| DEC-01 | Périmètre complet, OS, fonctions IA et services facultatifs ; exclusions techniquement démontrées | Produit et sécurité, puis cadrage CESTI/CCN ; #62/#63/#65 ; [cible](02-cible-de-securite.md), [flux](03-architecture-et-flux.md) |
+| DEC-01 | Périmètre complet, OS, fonctions IA et services facultatifs ; exclusions techniquement démontrées | Produit et sécurité, puis cadrage CESTI/CCN ; #62/#63/#65 ; [cible](02-cible-de-securite.md), [flux](03-architecture-et-flux.md), [variantes exclues et profil attendu](17-inventaire-variantes-exclues.md) (décisions DM-1 à DM-12 du commanditaire ; restent Q-L et Q-M, et Q-E et Q-J pour le CESTI) |
 | DEC-02 | Authenticité de publication, reprise autorisée, racines et renouvellement des clés | Produit, sécurité et livraison ; appréciation CESTI ; #39/#64/#69/#70 ; [cryptographie](04-mecanismes-cryptographiques.md) |
 | DEC-03 | Niveau d'authentification, récupération, bornes de révocation et fermeture des canaux actifs | Sécurité et exploitation ; #67/#68 ; [administration](07-administration-utilisation.md) |
 | DEC-04 | Configuration livrée, rôles SQL, réseau, installation indépendante et restauration des identités | Exploitation et livraison ; #71/#75/#79 ; [installation](06-installation-securisee.md) |

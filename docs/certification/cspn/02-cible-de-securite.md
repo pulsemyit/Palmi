@@ -381,7 +381,7 @@ Les 114 opérations `/api/v1` sont déclarées dans le contrat OpenAPI produit p
 | Graine de démonstration | Refusée en production | `NODE_ENV=production` | `server/scripts/seed.ts:85-89` | Vérifier l'image |
 | Agents Linux, macOS, Android | Construits par leurs Dockerfiles | Absents du paquet évalué | — | Refus à la connexion attendu dans le profil (DS-04), non développé : le serveur accepte toujours ces familles d'OS |
 
-**Profil d'instance attendu, non développé.** `RMM_PROFILE=cspn` doit fermer les variantes exclues sans modifier le produit hors de ce profil. **Le poser aujourd'hui n'a aucun effet.** L'inventaire, le comportement attendu et les essais sont tenus par le document 17 de [#65](https://github.com/pulsemyit/Palmi/issues/65), à relier ici dès son intégration. Le système d'un agent est déclaré par l'agent : le refus attendu borne la configuration, il n'arrête pas un agent qui mentirait.
+**Profil d'instance attendu, non développé.** `RMM_PROFILE=cspn` doit fermer les variantes exclues sans modifier le produit hors de ce profil. **Le poser aujourd'hui n'a aucun effet.** L'inventaire, le comportement attendu et les essais sont tenus par le [document 17](17-inventaire-variantes-exclues.md) de [#65](https://github.com/pulsemyit/Palmi/issues/65). Le système d'un agent est déclaré par l'agent : le refus attendu borne la configuration, il n'arrête pas un agent qui mentirait.
 
 Une désactivation n'est retenue qu'avec la preuve qu'aucune interface de la fonction n'est atteignable ; une désactivation incomplète est corrigée et testée avant l'acceptation du profil.
 
