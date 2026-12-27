@@ -58,7 +58,7 @@ Le premier job du repère I a aussi un test rouge, dans `password-reset.spec.ts`
 
 Le code Windows de l'agent est compilé et analysé à chaque passage (`j_my5k1dya484mq1ffv7`), **jamais exécuté** par la CI. C'est la principale limite des lignes qui touchent l'agent, puisque le profil proposé ne retient que l'agent Windows x86_64.
 
-Deux mentions reviennent dans la dernière colonne. **Hors profil** : agents Linux, macOS et Android, exclusion confirmée par l'humain ([cible 02](02-cible-de-securite.md), DS-04). **Exclusion proposée** : IA et MCP, facturation, Feedback Hub, choix par délégation encore « non confirmé » ([document 16](16-perimetre-et-applicabilite.md), D-01). Dans les deux cas, la fermeture effective reste à développer et à prouver par [#65](https://github.com/pulsemyit/Palmi/issues/65). Une exclusion ne ferme aucune issue.
+Deux mentions reviennent dans la dernière colonne. **Hors profil** : agents Linux, macOS et Android, exclusion confirmée par l'humain ([cible 02](02-cible-de-securite.md), DS-04). **Exclusion proposée** : IA et MCP, facturation, Feedback Hub ; choix pris par délégation, puis confirmé par l'humain ([document 16](16-perimetre-et-applicabilite.md), D-01), sans décision écrite de l'éditeur ni avis du CESTI ou du CCN. Dans les deux cas, la fermeture effective reste à développer et à prouver par [#65](https://github.com/pulsemyit/Palmi/issues/65). Une exclusion ne ferme aucune issue.
 
 ### 1.2 Constat initial du 4 décembre 2026
 

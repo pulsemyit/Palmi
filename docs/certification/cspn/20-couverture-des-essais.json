@@ -835,7 +835,7 @@
       "out_of_scope": {
         "decision": "D-01, option A : MCP, OAuth et actions IA hors du profil",
         "reference": "docs/certification/cspn/16-perimetre-et-applicabilite.md",
-        "confirmed": false
+        "confirmed": true
       },
       "candidate": {
         "result": "not_executed",
@@ -861,14 +861,14 @@
       "platforms": [
         "linux_amd64"
       ],
-      "missing": "Second facteur à la validation d'une action.",
+      "missing": "Second facteur à la validation d'une action (#68). Essai exclu du périmètre et non joué : la revue de gel ne signale plus ce blocage.",
       "blocked_by": [
         68
       ],
       "out_of_scope": {
         "decision": "D-01, option A : MCP, OAuth et actions IA hors du profil",
         "reference": "docs/certification/cspn/16-perimetre-et-applicabilite.md",
-        "confirmed": false
+        "confirmed": true
       },
       "candidate": {
         "result": "blocked",

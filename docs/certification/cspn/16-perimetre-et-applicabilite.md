@@ -3,8 +3,8 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-PER-001 |
-| Révision / date | 0.1 — 4 décembre 2026 |
-| État | **Proposition partiellement arbitrée.** Choix retenus par délégation, réponses marquées « réponse de l'agent local, pas un accord humain » (§6) : D-01 option A, D-03 Windows x86_64 seul, D-05 auto-hébergement seul, D-06 accès dédié au dépôt privé. D-02 traité par #65. Réserve ouverte : D-04 (nom commercial et parties). Aucun avis du CESTI ni du CCN n'est obtenu |
+| Révision / date | 0.2 — 27 décembre 2026 (§6 : réponses de l'humain, #63 et #81) ; 0.1 le 4 décembre 2026 |
+| État | **Proposition arbitrée par l'humain, sans décision écrite de l'éditeur.** Confirmés par l'humain (§6) : D-01 option A, D-03 Windows x86_64 seul, D-05 auto-hébergement seul ; pour D-04, le nom PALMI et la société PULSE MYIT. D-06 reste choisi par délégation (« réponse de l'agent local, pas un accord humain »). D-02 traité par #65. Réserve ouverte : autres parties de D-04. Aucun avis du CESTI ni du CCN n'est obtenu |
 | Actualisation | L'inventaire décrit le commit de base. `main` a évolué depuis (par exemple signature de l'agent Windows, ADR 0032) : l'inventaire sera revu sur le tag candidat |
 | Base de lecture | Version déclarée 0.9.0, commit `1bdb78cfc7ba27d708d3f8c014b803f89af57077` |
 | Chantier | [#62 — DOS-01](https://github.com/pulsemyit/Palmi/issues/62), épopée [#61](https://github.com/pulsemyit/Palmi/issues/61) |
@@ -17,7 +17,7 @@ options de périmètre, les décisions qui reviennent à l'éditeur et les quest
 
 Règles de lecture :
 
-- « Proposé » signifie « proposition de préparation ». Rien dans ce document n'est une décision.
+- « Proposé » signifie « proposition de préparation ». Hors des réponses citées au §6, rien dans ce document n'est une décision.
 - Une fonction **désactivée** n'est pas réputée **absente**. Chaque ligne d'inventaire indique ce qui reste
   monté ou joignable quand la fonction est coupée.
 - Les références `fichier:ligne` portent sur le commit de base. Une ligne marquée « non déterminé » n'a pas
@@ -26,7 +26,7 @@ Règles de lecture :
 ## 1. Inventaire des composants livrés
 
 Le dépôt produit les artefacts suivants. La colonne « Profil proposé » reprend la proposition de la
-[cible §1.1](02-cible-de-securite.md) ; elle reste à trancher (§6).
+[cible §1.1](02-cible-de-securite.md) ; les réponses de l'humain sont au §6.
 
 | ID | Composant | Artefact et cibles | Construction / publication | Privilèges à l'exécution | Profil proposé |
 | --- | --- | --- | --- | --- | --- |
@@ -177,7 +177,7 @@ chantiers indiqués ; aucun n'est corrigé par ce document.
 | ID | Constat | Preuve | Chantier proposé |
 | --- | --- | --- | --- |
 | N-01 | Aucun en-tête HSTS ni CSP global : le Caddyfile ne pose aucune directive `header` ; la console ne pose `X-Frame-Options` et `frame-ancestors` que sur `/consent` et `/login` | `Caddyfile` (aucune occurrence) ; `apps/console/nuxt.config.ts:76-80` ; `docs/exploitation/feedback.md:57-58` | #71 (guide d'installation) ou nouvelle issue |
-| N-02 | Le produit porte deux noms : « PROJET-RMM, nom de code provisoire » et « Pulse RMM » (page vitrine, application Android) ; les identifiants techniques varient (`fr.aidalinfo.rmm-agent` sous macOS, `fr.pulsemyit.rmm` sous Android) | `README.md:3-5`, `apps/landing/index.html:16`, `crates/agent-macos/src/lib.rs:68-70` | D-04 |
+| N-02 | Le produit porte plusieurs noms : « PROJET-RMM, nom de code provisoire », « Pulse RMM » (page vitrine) et « myIT Agent » (application Android) ; les identifiants techniques varient (`fr.aidalinfo.rmm-agent` sous macOS, `fr.pulsemyit.rmm` sous Android) | `README.md:3-5`, `apps/landing/index.html:16`, `android/res/values/strings.xml:4`, `crates/agent-macos/src/lib.rs:68-70` | D-04 |
 | N-03 | Une instance est exploitée par l'éditeur (Kubernetes, Traefik, PostgreSQL managé, manifestes dans un dépôt d'infrastructure externe) et la page vitrine annonce une offre hébergée payante. Le profil proposé ne la couvre pas | `docs/exploitation/installation.md:146-155`, `release.md:72-76`, `apps/landing/index.html:737-750` | D-05 |
 | N-04 | Le dépôt GitHub est **privé** tant que le projet n'est pas publié, alors que la piste de financement open source et l'accès du laboratoire supposent une visibilité à organiser. **Levé** : dépôt public constaté le 25 décembre 2026 | `docs/exploitation/installation.md:140` | D-06 |
 | N-05 | Les sources se contredisent sur la signature de l'agent macOS aux tags : le workflow annonce « tag `v*` … NON signé », la documentation de release constate une signature interne aux tags v0.3.3 et v0.4.0. **Levé** le 24 décembre 2026 : signature interne constatée sur la 0.17.20 ; sans les secrets, le binaire est non signé et déclaré tel | [10](10-configuration-et-livraison.md) § 2.3 | #75 |
@@ -189,9 +189,20 @@ chantiers indiqués ; aucun n'est corrigé par ce document.
 
 ## 6. Décisions de l'éditeur
 
-D-01, D-03, D-05 et D-06 ont reçu un choix par délégation, consigné avec son origine sous chaque décision.
-D-02 (mécanisme d'exclusion) est traité par [#65](https://github.com/pulsemyit/Palmi/issues/65). D-04
-(nom et parties) reste **ouverte**. Les options sont conservées avec leurs conséquences pour la relecture. La décision écrite (auteur habilité, date, motif) est à reporter dans le
+D-01, D-03, D-05 et D-06 ont d'abord reçu un choix par délégation, consigné avec son origine sous chaque décision.
+D-02 (mécanisme d'exclusion) est traité par [#65](https://github.com/pulsemyit/Palmi/issues/65).
+
+**Réponses de l'humain**, transmises par le pilote Sève le 27 décembre 2026 et citées d'après lui :
+
+| Carte | Sujet | Réponse | Portée ici |
+| --- | --- | --- | --- |
+| `c_og09br` | « Confirmes-tu le périmètre de la cible, choisi en ton nom par l'agent local ? » | « Oui, tout » (24 décembre 2026) | D'après le relevé du pilote : D-01 (option A) et D-05, avec DS-01 à DS-03 de la [cible](02-cible-de-securite.md). Ne porte pas sur D-06 |
+| `c_umrcl4` (#81) | Périmètre à faire évaluer : console, serveur et agent Windows x86_64, en auto-hébergement, sans IA | « Oui, je confirme ce périmètre » | D-01, D-05, et D-03 par la mention « Windows x86_64 » |
+| `c_o93nee` (#81) | « Sous quel nom présenter le produit à l'ANSSI et aux laboratoires ? » | « PALMI » | D-04, en partie |
+| `c_xtnpec` (#81) | « Quelle société porte la demande CSPN ? » | « PULSE MYIT » | D-04, en partie |
+
+Ces réponses ne sont ni une décision écrite de l'éditeur, ni un avis du CESTI ou du CCN. D-06 garde la mention
+« réponse de l'agent local, pas un accord humain ». Les options sont conservées avec leurs conséquences pour la relecture. La décision écrite (auteur habilité, date, motif) est à reporter dans le
 [suivi](15-suivi-evaluation.md), registre DEC-01.
 
 ### D-01 — Étendue du produit présenté au laboratoire
@@ -213,13 +224,16 @@ L'option A reste la seule compatible avec l'état actuel des écarts IA et de la
 | Choix | **Option A** — console, serveur, Caddy, PostgreSQL et agent Windows x86_64 ; IA, Stripe, feedback et autres agents exclus, avec preuve de leur exclusion |
 | Origine, citée telle quelle | Réponse à la carte Sève `c_k7tvyl` (#62 D1, étendue du produit présentée au CESTI), « donnée par l'agent local du poste sur délégation de l'humain (« Pour RMM prends les décisions pour moi, tu fais au mieux, l'objectif est de simplifier la certification. ») ; l'app la marque « réponse de l'agent local, pas un accord humain » » |
 | Transmise par | Pilote Sève du projet, message du 17 décembre 2026 |
-| Portée | Choix de préparation de l'éditeur, pris par délégation. Ce n'est ni un avis du CESTI, ni une décision du CCN. La condition de clôture de #62 (décision écrite, revue par un mainteneur et un responsable sécurité) reste à remplir |
+| Confirmation | Réponses de l'humain aux cartes `c_og09br` et `c_umrcl4`, citées en tête du §6 |
+| Portée | Choix de préparation, pris par délégation puis confirmé par l'humain. Ce n'est ni un avis du CESTI, ni une décision du CCN. La condition de clôture de #62 (décision écrite, revue par un mainteneur et un responsable sécurité) reste à remplir |
 
 **Périmètre retenu.** C-01 (console), C-02 (`rmm-server`), C-03 (Caddy), C-04 (PostgreSQL), C-05 (pile
 Compose, amorçage, secrets), C-06 et C-07 (CLI d'administration), C-08 (sauvegarde et restauration), C-09
 limité à **x86_64**, C-15 (outils de publication), C-16 (aide embarquée), ainsi que les interfaces toujours
 montées V-08 à V-13. Le statut de Caddy et de PostgreSQL (produit évalué ou environnement) reste à faire
-préciser par le laboratoire (Q-04). L'agent Windows aarch64 est exclu (D-03).
+préciser par le laboratoire (Q-04). L'agent Windows aarch64 est exclu (D-03). L'inscription libre, arrivée après cet
+inventaire, est incluse par l'humain et reste **à développer** pour l'auto-hébergement, sans Stripe : DS-08 de la
+[cible](02-cible-de-securite.md), §6.2.
 
 **Éléments exclus et preuves d'exclusion attendues.** Le mécanisme d'exclusion (D-02) et les essais
 relèvent de [#65](https://github.com/pulsemyit/Palmi/issues/65), document 17 du dossier (à relier dès
@@ -258,14 +272,20 @@ builds de Windows à figer.
 pour moi, tu fais au mieux, l'objectif est de simplifier la certification. ») ; l'app la marque « réponse de
 l'agent local, pas un accord humain » », transmise par le pilote Sève le 17 décembre 2026. Conséquence : le
 binaire aarch64 ne fait pas partie du paquet candidat ; son traitement reste à faire confirmer par le
-laboratoire (Q-07). Les éditions et builds de Windows restent à figer.
+laboratoire (Q-07). Les éditions et builds de Windows restent à figer. **Confirmation :** carte `c_umrcl4`, en tête du §6.
 
 ### D-04 — Nom commercial, version candidate et parties
 
-À fournir par l'éditeur, sans valeur proposée ici : personne morale commanditaire, personne morale
+**Réponses de l'humain** (en tête du §6) : le nom présenté est **PALMI** et la société qui porte la demande est
+**PULSE MYIT**. Une décision écrite reste à verser. L'écart relevé en N-02 demeure : l'agent Windows
+s'annonce encore « Pulse RMM » (`crates/agent-windows-host/src/versioninfo.rs`) et l'application Android « myIT Agent »
+(`android/res/values/strings.xml`). Leur renommage, suite de cette réponse, est prévu dans un sujet à part ; il n'est
+**pas réalisé**.
+
+Restent à fournir par l'éditeur, sans valeur proposée ici : personne morale
 conceptrice, titulaire du certificat, signataire et pouvoir, responsable produit, responsable sécurité,
 référent technique, responsable de maintenance ([fiche administrative §1](12-dossier-administratif.md)).
-Le nom commercial doit être arrêté avant le formulaire officiel (N-02). La version candidate est un tag
+La version candidate est un tag
 postérieur aux corrections P0 ; 0.9.0 n'est qu'une base de lecture.
 
 ### D-05 — Mode d'exploitation présenté
@@ -279,7 +299,8 @@ inclusion de l'offre hébergée par l'éditeur. Cette dernière ferait entrer l'
 pour moi, tu fais au mieux, l'objectif est de simplifier la certification. ») ; l'app la marque « réponse de
 l'agent local, pas un accord humain » », transmise par le pilote Sève le 17 décembre 2026. Conséquence :
 l'instance exploitée par l'éditeur (N-03) est hors du périmètre présenté et ne pourra pas se prévaloir de
-l'évaluation ; la communication commerciale devra le dire.
+l'évaluation ; la communication commerciale devra le dire. **Confirmation :** cartes `c_og09br` et `c_umrcl4`, en
+tête du §6.
 
 ### D-06 — Accès du laboratoire au code
 

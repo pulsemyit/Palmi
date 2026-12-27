@@ -3,7 +3,7 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-INST-001 |
-| Révision / date | 0.4 — 25 décembre 2026 (0.3 : 24 décembre, 0.2 : 23 décembre) |
+| Révision / date | 0.5 — 27 décembre 2026 (décisions reportées aux § 1, 8, 9 et 10 ; 0.4 : 25 décembre, 0.3 : 24 décembre, 0.2 : 23 décembre) |
 | État | Projet de guide. Étapes serveur jouées par l'éditeur sur un hôte vierge et jetable ([recette](../../recette/installation-profil-cspn.md)) ; installation depuis le paquet remis, sauvegarde et reprise répétées par l'éditeur sur la 0.17.24 ([compte rendu](../../recette/installation-reprise-banc-local.md)) ; relecture par une personne extérieure **non réalisée** ([protocole](21-essai-installation-et-reprise.md)) ; non approuvé |
 | Base de code | version 0.17.20, commit `ff711e80a800e60baa1b3e98e8475f042e26a7f0` (la révision 0.1 portait sur 0.9.0) |
 | Pilote proposé | Exploitation, avec validation sécurité |
@@ -20,8 +20,8 @@ et contrôle. Ce qui n'est pas arrêté est marqué **à compléter** (§ 10).
 
 Dans le produit évalué : console, `rmm-server`, Caddy, PostgreSQL, agent Windows x86_64, en auto-hébergement
 seul. Hors profil : IA et MCP, Stripe, Feedback Hub, agents Linux, macOS, Android et Windows ARM64. Ces choix
-sont des décisions de l'éditeur ([périmètre § 6](16-perimetre-et-applicabilite.md)), pas un avis du
-laboratoire.
+sont confirmés par l'humain ([périmètre § 6](16-perimetre-et-applicabilite.md)) ; il ne s'agit ni d'une décision
+écrite de l'éditeur, ni d'un avis du laboratoire.
 
 | Élément | Valeur jouée le 23 décembre 2026 | Valeur du profil |
 | --- | --- | --- |
@@ -319,7 +319,7 @@ contrôle du § 7 les détecte. La colonne « Verdict » est celle de `install.s
 | N7 | `RMM_MCP_RESOURCE` renseignée | MCP servi, ses points publics échappent à la liste d'IP | refus |
 | N8 | `RMM_HOSTING_MODE=hosted` | sans Stripe, la console ne démarre pas ; avec, facturation active | refus |
 | N9 | `STRIPE_*` en auto-hébergement | ignoré, sans arrêt | alerte |
-| N10 | Feedback Hub, onboarding, formulaires du site ou inscription libre renseignés | script tiers ou appels sortants possibles | refus |
+| N10 | Feedback Hub, onboarding, formulaires du site ou inscription libre renseignés | script tiers ou appels sortants possibles ; inscription libre : la console ne démarre pas en auto-hébergement (lecture du code). Elle est incluse dans le profil visé, mais **pas encore développée** pour lui (§ 9) : la règle la refuse jusque-là | refus |
 | N11 | Autre fichier Compose (`docker-compose.local.yml`, `docker-compose.override.yml`, `COMPOSE_FILE`…) ou port publié en plus | la surcharge locale publie 8443 et permet les comptes de développement | refus |
 | N12 | Image désignée par un tag, ou construite sur place | accepté | refus |
 | N13 | Proxy de confiance différent des adresses de Caddy, ou fichier livré modifié sous `deploy/` | accepté | refus ; alerte si la comparaison avec Git est impossible |
@@ -329,13 +329,15 @@ contrôle du § 7 les détecte. La colonne « Verdict » est celle de `install.s
 
 ## 9. Décisions prises, effet non développé
 
-Trois décisions de l'éditeur, transmises par le pilote Sève le 24 décembre 2026. Les deux premières **n'ont encore
-aucun effet dans le produit** : ne rien configurer en les supposant actives.
+Réponses de l'humain, transmises par le pilote Sève les 24 et 27 décembre 2026. Hormis le contrôle de la
+configuration, elles **n'ont encore aucun effet dans le produit** : ne rien configurer en les supposant actives.
 
 | Sujet | Décision | État dans le code |
 | --- | --- | --- |
 | Profil certifié, [#65](https://github.com/pulsemyit/Palmi/issues/65) | Un profil d'instance activé explicitement ; fonctions de l'offre hébergée toutes exclues ; règles d'activation et de sortie retenues | **Rien** : aucune variable de profil n'est lue, et les exemptions du § 7.2 demeurent |
-| Mise à jour automatique de l'agent, DS-06, [#63](https://github.com/pulsemyit/Palmi/issues/63) | Un réglage de l'agent qui refuse la mise à jour, et le retrait des routes côté serveur | **Rien** : la mise à jour automatique n'est pas désactivable |
+| Mise à jour automatique de l'agent, DS-06, [#63](https://github.com/pulsemyit/Palmi/issues/63) | Un réglage de l'agent qui refuse la mise à jour, et le retrait des routes de campagne et de téléchargement par l'agent côté serveur | **Rien** : la mise à jour automatique n'est pas désactivable |
+| Versions de l'agent Windows, DS-07, [#65](https://github.com/pulsemyit/Palmi/issues/65) | La console propose toutes les versions, la dernière certifiée par défaut ; l'administrateur de l'instance les publie ; l'éditeur déclare les versions certifiées par une liste signée ; un agent non certifié est accepté, avec avertissement, trace et écart affiché | La publication est déjà réservée à l'administrateur de l'instance. **Rien** ne distingue une version certifiée : la console propose la plus récente |
+| Inscription libre, DS-08, [#63](https://github.com/pulsemyit/Palmi/issues/63) | Incluse, adaptée à l'auto-hébergement sans Stripe ; réseaux autorisés par défaut, ouverture possible par l'exploitant avec avertissement | **Rien** : refusée hors mode hébergé (N10) |
 | Contrôle de la configuration | Une option de `install.sh check` qui signale les écarts sans empêcher le démarrage | Développé (§ 7.0) |
 
 ## 10. À compléter
@@ -343,7 +345,8 @@ aucun effet dans le produit** : ne rien configurer en les supposant actives.
 | Point | Attendu de |
 | --- | --- |
 | Activer le profil certifié et couper la mise à jour de l'agent : procédure à écrire une fois le § 9 développé | #65 et #63 |
-| La console propose-t-elle encore l'installeur Windows dans ce profil ? **Non tranché** | l'éditeur |
+| Versions de l'agent Windows (§ 9) : conditions de la publication dans le profil, clé qui signe la liste des versions certifiées et import de cette liste | #65, puis l'éditeur |
+| Inscription libre ouverte : réglage, avertissement et contrôle N10 à écrire avec son développement | sujet à part |
 | Versions exactes d'OS, navigateur, Windows ; version et empreintes candidates | l'éditeur, au gel |
 | Image PostgreSQL absente du paquet de livraison : l'y ajouter, ou garder Docker Hub comme source déclarée. **Non tranché** | l'éditeur, [#79](https://github.com/pulsemyit/Palmi/issues/79) |
 | Signature du paquet de livraison : choix ouvert ([10](10-configuration-et-livraison.md) § 11) | l'éditeur, [#75](https://github.com/pulsemyit/Palmi/issues/75) |

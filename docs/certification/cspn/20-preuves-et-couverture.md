@@ -3,7 +3,7 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-COUV-001 |
-| Révision / date | 0.1 — 25 décembre 2026 |
+| Révision / date | 0.2 — 27 décembre 2026 (§ 6 et 8 : exclusion de TEST-24 et TEST-25 confirmée, #63) ; 0.1 le 25 décembre 2026 |
 | État | Méthode et classement proposés ; **aucun candidat n'est inscrit, aucun essai n'est réussi sur un candidat** |
 | Base de lecture | Version déclarée 0.17.24, commit `d56a69356e8f9eb19c5175de509dddfffdc25d7c` |
 | Chantier | [DOS-06 / #78](https://github.com/pulsemyit/Palmi/issues/78) |
@@ -97,6 +97,11 @@ La commande échoue, avec la liste des points à lever, tant que l'un de ces fai
 - une exclusion de périmètre est **confirmée** ; proposée, elle ne dispense de rien ;
 - les contrôles du § 4 qui dépendent du jour ont été joués le jour du gel.
 
+**TEST-24 et TEST-25 sont exclus du périmètre** par D-01, option A, que l'humain a confirmée ([16](16-perimetre-et-applicabilite.md)
+§ 6). Ils ne sont pas joués sur un candidat, et la revue ne les examine plus. TEST-25 reste lié à
+[#68](https://github.com/pulsemyit/Palmi/issues/68), que la revue ne signale donc plus pour lui ; #68 y bloque toujours TEST-08 et
+TEST-09. L'exclusion elle-même se prouve par TEST-26.
+
 Dès que `candidate.freeze_date` est inscrite dans le [manifeste](13-manifeste-evaluation.json), `--check` rejoue cette revue à
 chaque CI. TEST-46 n'est pas exigé : la revue avec le laboratoire vient après le gel. Une revue verte ne décide pas du gel.
 
@@ -159,8 +164,8 @@ Voir aussi [#19](https://github.com/pulsemyit/Palmi/issues/19).
 | TEST-21 | FS-07 | Test à compléter | 2 | Réussi (2 sur 2) | Bloqué par #63, #65 | Non exécuté | Contrôle de signature du binaire à terminer ; dans le profil visé, ordre de mise à jour refusé (DS-06). |
 | TEST-22 | FS-07 | Recette système (Windows x86_64) | 5 | Réussi (5 sur 5) | Non exécuté | Non exécuté | Quatre échecs sous le gestionnaire de services de Windows x86_64 réel. À requalifier si la mise à jour automatique est coupée dans le profil (DS-06). |
 | TEST-23 | FS-07 | Test à compléter | 2 | Réussi (2 sur 2) | Bloqué par #63, #65 | Non exécuté | Politique de version à écrire et à éprouver, ou fonction coupée dans le profil (DS-06). |
-| TEST-24 | FS-02, FS-12 | Test existant | 3 | Réussi (3 sur 3) | Non exécuté | Non exécuté | Hors profil : D-01, option A : MCP, OAuth et actions IA hors du profil, non confirmé. |
-| TEST-25 | FS-06, FS-12 | Recette système (Linux amd64) | 3 | Réussi (3 sur 3) | Bloqué par #68 | Non exécuté | Second facteur à la validation d'une action. Hors profil : D-01, option A : MCP, OAuth et actions IA hors du profil, non confirmé. |
+| TEST-24 | FS-02, FS-12 | Test existant | 3 | Réussi (3 sur 3) | Non exécuté | Non exécuté | Hors profil : D-01, option A : MCP, OAuth et actions IA hors du profil. |
+| TEST-25 | FS-06, FS-12 | Recette système (Linux amd64) | 3 | Réussi (3 sur 3) | Bloqué par #68 | Non exécuté | Second facteur à la validation d'une action (#68). Essai exclu du périmètre et non joué : la revue de gel ne signale plus ce blocage. Hors profil : D-01, option A : MCP, OAuth et actions IA hors du profil. |
 | TEST-26 | FS-02, FS-09, FS-12 | Test à compléter | 3 | Réussi (3 sur 3) | Bloqué par #65 | Non exécuté | Profil `RMM_PROFILE=cspn` : aucune fonction exclue joignable, accès antérieurs invalidés, preuve sur l'artefact. |
 | TEST-27 | FS-09 | Test à compléter | 5 | Réussi (5 sur 5) | Bloqué par #65 | Non exécuté | Retrait des routes et exemptions restantes, refus des agents autres que Windows x86_64, preuve sur l'artefact. |
 | TEST-28 | FS-08 | Test à compléter | 8 | Partiel (5 sur 8) | Bloqué par #77 | Non exécuté | Exhaustivité et intégrité du journal : limites connues suivies par #77. |
