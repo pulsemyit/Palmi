@@ -458,7 +458,13 @@ pub(crate) async fn execution_events(
     with_waiting_reasons(&state, &ctx.scope, job.id, &mut results).await?;
     let snapshot = ExecutionEventDto::Snapshot { results };
     let (tx, rx) = mpsc::channel(SSE_QUEUE);
-    tokio::spawn(relay(events, filter, snapshot, tx, SSE_SEND_TIMEOUT));
+    // L'arrêt du serveur termine le flux (#415) : la console le rouvre comme après une coupure.
+    let stopping = state.relay().stopping();
+    tokio::spawn(async move {
+        stopping
+            .run_until_cancelled(relay(events, filter, snapshot, tx, SSE_SEND_TIMEOUT))
+            .await;
+    });
     let stream = ReceiverStream::new(rx);
     Ok(Sse::new(stream)
         .keep_alive(KeepAlive::default())
@@ -605,9 +611,13 @@ pub(crate) async fn cancel_execution(
 ) -> Result<(StatusCode, Json<CancelledExecutionDto>), ApiError> {
     let job = state.db().get_command_job(&ctx.scope, JobId(id)).await?;
     // Dans une tâche détachée, que le gestionnaire attend : si le client ferme la connexion, les
-    // ordres partis ont toujours leur entrée d'audit (#77, comme #7 pour les fichiers).
+    // ordres partis ont toujours leur entrée d'audit (#77, comme #7 pour les fichiers). L'arrêt du
+    // serveur l'attend (#415).
     let state = state.0.clone();
-    let cancelled = tokio::spawn(async move { cancel_job(&state, &ctx.scope, &job).await });
+    let cancelled = state
+        .relay()
+        .clone()
+        .spawn_traced(async move { cancel_job(&state, &ctx.scope, &job).await });
     let notified = cancelled.await.map_err(|error| {
         tracing::error!(%error, "annulation interrompue");
         ApiError::internal()

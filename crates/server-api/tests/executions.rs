@@ -448,6 +448,78 @@ async fn une_annulation_abandonnee_par_le_client_reste_auditee() {
     assert!(written.is_ok(), "aucune entrée d'audit après l'abandon");
 }
 
+/// Issue #415 : l'arrêt du serveur attend la trace d'une annulation dont le client est parti.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn l_arret_attend_la_trace_d_une_annulation() {
+    let app = app().await;
+    let f = fleet(&app, "PC-ARRET").await;
+    let user = random_user();
+    let token = app.token(&f.org, &user, "technician");
+    let resp = app
+        .post("/executions", &token, run_body(&[f.machine.id.0]))
+        .await;
+    resp.expect(StatusCode::CREATED);
+    let job = resp.json()["execution"]["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+
+    let slow = SlowAudit::on(&f.org).await;
+    let uri = format!("/executions/{job}/cancel");
+    abandon_once(app.post(&uri, &token, json!({})), || {
+        app.hub
+            .sent_to(&f.agent())
+            .iter()
+            .any(|m| matches!(m, ServerMessage::CancelCommand { .. }))
+    })
+    .await;
+    app.relay.close_all("arrêt du serveur");
+    let drained = app.relay.drain(Duration::from_secs(10)).await;
+    let actions = audit_actions(&app, &f.scope).await;
+    slow.remove().await;
+    assert!(drained, "arrêt dans le délai");
+    assert!(
+        actions
+            .iter()
+            .any(|(a, actor, _)| a == "command.cancel" && actor == &user),
+        "trace écrite avant la fin de l'attente"
+    );
+}
+
+/// Issue #415 : l'arrêt du serveur termine les flux de suivi ouverts, et ceux demandés ensuite.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn l_arret_du_serveur_termine_les_flux_de_suivi() {
+    let app = app().await;
+    let f = fleet(&app, "PC-SUIVI").await;
+    let token = app.token(&f.org, &random_user(), "technician");
+    let resp = app
+        .post("/executions", &token, run_body(&[f.machine.id.0]))
+        .await;
+    resp.expect(StatusCode::CREATED);
+    let uri = format!(
+        "/executions/{}/events",
+        resp.json()["execution"]["id"].as_str().expect("id")
+    );
+    let open = async || {
+        let stream = app
+            .send(ip(PEER), &[], Method::GET, &uri, Some(&token), None)
+            .await;
+        assert_eq!(stream.status(), StatusCode::OK);
+        stream
+    };
+
+    let before = open().await;
+    app.relay.close_all("arrêt du serveur");
+    for stream in [before, open().await] {
+        tokio::time::timeout(Duration::from_secs(5), stream.into_body().collect())
+            .await
+            .expect("flux terminé")
+            .expect("corps");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
 async fn l_annulation_est_envoyee_aux_machines_qui_n_ont_pas_fini_et_auditee() {

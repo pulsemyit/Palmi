@@ -53,6 +53,8 @@ use crate::probes::Probes;
 /// À l'arrêt, temps laissé aux sessions du relais pour écrire leurs dernières traces (fin de session,
 /// départ d'un spectateur, clôture de l'enregistrement) une fois les écouteurs fermés (#77).
 const RELAY_DRAIN: std::time::Duration = std::time::Duration::from_secs(5);
+/// Temps laissé ensuite au passage du planificateur en cours et à l'écouteur des métriques (#415).
+const BACKGROUND_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Préfixe des chemins du dépôt des binaires (`/packages/{déploiement}/{machine}/{jeton}`), servis
 /// en HTTP simple par l'écouteur agents.
@@ -363,24 +365,33 @@ pub async fn run_with_listeners(
     if !relay.drain(RELAY_DRAIN).await {
         tracing::error!(
             sessions = relay.session_count(),
-            "arrêt : des fins de session n'ont pas pu être inscrites au journal d'audit à temps"
+            "arrêt : des traces (fins de session, opérations en cours) n'ont pas pu être inscrites \
+             au journal d'audit à temps"
         );
     }
     if operator.is_err() {
         return Err(RunError::OperatorTask);
     }
-    if scheduler_task.await.is_err() {
-        return Err(RunError::TasksTask);
-    }
-    if hangup_task.await.is_err() {
-        return Err(RunError::HangupTask);
-    }
-    if let Some(metrics) = metrics {
-        match metrics.await {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => return Err(RunError::Metrics(error)),
-            Err(_) => return Err(RunError::MetricsTask),
+    // Le reste est borné aussi (#415) : le total tient sous le délai d'arrêt de l'orchestrateur.
+    let background = async {
+        if scheduler_task.await.is_err() {
+            return Err(RunError::TasksTask);
         }
+        if hangup_task.await.is_err() {
+            return Err(RunError::HangupTask);
+        }
+        if let Some(metrics) = metrics {
+            match metrics.await {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => return Err(RunError::Metrics(error)),
+                Err(_) => return Err(RunError::MetricsTask),
+            }
+        }
+        Ok(())
+    };
+    match tokio::time::timeout(BACKGROUND_GRACE, background).await {
+        Ok(result) => result?,
+        Err(_) => tracing::warn!("arrêt : tâches de fond interrompues"),
     }
     tracing::info!("serveur arrêté");
     Ok(())

@@ -148,7 +148,8 @@ async fn ask_audited(
     let state = state.clone();
     let scope = ctx.scope.clone();
     let machine = machine.clone();
-    let exchange = tokio::spawn(async move {
+    // Attendue aussi par l'arrêt du serveur (#415).
+    let exchange = state.relay().clone().spawn_traced(async move {
         // Audité aussi quand l'échange échoue : l'ordre a pu partir et être exécuté sans que la
         // réponse revienne (délai dépassé, connexion perdue).
         let result = ask(&state, &machine, request).await;

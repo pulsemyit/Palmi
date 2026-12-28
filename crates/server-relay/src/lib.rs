@@ -86,6 +86,7 @@ use rmm_server_core::{
 use serde_json::json;
 use time::OffsetDateTime;
 use tokio::sync::{broadcast, mpsc};
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -261,6 +262,8 @@ struct Inner {
     /// Tâches qui ont encore une trace à écrire (ouverture, fin de session, départ d'un spectateur) :
     /// l'arrêt du serveur les attend ([`Relay::drain`], #77).
     tasks: TaskTracker,
+    /// Annulé à l'arrêt du serveur ([`Relay::close_all`], #415).
+    stopping: CancellationToken,
 }
 
 struct Session {
@@ -565,6 +568,7 @@ impl Relay {
                 config,
                 sessions: Mutex::new(HashMap::new()),
                 tasks: TaskTracker::new(),
+                stopping: CancellationToken::new(),
             }),
         })
     }
@@ -584,6 +588,7 @@ impl Relay {
                 config: RelayConfig::default(),
                 sessions: Mutex::new(HashMap::new()),
                 tasks: TaskTracker::new(),
+                stopping: CancellationToken::new(),
             }),
         }
     }
@@ -1006,18 +1011,37 @@ impl Relay {
         lock(&self.inner.sessions).len()
     }
 
-    /// Ferme toutes les sessions (arrêt du serveur) : chaque jambe reçoit une fin propre.
+    /// Ferme toutes les sessions (arrêt du serveur) : chaque jambe reçoit une fin propre. Signale
+    /// aussi l'arrêt ([`Relay::stopping`]).
     pub fn close_all(&self, reason: &str) {
+        self.inner.stopping.cancel();
         let sessions: Vec<Arc<Session>> = lock(&self.inner.sessions).values().cloned().collect();
         for session in sessions {
             session.close(reason);
         }
     }
 
+    /// Signal de l'arrêt du serveur, annulé par [`Relay::close_all`] : ce qui n'a pas de fin propre
+    /// avant cet arrêt (flux de suivi) se termine dessus.
+    pub fn stopping(&self) -> CancellationToken {
+        self.inner.stopping.clone()
+    }
+
+    /// Lance une tâche détachée qui a une trace à écrire, attendue par [`Relay::drain`] comme les
+    /// fins de session : l'API y confie les siennes (#415).
+    pub fn spawn_traced<F>(&self, task: F) -> JoinHandle<F::Output>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        self.inner.tasks.spawn(task)
+    }
+
     /// Attend, au plus `limit`, que les sessions fermées aient écrit leurs traces : fin de session,
-    /// départ des spectateurs, clôture de l'enregistrement (#77). À appeler à l'arrêt du serveur,
-    /// après [`Relay::close_all`] : le processus coupe sinon ces écritures. Rend `false` si le délai
-    /// est dépassé (des traces peuvent manquer).
+    /// départ des spectateurs, clôture de l'enregistrement (#77), ainsi que les tâches de
+    /// [`Relay::spawn_traced`]. À appeler à l'arrêt du serveur, après [`Relay::close_all`] : le
+    /// processus coupe sinon ces écritures. Rend `false` si le délai est dépassé (des traces peuvent
+    /// manquer).
     pub async fn drain(&self, limit: Duration) -> bool {
         self.inner.tasks.close();
         tokio::time::timeout(limit, self.inner.tasks.wait())
@@ -1120,7 +1144,9 @@ impl Relay {
                 }
             }
             // Transfert : l'agent rend son résultat sur son canal de contrôle juste après avoir
-            // fermé sa jambe ; il est attendu un moment pour que l'audit le porte.
+            // fermé sa jambe ; il est attendu un moment pour que l'audit le porte. Pas à l'arrêt du
+            // serveur : le canal de contrôle se ferme, la fin est inscrite tout de suite avec ce qui
+            // est déjà arrivé, sinon `unknown` (#415).
             if let Some(transfer) = &session.transfer {
                 let attached = lock(&session.state).agent_attached;
                 let deadline = tokio::time::sleep(files::RESULT_GRACE);
@@ -1128,6 +1154,14 @@ impl Relay {
                 while listening && attached && !transfer.has_outcome() {
                     tokio::select! {
                         () = &mut deadline => break,
+                        () = relay.inner.stopping.cancelled() => {
+                            while let Ok(event) = events.try_recv() {
+                                if event.agent == session.agent {
+                                    record_outcome(&session, &event.message);
+                                }
+                            }
+                            break;
+                        }
                         event = events.recv() => match event {
                             Ok(event) if event.agent == session.agent => {
                                 record_outcome(&session, &event.message);

@@ -324,3 +324,34 @@ async fn ouvrir_un_transfert_envoie_l_ordre_avec_taille_et_empreinte() {
         .await;
     resp.expect(StatusCode::FORBIDDEN);
 }
+
+/// Issue #415 : l'arrêt du serveur attend la trace d'un échange dont le client est parti.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn l_arret_attend_la_trace_d_un_echange_de_fichiers() {
+    let app = app().await;
+    let fleet = fleet(&app, "PC-ARRET").await;
+    let token = app.token(&fleet.org, &random_user(), "technician");
+    let uri = format!("/machines/{}/files/delete", fleet.machine.id);
+
+    let slow = SlowAudit::on(&fleet.org).await;
+    abandon_once(
+        app.post(&uri, &token, json!({ "path": r"C:\Temp\x.txt" })),
+        || !app.hub.sent_to(&fleet.agent()).is_empty(),
+    )
+    .await;
+    app.relay.close_all("arrêt du serveur");
+    let drained = app.relay.drain(Duration::from_secs(10)).await;
+    let entries = app
+        .db
+        .list_audit(&fleet.scope, rmm_server_core::PageRequest::first(200))
+        .await
+        .expect("audit")
+        .items;
+    slow.remove().await;
+    assert!(drained, "arrêt dans le délai");
+    assert!(
+        entries.iter().any(|e| e.action == "file.delete"),
+        "trace écrite avant la fin de l'attente"
+    );
+}

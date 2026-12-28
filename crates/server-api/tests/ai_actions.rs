@@ -19,6 +19,7 @@ use rmm_server_core::repo::ai_actions::{AiActionTargets, NewAiActionRequest};
 use rmm_server_core::repo::scripts::{NewScript, ScriptUpdate};
 use rmm_server_core::{OrgRole, OrgScope, ScriptId, UserId};
 use serde_json::{Value, json};
+use std::time::Duration;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -379,4 +380,31 @@ async fn un_changement_entre_proposition_et_validation_refuse_sans_rien_executer
     app.get("/ai-actions", &viewer)
         .await
         .expect(StatusCode::FORBIDDEN);
+}
+
+/// Issue #415 : l'arrêt du serveur attend la décision d'une validation dont le client est parti.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn l_arret_attend_une_validation_en_cours() {
+    let app = app().await;
+    let f = fleet(&app, "PC-ARRET").await;
+    enable_actions(&app, &f).await;
+    let user = random_user();
+    let id = propose(&app, &f, &user, None, "Restart-Service Spooler").await;
+    let token = app.token(&f.org, &user, "technician");
+
+    let slow = SlowAudit::on(&f.org).await;
+    let uri = format!("/ai-actions/{id}/approve");
+    let sent = || !scripts_sent(&app, &f).is_empty();
+    abandon_once(app.post(&uri, &token, json!({})), sent).await;
+    app.relay.close_all("arrêt du serveur");
+    let drained = app.relay.drain(Duration::from_secs(20)).await;
+    let request = app.get(&format!("/ai-actions/{id}"), &token).await;
+    let status = request.json()["status"].clone();
+    slow.remove().await;
+    assert!(drained, "arrêt dans le délai");
+    assert_eq!(
+        status, "approved",
+        "décision inscrite avant la fin de l'attente"
+    );
 }

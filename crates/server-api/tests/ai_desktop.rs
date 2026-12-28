@@ -367,6 +367,25 @@ async fn une_validation_abandonnee_par_le_client_garde_ses_traces() {
     assert_eq!(close.len(), 1, "fin de session");
 }
 
+/// Issue #415 : l'arrêt du serveur attend la fin inscrite d'une session d'agent IA ouverte.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn l_arret_attend_la_fin_d_une_session_d_agent_ia() {
+    let app = app().await;
+    let f = fleet(&app, "PC-ARRET").await;
+    enable_desktop(&app, &f.org).await;
+    let user = random_user();
+    let _session = opened_session(&app, &f, &user).await;
+
+    let slow = SlowAudit::on_action(&f.org, "desktop.ai_session.close").await;
+    app.relay.close_all("arrêt du serveur");
+    let drained = app.relay.drain(Duration::from_secs(10)).await;
+    let close = audited(&app, &f.org, "desktop.ai_session.close").await;
+    slow.remove().await;
+    assert!(drained, "arrêt dans le délai");
+    assert_eq!(close.len(), 1, "fin inscrite avant la fin de l'attente");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
 async fn session_validee_capture_clic_frappe_puis_arret_par_la_personne() {
