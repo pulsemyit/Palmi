@@ -305,25 +305,14 @@ fn inventory_with(software: &[&str]) -> Box<Inventory> {
     )
 }
 
-/// #338 : l'agent n'envoie son inventaire qu'à la connexion ; un paquet installé ensuite restait
-/// invisible jusqu'à la suivante. La passerelle le redemande, et l'enregistre même si le précédent
-/// date de moins de cinq minutes.
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
-async fn un_paquet_installe_apparait_dans_les_logiciels_sans_reconnexion() {
-    let db = database(5).await;
-    let dir = tempfile::tempdir().expect("répertoire");
-    let gateway = TestGateway::start(dir.path(), None).await;
-    let scope = system(&random_org());
-    let group = group(&db, &scope).await;
-    let secret = token(&db, &scope, &group, 1, time::Duration::hours(1)).await;
-    let agent = SimAgent::new("SRV-CORE");
-    let (mut ws, _) = agent
-        .connect(&gateway.url(), gateway.fingerprint, Some(&secret))
-        .await
-        .expect("connexion");
-    let machine = wait_online(&db, &agent).await;
-    let deployment = running_deployment(&db, &scope, machine).await;
+/// Inventaire de la connexion, puis paquet installé ; rend la demande d'inventaire de la passerelle.
+async fn install_and_await_request(
+    db: &Database,
+    scope: &OrgScope,
+    machine: MachineId,
+    ws: &mut WsStream,
+) -> RequestId {
+    let deployment = running_deployment(db, scope, machine).await;
     // Inventaire de la connexion, puis fin de l'installation.
     let first = AgentMessage::Inventory {
         request_id: None,
@@ -345,20 +334,15 @@ async fn un_paquet_installe_apparait_dans_les_logiciels_sans_reconnexion() {
             .await
             .expect("envoi");
     }
-    let ServerMessage::InventoryRequest { request_id } = next_order(&mut ws).await else {
+    let ServerMessage::InventoryRequest { request_id } = next_order(ws).await else {
         panic!("inventaire non redemandé");
     };
-    let reply = AgentMessage::Inventory {
-        request_id: Some(request_id),
-        inventory: inventory_with(&["7-Zip 26.06 (x64)"]),
-    };
-    ws.send(Message::text(codec::encode(&reply).expect("encodage")))
-        .await
-        .expect("envoi");
-    let (db_ref, scope_ref) = (&db, &scope);
+    request_id
+}
+
+async fn software_visible(db: &Database, scope: &OrgScope, machine: MachineId) {
     eventually("logiciel installé visible", move || async move {
-        db_ref
-            .list_machine_software(scope_ref, machine, rmm_server_core::PageRequest::first(10))
+        db.list_machine_software(scope, machine, rmm_server_core::PageRequest::first(10))
             .await
             .expect("logiciels")
             .items
@@ -366,6 +350,86 @@ async fn un_paquet_installe_apparait_dans_les_logiciels_sans_reconnexion() {
             .any(|s| s.name == "7-Zip 26.06 (x64)")
     })
     .await;
+}
+
+/// #338 : l'agent n'envoie son inventaire qu'à la connexion ; un paquet installé ensuite restait
+/// invisible jusqu'à la suivante. La passerelle le redemande, et l'enregistre même si le précédent
+/// date de moins de cinq minutes.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_paquet_installe_apparait_dans_les_logiciels_sans_reconnexion() {
+    let db = database(5).await;
+    let dir = tempfile::tempdir().expect("répertoire");
+    let gateway = TestGateway::start(dir.path(), None).await;
+    let scope = system(&random_org());
+    let group = group(&db, &scope).await;
+    let secret = token(&db, &scope, &group, 1, time::Duration::hours(1)).await;
+    let agent = SimAgent::new("SRV-CORE");
+    let (mut ws, _) = agent
+        .connect(&gateway.url(), gateway.fingerprint, Some(&secret))
+        .await
+        .expect("connexion");
+    let machine = wait_online(&db, &agent).await;
+    let request_id = install_and_await_request(&db, &scope, machine, &mut ws).await;
+    let reply = AgentMessage::Inventory {
+        request_id: Some(request_id),
+        inventory: inventory_with(&["7-Zip 26.06 (x64)"]),
+    };
+    ws.send(Message::text(codec::encode(&reply).expect("encodage")))
+        .await
+        .expect("envoi");
+    software_visible(&db, &scope, machine).await;
+    gateway.stop().await;
+}
+
+/// #338 et #284 : la connexion tombe entre la demande et sa réponse. L'inventaire de la reconnexion en
+/// tient lieu : il est enregistré même si le précédent date de moins de cinq minutes. Le suivant, que
+/// rien n'attend, retombe sous la borne de l'agent.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_paquet_installe_apparait_meme_si_la_connexion_tombe_avant_la_reponse() {
+    let db = database(5).await;
+    let dir = tempfile::tempdir().expect("répertoire");
+    let gateway = TestGateway::start(dir.path(), None).await;
+    let scope = system(&random_org());
+    let group = group(&db, &scope).await;
+    let secret = token(&db, &scope, &group, 1, time::Duration::hours(1)).await;
+    let agent = SimAgent::new("SRV-CORE");
+    let (mut ws, _) = agent
+        .connect(&gateway.url(), gateway.fingerprint, Some(&secret))
+        .await
+        .expect("connexion");
+    let machine = wait_online(&db, &agent).await;
+    install_and_await_request(&db, &scope, machine, &mut ws).await;
+    drop(ws);
+    let mut events = gateway.hub.subscribe();
+
+    let (mut ws, _) = agent
+        .connect(&gateway.url(), gateway.fingerprint, None)
+        .await
+        .expect("reconnexion");
+    for software in [&["7-Zip 26.06 (x64)"][..], &[]] {
+        let unsolicited = AgentMessage::Inventory {
+            request_id: None,
+            inventory: inventory_with(software),
+        };
+        send_message(&mut ws, &unsolicited).await;
+    }
+    // Traité dans l'ordre : ce message diffusé, les deux inventaires l'ont été aussi.
+    let last = AgentMessage::Error {
+        correlation: Correlation::None,
+        error: AgentError {
+            code: AgentErrorCode::Internal,
+            message: "témoin".into(),
+        },
+    };
+    send_message(&mut ws, &last).await;
+    tokio::time::timeout(STEP, async {
+        while events.recv().await.expect("événement").message != last {}
+    })
+    .await
+    .expect("messages non traités");
+    software_visible(&db, &scope, machine).await;
     gateway.stop().await;
 }
 
@@ -466,8 +530,8 @@ async fn send_message(ws: &mut WsStream, message: &AgentMessage) {
         .expect("envoi");
 }
 
-/// Attend que la passerelle ait traité tout ce qui précède : un inventaire spontané (le premier de la
-/// session est toujours enregistré) porte un logiciel témoin.
+/// Attend que la passerelle ait traité tout ce qui précède : un inventaire spontané (le premier de
+/// l'agent est toujours enregistré) porte un logiciel témoin.
 async fn processed(db: &Database, scope: &OrgScope, machine: MachineId, ws: &mut WsStream) {
     send_message(
         ws,

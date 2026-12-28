@@ -1602,6 +1602,28 @@ impl Database {
     // ------------------------------------------------------------------------------------------
     // Passerelle (portée de l'agent)
 
+    /// Le serveur a-t-il envoyé à cette machine l'ordre de passer à cette version, campagne close
+    /// comprise ? Un agent ne se met à jour que sur ordre : un état d'une autre version ne répond à rien.
+    pub async fn agent_update_was_ordered(
+        &self,
+        scope: &OrgScope,
+        machine: MachineId,
+        version: &str,
+    ) -> Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM rmm.agent_update_targets t \
+             JOIN rmm.agent_update_campaigns c \
+               ON c.organization_id = t.organization_id AND c.id = t.campaign_id \
+             WHERE t.organization_id = $1 AND t.machine_id = $2 AND c.version = $3 \
+             AND t.dispatched_at IS NOT NULL)",
+        )
+        .bind(scope.org_id().as_str())
+        .bind(machine.0)
+        .bind(version)
+        .fetch_one(self.pool())
+        .await?)
+    }
+
     /// Enregistre l'avancement rapporté par l'agent d'une machine, sur **sa dernière tentative**
     /// pour cette version : la cible dont l'ordre est parti le plus récemment (voir
     /// [`Self::update_target_from_agent`]). Un `RolledBack` l'emporte aussi sur un succès déjà

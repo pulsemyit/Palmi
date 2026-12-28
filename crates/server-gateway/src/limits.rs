@@ -7,6 +7,9 @@
 //!   machines et chaque entrée d'audit, si.
 //! - **Débit** ([`TokenBucket`]) : seau à jetons des messages et octets d'une session, et des
 //!   entrées d'audit qu'elle provoque (#4, #5).
+//! - **Budget d'un agent** ([`AgentBudgets`]) : ces seaux, l'espacement des inventaires non
+//!   demandés et celui des admissions sont tenus **par agent**, pas par session : une reconnexion
+//!   ne les remet pas à neuf (#284).
 //! - **Répétitions** ([`RecentKeys`]) : un refus déjà constaté dans la fenêtre n'est ni réaudité
 //!   ni recalculé (machine désactivée qui rejoue sa poignée de main, jeton d'enrôlement mort).
 //! - **Octets lus avant l'admission** ([`Metered`]) : un pair non authentifié ne fait pas tamponner
@@ -29,10 +32,12 @@ use rmm_protocol::files::{
     FilesError, FilesErrorCode, FilesResponse, MAX_LISTING_ENTRIES, TransferStatus,
 };
 use rmm_protocol::handshake::AgentInfo;
+use rmm_protocol::ids::{AgentId, RequestId};
 use rmm_protocol::inventory::Inventory;
 use rmm_protocol::messages::{AgentMessage, ChannelRefusal, Correlation};
 use rmm_protocol::package::{InstallStatus, WindowsUpdate};
 use rmm_protocol::update::UpdateState;
+use rmm_server_core::MachineId;
 use rmm_server_core::repo::deployments::{MAX_LOG_TAIL_BYTES, MAX_UPDATE_IDS};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::time::Instant;
@@ -409,6 +414,237 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Messages reçus d'un agent : rafale tolérée, puis débit soutenu par seconde.
+const MESSAGE_BURST: f64 = 256.0;
+const MESSAGE_RATE: f64 = 64.0;
+/// Octets reçus d'un agent : rafale tolérée (deux trames pleines), puis débit soutenu par seconde.
+const BYTE_BURST: f64 = 8.0 * 1024.0 * 1024.0;
+const BYTE_RATE: f64 = 1024.0 * 1024.0;
+/// Entrées d'audit qu'un agent fait écrire : rafale tolérée, puis une toutes les 10 s.
+const AUDIT_BURST: f64 = 30.0;
+const AUDIT_RATE: f64 = 0.1;
+/// Intervalle minimal entre deux inventaires non demandés enregistrés (l'agent n'en envoie qu'un,
+/// à la connexion).
+pub(crate) const MIN_INVENTORY_INTERVAL: Duration = Duration::from_secs(300);
+/// Admissions d'un même agent : quelques reconnexions rapprochées tolérées (coupure réseau,
+/// bascule de mise à jour), puis une toutes les 30 s (#284). Un refus ne coûte rien à l'agent, qui
+/// réessaie selon son délai croissant (30 s au plus par défaut) : il revient donc au plus tard 60 s
+/// après son admission précédente, plus la durée d'une connexion.
+const ADMISSION_BURST: f64 = 10.0;
+const ADMISSION_RATE: f64 = 1.0 / 30.0;
+/// Agents dont le budget est retenu ; au-delà, ceux restés le plus longtemps sans servir sortent.
+const AGENT_BUDGETS_CAPACITY: usize = 100_000;
+/// Budget resté sans servir assez longtemps pour être plein de nouveau : il peut sortir de la table
+/// sans rien rendre à l'agent (seaux pleins, inventaire de nouveau permis).
+const AGENT_BUDGET_IDLE: Duration = Duration::from_secs(3600);
+
+/// Ce qu'un agent peut faire faire au serveur par unité de temps, quel que soit le nombre de ses
+/// connexions (#284) : partagé par toutes ses sessions, y compris une session remplacée qui finit
+/// d'écrire sa file.
+#[derive(Debug)]
+pub(crate) struct AgentBudget {
+    state: Mutex<BudgetState>,
+}
+
+#[derive(Debug)]
+struct BudgetState {
+    messages: TokenBucket,
+    bytes: TokenBucket,
+    audit: TokenBucket,
+    admissions: TokenBucket,
+    /// Machine de la dernière session ouverte.
+    machine: Option<MachineId>,
+    /// Dernier inventaire enregistré, ou relance d'un inventaire écarté.
+    last_inventory: Option<Instant>,
+    /// Un inventaire a été écarté depuis : le redemander à la fin du délai.
+    inventory_deferred: bool,
+    /// Inventaire redemandé (paquet installé, #338, ou envoi écarté) et pas encore reçu. Tenu ici : une
+    /// coupure entre la demande et la réponse ne le fait pas oublier.
+    expected_inventory: Option<RequestId>,
+    last_used: Instant,
+}
+
+impl BudgetState {
+    fn inventory_due(&self, now: Instant) -> bool {
+        self.last_inventory
+            .is_none_or(|at| now.saturating_duration_since(at) >= MIN_INVENTORY_INTERVAL)
+    }
+}
+
+impl AgentBudget {
+    fn new(now: Instant) -> Self {
+        Self {
+            state: Mutex::new(BudgetState {
+                messages: TokenBucket::new(MESSAGE_BURST, MESSAGE_RATE, now),
+                bytes: TokenBucket::new(BYTE_BURST, BYTE_RATE, now),
+                audit: TokenBucket::new(AUDIT_BURST, AUDIT_RATE, now),
+                admissions: TokenBucket::new(ADMISSION_BURST, ADMISSION_RATE, now),
+                machine: None,
+                last_inventory: None,
+                inventory_deferred: false,
+                expected_inventory: None,
+                last_used: now,
+            }),
+        }
+    }
+
+    fn with<T>(&self, now: Instant, f: impl FnOnce(&mut BudgetState) -> T) -> T {
+        let mut state = lock(&self.state);
+        state.last_used = state.last_used.max(now);
+        f(&mut state)
+    }
+
+    /// Une nouvelle session de l'agent peut-elle s'ouvrir maintenant ?
+    pub(crate) fn admit(&self, now: Instant) -> bool {
+        self.with(now, |state| state.admissions.try_take(1.0, now))
+    }
+
+    /// Trame reçue de `size` octets : rend l'attente avant de lire la suivante (zéro sous le débit).
+    pub(crate) fn take_frame(&self, size: f64, now: Instant) -> Duration {
+        self.with(now, |state| {
+            state
+                .messages
+                .take(1.0, now)
+                .max(state.bytes.take(size, now))
+        })
+    }
+
+    /// L'agent peut-il encore faire écrire une entrée d'audit ?
+    pub(crate) fn audit_allowed(&self, now: Instant) -> bool {
+        self.with(now, |state| state.audit.try_take(1.0, now))
+    }
+
+    /// Machine de la session qui s'ouvre. Une autre machine que la précédente (agent réenrôlé) a droit
+    /// à son premier inventaire ; le reste du budget suit l'agent. Appelé une fois la machine relue en
+    /// base : une ancienne session ne rend jamais ce droit.
+    pub(crate) fn enter_machine(&self, machine: MachineId) {
+        let mut state = lock(&self.state);
+        if state.machine != Some(machine) {
+            state.machine = Some(machine);
+            state.last_inventory = None;
+            state.expected_inventory = None;
+            state.inventory_deferred = false;
+        }
+    }
+
+    /// Un inventaire reçu pour `machine` doit-il être enregistré ? Oui s'il répond à une demande
+    /// (`awaited`, ou une des `requests` encore attendue), ou si le précédent est assez ancien ; il
+    /// est noté dans le même temps : deux sessions qui se chevauchent n'en enregistrent pas deux.
+    /// Sinon il est écarté, et l'inventaire sera redemandé ([`Self::claim_deferred_inventory`]).
+    pub(crate) fn take_inventory(
+        &self,
+        machine: MachineId,
+        awaited: bool,
+        requests: [Option<RequestId>; 2],
+        now: Instant,
+    ) -> bool {
+        self.with(now, |state| {
+            if state.machine != Some(machine) {
+                return false;
+            }
+            let expected = state.expected_inventory;
+            let settles = expected.is_some() && requests.contains(&expected);
+            if settles {
+                state.expected_inventory = None;
+            }
+            let due = state.inventory_due(now);
+            if due {
+                state.inventory_deferred = false;
+            }
+            let taken = awaited || settles || due;
+            if taken {
+                state.last_inventory = Some(now);
+            } else {
+                state.inventory_deferred = true;
+            }
+            taken
+        })
+    }
+
+    /// Un inventaire a été écarté et le délai est passé : `request` le redemande. Une seule relance
+    /// par agent, quel que soit le nombre d'envois écartés, et elle prend la place de l'inventaire
+    /// non demandé de l'intervalle.
+    pub(crate) fn claim_deferred_inventory(
+        &self,
+        machine: MachineId,
+        request: RequestId,
+        now: Instant,
+    ) -> bool {
+        self.with(now, |state| {
+            let claimed = state.machine == Some(machine)
+                && state.inventory_deferred
+                && state.inventory_due(now);
+            if claimed {
+                state.inventory_deferred = false;
+                state.last_inventory = Some(now);
+                state.expected_inventory = Some(request);
+            }
+            claimed
+        })
+    }
+
+    /// Un inventaire vient d'être redemandé à l'agent.
+    pub(crate) fn expect_inventory(&self, request: RequestId) {
+        lock(&self.state).expected_inventory = Some(request);
+    }
+
+    /// Inventaire redemandé et pas encore reçu.
+    pub(crate) fn expected_inventory(&self) -> Option<RequestId> {
+        lock(&self.state).expected_inventory
+    }
+
+    fn idle_since(&self) -> Instant {
+        lock(&self.state).last_used
+    }
+}
+
+/// Budgets des agents, par identité, au plus [`AGENT_BUDGETS_CAPACITY`] : tenus par le registre de
+/// la passerelle, ils survivent aux sessions (#284). Seuls les agents admis y entrent.
+#[derive(Debug)]
+pub(crate) struct AgentBudgets {
+    budgets: Mutex<HashMap<AgentId, Arc<AgentBudget>>>,
+    capacity: usize,
+}
+
+impl AgentBudgets {
+    pub(crate) fn new() -> Self {
+        Self::with_capacity(AGENT_BUDGETS_CAPACITY)
+    }
+
+    fn with_capacity(capacity: usize) -> Self {
+        Self {
+            budgets: Mutex::new(HashMap::new()),
+            capacity: capacity.max(1),
+        }
+    }
+
+    /// Budget de l'agent, créé plein à sa première admission.
+    pub(crate) fn of(&self, agent: AgentId, now: Instant) -> Arc<AgentBudget> {
+        let mut budgets = lock(&self.budgets);
+        if let Some(budget) = budgets.get(&agent) {
+            return Arc::clone(budget);
+        }
+        if budgets.len() >= self.capacity {
+            budgets.retain(|_, budget| {
+                Arc::strong_count(budget) > 1
+                    || now.saturating_duration_since(budget.idle_since()) < AGENT_BUDGET_IDLE
+            });
+            if budgets.len() >= self.capacity
+                && let Some(oldest) = budgets
+                    .iter()
+                    .filter(|(_, budget)| Arc::strong_count(budget) == 1)
+                    .min_by_key(|(_, budget)| budget.idle_since())
+                    .map(|(agent, _)| *agent)
+            {
+                budgets.remove(&oldest);
+            }
+        }
+        let budget = Arc::new(AgentBudget::new(now));
+        budgets.insert(agent, Arc::clone(&budget));
+        budget
+    }
+}
+
 /// Clés vues récemment (dans `window`), au plus `capacity` : au-delà, les plus anciennes sortent.
 /// Les clés sont hachées avec un sel propre au processus : un pair ne choisit pas les collisions.
 #[derive(Debug)]
@@ -588,6 +824,8 @@ mod tests {
             on_probation: false,
         }
     }
+
+    const PC: MachineId = MachineId(uuid::Uuid::from_u128(1));
 
     #[test]
     fn un_texte_court_et_propre_reste_tel_quel() {
@@ -1257,5 +1495,211 @@ mod tests {
         client.write_all(b"0123").await.expect("écriture");
         let mut four = [0u8; 4];
         assert!(metered.read_exact(&mut four).await.is_err());
+    }
+
+    /// #284 : le budget d'un agent survit à ses sessions. Une nouvelle session reprend le même
+    /// budget (audit, inventaire, admissions) au lieu de seaux neufs.
+    #[test]
+    fn le_budget_d_un_agent_survit_a_ses_sessions() {
+        let budgets = AgentBudgets::new();
+        let agent = AgentId::from_public_key(&[7; 32]);
+        let now = Instant::now();
+        let first = budgets.of(agent, now);
+        first.enter_machine(PC);
+        assert!(first.take_inventory(PC, false, [None; 2], now));
+        let audited = (0..100).filter(|_| first.audit_allowed(now)).count();
+        assert_eq!(audited, 30);
+        drop(first);
+        // Reconnexion : même budget, rien n'est rendu.
+        let second = budgets.of(agent, now);
+        second.enter_machine(PC);
+        assert!(!second.take_inventory(PC, false, [None; 2], now));
+        assert!(!second.audit_allowed(now));
+        assert!(second.take_inventory(PC, false, [None; 2], now + MIN_INVENTORY_INTERVAL));
+        assert!(second.audit_allowed(now + Duration::from_secs(10)));
+        // Un autre agent a le sien.
+        let other = budgets.of(AgentId::from_public_key(&[8; 32]), now);
+        other.enter_machine(PC);
+        assert!(other.take_inventory(PC, false, [None; 2], now));
+    }
+
+    /// #284 : 10 admissions rapprochées, puis une toutes les 30 s.
+    #[test]
+    fn les_admissions_d_un_agent_sont_espacees() {
+        let budgets = AgentBudgets::new();
+        let agent = AgentId::from_public_key(&[9; 32]);
+        let now = Instant::now();
+        let admitted = (0..50)
+            .filter(|_| budgets.of(agent, now).admit(now))
+            .count();
+        assert_eq!(admitted, 10);
+        let budget = budgets.of(agent, now);
+        assert!(!budget.admit(now + Duration::from_secs(29)));
+        assert!(budget.admit(now + Duration::from_secs(31)));
+        assert!(!budget.admit(now + Duration::from_secs(32)));
+    }
+
+    /// Un appareil sain dont chaque session est coupée aussitôt n'est jamais dehors plus de 60 s :
+    /// 30 s pour qu'une admission se libère, puis au plus un délai de repli de l'agent (30 s). Une
+    /// journée de coupures, avec le vrai repli de l'agent et ses réglages par défaut.
+    #[test]
+    fn un_appareil_instable_revient_en_une_minute_au_plus() {
+        let budget = AgentBudgets::new().of(AgentId::from_public_key(&[11; 32]), Instant::now());
+        let start = Instant::now();
+        let mut backoff =
+            rmm_agent::backoff::Backoff::new(Duration::from_secs(1), Duration::from_secs(30));
+        let (mut now, mut cut_at) = (start, start);
+        let mut longest = Duration::ZERO;
+        while now < start + Duration::from_secs(24 * 3600) {
+            now += backoff.next_delay();
+            if budget.admit(now) {
+                longest = longest.max(now - cut_at);
+                cut_at = now;
+                backoff.reset();
+            }
+        }
+        longest = longest.max(now - cut_at);
+        println!("absence la plus longue : {longest:?}");
+        assert!(longest <= Duration::from_secs(60), "{longest:?}");
+    }
+
+    /// #338 : un inventaire redemandé reste attendu d'une session à l'autre, et n'est soldé qu'une fois.
+    #[test]
+    fn un_inventaire_redemande_reste_attendu_apres_une_coupure() {
+        let budgets = AgentBudgets::new();
+        let agent = AgentId::from_public_key(&[12; 32]);
+        let now = Instant::now();
+        let request = RequestId::new_random();
+        let budget = budgets.of(agent, now);
+        budget.enter_machine(PC);
+        assert!(budget.take_inventory(PC, false, [None; 2], now));
+        budget.expect_inventory(request);
+        drop(budget);
+        let budget = budgets.of(agent, now);
+        budget.enter_machine(PC);
+        assert_eq!(budget.expected_inventory(), Some(request));
+        let other = Some(RequestId::new_random());
+        assert!(!budget.take_inventory(PC, false, [other, None], now));
+        assert!(budget.take_inventory(PC, false, [None, Some(request)], now));
+        assert!(!budget.take_inventory(PC, false, [Some(request), None], now));
+    }
+
+    /// Un inventaire écarté est redemandé une fois, à la fin du délai, même à une session suivante.
+    #[test]
+    fn un_inventaire_ecarte_est_redemande_une_seule_fois() {
+        let budgets = AgentBudgets::new();
+        let agent = AgentId::from_public_key(&[13; 32]);
+        let start = Instant::now();
+        let budget = budgets.of(agent, start);
+        budget.enter_machine(PC);
+        assert!(budget.take_inventory(PC, false, [None; 2], start));
+        let request = RequestId::new_random();
+        let due = start + MIN_INVENTORY_INTERVAL;
+        assert!(
+            !budget.claim_deferred_inventory(PC, request, due),
+            "rien n'a été écarté"
+        );
+        for secs in [10, 20, 30] {
+            let now = start + Duration::from_secs(secs);
+            assert!(!budget.take_inventory(PC, false, [None; 2], now));
+            budgets.of(agent, now).enter_machine(PC);
+        }
+        assert!(!budget.claim_deferred_inventory(PC, request, due - Duration::from_secs(1)));
+        assert!(budget.claim_deferred_inventory(PC, request, due));
+        assert!(budget.take_inventory(PC, false, [Some(request), None], due));
+        let later = due + MIN_INVENTORY_INTERVAL;
+        assert!(!budget.claim_deferred_inventory(PC, RequestId::new_random(), later));
+    }
+
+    /// Une autre machine du même agent a droit à son premier inventaire, une seule fois et sans rendre le
+    /// reste du budget ; une ancienne session ne le reprend pas.
+    #[test]
+    fn une_nouvelle_machine_a_droit_a_son_premier_inventaire() {
+        let budget = AgentBudget::new(Instant::now());
+        let now = Instant::now();
+        let new = MachineId(uuid::Uuid::from_u128(2));
+        budget.enter_machine(PC);
+        assert!(budget.take_inventory(PC, false, [None; 2], now));
+        while budget.audit_allowed(now) {}
+        while budget.admit(now) {}
+        budget.enter_machine(new);
+        assert!(!budget.take_inventory(PC, false, [None; 2], now));
+        assert!(budget.take_inventory(new, false, [None; 2], now));
+        budget.enter_machine(new);
+        assert!(!budget.take_inventory(PC, false, [None; 2], now));
+        assert!(!budget.take_inventory(new, false, [None; 2], now));
+        assert!(!budget.audit_allowed(now));
+        assert!(!budget.admit(now));
+    }
+
+    /// #284 : une heure d'inventaires envoyés chaque seconde, avec reconnexion dès qu'une admission est
+    /// libre et réponse à chaque relance. Pas plus d'un enregistrement par intervalle, et le dernier état
+    /// envoyé finit enregistré sans nouvelle connexion.
+    #[test]
+    fn des_inventaires_en_boucle_restent_bornes_malgre_les_reconnexions() {
+        let budget = AgentBudget::new(Instant::now());
+        let start = Instant::now();
+        let mut owed = None;
+        let mut stored = Vec::new();
+        for secs in 0..=4000u64 {
+            let now = start + Duration::from_secs(secs);
+            let sending = secs <= 3610;
+            if sending && budget.admit(now) {
+                budget.enter_machine(PC);
+                owed = budget.expected_inventory();
+            }
+            if sending && budget.take_inventory(PC, false, [None, owed.take()], now) {
+                stored.push(secs);
+            }
+            // Battement du serveur : l'agent répond aussitôt à la relance.
+            let request = RequestId::new_random();
+            if secs % 30 == 0
+                && budget.claim_deferred_inventory(PC, request, now)
+                && budget.take_inventory(PC, false, [Some(request), None], now)
+            {
+                stored.push(secs);
+            }
+        }
+        assert!(stored.last().is_some_and(|at| *at > 3610), "{stored:?}");
+        assert!(
+            stored.windows(2).all(|pair| pair[1] - pair[0] >= 300),
+            "{stored:?}"
+        );
+    }
+
+    /// Le débit des trames est commun aux sessions d'un agent : une nouvelle session n'a pas de
+    /// rafale neuve.
+    #[test]
+    fn le_debit_des_trames_est_commun_aux_sessions() {
+        let budgets = AgentBudgets::new();
+        let agent = AgentId::from_public_key(&[10; 32]);
+        let now = Instant::now();
+        let first = budgets.of(agent, now);
+        for _ in 0..256 {
+            assert!(first.take_frame(1.0, now).is_zero());
+        }
+        let second = budgets.of(agent, now);
+        assert!(!second.take_frame(1.0, now).is_zero());
+    }
+
+    /// La table est bornée : à capacité, un budget resté sans servir assez longtemps sort, pas
+    /// celui d'un agent dont une session le tient encore.
+    #[test]
+    fn la_table_des_budgets_est_bornee() {
+        let budgets = AgentBudgets::with_capacity(2);
+        let now = Instant::now();
+        let held = budgets.of(AgentId::from_public_key(&[1; 32]), now);
+        let idle = budgets.of(AgentId::from_public_key(&[2; 32]), now);
+        assert!(idle.admit(now));
+        drop(idle);
+        let later = now + AGENT_BUDGET_IDLE + Duration::from_secs(1);
+        let third = budgets.of(AgentId::from_public_key(&[3; 32]), later);
+        assert!(third.admit(later));
+        assert_eq!(lock(&budgets.budgets).len(), 2);
+        // L'agent tenu garde son budget ; celui sorti repart plein.
+        assert!(Arc::ptr_eq(
+            &held,
+            &budgets.of(AgentId::from_public_key(&[1; 32]), later)
+        ));
     }
 }

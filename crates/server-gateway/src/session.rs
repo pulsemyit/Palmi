@@ -18,7 +18,11 @@
 //! morte. File pleine : la boucle cesse de lire les trames de l'agent (contre-pression TCP) mais
 //! continue d'envoyer ses `Ping`, et ce temps ne compte pas comme un silence de l'agent.
 //!
-//! Bornes d'une session (#4, #5, #94) :
+//! Bornes d'un agent (#4, #5, #94). Admissions, débit, audit et inventaire sont tenus **par agent**
+//! et non par session ([`AgentBudget`], partagé par toutes ses sessions) : une reconnexion ne les
+//! remet pas à neuf (#284) :
+//! - admissions : quelques reconnexions rapprochées tolérées, puis une toutes les 30 s ; au-delà,
+//!   la connexion est fermée avant l'inscription au registre, sans rien écrire en base ;
 //! - gros messages : analysés à tour de rôle entre toutes les sessions ([`decoding`]) ; pendant ce
 //!   temps, la boucle ne lit pas la trame suivante mais continue d'envoyer `Ping` et ordres, et
 //!   l'attente ne compte pas comme un silence de l'agent ;
@@ -28,11 +32,15 @@
 //! - trames illisibles : au-delà de [`MAX_INVALID_FRAMES`], la session est coupée ;
 //! - textes de l'agent nettoyés avant enregistrement, audit et diffusion
 //!   ([`limits::clean_message`]) ;
-//! - audit d'origine agent (`channel.refused`, `agent.update_status`) : seau par session, et un
-//!   refus de canal n'est audité que s'il vise une session du relais ouverte pour cette machine ;
+//! - audit d'origine agent (`channel.refused`, `agent.update_status`) : seau de l'agent. Un refus de
+//!   canal n'est audité que s'il vise une session du relais ouverte pour cette machine, un état de
+//!   mise à jour que si le serveur a ordonné cette version à cette machine ;
 //! - inventaire : une réponse à une demande du serveur est toujours enregistrée, un envoi spontané
-//!   au plus une fois par [`MIN_INVENTORY_INTERVAL`] ; l'inventaire n'est pas diffusé (aucun abonné
-//!   n'en a besoin, la réponse attendue est remise directement).
+//!   au plus une fois par [`limits::MIN_INVENTORY_INTERVAL`]. Un envoi écarté n'est pas perdu : la
+//!   session redemande l'inventaire au premier battement après ce délai, une seule fois par agent. Une
+//!   demande restée sans réponse à la coupure est soldée par l'envoi de la connexion suivante. Une
+//!   autre machine du même agent (réenrôlement) a droit à son premier inventaire. L'inventaire n'est
+//!   pas diffusé (aucun abonné n'en a besoin, la réponse attendue est remise directement).
 //!
 //! Admission confirmée après l'inscription au registre (#17) : l'état de la machine est relu une
 //! fois la session inscrite, avant l'envoi de l'acceptation. Une désactivation ou un retrait
@@ -64,13 +72,15 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::GatewayConfig;
 use crate::decoding::{self, Decoded, LargeDecoder};
 use crate::handshake::Admitted;
 use crate::hub::{self, Hub, Registration};
-use crate::limits::{self, TokenBucket};
+use crate::limits::{self, AgentBudget};
 
 /// Délai maximal d'écriture d'une trame : au-delà, la connexion est tenue pour morte.
 const SEND_TIMEOUT: Duration = Duration::from_secs(30);
@@ -80,15 +90,6 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 const LAST_SEEN_REFRESH: Duration = Duration::from_secs(60);
 /// Écritures en attente de l'enregistreur, par session.
 const WRITE_QUEUE: usize = 64;
-/// Messages reçus d'un agent : rafale tolérée, puis débit soutenu par seconde.
-const MESSAGE_BURST: f64 = 256.0;
-const MESSAGE_RATE: f64 = 64.0;
-/// Octets reçus d'un agent : rafale tolérée (deux trames pleines), puis débit soutenu par seconde.
-const BYTE_BURST: f64 = 8.0 * 1024.0 * 1024.0;
-const BYTE_RATE: f64 = 1024.0 * 1024.0;
-/// Entrées d'audit qu'un agent fait écrire : rafale tolérée, puis une toutes les 10 s.
-const AUDIT_BURST: f64 = 30.0;
-const AUDIT_RATE: f64 = 0.1;
 /// Trames illisibles (JSON invalide, binaire) tolérées par session ; au-delà, la session est
 /// coupée. Un agent plus récent envoie des messages inconnus, pas des trames illisibles.
 const MAX_INVALID_FRAMES: u32 = 32;
@@ -97,9 +98,6 @@ const LOGGED_INVALID_FRAMES: u32 = 4;
 /// Durée pendant laquelle la réponse à une recherche de correctifs est encore acceptée (l'agent
 /// abandonne la sienne au bout de 15 minutes).
 const SCAN_MEMORY: time::Duration = time::Duration::hours(1);
-/// Intervalle minimal entre deux inventaires non demandés enregistrés (l'agent n'en envoie qu'un,
-/// à la connexion).
-const MIN_INVENTORY_INTERVAL: Duration = Duration::from_secs(300);
 
 /// Écriture confiée à l'enregistreur de la session.
 #[derive(Debug)]
@@ -312,13 +310,11 @@ struct Session<'a> {
     scope: OrgScope,
     /// L'agent attend un accusé de réception des résultats de paquet (`deployment_cancel`).
     acknowledges: AtomicBool,
-    /// Entrées d'audit que l'agent peut encore faire écrire.
-    audit: Mutex<TokenBucket>,
-    /// Instant du dernier inventaire enregistré.
-    last_inventory: Mutex<Option<Instant>>,
-    /// Inventaire redemandé par la session après l'installation d'un paquet : sa réponse est
-    /// enregistrée même si le précédent date de moins de [`MIN_INVENTORY_INTERVAL`].
-    refresh_inventory: Mutex<Option<RequestId>>,
+    /// Bornes de l'agent (débit, audit, inventaire), partagées par toutes ses sessions (#284).
+    budget: Arc<AgentBudget>,
+    /// Inventaire redemandé (#338, ou envoi écarté) et encore attendu à l'ouverture de la
+    /// session : le premier que l'agent envoie à cette connexion en tient lieu.
+    owed_inventory: Mutex<Option<RequestId>>,
     /// Recherches de correctifs envoyées à l'agent et sans réponse, avec l'instant de leur envoi. Vidé
     /// à chaque fin d'installation de correctifs : leur résultat ne la verrait pas. Celle que la
     /// session n'a pas envoyée se lit en base ([`Session::recorded_scan`]).
@@ -357,15 +353,34 @@ where
         info,
         accepted,
     } = admitted;
+    let budget = ctx.hub.budget(agent_id, Instant::now());
+    // Avant l'inscription au registre et sans rien écrire : un agent qui se reconnecte en boucle
+    // ne remplace pas sa session à chaque tentative (#284). L'agent réessaie selon son délai.
+    if !budget.admit(Instant::now()) {
+        tracing::warn!(
+            agent_id = %agent_id,
+            peer = %ctx.peer,
+            "reconnexions trop rapprochées de l'agent : connexion fermée"
+        );
+        metrics::AGENT_SESSIONS_CLOSED.inc(&["throttled"]);
+        let close = CloseFrame {
+            code: CloseCode::Again,
+            reason: "reconnexions trop rapprochées".into(),
+        };
+        match tokio::time::timeout(CLOSE_TIMEOUT, ws.close(Some(close))).await {
+            Ok(Ok(())) | Err(_) => {}
+            Ok(Err(error)) => tracing::debug!(%error, "fermeture WebSocket incomplète"),
+        }
+        return;
+    }
     let session = Session {
         ctx,
         agent: agent_id,
         machine: session.machine.id,
         scope: session.scope.with_source_ip(ctx.peer),
         acknowledges: AtomicBool::new(false),
-        audit: Mutex::new(TokenBucket::new(AUDIT_BURST, AUDIT_RATE, Instant::now())),
-        last_inventory: Mutex::new(None),
-        refresh_inventory: Mutex::new(None),
+        owed_inventory: Mutex::new(budget.expected_inventory()),
+        budget,
         scans: Mutex::new(HashMap::new()),
     };
     let registration = ctx
@@ -403,6 +418,7 @@ where
         session.finish(&mut guard, &SessionEnd::Revoked).await;
         return;
     }
+    session.budget.enter_machine(session.machine);
     // L'acceptation part seulement maintenant : un agent qui se sait accepté est déjà inscrit au
     // registre, donc en ligne pour l'API et joignable par les ordres.
     if let Err(end) = send_text(&mut ws, accepted).await {
@@ -499,8 +515,6 @@ impl Session<'_> {
         let mut last_frame = Instant::now();
         let mut last_refresh = Instant::now();
         let mut slot = None;
-        let mut messages = TokenBucket::new(MESSAGE_BURST, MESSAGE_RATE, last_frame);
-        let mut bytes = TokenBucket::new(BYTE_BURST, BYTE_RATE, last_frame);
         // Lecture suspendue jusqu'à cet instant : l'agent a dépassé son débit.
         let mut resume_at: Option<Instant> = None;
         let mut throttled: u64 = 0;
@@ -540,6 +554,16 @@ impl Session<'_> {
                 _ = ping.tick() => {
                     seq += 1;
                     if let Err(end) = send(ws, &ServerMessage::Ping { seq }).await {
+                        return end;
+                    }
+                    // Inventaire écarté, délai passé : redemandé au battement qui suit.
+                    let request_id = RequestId::new_random();
+                    if self
+                        .budget
+                        .claim_deferred_inventory(self.machine, request_id, Instant::now())
+                        && let Err(end) =
+                            send(ws, &ServerMessage::InventoryRequest { request_id }).await
+                    {
                         return end;
                     }
                 }
@@ -582,9 +606,7 @@ impl Session<'_> {
                     last_frame = Instant::now();
                     // Débit de l'agent : au-delà, la lecture attend le remboursement de la dette.
                     let size = frame.len() as f64;
-                    let wait = messages
-                        .take(1.0, last_frame)
-                        .max(bytes.take(size, last_frame));
+                    let wait = self.budget.take_frame(size, last_frame);
                     if !wait.is_zero() {
                         resume_at = Some(last_frame + wait);
                         throttled += 1;
@@ -746,8 +768,13 @@ impl Session<'_> {
         limits::clean_message(&mut message);
         if let AgentMessage::Inventory { request_id, .. } = message {
             // Ni diffusé ni, s'il n'est pas attendu, enregistré plus d'une fois par intervalle.
-            let awaited = hub::is_awaited(pending, &message) || self.is_refresh(request_id);
-            if awaited || self.inventory_due() {
+            // Écarté, il sera redemandé à la fin du délai.
+            let awaited = hub::is_awaited(pending, &message);
+            let requests = [request_id, self.take_owed_inventory()];
+            if self
+                .budget
+                .take_inventory(self.machine, awaited, requests, Instant::now())
+            {
                 self.persist(&message).await;
             } else {
                 tracing::debug!(agent_id = %self.agent, "inventaire non demandé trop rapproché : écarté");
@@ -797,37 +824,18 @@ impl Session<'_> {
         }
     }
 
-    /// Un inventaire non demandé peut-il être enregistré maintenant ? Le premier de la session
-    /// l'est toujours.
-    fn inventory_due(&self) -> bool {
-        let last = *self
-            .last_inventory
+    fn take_owed_inventory(&self) -> Option<RequestId> {
+        self.owed_inventory
             .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        last.is_none_or(|at| at.elapsed() >= MIN_INVENTORY_INTERVAL)
-    }
-
-    /// Cet inventaire répond-il à la demande faite par la session ([`Self::request_inventory`]) ?
-    fn is_refresh(&self, request: Option<RequestId>) -> bool {
-        let mut expected = self
-            .refresh_inventory
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let matches = request.is_some() && *expected == request;
-        if matches {
-            *expected = None;
-        }
-        matches
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 
     /// Redemande l'inventaire après l'installation d'un paquet (issue #338) : l'agent ne l'envoie de
     /// lui-même qu'à la connexion, le logiciel installé n'apparaîtrait qu'à la suivante.
     fn request_inventory(&self) {
         let request_id = RequestId::new_random();
-        *self
-            .refresh_inventory
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(request_id);
+        self.budget.expect_inventory(request_id);
         if let Err(error) = self
             .ctx
             .hub
@@ -927,31 +935,34 @@ impl Session<'_> {
     /// L'agent peut-il encore faire écrire une entrée d'audit ? Au-delà de son seau, l'entrée est
     /// écartée (le journal du serveur garde le message).
     fn audit_allowed(&self, action: &str) -> bool {
-        let allowed = self
-            .audit
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .try_take(1.0, Instant::now());
+        let allowed = self.budget.audit_allowed(Instant::now());
         if !allowed {
             tracing::debug!(agent_id = %self.agent, action, "débit d'audit de l'agent dépassé : entrée écartée");
         }
         allowed
     }
 
+    /// Le serveur a-t-il ordonné cette mise à jour à la machine ? Un état d'une version jamais ordonnée
+    /// reste au journal du serveur. Base en erreur : dans le doute, l'état est audité.
+    async fn update_was_ordered(&self, version: &str) -> bool {
+        self.ctx
+            .db
+            .agent_update_was_ordered(&self.scope, self.machine, version)
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(agent_id = %self.agent, %error, "ordre de mise à jour non relu");
+                true
+            })
+    }
+
     async fn persist(&self, message: &AgentMessage) {
         let db = &self.ctx.db;
         let (what, result) = match message {
-            AgentMessage::Inventory { inventory, .. } => {
-                *self
-                    .last_inventory
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
-                (
-                    "inventaire",
-                    db.store_inventory(&self.scope, self.machine, inventory)
-                        .await,
-                )
-            }
+            AgentMessage::Inventory { inventory, .. } => (
+                "inventaire",
+                db.store_inventory(&self.scope, self.machine, inventory)
+                    .await,
+            ),
             AgentMessage::CommandOutput(output) => {
                 let result = db
                     .append_command_output(
@@ -1002,7 +1013,11 @@ impl Session<'_> {
                     | UpdateState::Verified
                     | UpdateState::AwaitingUser => Outcome::Success,
                 };
-                if self.audit_allowed("agent.update_status") {
+                // Tout ordre envoyé compte, campagne close comprise : un refus ou un retour arrière
+                // peut arriver après l'annulation ou l'échéance, et doit laisser une trace.
+                if self.update_was_ordered(&status.version).await
+                    && self.audit_allowed("agent.update_status")
+                {
                     let event = AuditEvent::new("agent.update_status")
                         .target("machine", self.machine)
                         .outcome(outcome)
