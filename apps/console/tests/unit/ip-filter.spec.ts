@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { createServer, request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-import { createApp, defineEventHandler, toNodeListener } from 'h3'
+import { createApp, defineEventHandler, getRequestURL, toNodeListener } from 'h3'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { Pool } from 'pg'
@@ -28,9 +28,10 @@ import {
 } from '../../server/lib/ip-filter'
 import { createMemoryAuditSink } from '../../server/lib/audit'
 import { createRmmAuditSink, createRmmOrgIpAllowlist } from '../../server/lib/rmm-schema'
-import { CLIENT_IP_HEADER, createIpFilterHandler, isExemptPath } from '../../server/lib/ip-filter-handler'
+import { CLIENT_IP_HEADER, createIpFilterHandler, isAmbiguousRequestPath, isExemptPath } from '../../server/lib/ip-filter-handler'
 import { MCP_IP_EXEMPT_PATHS, MCP_IP_EXEMPT_PREFIXES } from '../../server/lib/mcp-oauth'
 import { BRAND_MARK_PATH } from '../../server/lib/email/brand-mark'
+import { invitationKey } from '../../server/lib/invitation-key'
 import { DOWNLOAD_PAGE_IP_EXEMPT_PATHS, DOWNLOAD_PAGE_IP_EXEMPT_PATTERNS, DOWNLOAD_PAGE_IP_EXEMPT_PREFIXES } from '../../server/lib/download-page-exemptions'
 
 const cidrs = (...v: string[]) => v.map(parseCidr)
@@ -233,14 +234,15 @@ describe('middleware HTTP (h3)', () => {
 
   const rejected: { clientIp: string | null; path: string; reason: string }[] = []
 
-  async function start(env: Record<string, string>, orgAllowlist?: OrgIpAllowlist, exemptPaths?: ReadonlySet<string>, exemptPrefixes?: readonly string[], exemptPatterns?: readonly RegExp[], closedOrganization?: (id: string) => Promise<boolean>) {
+  async function start(env: Record<string, string>, orgAllowlist?: OrgIpAllowlist, exemptPaths?: ReadonlySet<string>, exemptPrefixes?: readonly string[], exemptPatterns?: readonly RegExp[], closedOrganization?: (id: string) => Promise<boolean>, orgExempt?: ReadonlySet<string>) {
     rejected.length = 0
     const app = createApp()
     app.use(
       createIpFilterHandler({
         config: loadIpFilterConfig(env),
         orgAllowlist: orgAllowlist ?? { enabled: false, allowedCidrs: async () => null },
-        activeOrganization: async () => 'org-a',
+        // Comme `00.ip-filter.ts` quand `orgExempt` est donné : chemins exacts hors liste de l'organisation.
+        activeOrganization: async (event) => (orgExempt && !organizationCheckApplies(event.path, orgExempt) ? null : 'org-a'),
         exemptPaths,
         exemptPrefixes,
         exemptPatterns,
@@ -248,7 +250,8 @@ describe('middleware HTTP (h3)', () => {
         onReject: (info) => rejected.push(info),
       }),
     )
-    app.use(defineEventHandler((event) => ({ ok: true, clientIp: event.node.req.headers[CLIENT_IP_HEADER] })))
+    // `routed` : le chemin que sert un gestionnaire qui relit l'URL brute, comme `[...all].ts`.
+    app.use(defineEventHandler((event) => ({ ok: true, clientIp: event.node.req.headers[CLIENT_IP_HEADER], routed: getRequestURL(event).pathname })))
     server = createServer(toNodeListener(app))
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
@@ -288,6 +291,121 @@ describe('middleware HTTP (h3)', () => {
     expect((await get(port, {})).status).toBe(200)
   })
 
+  // #312 : le chemin sur lequel le filtre décide est celui que le gestionnaire final sert. Sinon, 400 avant
+  // toute exemption, pour chaque liste et chaque forme d'exemption.
+  const ORG_EXEMPT = new Set(['/api/auth/get-session', '/api/auth/sign-out', '/api/auth/organization/list', '/api/auth/organization/set-active'])
+  const SLUG = 'AbCdEfGhIjKlMnOpQrStUvWxYz012-_9'
+
+  async function expectAmbiguous(port: number, path: string) {
+    const res = await get(port, {}, path)
+    expect(res.status, path).toBe(400)
+    expect(res.body, path).toContain('AMBIGUOUS_REQUEST_PATH')
+    expect(rejected.at(-1)?.reason).toBe('ambiguous-path')
+  }
+
+  const ORG_PATHS = [
+    '/api/auth/get-session%3F/../organization/list-members',
+    '/api/auth/get-session%3f/../organization/list-members',
+    '/api/auth/get-session%253F/../organization/list-members',
+    '/api/auth/get-session%23/../organization/list-members',
+    '/api/auth/get-session%2523/../organization/list-members',
+    '/api/auth/get-session%5C..%5Corganization/list-members',
+    '/api/auth/get-session%255C..%255Corganization/list-members',
+    '/api/auth/get-session\\..\\organization/list-members',
+    '/api/auth/organization/set-active%3F/../update',
+  ]
+
+  it.each(ORG_PATHS)("#312 : liste de l'organisation, chemin ambigu refusé : %j", async (path) => {
+    const port = await start({}, { enabled: true, allowedCidrs: async () => ['192.0.2.0/24'] }, undefined, undefined, undefined, undefined, ORG_EXEMPT)
+    const exempt = await get(port, {}, '/api/auth/get-session')
+    expect(exempt.status).toBe(200)
+    expect(JSON.parse(exempt.body).routed).toBe('/api/auth/get-session')
+    expect((await get(port, {}, '/api/auth/organization/list-members')).status).toBe(403)
+    await expectAmbiguous(port, path)
+  })
+
+  it.each(ORG_PATHS)('#312 : organisation résiliée, chemin ambigu refusé : %j', async (path) => {
+    const port = await start({}, { enabled: true, allowedCidrs: async () => null }, undefined, undefined, undefined, async () => true, ORG_EXEMPT)
+    expect((await get(port, {}, '/api/auth/get-session')).status).toBe(200)
+    expect((await get(port, {}, '/api/auth/organization/list-members')).status).toBe(403)
+    await expectAmbiguous(port, path)
+  })
+
+  it.each([
+    // Chemin exact.
+    '/api/auth/stripe/webhook%3F/../../sign-in/email',
+    '/api/auth/stripe/webhook%253F/../../sign-in/email',
+    '/api/auth/stripe/webhook%23/../../sign-in/email',
+    '/api/auth/stripe/webhook%2523/../../sign-in/email',
+    '/api/auth/stripe/webhook%5C..%5C..%5Csign-in/email',
+    '/api/auth/stripe/webhook\\..\\..\\sign-in/email',
+    '/api/auth/stripe/webhook%3F',
+    // Points OAuth du MCP, préfixe, motif.
+    '/api/auth/oauth2/token%3F/../../sign-in/email',
+    '/.well-known/oauth-protected-resource%3F/../../api/auth/sign-in/email',
+    `/d/${SLUG}%3F/../../api/auth/sign-in/email`,
+    `/d/${SLUG}%23/../../api/auth/sign-in/email`,
+  ])("#312 : liste de l'instance, chemin ambigu refusé : %j", async (path) => {
+    const port = await start(
+      { RMM_CONSOLE_ALLOWED_CIDRS: '10.0.0.0/8' },
+      undefined,
+      new Set(['/api/auth/stripe/webhook', ...MCP_IP_EXEMPT_PATHS]),
+      [...MCP_IP_EXEMPT_PREFIXES, ...DOWNLOAD_PAGE_IP_EXEMPT_PREFIXES],
+      DOWNLOAD_PAGE_IP_EXEMPT_PATTERNS,
+    )
+    expect((await get(port, {}, '/api/auth/stripe/webhook')).status).toBe(200)
+    expect((await get(port, {}, '/api/auth/stripe/webhook?x=%3F/../../sign-in/email')).status).toBe(200)
+    expect((await get(port, {}, '/api/auth/sign-in/email')).status).toBe(403)
+    await expectAmbiguous(port, path)
+  })
+
+  it('#312 : liens des courriels, page de téléchargement et découverte OAuth servis à leur chemin', async () => {
+    const port = await start({}, { enabled: true, allowedCidrs: async () => null }, undefined, undefined, undefined, async () => false)
+    const token = 'aZ09bY18cX27dW36eV45fU54'
+    const key = invitationKey('secret-de-test', 'invitation-1')
+    for (const path of [
+      // Réinitialisation : lien du courriel (Better Auth), puis page de la console.
+      `/api/auth/reset-password/${token}?callbackURL=%2Freset-password`,
+      `/api/auth/reset-password/${token}?callbackURL=https%3A%2F%2Fconsole.example%2Freset-password%3Flang%3Dfr%23haut`,
+      `/reset-password?token=${token}`,
+      '/reset-password?error=INVALID_TOKEN',
+      // Invitation : lien du courriel, lecture par la page, retour après connexion.
+      `/invitation/invitation-1?k=${key}`,
+      `/api/console/invitations/invitation-1?k=${key}`,
+      `/login?redirect=%2Finvitation%2Finvitation-1%3Fk%3D${key}`,
+      `/d/${SLUG}`,
+      `/d/${SLUG}?lang=en`,
+      '/.well-known/oauth-protected-resource/mcp',
+      '/.well-known/oauth-authorization-server/api/auth',
+      '/.well-known/openid-configuration',
+      '/machines/poste%20d%27accueil%20%C3%A9tage?q=C%3A%5CWindows',
+    ]) {
+      const res = await get(port, {}, path)
+      expect(res.status, path).toBe(200)
+      expect(JSON.parse(res.body).routed, path).toBe(path.split('?')[0])
+    }
+    expect(rejected).toEqual([])
+  })
+
+  it('#312 : isAmbiguousRequestPath ne refuse que les chemins dont la lecture diverge', () => {
+    for (const [raw, decoded] of [
+      ['/api/auth/get-session', '/api/auth/get-session'],
+      ['/api/auth/get-session?x=%3F&y=%23&z=%5C', '/api/auth/get-session?x=?&y=#&z=\\'],
+      ['/%64/abc', '/d/abc'],
+      ['//d/abc', '//d/abc'],
+      ['/d/abc/../../login', '/d/abc/../../login'],
+      ['/d/%2e%2e/login', '/d/../login'],
+      ['/fonts/..%2flogin', '/fonts/..%2flogin'],
+      ['/a%20b', '/a b'],
+    ] as const) {
+      expect(isAmbiguousRequestPath(raw, decoded), raw).toBe(false)
+    }
+    expect(isAmbiguousRequestPath('/a%2523b', '/a%23b')).toBe(true)
+    // Chemin examiné différent du chemin servi, quelle qu'en soit la cause : refusé.
+    expect(isAmbiguousRequestPath('/api/auth/organization/list-members', '/api/auth/get-session')).toBe(true)
+    expect(isAmbiguousRequestPath('/api/auth/get-session#/../x', '/api/auth/get-session#/../x')).toBe(true)
+  })
+
   it('S14 : requête de 127.0.0.1 (non listée) avec X-Forwarded-For forgé vers une IP listée → 403', async () => {
     const port = await start({ RMM_CONSOLE_ALLOWED_CIDRS: '10.0.0.0/8' })
     const res = await get(port, { 'x-forwarded-for': '10.1.2.3' })
@@ -298,7 +416,7 @@ describe('middleware HTTP (h3)', () => {
     const port = await start({})
     const res = await get(port, { [CLIENT_IP_HEADER]: '10.1.2.3', 'x-forwarded-for': '10.1.2.3' })
     expect(res.status).toBe(200)
-    expect(JSON.parse(res.body)).toEqual({ ok: true, clientIp: '127.0.0.1' })
+    expect(JSON.parse(res.body)).toMatchObject({ ok: true, clientIp: '127.0.0.1' })
   })
 
   it('contrôle positif : la même requête passe par un proxy déclaré de confiance', async () => {
