@@ -1,0 +1,6 @@
+Source : https://raw.githubusercontent.com/medulla-tech/medulla/master/COPYRIGHT.txt
+Relevé : 28/12/2026
+SHA-256 de l'original : fb554da875502f1102d14b9c1b4650ce026c188bae5a1614e969a8568166a6e1
+Passages cités (original complet conservé hors du dépôt) :
+
+either version 2 of the License, or (at your option) any later version.

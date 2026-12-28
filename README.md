@@ -34,6 +34,15 @@
   <img src="docs/readme/console-appareils-1280-clair.webp" alt="Liste des appareils d'une organisation, avec leur groupe, leur système et leur état" width="860">
 </p>
 
+## In English
+
+PALMI is a self-hosted, open source RMM for MSPs and IT teams ([overview](README.en.md)), licensed under [AGPL-3.0](LICENSE).
+It keeps [one organization per client](https://palmi-project.org/en/msp/), lists and installs [Windows updates when you ask](https://palmi-project.org/en/features/windows-updates/) (no patching for other systems),
+and offers [remote desktop](https://palmi-project.org/en/features/remote-desktop/) on Windows, Linux, macOS and Android (attended).
+[MCP access](docs/console/mcp.md) is disabled by default and script proposals need human approval.
+Limits: pre-1.0, [no monitoring, no alerting, no ticketing, no backup](https://palmi-project.org/en/open-source/).
+Read [Which open source RMM should you choose?](https://palmi-project.org/en/compare/open-source-rmm/) and the [installation guide](https://palmi-project.org/en/docs/installation/).
+
 ## Ce que fait PALMI
 
 - **Prise en main à distance** : bureau distant avec traversée NAT, aucun port entrant chez le client.

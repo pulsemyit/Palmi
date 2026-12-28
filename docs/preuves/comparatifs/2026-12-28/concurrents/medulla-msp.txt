@@ -1,0 +1,6 @@
+Source : https://medulla-tech.io/industrie/services-it-esn-msp/
+Relevé : 28/12/2026
+SHA-256 de l'original : 9d714bed550a48aee2d0cdc7e7bcc9ed6342e96750a4ca31af7012f93ce406ad
+Passages cités (original complet conservé hors du dépôt) :
+
+avec cloisonnement strict des données

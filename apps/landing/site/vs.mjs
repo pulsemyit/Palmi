@@ -13,6 +13,7 @@ import { VS_EN } from './vs-en.mjs'
 import { VS_FR } from './vs-fr.mjs'
 import { COMMUN_EN, LIBRES_EN } from './vs-libres-en.mjs'
 import { COMMUN_FR, LIBRES_FR } from './vs-libres-fr.mjs'
+import { GUIDE_EN, GUIDE_FR, GUIDE_KEY } from './vs-guide.mjs'
 import { readFileSync } from 'node:fs'
 import { BESOINS, LIENS_GEO } from './vs-geo.mjs'
 import { details, sectionGrille, TEXTES_GRILLE } from './vs-grille.mjs'
@@ -36,6 +37,15 @@ const DOCS = { fr: DOCS_FR, en: DOCS_EN }
 const DATA = { fr: VS_FR, en: VS_EN }
 const LIBRES = { fr: LIBRES_FR, en: LIBRES_EN }
 const COMMUN = { fr: COMMUN_FR, en: COMMUN_EN }
+const GUIDE = { fr: GUIDE_FR, en: GUIDE_EN }
+
+/** Chemins de l'index, du guide et des comparatifs, pour les liens `@clé` de `riche`. */
+function pagesVs (lang) {
+  return Object.fromEntries([
+    ['comparatifs', ''], [GUIDE_KEY, `${GUIDE[lang].slug}/`],
+    ...DATA[lang].map((p) => [p.key, `${p.slug}/`]), ...LIBRES[lang].map((p) => [p.key, `${p.key}/`])
+  ].map(([key, fin]) => [key, { path: `${BASE[lang]}${fin}` }]))
+}
 
 const TEXTES_VS = {
   fr: {
@@ -109,7 +119,7 @@ export function inline (text) {
  * transformerait sinon les adresses des liens.
  */
 export function riche (text, lang) {
-  const pages = { ...SOURCES[lang], ...DOCS[lang] }
+  const pages = { ...SOURCES[lang], ...DOCS[lang], ...pagesVs(lang) }
   const mis = []
   const garder = (html) => `\u0000${mis.push(html) - 1}\u0000`
   const brut = text
@@ -247,6 +257,35 @@ function contenuLibre (p, lang) {
 }
 
 /**
+ * Guide de choix (#424) : réponse courte, tableau « Projets et licences » sans classement, Tactical RMM à part,
+ * questions fréquentes, liens. Mention de l'éditeur en tête, aucun tarif PALMI Cloud.
+ */
+function guide (lang) {
+  const g = GUIDE[lang]
+  const texte = (s) => riche(s, lang)
+  return {
+    path: `${BASE[lang]}${g.slug}/`,
+    crumb: g.crumb,
+    title: g.title,
+    description: g.description,
+    kick: g.kick,
+    h1: g.h1,
+    tete: esc(g.mention),
+    sansPrix: true,
+    lede: texte(g.reponse),
+    resume: g.resume,
+    sansSous: true,
+    body: [{
+      title: g.tableau.titre,
+      id: 'projets',
+      body: `<p class="sub">${texte(g.tableau.intro)}</p>\n${table(g.tableau.head, g.tableau.rows, g.tableau.titre, { texte, classe: ' guide' })}\n<div class="prose">\n<p>${texte(g.tactical)}</p>\n</div>`
+    }],
+    faq: [{ titre: g.faqTitre, questions: g.faq.map((q) => ({ q: q.q, a: `<p>${texte(q.a)}</p>` })) }],
+    note: texte(g.liens)
+  }
+}
+
+/**
  * Index : une entrée par besoin (la question d'ouverture de la page qui y répond), puis une carte par comparatif
  * (titre « PALMI vs X », texte = meta description validée). Pas de page quasi identique par besoin.
  */
@@ -267,6 +306,7 @@ function index (lang) {
     lede: t.lede,
     resume: t.description,
     body: [
+      { title: GUIDE[lang].h1, id: 'guide', body: `<p class="sub">${riche(`[${GUIDE[lang].carte}](@${GUIDE_KEY})`, lang)}</p>` },
       { title: t.besoinsTitre, id: 'besoins', body: liste },
       { title: t.sectionTitre, body: cards(items, lang) }
     ]
@@ -277,6 +317,7 @@ function index (lang) {
 export function contenuVs (lang) {
   return {
     comparatifs: index(lang),
+    [GUIDE_KEY]: guide(lang),
     ...Object.fromEntries(DATA[lang].map((p) => [p.key, contenu(p, lang)])),
     ...Object.fromEntries(LIBRES[lang].map((p) => [p.key, contenuLibre(p, lang)]))
   }

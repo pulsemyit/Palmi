@@ -2110,6 +2110,10 @@ URL: {{SITE_URL}}/comparatifs/
 
 Huit comparatifs entre PALMI et Tactical RMM, TeamViewer, MeshCentral, RustDesk, NinjaOne, Medulla, NetLock RMM et Breeze. Chaque page cite ses sources et la date de leur vérification.
 
+## Quel RMM open source choisir ?
+
+Lire le guide : projets, licences et limites, sans classement
+
 ## Quel est votre besoin ?
 
 - PALMI est-il une alternative libre à RustDesk qui ajoute l'inventaire à la prise en main ?PALMI vs RustDesk
@@ -2137,6 +2141,77 @@ Huit comparatifs entre PALMI et Tactical RMM, TeamViewer, MeshCentral, RustDesk,
 - PALMI vs NetLock RMM : Supervision, correctifs, prise en main, code publié, hébergement : ce que documentent PALMI et NetLock RMM, avec sources datées et limites des deux.
 
 - PALMI vs Breeze : Supervision, sauvegarde, tickets, assistant IA, hébergement : ce que documentent PALMI et Breeze, avec sources datées et limites des deux.
+
+---
+
+# Quel RMM open source choisir ?
+URL: {{SITE_URL}}/comparatifs/rmm-open-source/
+
+Guide rédigé par Pulse myIT, éditeur de PALMI. Sources consultées le 28/12/2026. Nous n'avons pas testé les autres outils. Leur mention n'implique aucun partenariat.
+
+Huit projets open source à examiner : Breeze, Medulla, MeshCentral, NetLock RMM, OpenRMM, OpenUEM, PALMI et RMMZit. Pour prendre la main, regardez MeshCentral. Pour l'inventaire, les correctifs Windows et le bureau à distance par client, essayez PALMI, en version 0.x, sans supervision ni alertes. Si la supervision compte, examinez Breeze, Medulla, NetLock RMM, OpenRMM ou RMMZit. Le tableau précise les licences : certains ont du code non publié ou sous licence commerciale. Testez avant de décider.
+
+## Projets et licences
+
+Ordre alphabétique, sans classement. Le tableau dit ce que chaque projet documente, pas ce que nous avons constaté en l'utilisant.
+
+- Breeze : Cœur AGPL-3.0 ; extensions ee/ sous licence commerciale : RMM et tickets ; une organisation par client ; bureau à distance, correctifs ; serveur MCP : Les extensions ee/ demandent un accord commercial en production : Dépôt : « require a commercial agreement for production use » ; LICENSE ; ee/LICENSE ; PALMI et Breeze
+
+- Medulla : Licence GPL, version à vérifier : le dépôt contient les textes des versions 2 et 3 : RMM français : mises à jour Windows et Linux, prise en main, supervision, gestion des mobiles Android : Les fichiers de licence ne citent pas une seule version de la GPL : Dépôt : « Monitoring with probes (Reflex) » ; LICENCE.txt ; COPYING.GPLv3 ; COPYRIGHT.txt : « or (at your option) any later version » ; PALMI et Medulla
+
+- MeshCentral : Apache-2.0 : Bureau à distance, terminal et fichiers dans le navigateur : Gestion des correctifs Windows : non vérifié : Dépôt : « web-based remote desktop, terminal and file management » ; PALMI et MeshCentral
+
+- NetLock RMM : Cœur sous AGPL : Prise en main Windows et Linux ; correctifs Windows, Linux, macOS et Docker ; plusieurs clients : Le code de certaines fonctions n'est pas publié ; édition Community limitée à 25 appareils : Dépôt : « not every feature's source is published » ; tarifs : « Up to 25 devices » ; PALMI et NetLock RMM
+
+- OpenRMM : AGPL-3.0 : Agent Go pour Windows, Linux et macOS ; correctifs, supervision et alertes ; serveur MCP avec validation humaine : Versions 0.x (v0.15.1 à la date de consultation) : Dépôt : « inventory of missing OS updates on Windows, Linux and macOS » ; versions
+
+- OpenUEM : Apache-2.0 : Gestion de postes : inventaire, assistance VNC, paquets Winget ; plusieurs organisations : Se présente comme un gestionnaire unifié de postes (UEM) ; correctifs Windows : non vérifié : Dépôt : « Start a VNC remote assistance session » ; documentation : « unified endpoint manager »
+
+- PALMI : AGPL-3.0-only pour l'agent, le serveur et la console : Windows, Linux, macOS, Android : inventaire, bureau à distance, scripts, correctifs Windows ; une organisation par client ; serveur MCP : Version 0.x ; ni supervision, ni alertes, ni tickets, ni sauvegarde ; correctifs Windows seulement : Licence ; correctifs Windows ; code
+
+- RMMZit : AGPL-3.0 : Windows et Linux : supervision, alertes, correctifs Windows et paquets Linux, bureau à distance : Pas d'agent macOS ; première version en octobre 2026 : Dépôt : « agents exist for Windows and Linux only » ; « the first release was in October 2026 »
+
+Et Tactical RMM ? Il est souvent cité, mais sa licence dit « The Tactical RMM License is not an open-source software license. » Il n'est donc pas dans le tableau. Elle permet de l'utiliser pour gérer les réseaux de ses clients et restreint d'autres usages commerciaux : lisez la licence et le comparatif PALMI et Tactical RMM.
+
+## Questions fréquentes
+
+### Quels projets moins connus examiner ?
+
+OpenRMM (AGPL-3.0, versions 0.x), OpenUEM (Apache-2.0, gestion de postes) et RMMZit (AGPL-3.0, Windows et Linux), en plus de Breeze, NetLock RMM, Medulla et PALMI. Pour chacun, vérifiez la licence de l'agent et du serveur, le code publié et les fonctions de l'édition que vous hébergerez.
+
+### Quel RMM auto-hébergé pour gérer plusieurs clients ?
+
+PALMI gère une organisation cloisonnée par client, avec quatre rôles et un journal d'audit par organisation. D'autres projets du tableau documentent aussi plusieurs clients : Breeze, Medulla, NetLock RMM, OpenRMM, OpenUEM et RMMZit. Testez le cloisonnement avec deux clients fictifs et un technicien affecté à un seul.
+
+### Quelle alternative libre à Tactical RMM ?
+
+Cela dépend de vos usages. Tactical RMM documente des contrôles automatiques avec alertes ; PALMI n'a ni supervision ni alertes. Si vous en avez besoin, regardez Breeze, Medulla, NetLock RMM, OpenRMM ou RMMZit. Pour l'inventaire, les correctifs Windows, les scripts et le bureau à distance, vous pouvez essayer PALMI. Faites la liste de vos scripts avant de changer.
+
+### Peut-on garder MeshCentral et ajouter les correctifs Windows ?
+
+Oui, à évaluer séparément, avec un second agent. PALMI liste les correctifs Windows en attente et les installe quand vous le demandez. Nous n'avons pas testé la cohabitation des deux agents : commencez sur un poste de test. PALMI ne redémarre pas le poste. Cette fonction concerne uniquement Windows.
+
+### Quel RMM publie son agent et son serveur sous licence libre ?
+
+PALMI publie son agent, son serveur et sa console sous AGPL-3.0-only. Il n'est pas le seul : OpenRMM et RMMZit sont aussi sous AGPL-3.0, et d'autres projets du tableau sous Apache-2.0 ou GPL. Chez Breeze, des extensions relèvent d'une licence commerciale ; chez NetLock RMM, une partie du code n'est pas publiée.
+
+### Existe-t-il un RMM open source français ?
+
+Oui. Medulla et PALMI sont tous deux édités en France : Medulla par NATSU, à Paris, PALMI par Pulse myIT, à Clisson. Voir le comparatif PALMI et Medulla.
+
+### Correctifs Windows et bureau à distance dans la même console ?
+
+PALMI liste et installe les correctifs Windows et ouvre le bureau à distance depuis la même console. Breeze, Medulla, NetLock RMM, OpenRMM et RMMZit documentent aussi les deux. Les systèmes couverts diffèrent : vérifiez-les dans leurs sources.
+
+### Quel RMM propose un serveur MCP avec validation humaine ?
+
+Dans PALMI, le serveur MCP est désactivé par défaut. Un assistant autorisé lit le parc et propose un script ; une personne le valide dans la console, et la proposition expire après 15 minutes. Pour le dépannage visuel, la personne valide la session, pas chaque clic (agents IA). Breeze et OpenRMM documentent aussi un serveur MCP avec validation, chacun avec ses réglages : Breeze refuse par défaut les actions de niveau 3 par MCP, propose une validation en option et admet des exceptions ; OpenRMM permet d'approuver des scripts à l'avance, option désactivée par défaut.
+
+### Que vérifier avant d'installer un RMM ?
+
+La licence de l'agent et du serveur, le code publié en entier ou non, la signature des agents, la double authentification, la restriction par adresses IP, la sauvegarde du serveur, et un essai sur un parc pilote.
+
+Pour aller plus loin : comparatifs détaillés, installation de PALMI et licence de PALMI.
 
 ---
 
@@ -6172,6 +6247,10 @@ URL: {{SITE_URL}}/en/compare/
 
 Eight comparisons between PALMI and Tactical RMM, TeamViewer, MeshCentral, RustDesk, NinjaOne, Medulla, NetLock RMM and Breeze. Each page cites its sources and the date they were checked.
 
+## Which open source RMM should you choose?
+
+Read the guide: projects, licenses and limits, without a ranking
+
 ## What do you need?
 
 - Is PALMI an open-source RustDesk alternative that adds inventory to remote control?PALMI vs RustDesk
@@ -6199,6 +6278,77 @@ Eight comparisons between PALMI and Tactical RMM, TeamViewer, MeshCentral, RustD
 - PALMI vs NetLock RMM : Monitoring, patching, remote control, published code, hosting: what PALMI and NetLock RMM document, with dated sources and the limits of both.
 
 - PALMI vs Breeze : Monitoring, backup, tickets, AI assistant, hosting: what PALMI and Breeze document, with dated sources and the limits of both.
+
+---
+
+# Which open source RMM should you choose?
+URL: {{SITE_URL}}/en/compare/open-source-rmm/
+
+Guide written by Pulse myIT, the company behind PALMI. Sources checked on 28 December 2026. We have not tested the other tools. Mentioning them implies no partnership.
+
+Eight open source projects to look at: Breeze, Medulla, MeshCentral, NetLock RMM, OpenRMM, OpenUEM, PALMI and RMMZit. For remote control, look at MeshCentral. For inventory, Windows patching and remote desktop per client, try PALMI, still 0.x, with no monitoring or alerting. If monitoring matters, check Breeze, Medulla, NetLock RMM, OpenRMM or RMMZit. The table gives the licenses: some have unpublished code or parts under a commercial license. Test before you decide.
+
+## Projects and licenses
+
+Alphabetical order, no ranking. The table reports what each project documents, not what we observed by using it.
+
+- Breeze : AGPL-3.0 core; ee/ extensions under a commercial license : RMM and ticketing; one organization per client; remote desktop, patching; MCP server : The ee/ extensions require a commercial agreement in production : Repository: “require a commercial agreement for production use”; LICENSE; ee/LICENSE; PALMI and Breeze
+
+- Medulla : GPL license, version to check: the repository holds the texts of versions 2 and 3 : French RMM: Windows and Linux updates, remote control, monitoring, Android mobile device management : The license files do not name a single GPL version : Repository: “Monitoring with probes (Reflex)”; LICENCE.txt; COPYING.GPLv3; COPYRIGHT.txt: “or (at your option) any later version”; PALMI and Medulla
+
+- MeshCentral : Apache-2.0 : Remote desktop, terminal and files in the browser : Windows patch management: not verified : Repository: “web-based remote desktop, terminal and file management”; PALMI and MeshCentral
+
+- NetLock RMM : Core under AGPL : Remote control for Windows and Linux; patching for Windows, Linux, macOS and Docker; multiple clients : The source of some features is not published; Community edition limited to 25 devices : Repository: “not every feature's source is published”; pricing: “Up to 25 devices”; PALMI and NetLock RMM
+
+- OpenRMM : AGPL-3.0 : Go agent for Windows, Linux and macOS; patching, monitoring and alerts; MCP server with human approval : 0.x versions (v0.15.1 on the date checked) : Repository: “inventory of missing OS updates on Windows, Linux and macOS”; releases
+
+- OpenUEM : Apache-2.0 : Endpoint management: inventory, VNC assistance, Winget packages; multiple organizations : Describes itself as a unified endpoint manager (UEM); Windows patching: not verified : Repository: “Start a VNC remote assistance session”; documentation: “unified endpoint manager”
+
+- PALMI : AGPL-3.0-only for the agent, server and console : Windows, Linux, macOS, Android: inventory, remote desktop, scripts, Windows updates; one organization per client; MCP server : Version 0.x; no monitoring, no alerting, no ticketing, no backup; Windows patching only : License; Windows updates; code
+
+- RMMZit : AGPL-3.0 : Windows and Linux: monitoring, alerts, Windows updates and Linux packages, remote desktop : No macOS agent; first release in October 2026 : Repository: “agents exist for Windows and Linux only”; “the first release was in October 2026”
+
+What about Tactical RMM? It is often mentioned, but its license says “The Tactical RMM License is not an open-source software license.” So it is not in the table. The license permits using it to manage customer networks and restricts other commercial uses: read the license and the PALMI and Tactical RMM comparison.
+
+## Frequently asked questions
+
+### Which lesser-known projects are worth a look?
+
+OpenRMM (AGPL-3.0, 0.x versions), OpenUEM (Apache-2.0, endpoint management) and RMMZit (AGPL-3.0, Windows and Linux), besides Breeze, NetLock RMM, Medulla and PALMI. For each one, check the license of the agent and server, which code is published and which features ship in the edition you will host.
+
+### Which self-hosted RMM can manage several clients?
+
+PALMI keeps one isolated organization per client, with four roles and an audit log per organization. Other projects in the table also document multiple clients: Breeze, Medulla, NetLock RMM, OpenRMM, OpenUEM and RMMZit. Test isolation with two dummy clients and a technician assigned to only one.
+
+### Which open source alternative to Tactical RMM?
+
+It depends on how you use it. Tactical RMM documents automated checks with alerting; PALMI has no monitoring and no alerting. If you need them, look at Breeze, Medulla, NetLock RMM, OpenRMM or RMMZit. For inventory, Windows updates, scripts and remote desktop, you can try PALMI. List the scripts you rely on before switching.
+
+### Can you keep MeshCentral and add Windows patching?
+
+Yes, evaluated separately, with a second agent. PALMI lists pending Windows updates and installs them when you ask. We have not tested the two agents side by side: start on a test machine. PALMI does not reboot the machine. This feature covers Windows only.
+
+### Which RMM publishes its agent and server under an open source license?
+
+PALMI publishes its agent, server and console under AGPL-3.0-only. It is not the only one: OpenRMM and RMMZit are also AGPL-3.0, and other projects in the table are Apache-2.0 or GPL. In Breeze, some extensions fall under a commercial license; in NetLock RMM, part of the code is not published.
+
+### Is there a French open source RMM?
+
+Yes. Medulla and PALMI are both published by French companies: Medulla by NATSU, in Paris, PALMI by Pulse myIT, in Clisson. See the PALMI and Medulla comparison.
+
+### Windows patching and remote desktop in the same console?
+
+PALMI lists and installs Windows updates and opens the remote desktop from the same console. Breeze, Medulla, NetLock RMM, OpenRMM and RMMZit document both as well. The systems covered differ: check them in their sources.
+
+### Which RMM offers an MCP server with human approval?
+
+In PALMI, the MCP server is disabled by default. An authorized assistant reads the fleet and proposes a script; a person approves it in the console, and the proposal expires after 15 minutes. For visual troubleshooting, the person approves the session, not each click (AI agents). Breeze and OpenRMM also document an MCP server with approval, each with its own settings: Breeze refuses tier 3 actions over MCP by default, offers approval as an option and allows exceptions; OpenRMM lets scripts be approved in advance, an option that is off by default.
+
+### What should you check before installing an RMM?
+
+The license of the agent and server, whether all the code is published, agent signing, two-factor authentication, IP address restrictions, server backup, and a trial on a pilot fleet.
+
+Further reading: detailed comparisons, installing PALMI and the PALMI license.
 
 ---
 

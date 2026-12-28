@@ -1,0 +1,8 @@
+Source : https://medulla-tech.io/
+Relevé : 28/12/2026
+SHA-256 de l'original : be4bf70a67a738b5d95cc41f37862e8f2781890e4d7ad1f08429681e5efed4e3
+Passages cités (original complet conservé hors du dépôt) :
+
+licences GPL
+
+vous alerte quand une mesure franchit le seuil que vous avez fixé

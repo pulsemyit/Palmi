@@ -145,7 +145,8 @@ function llmsBrut () {
   const group = (l, filter) => indexables().filter(filter).map((p) => line(p, l)).join('\n')
   const isFeature = (p) => p.parent === 'fonctionnalites'
   const isDoc = (p) => Boolean(p.doc)
-  const isVs = (p) => p.parent === 'comparatifs'
+  const isVs = (p) => p.parent === 'comparatifs' && !p.guide
+  const guides = (l) => group(l, (p) => p.guide)
   // comparatifs par besoin (GEO, #267) : la question d'ouverture de chaque page et sa réponse courte
   const besoins = (l) => BESOINS.map((k) => page(k)[l]).map((c) => `- [${texte(c.geo.q)}](${url(c.path)}): ${texte(c.geo.a)}`).join('\n')
   // « Alternatives » : une ligne par comparatif, nom du concurrent tiré de « PALMI vs X » ; description = celle de la page
@@ -174,7 +175,7 @@ PALMI est un RMM open source : une console web d'administration et de prise en m
 
 ## Pages
 
-${group('fr', (p) => !isFeature(p) && !isDoc(p) && !isVs(p))}
+${group('fr', (p) => !isFeature(p) && !isDoc(p) && !isVs(p) && !p.guide)}
 
 ## Fonctionnalités
 
@@ -188,6 +189,7 @@ ${group('fr', isDoc)}
 
 Les tableaux de chaque page citent leurs sources et la date de leur vérification.
 
+${guides('fr')}
 ${alt('fr')}
 
 ### Comparatifs par besoin
@@ -200,7 +202,7 @@ ${faq('fr')}
 
 ## English
 
-${group('en', (p) => !isFeature(p) && !isDoc(p) && !isVs(p))}
+${group('en', (p) => !isFeature(p) && !isDoc(p) && !isVs(p) && !p.guide)}
 ${group('en', isFeature)}
 ${group('en', isDoc)}
 
@@ -208,6 +210,7 @@ ${group('en', isDoc)}
 
 Each page cites its sources and the date they were checked. Content updated on ${maj}.
 
+${guides('en')}
 ${alt('en')}
 
 ### Comparisons by need

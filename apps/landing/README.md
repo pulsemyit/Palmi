@@ -180,6 +180,13 @@ le manifeste dans `site/pages.mjs` ; on ne retouche jamais le HTML.
 - Les pages juridiques nomment encore le service « Pulse RMM » : leur texte attend le nom arrêté.
 - Pages juridiques en français seulement, liées depuis la version anglaise avec `hreflang="fr"`.
 
+## Guide de choix (issue #424)
+
+`/comparatifs/rmm-open-source/` et `/en/compare/open-source-rmm/` : texte dans `site/vs-guide.mjs`, mise en forme dans
+`site/vs.mjs`, preuves datées dans `docs/preuves/comparatifs/2026-12-28/`, essais dans `tests/guide.test.mjs`. La page est
+sous l'index des comparatifs sans être un « PALMI vs X » (`guide` dans `pages.mjs`). Une retouche d'un fait se porte dans
+les deux langues, avec son passage relevé.
+
 ## Comparatifs « PALMI vs X » (issue #212)
 
 Cinq pages par langue (`/comparatifs/palmi-vs-<x>/`, `/en/compare/palmi-vs-<x>/`) et un index (`/comparatifs/`,

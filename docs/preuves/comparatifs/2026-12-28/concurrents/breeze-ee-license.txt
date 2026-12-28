@@ -1,0 +1,8 @@
+Source : https://raw.githubusercontent.com/LanternOps/breeze/main/ee/LICENSE
+Relevé : 28/12/2026
+SHA-256 de l'original : 7e5387946437605f5dd5b39e75f9858b7cc4491eb1a2607d46c70f39d8261347
+Passages cités (original complet conservé hors du dépôt) :
+
+The Breeze Commercial License
+
+may only be used in production, if you

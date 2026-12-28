@@ -1,0 +1,10 @@
+Source : https://docs.tacticalrmm.com/license/
+Relevé : 28/12/2026
+SHA-256 de l'original : de93b6b7a71f3971122c56dd58f9897db0b6abc81d2bb1b4fc46f85e1954eace
+Passages cités (original complet conservé hors du dépôt) :
+
+The Tactical RMM License is not an open-source software license.
+
+The hosting and use of the Licensed Software to monitor and manage in-house networks/systems and/or customer networks/systems is permitted.
+
+The prior written approval of AmidaWare LLC must be obtained for all commercial use and/or for-profit service use

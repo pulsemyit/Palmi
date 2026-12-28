@@ -203,6 +203,7 @@ code{font-family:var(--mono);font-size:.9em}
 /* Comparatifs (#212) : tableau à quatre colonnes, défilant sur tablette ; au téléphone, chaque cellule porte l'étiquette de sa colonne. */
 .tbl-scroll{overflow-x:auto;max-width:100%;border-radius:14px}
 .tbl.vs{max-width:none;word-break:break-word}
+.tbl.vs.guide{margin-top:32px}
 .tbl.vs td a{overflow-wrap:anywhere}
 .vsnote{max-width:72ch;margin:16px 0 0;font-size:14px;line-height:1.55;color:var(--t3)}
 .bref+.vsnote{margin-top:12px}
@@ -215,6 +216,13 @@ code{font-family:var(--mono);font-size:.9em}
   .tbl.vs.libre thead th:nth-child(3){width:25%}
   .tbl.vs.libre thead th:nth-child(4){width:35%}
   .tbl.vs.libre tbody th{width:auto}
+  .tbl.vs.guide{table-layout:fixed;width:100%}
+  .tbl.vs.guide thead th:nth-child(1){width:13%}
+  .tbl.vs.guide thead th:nth-child(2){width:17%}
+  .tbl.vs.guide thead th:nth-child(3){width:22%}
+  .tbl.vs.guide thead th:nth-child(4){width:20%}
+  .tbl.vs.guide thead th:nth-child(5){width:28%}
+  .tbl.vs.guide tbody th{width:auto}
 }
 
 /* Comparatifs (#267) : question d'ouverture, grille de fonctionnalités (en-tête collant sous la barre de 72 px,

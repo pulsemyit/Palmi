@@ -1,0 +1,6 @@
+Source : https://netlockrmm.com/features/multi-tenancy
+Relevé : 28/12/2026
+SHA-256 de l'original : a7a0dbcf20f666fb569817e81df8af4bb872115503170083f2ada890543a1a0d
+Passages cités (original complet conservé hors du dépôt) :
+
+Manage unlimited customers from a single instance.

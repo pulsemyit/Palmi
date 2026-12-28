@@ -1,0 +1,8 @@
+Source : https://raw.githubusercontent.com/open-uem/openuem-console/main/LICENSE
+Relevé : 28/12/2026
+SHA-256 de l'original : 1def1d57f5d4f3d787017b732a9620f8aab8d5f3344c4395813e6574c58b4c79
+Passages cités (original complet conservé hors du dépôt) :
+
+Apache License
+
+Version 2.0, January 2004

@@ -111,7 +111,7 @@ test('llms.txt : date de mise à jour, section Alternatives (une ligne par compa
   assert.match(en, /\n## Alternatives and comparisons\n/)
   assert.match(fr, /\n## Questions fréquentes\n/)
   assert.match(en, /\n## Frequently asked questions\n/)
-  const vs = indexables().filter((p) => p.parent === 'comparatifs')
+  const vs = indexables().filter((p) => p.parent === 'comparatifs' && !p.guide) // le guide (#424) n'est pas une « alternative à »
   assert.equal(vs.length, 8)
   for (const p of vs) {
     const nom = p.fr.crumb.replace(/^PALMI vs /, '')

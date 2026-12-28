@@ -3,14 +3,14 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>{{SITE_URL}}/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/"/>
@@ -241,14 +241,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/open-source/</loc>
-    <lastmod>2026-12-17</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/open-source/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/open-source/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/open-source/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/open-source/</loc>
-    <lastmod>2026-12-17</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/open-source/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/open-source/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/open-source/"/>
@@ -479,17 +479,31 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/comparatifs/</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/comparatifs/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/compare/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/comparatifs/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/compare/</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/comparatifs/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/compare/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/comparatifs/"/>
+  </url>
+  <url>
+    <loc>{{SITE_URL}}/comparatifs/rmm-open-source/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/comparatifs/rmm-open-source/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/compare/open-source-rmm/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/comparatifs/rmm-open-source/"/>
+  </url>
+  <url>
+    <loc>{{SITE_URL}}/en/compare/open-source-rmm/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/comparatifs/rmm-open-source/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/compare/open-source-rmm/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/comparatifs/rmm-open-source/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/comparatifs/palmi-vs-tactical-rmm/</loc>
@@ -605,14 +619,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/plan-du-site/</loc>
-    <lastmod>2026-12-17</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/plan-du-site/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/sitemap/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/plan-du-site/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/sitemap/</loc>
-    <lastmod>2026-12-17</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/plan-du-site/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/sitemap/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/plan-du-site/"/>

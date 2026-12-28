@@ -1,0 +1,6 @@
+Source : https://github.com/openrmm-project/openrmm/releases/tag/v0.15.1
+Relevé : 28/12/2026
+SHA-256 de l'original : 33ce3f5d573378148ee8b55e54597d11f26895d1c6cbda38ba3a41fc5548cd3c
+Passages cités (original complet conservé hors du dépôt) :
+
+v0.15.1

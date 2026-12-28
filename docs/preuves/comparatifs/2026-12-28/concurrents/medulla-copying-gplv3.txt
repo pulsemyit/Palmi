@@ -1,0 +1,8 @@
+Source : https://raw.githubusercontent.com/medulla-tech/medulla/master/COPYING.GPLv3
+Relevé : 28/12/2026
+SHA-256 de l'original : 8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903
+Passages cités (original complet conservé hors du dépôt) :
+
+GNU GENERAL PUBLIC LICENSE
+
+Version 3, 29 June 2007

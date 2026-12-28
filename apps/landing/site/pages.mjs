@@ -6,6 +6,7 @@ import { EN } from './contenu-en.mjs'
 import { MAJ_DOCS, STRUCTURE_DOCS } from './docs-commun.mjs'
 import { DOCS_EN } from './docs-en.mjs'
 import { DOCS_FR } from './docs-fr.mjs'
+import { GUIDE_KEY, MAJ_GUIDE } from './vs-guide.mjs'
 import { MAJ_VS, VS, VS_KEYS } from './vs.mjs'
 
 /**
@@ -22,13 +23,17 @@ export const PUBLIE_SITE = '2026-12-11'
 
 /** Comparatifs (issue #212) : sous l'index `comparatifs`, avec les pages Tarifs (si elle existe), Hébergement et Fonctionnalités en « À lire aussi ». */
 const VOIR_VS = [...(FR.tarifs ? ['tarifs'] : []), 'hebergement', 'fonctionnalites']
+/** Comparatifs qui renvoient aussi au guide de choix (#424). */
+const GUIDE_DEPUIS = ['palmi-vs-tactical-rmm', 'palmi-vs-meshcentral']
 const COMPARATIFS = [
-  { key: 'comparatifs', parent: 'accueil', icon: 'i-check-circle', vs: true, maj: MAJ_VS },
-  ...VS_KEYS.map((key) => ({ key, parent: 'comparatifs', icon: 'i-check-circle', vs: true, maj: MAJ_VS, voir: VOIR_VS }))
+  { key: 'comparatifs', parent: 'accueil', icon: 'i-check-circle', vs: true, maj: MAJ_GUIDE },
+  // guide de choix (#424) : sous l'index, sans être un « PALMI vs X » (`guide`)
+  { key: GUIDE_KEY, parent: 'comparatifs', icon: 'i-check-circle', vs: true, guide: true, maj: MAJ_GUIDE },
+  ...VS_KEYS.map((key) => ({ key, parent: 'comparatifs', icon: 'i-check-circle', vs: true, maj: MAJ_VS, voir: GUIDE_DEPUIS.includes(key) ? [...VOIR_VS, GUIDE_KEY] : VOIR_VS }))
 ]
 
 const STRUCTURE = [
-  { key: 'accueil', home: true, maj: '2026-12-25' },
+  { key: 'accueil', home: true, maj: '2026-12-28' },
   { key: 'fonctionnalites', parent: 'accueil', icon: 'i-inventory-2', maj: '2026-12-25' },
   { key: 'inventaire', parent: 'fonctionnalites', icon: 'i-inventory-2', voisines: ['agent', 'deploiement-logiciels', 'correctifs-windows'], voir: ['msp'] },
   { key: 'agent', parent: 'fonctionnalites', icon: 'i-computer', voisines: ['inventaire', 'bureau-a-distance', 'deploiement-logiciels'], voir: ['securite'] },
@@ -45,14 +50,14 @@ const STRUCTURE = [
   { key: 'agents-ia', parent: 'fonctionnalites', icon: 'i-policy', maj: '2026-12-25', voisines: ['scripts', 'journal-d-audit', 'inventaire'], voir: ['securite', 'comparatifs'] },
   { key: 'msp', parent: 'accueil', icon: 'i-apartment', voir: ['comparatifs'] },
   { key: 'securite', parent: 'accueil', icon: 'i-vpn-key', maj: '2026-12-27' },
-  { key: 'open-source', parent: 'accueil', icon: 'i-check-circle', maj: '2026-12-17' },
+  { key: 'open-source', parent: 'accueil', icon: 'i-check-circle', maj: '2026-12-28', voir: [GUIDE_KEY] },
   { key: 'hebergement', parent: 'accueil', icon: 'i-dns', maj: '2026-12-22' },
   { key: 'tarifs', parent: 'accueil', icon: 'i-receipt-long', maj: '2026-12-22', voir: ['comparatifs'] },
   { key: 'faq', parent: 'accueil', icon: 'i-check-circle', maj: '2026-12-25' },
   // documentation d'auto-hébergement (issue #211) : docs-commun.mjs, docs-fr.mjs, docs-en.mjs
   ...STRUCTURE_DOCS,
   ...COMPARATIFS,
-  { key: 'plan', parent: 'accueil', icon: 'i-check-circle', maj: '2026-12-17' },
+  { key: 'plan', parent: 'accueil', icon: 'i-check-circle', maj: '2026-12-28' },
   { key: 'introuvable', noindex: true, final: false }
 ]
 
