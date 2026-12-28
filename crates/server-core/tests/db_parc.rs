@@ -1055,3 +1055,53 @@ async fn une_demande_d_aide_est_unique_tant_qu_elle_est_ouverte_puis_close() {
         Some(HelpCloseReason::MachineRemoved)
     );
 }
+
+/// #313 : PostgreSQL refuse U+0000 dans une colonne `text`. Un morceau qui en contient est gardé,
+/// l'octet nul remplacé par U+FFFD (3 octets), et le plafond porte sur le texte remplacé.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn issue313_un_octet_nul_ne_fait_pas_perdre_le_morceau() {
+    let db = database().await;
+    let scope = owner(&random_org());
+    let g = group(&db, &scope, "Postes").await;
+    let machine = enrolled_machine(&db, &scope, &g, "PC-NUL").await;
+    let id = machine.machine.id;
+    let job = db
+        .create_command_job(
+            &scope,
+            NewCommandJob {
+                shell: Shell::Sh,
+                context: ExecContext::System,
+                script: "cat /proc/self/cmdline".into(),
+                parameters: Vec::new(),
+                script_id: None,
+                timeout_secs: 60,
+                max_output_bytes: 10,
+                machines: vec![id],
+            },
+        )
+        .await
+        .expect("ordre")
+        .job
+        .id;
+
+    let truncated = db
+        .append_command_output(&machine.scope, job, id, OutputStream::Stdout, "a\0b")
+        .await
+        .expect("morceau avec un octet nul");
+    assert!(!truncated, "5 octets sur 10");
+    // Restent 5 octets : deux U+0000 en font 6 une fois remplacés, un seul tient.
+    let truncated = db
+        .append_command_output(&machine.scope, job, id, OutputStream::Stderr, "\0\0")
+        .await
+        .expect("morceau au plafond");
+    assert!(truncated, "le plafond porte sur le texte remplacé");
+
+    let result = db
+        .get_command_result(&scope, job, id)
+        .await
+        .expect("résultat");
+    assert_eq!(result.stdout, "a\u{fffd}b");
+    assert_eq!(result.stderr, "\u{fffd}");
+    assert!(result.output_truncated);
+}

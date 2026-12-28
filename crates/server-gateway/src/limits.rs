@@ -268,7 +268,7 @@ pub(crate) fn clean_inventory(inventory: &mut Inventory) {
 /// - chemin ou identifiant renvoyé au poste : jamais réécrit, écarté s'il est hors borne.
 ///
 /// Ne passent pas ici : la sortie des commandes (`CommandOutput`), bornée à l'écriture par le
-/// plafond `max_output_bytes` de l'exécution, et le texte d'une demande d'aide (`HelpRequest`),
+/// plafond `max_output_bytes` de l'exécution (ses octets nuls y sont remplacés), et le texte d'une demande d'aide (`HelpRequest`),
 /// validé par `clean_help_message` qui l'écarte au lieu de le couper.
 pub(crate) fn clean_message(message: &mut AgentMessage) {
     match message {

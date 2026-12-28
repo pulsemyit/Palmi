@@ -4,7 +4,8 @@
 //! - un résultat de déploiement est enregistré par la passerelle elle-même, **avant** sa diffusion :
 //!   aucun abonné (ou un abonné en retard) ne le perd ;
 //! - à la fin de la session d'un agent, ses exécutions de commandes en vol sont closes en échec ;
-//! - une session coupée (machine désactivée ou retirée) se ferme et la machine passe hors ligne.
+//! - une session coupée (machine désactivée ou retirée) se ferme et la machine passe hors ligne ;
+//! - un morceau de sortie que la base refuse marque l'exécution `output_truncated` (#313).
 
 // Crate de test : les tests peuvent `expect` (lint `expect_used` du workspace).
 #![allow(clippy::expect_used)]
@@ -15,7 +16,9 @@ use common::*;
 use futures_util::SinkExt;
 use rmm_agent::tls::WsStream;
 use rmm_protocol::codec;
-use rmm_protocol::command::{ExecContext, Shell};
+use rmm_protocol::command::{
+    CommandFinished, CommandOutput, CommandStatus, ExecContext, OutputStream, Shell,
+};
 use rmm_protocol::handshake::{AgentCapability, AgentInfo, OsFamily};
 use rmm_protocol::ids::{DeploymentId, JobId, RequestId};
 use rmm_protocol::inventory::Inventory;
@@ -33,6 +36,7 @@ use rmm_server_core::repo::machines::MachineStatus;
 use rmm_server_core::repo::packages::{NewPackage, NewPackageVersion, PackageKind};
 use rmm_server_core::store::StoredFile;
 use rmm_server_core::{AgentHub, Database, MachineId, OrgScope};
+use sqlx::Connection;
 use time::OffsetDateTime;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -899,5 +903,107 @@ async fn l_echec_d_un_paquet_ne_perime_pas_un_releve_en_cours() {
         db.pending_update_ids(&scope, machine).await.expect("ids"),
         both()
     );
+    gateway.stop().await;
+}
+
+/// #313 : un morceau dont l'écriture échoue n'est pas perdu sans trace, et la session continue.
+/// Un déclencheur fait refuser l'écriture par la base : d'abord le morceau seul, puis aussi la
+/// marque de troncature, que la fin de l'exécution doit alors porter.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_morceau_de_sortie_non_enregistre_est_signale() {
+    let db = database(5).await;
+    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL (job rust-db)");
+    let mut raw = sqlx::PgConnection::connect(&url)
+        .await
+        .expect("connexion directe");
+    let dir = tempfile::tempdir().expect("répertoire");
+    let gateway = TestGateway::start(dir.path(), None).await;
+    let scope = system(&random_org());
+    let group = group(&db, &scope).await;
+    let secret = token(&db, &scope, &group, 1, time::Duration::hours(1)).await;
+    let agent = SimAgent::new("PC-SORTIE");
+    let (mut ws, _) = agent
+        .connect(&gateway.url(), gateway.fingerprint, Some(&secret))
+        .await
+        .expect("connexion");
+    let machine = wait_online(&db, &agent).await;
+    let chunk_only = command_in_flight(&db, &scope, machine).await;
+    let chunk_and_mark = command_in_flight(&db, &scope, machine).await;
+
+    // Refus limité à ces deux exécutions : les autres tests partagent la base.
+    let refusal = format!("essai_refus_{}", chunk_only.0.simple());
+    sqlx::raw_sql(&format!(
+        "CREATE FUNCTION rmm.{refusal}() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN RAISE EXCEPTION 'écriture refusée pour l''essai'; END $$; \
+         CREATE TRIGGER {refusal} BEFORE UPDATE ON rmm.command_results FOR EACH ROW \
+         WHEN ((NEW.job_id = '{}' AND NEW.stdout LIKE '%REFUS%') \
+               OR (NEW.job_id = '{}' AND NEW.status = OLD.status)) \
+         EXECUTE FUNCTION rmm.{refusal}();",
+        chunk_only.0, chunk_and_mark.0
+    ))
+    .execute(&mut raw)
+    .await
+    .expect("déclencheur");
+
+    for job_id in [chunk_only, chunk_and_mark] {
+        for (seq, data) in (0..).zip(["avant ", "REFUS ", "après"]) {
+            send_message(
+                &mut ws,
+                &AgentMessage::CommandOutput(CommandOutput {
+                    job_id,
+                    seq,
+                    stream: OutputStream::Stdout,
+                    data: data.into(),
+                }),
+            )
+            .await;
+        }
+        send_message(
+            &mut ws,
+            &AgentMessage::CommandFinished(CommandFinished {
+                job_id,
+                status: CommandStatus::Completed { exit_code: 0 },
+                context: ExecContext::System,
+                started_at: OffsetDateTime::now_utc(),
+                duration_ms: 5,
+                output_truncated: false,
+            }),
+        )
+        .await;
+    }
+    // La seconde exécution finit après la première : la session a tout traité.
+    let (db_ref, scope_ref) = (&db, &scope);
+    eventually("fin des exécutions enregistrée", move || async move {
+        db_ref
+            .get_command_result(scope_ref, chunk_and_mark, machine)
+            .await
+            .expect("résultat")
+            .status
+            == ResultStatus::Completed
+    })
+    .await;
+
+    for (job, stored) in [(chunk_only, "avant après"), (chunk_and_mark, "")] {
+        let result = db
+            .get_command_result(&scope, job, machine)
+            .await
+            .expect("résultat");
+        assert_eq!(result.status, ResultStatus::Completed);
+        assert!(
+            result.output_truncated,
+            "morceau perdu sans marque : {stored:?}"
+        );
+        assert_eq!(result.stdout, stored);
+    }
+    assert_eq!(
+        machine_of(&db, agent.agent_id()).await.status,
+        MachineStatus::Online
+    );
+
+    sqlx::raw_sql(&format!("DROP FUNCTION rmm.{refusal}() CASCADE;"))
+        .execute(&mut raw)
+        .await
+        .expect("retrait du déclencheur");
     gateway.stop().await;
 }

@@ -40,6 +40,8 @@ zeroize = "1"
 # Le vrai agent, pour les tests de bout en bout (plateforme Linux).
 rmm-agent = { path = "../agent" }
 hex = "0.4"
+# Essais seulement : faire refuser une écriture par la base.
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres"] }
 tempfile = "3"
 time = "0.3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }

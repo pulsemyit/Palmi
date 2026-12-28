@@ -819,7 +819,8 @@ impl Database {
     }
 
     /// Ajoute un morceau de sortie, dans la limite du plafond de l'ordre. Rend `true` si le morceau
-    /// a été tronqué (ou jeté) : la sortie conservée est marquée tronquée.
+    /// a été tronqué (ou jeté) : la sortie conservée est marquée tronquée. Un octet nul, que
+    /// PostgreSQL refuse dans un `text`, est gardé sous la forme de U+FFFD (#313).
     pub async fn append_command_output(
         &self,
         scope: &OrgScope,
@@ -846,7 +847,9 @@ impl Database {
         .await?;
         let (stored, cap) = current.ok_or(Error::NotFound)?;
         let remaining = usize::try_from(cap.saturating_sub(stored).max(0)).unwrap_or(0);
-        let kept = prefix_within(data, remaining);
+        // Avant le plafond : U+FFFD pèse 3 octets là où U+0000 en pesait un.
+        let data = data.replace('\0', "\u{fffd}");
+        let kept = prefix_within(&data, remaining);
         let truncated = kept.len() < data.len();
         let column = match stream {
             OutputStream::Stdout => "stdout",
@@ -866,6 +869,30 @@ impl Database {
         .await?;
         tx.commit().await?;
         Ok(truncated)
+    }
+
+    /// Un morceau de sortie reçu n'a pas pu être ajouté : la sortie conservée est incomplète.
+    pub async fn mark_command_output_truncated(
+        &self,
+        scope: &OrgScope,
+        job: JobId,
+        machine: MachineId,
+    ) -> Result<()> {
+        let done = sqlx::query(&format!(
+            "UPDATE rmm.command_results r SET output_truncated = true \
+             WHERE r.organization_id = $1 AND r.job_id = $2 AND r.machine_id = $3 AND {guard}",
+            guard = agent_guard(4)
+        ))
+        .bind(scope.org_id().as_str())
+        .bind(job.0)
+        .bind(machine.0)
+        .bind(agent_key(scope))
+        .execute(self.pool())
+        .await?;
+        if done.rows_affected() == 0 {
+            return Err(Error::NotFound);
+        }
+        Ok(())
     }
 
     /// Fin d'exécution rapportée par l'agent.

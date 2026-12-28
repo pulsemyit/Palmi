@@ -46,7 +46,7 @@
 //! fois la session inscrite, avant l'envoi de l'acceptation. Une désactivation ou un retrait
 //! survenu pendant la poignée de main est donc vu ici, ou bien coupe la session déjà inscrite.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -56,7 +56,7 @@ use futures_util::{SinkExt, StreamExt};
 use rmm_protocol::codec;
 use rmm_protocol::handshake::{AgentCapability, AgentInfo, OsFamily, RejectReason, ServerAuth};
 use rmm_protocol::help::clean_help_message;
-use rmm_protocol::ids::{AgentId, DeploymentId, RequestId};
+use rmm_protocol::ids::{AgentId, DeploymentId, JobId, RequestId};
 use rmm_protocol::messages::{AgentMessage, Correlation, ServerMessage};
 use rmm_protocol::package::{InstallUpdatesResult, WindowsUpdate};
 use rmm_protocol::update::UpdateState;
@@ -319,6 +319,9 @@ struct Session<'a> {
     /// à chaque fin d'installation de correctifs : leur résultat ne la verrait pas. Celle que la
     /// session n'a pas envoyée se lit en base ([`Session::recorded_scan`]).
     scans: Mutex<HashMap<RequestId, OffsetDateTime>>,
+    /// Exécutions dont un morceau de sortie est perdu et que la base n'a pas pu marquer (#313) : la
+    /// marque repart avec leur fin, si cette session la reçoit.
+    unmarked_outputs: Mutex<HashSet<JobId>>,
 }
 
 /// Relit l'état de la machine une fois la session inscrite (#17) : rend le refus à envoyer si
@@ -382,6 +385,7 @@ where
         owed_inventory: Mutex::new(budget.expected_inventory()),
         budget,
         scans: Mutex::new(HashMap::new()),
+        unmarked_outputs: Mutex::new(HashSet::new()),
     };
     let registration = ctx
         .hub
@@ -973,15 +977,25 @@ impl Session<'_> {
                         &output.data,
                     )
                     .await;
-                if let Ok(true) = result {
-                    tracing::debug!(job_id = %output.job_id, "sortie de commande tronquée au plafond");
+                match &result {
+                    Ok(true) => {
+                        tracing::debug!(job_id = %output.job_id, "sortie de commande tronquée au plafond");
+                    }
+                    // Exécution inconnue ou d'une autre machine : rien à marquer.
+                    Ok(false) | Err(rmm_server_core::Error::NotFound) => {}
+                    Err(_) => self.mark_output_lost(output.job_id).await,
                 }
                 ("sortie de commande", result.map(|_| ()))
             }
-            AgentMessage::CommandFinished(finished) => (
-                "fin de commande",
-                db.finish_command(&self.scope, self.machine, finished).await,
-            ),
+            AgentMessage::CommandFinished(finished) => {
+                let mut finished = finished.clone();
+                finished.output_truncated |= self.unmarked_outputs().remove(&finished.job_id);
+                (
+                    "fin de commande",
+                    db.finish_command(&self.scope, self.machine, &finished)
+                        .await,
+                )
+            }
             AgentMessage::ChannelRefused { session_id, reason } => {
                 tracing::info!(agent_id = %self.agent, %session_id, ?reason, "canal refusé par l'agent");
                 // Audité seulement pour une session du relais ouverte pour cette machine.
@@ -1117,6 +1131,26 @@ impl Session<'_> {
         if let Err(error) = result {
             tracing::warn!(agent_id = %self.agent, what, %error, "message d'agent non enregistré");
         }
+    }
+
+    /// Un morceau de sortie n'a pas été écrit (#313) : l'exécution est marquée tronquée, ou le
+    /// sera à sa fin si la marque échoue aussi. La session continue.
+    async fn mark_output_lost(&self, job: JobId) {
+        if let Err(error) = self
+            .ctx
+            .db
+            .mark_command_output_truncated(&self.scope, job, self.machine)
+            .await
+        {
+            tracing::warn!(agent_id = %self.agent, job_id = %job, %error, "sortie incomplète non marquée");
+            self.unmarked_outputs().insert(job);
+        }
+    }
+
+    fn unmarked_outputs(&self) -> MutexGuard<'_, HashSet<JobId>> {
+        self.unmarked_outputs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Enregistre un message de déploiement (étape, résultat, refus) avec la garde de l'agent.
