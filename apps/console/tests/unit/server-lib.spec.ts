@@ -190,6 +190,12 @@ describe("description des actions d'audit (S8)", () => {
     expect(describeAuthAction('/organization/remove-member', { memberIdOrEmail: 'm2' }, undefined)?.action).toBe('member.remove')
     expect(describeAuthAction('/organization/create', { name: 'A', slug: 'a' }, { id: 'o9' })).toMatchObject({ action: 'organization.create', organizationId: 'o9' })
   })
+  it('organisation modifiée : noms des champs, jamais leur valeur ni une clé inconnue (#309)', () => {
+    const fields = (data: unknown) => describeAuthAction('/organization/update', { organizationId: 'o1', data } as Record<string, unknown>, undefined)?.details
+    expect(fields({ slug: 'x'.repeat(5000), name: 'A' })).toEqual({ fields: 'name,slug' })
+    expect(fields({ ['k'.repeat(5000)]: 1, autre: 2, logo: 'l' })).toEqual({ fields: 'logo,other' })
+    expect(fields('texte')).toEqual({ fields: null })
+  })
   it('chemins non sensibles ignorés', () => {
     expect(describeAuthAction('/get-session', undefined, {})).toBeNull()
     expect(describeAuthAction('/organization/list', undefined, [])).toBeNull()

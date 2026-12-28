@@ -12,6 +12,8 @@ export default defineVitestConfig({
       },
     },
     testTimeout: 30000,
+    // Démarrage de l'application Nuxt par @nuxt/test-utils (`beforeAll`) : plus de 10 s sur un runner chargé.
+    hookTimeout: 60_000,
     // Doublure de la route des icônes (voir le fichier) : pas de journal différé après le dernier test.
     setupFiles: ['tests/component/setup.ts'],
   },

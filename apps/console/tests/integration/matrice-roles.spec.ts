@@ -171,6 +171,24 @@ describe.each(ORG_ROLES)('organisation et membres : %s', (role) => {
     expect(rows.rowCount).toBe(manager ? 1 : 0)
   })
 
+  // Contrôle fait par Better Auth, figé ici : la console n'y ajoute rien (issue #292).
+  it('lire les invitations en attente', async () => {
+    const { client } = actor(role)
+    const invitationId = await newInvitation()
+    const list = await client.get('/organization/list-invitations')
+    const full = await client.get('/organization/get-full-organization')
+    expect(full.status).toBe(200)
+    expect(full.json.id).toBe(org)
+    if (manager) {
+      expect(list.status).toBe(200)
+      expect(list.json.map((i: { id: string }) => i.id)).toContain(invitationId)
+      expect(full.json.invitations.map((i: { id: string }) => i.id)).toContain(invitationId)
+    } else {
+      expect(list.status).toBe(403)
+      expect(full.json.invitations).toEqual([])
+    }
+  })
+
   it('annuler une invitation', async () => {
     const { client, id } = actor(role)
     const invitationId = await newInvitation()

@@ -53,6 +53,16 @@ function field(obj: unknown, key: string): unknown {
   return obj && typeof obj === 'object' ? (obj as Record<string, unknown>)[key] : undefined
 }
 
+/** Champs d'une organisation nommés au journal ; toute autre clé envoyée y est « other ». */
+const ORGANIZATION_FIELDS: ReadonlySet<string> = new Set(['name', 'slug', 'logo', 'metadata'])
+
+/** Noms des champs que la requête modifie, jamais leur valeur : un refus peut porter un contenu sans borne. */
+function organizationFields(data: unknown): string | null {
+  if (!data || typeof data !== 'object') return null
+  const names = Object.keys(data).map((key) => (ORGANIZATION_FIELDS.has(key) ? key : 'other'))
+  return names.length > 0 ? [...new Set(names)].sort().join(',') : null
+}
+
 export interface AuditDescription {
   action: string
   targetType: string
@@ -71,7 +81,7 @@ export function describeAuthAction(path: string, body: Body, returned: unknown):
     case '/organization/create':
       return { action: 'organization.create', targetType: 'organization', targetId: str(field(returned, 'id')), organizationId: str(field(returned, 'id')), details: { name: str(field(body, 'name')), slug: str(field(body, 'slug')) } }
     case '/organization/update':
-      return { action: 'organization.update', targetType: 'organization', targetId: orgFromBody ?? str(field(returned, 'id')), organizationId: orgFromBody ?? str(field(returned, 'id')), details: {} }
+      return { action: 'organization.update', targetType: 'organization', targetId: orgFromBody ?? str(field(returned, 'id')), organizationId: orgFromBody ?? str(field(returned, 'id')), details: { fields: organizationFields(field(body, 'data')) } }
     case '/organization/delete':
       return { action: 'organization.delete', targetType: 'organization', targetId: orgFromBody, organizationId: orgFromBody, details: {} }
     case '/organization/invite-member':

@@ -39,6 +39,7 @@ import {
   listIpEntries,
   removeIpEntry,
   requireGroup,
+  refuseClosedOrganization,
   requireOrganization,
   requireRmmSchema,
   revokeEnrollmentToken,
@@ -385,6 +386,8 @@ async function dispatch(ctx: CliContext, command: string, action: string | undef
       const role = need(values, 'role', where)
       if (!isOrgRole(role)) throw new UsageError('--role : owner, admin, technician ou viewer')
       const spec = userSpec(values, where, false)
+      // Avant de créer le compte, qui resterait sinon sans organisation.
+      await refuseClosedOrganization(ctx, org)
       const user = await ensureUser(ctx, spec, 'user')
       await ensureMember(ctx, org, { id: user.id, email: spec.email }, role)
       return

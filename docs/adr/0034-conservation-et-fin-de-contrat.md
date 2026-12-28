@@ -36,7 +36,9 @@ Option 3. Les rôles de l'ADR 0031 restent inchangés.
 - **Résiliation** par l'opérateur (`console-admin org end-contract`), auditée au journal de l'instance ;
   l'organisation interne est refusée. Fermeture immédiate : la console refuse de la rendre active et ferme
   ses pages (`ORGANIZATION_CLOSED`) ; l'API Rust répond `403 organization_closed`. Annulable tant que
-  `data_purged_at` est vide.
+  `data_purged_at` est vide. Aucun membre n'entre dans une organisation résiliée (invitation acceptée, compte
+  créé depuis une invitation, `org add-member`) ; les invitations en attente sont annulées, et le restent si la
+  résiliation est annulée (#307).
 - **rmm-server** (`server-tasks/src/conservation.rs`), au démarrage puis toutes les heures : purge de
   l'historique (sept règles), puis des organisations échues, une transaction par organisation
   (`SELECT … FOR UPDATE` : deux passages simultanés n'en suppriment qu'un), puis des fichiers de paquets

@@ -204,8 +204,24 @@ export async function findContract(dataPool: Pool, organizationId: string, schem
 }
 
 /**
- * Résilie `organizationId` : fermée à ses membres dès maintenant, supprimée à `now + purgeDays`. Refusé pour
- * l'organisation interne et pour une organisation déjà résiliée. Audité au journal de l'instance.
+ * Annule les invitations en attente d'une organisation qui vient d'être résiliée ; rend leur nombre pour l'audit.
+ * Un échec n'annule pas la résiliation, déjà enregistrée et à auditer : la garde de la console refuse de toute façon
+ * d'entrer dans une organisation résiliée (`auth.ts`, `refuseClosedOrganization`).
+ */
+async function cancelPendingInvitations(authPool: Pool, organizationId: string): Promise<string> {
+  try {
+    const res = await authPool.query(`update "invitation" set "status" = 'canceled' where "organizationId" = $1 and "status" = 'pending'`, [organizationId])
+    return String(res.rowCount ?? 0)
+  } catch (error) {
+    console.error('[conservation] invitations en attente non annulées', organizationId, error)
+    return 'failed'
+  }
+}
+
+/**
+ * Résilie `organizationId` : fermée à ses membres dès maintenant, invitations en attente annulées, supprimée à
+ * `now + purgeDays`. Refusé pour l'organisation interne et pour une organisation déjà résiliée. Audité au journal
+ * de l'instance.
  */
 export async function endContract(deps: ContractDeps, input: { organizationId: string; actor: ContractActor; purgeDays: number; reason?: string; now?: Date }): Promise<OrganizationContract> {
   const schema = checkSchema(deps.schema ?? 'rmm')
@@ -221,6 +237,7 @@ export async function endContract(deps: ContractDeps, input: { organizationId: s
   )
   const contract = res.rows[0]
   if (!contract) throw new ContractError('ALREADY_ENDED', `organisation ${input.organizationId} déjà résiliée`)
+  const invitationsCanceled = await cancelPendingInvitations(deps.authPool, input.organizationId)
   await deps.audit.record({
     occurredAt: now.toISOString(),
     action: 'organization.contract_ended',
@@ -229,12 +246,15 @@ export async function endContract(deps: ContractDeps, input: { organizationId: s
     organizationId: null,
     target: { type: 'organization', id: input.organizationId },
     ip: null,
-    details: { purgeDueAt: due.toISOString(), purgeDays: String(input.purgeDays), reason: input.reason ?? null },
+    details: { purgeDueAt: due.toISOString(), purgeDays: String(input.purgeDays), reason: input.reason ?? null, invitationsCanceled },
   })
   return contract
 }
 
-/** Annule la résiliation tant que rien n'est supprimé : l'organisation rouvre. Audité au journal de l'instance. */
+/**
+ * Annule la résiliation tant que rien n'est supprimé : l'organisation rouvre, avec les membres qu'elle avait. Les
+ * invitations annulées à la résiliation le restent : à renvoyer. Audité au journal de l'instance.
+ */
 export async function cancelContractEnd(deps: ContractDeps, input: { organizationId: string; actor: ContractActor; reason?: string }): Promise<void> {
   const schema = checkSchema(deps.schema ?? 'rmm')
   const res = await deps.dataPool.query(`delete from ${schema}.organization_contracts where organization_id = $1 and data_purged_at is null`, [input.organizationId])

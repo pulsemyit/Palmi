@@ -27,6 +27,7 @@ let pool: pg.Pool
 let dataPool: pg.Pool
 let auth: Auth
 const audit = createMemoryAuditSink()
+const mailer = createMemoryMailer()
 const users: Record<string, string> = {}
 const orgs: Record<string, string> = {}
 const email = (key: string) => `${key}-${RUN}@conservation.example`
@@ -66,13 +67,14 @@ beforeAll(async () => {
   dataPool = new pg.Pool({ connectionString: url, max: 2 })
   await applyRmmMigrations(dataPool)
   const config = { baseUrl: BASE_URL, secret: randomBytes(32).toString('base64url'), jwtIssuer: BASE_URL, jwtAudience: 'rmm-server', production: false }
-  auth = createAuth({ config, pool, dataPool, mailer: createMemoryMailer(), audit: createMemoryAuditSink() })
+  auth = createAuth({ config, pool, dataPool, mailer, audit: createMemoryAuditSink() })
 
   users.owner = await ensureUser('owner')
   users.shared = await ensureUser('shared')
   users.instanceAdmin = await ensureUser('instance-admin', 'admin')
   users.payer = await ensureUser('payer')
   users.other = await ensureUser('other')
+  users.guest = await ensureUser('guest')
   const create = async (slug: string, owner: string, metadata: Record<string, unknown>) => {
     const org = await auth.api.createOrganization({ body: { name: slug, slug, userId: users[owner], metadata } })
     if (!org) throw new Error(`organisation ${slug} non créée`)
@@ -81,6 +83,8 @@ beforeAll(async () => {
   orgs.x = await create(`resiliee-${RUN}`, 'owner', { rmm: { kind: 'client' } })
   orgs.y = await create(`gardee-${RUN}`, 'other', { rmm: { kind: 'client' } })
   orgs.i = await create(`interne-c-${RUN}`, 'other', { rmm: { kind: 'internal', billing: 'free' } })
+  orgs.z = await create(`invitations-${RUN}`, 'other', { rmm: { kind: 'client' } })
+  await auth.api.addMember({ body: { userId: users.guest as string, role: 'viewer', organizationId: orgs.y as string } })
   for (const key of ['shared', 'instanceAdmin', 'payer']) await auth.api.addMember({ body: { userId: users[key] as string, role: 'admin', organizationId: orgs.x as string } })
   await auth.api.addMember({ body: { userId: users.shared as string, role: 'technician', organizationId: orgs.y as string } })
   await pool.query(`update "organization" set "stripeCustomerId" = $2 where "id" = $1`, [orgs.x, `cus_x_${RUN}`])
@@ -158,6 +162,80 @@ describe('résiliation par l’opérateur de l’instance', () => {
     expect(refused.status).toBe(403)
     expect(refused.json.code).toBe('ORGANIZATION_CLOSED')
     expect((await shared.post('/organization/set-active', { organizationId: orgs.y })).status).toBe(200)
+  })
+})
+
+describe('invitations d’une organisation résiliée (#307)', () => {
+  const statuses = async () => (await pool.query<{ status: string }>(`select "status" from "invitation" where "organizationId" = $1`, [orgs.z])).rows.map((r) => r.status)
+  const activeOf = async (userId: string) => (await pool.query<{ a: string | null }>(`select "activeOrganizationId" as a from "session" where "userId" = $1`, [userId])).rows.map((r) => r.a)
+  const members = () => count(`"member" where "organizationId" = $1`, [orgs.z])
+  let owner: Client
+
+  /** Invitation envoyée par le propriétaire de Z : identifiant et clé du lien reçu par courriel. */
+  async function invite(key: string): Promise<{ invitationId: string; invitationKey: string }> {
+    const res = await owner.post('/organization/invite-member', { email: email(key), role: 'viewer', organizationId: orgs.z })
+    expect(res.status, JSON.stringify(res.json)).toBe(200)
+    const link = mailer.sent.findLast((m) => m.to === email(key))?.text.match(/\/invitation\/([^?\s]+)\?k=([A-Za-z0-9_-]+)/)
+    return { invitationId: link?.[1] ?? '', invitationKey: link?.[2] ?? '' }
+  }
+
+  beforeAll(async () => {
+    owner = new Client(auth)
+    await owner.signIn(email('other'), PASSWORD)
+    expect((await owner.post('/organization/set-active', { organizationId: orgs.z })).status).toBe(200)
+  })
+
+  it('la résiliation annule les invitations en attente, son annulation ne les rétablit pas', async () => {
+    const { invitationId } = await invite('guest')
+    await endContract(deps(), { organizationId: orgs.z as string, actor: cli, purgeDays: 30 })
+    expect(await statuses()).toEqual(['canceled'])
+    expect(audit.entries.at(-1)).toMatchObject({ action: 'organization.contract_ended', details: { invitationsCanceled: '1' } })
+
+    await cancelContractEnd(deps(), { organizationId: orgs.z as string, actor: cli })
+    expect(await statuses()).toEqual(['canceled'])
+    const guest = new Client(auth)
+    await guest.signIn(email('guest'), PASSWORD)
+    expect((await guest.post('/organization/accept-invitation', { invitationId })).status).toBe(400)
+    expect(await members()).toBe(1)
+  })
+
+  /** Résilie Z en laissant l'invitation en attente, comme une résiliation faite avant que celle-ci ne les annule. */
+  async function endKeepingPending(invitationId: string): Promise<void> {
+    await endContract(deps(), { organizationId: orgs.z as string, actor: cli, purgeDays: 30 })
+    await pool.query(`update "invitation" set "status" = 'pending' where "id" = $1`, [invitationId])
+  }
+
+  it('invitation restée en attente : acceptation refusée, l’organisation active de la session ne change pas', async () => {
+    const { invitationId } = await invite('guest')
+    await endKeepingPending(invitationId)
+    await pool.query(`delete from "session" where "userId" = $1`, [users.guest])
+    const guest = new Client(auth)
+    await guest.signIn(email('guest'), PASSWORD)
+    expect(await activeOf(users.guest as string)).toEqual([orgs.y])
+    const accept = () => guest.post('/organization/accept-invitation', { invitationId })
+    const refused = await accept()
+    expect([refused.status, refused.json?.code]).toEqual([403, 'ORGANIZATION_CLOSED'])
+    expect(await members()).toBe(1)
+    expect(await activeOf(users.guest as string)).toEqual([orgs.y])
+
+    // Contrôle positif : l'organisation rouverte, la même requête passe.
+    await cancelContractEnd(deps(), { organizationId: orgs.z as string, actor: cli })
+    expect((await accept()).status).toBe(200)
+    expect(await members()).toBe(2)
+    expect(await activeOf(users.guest as string)).toEqual([orgs.z])
+  })
+
+  it('invitation restée en attente : aucun compte créé par l’inscription sur invitation', async () => {
+    const link = await invite('newcomer')
+    await endKeepingPending(link.invitationId)
+    const signUp = () => new Client(auth).post('/sign-up/email', { email: email('newcomer'), password: PASSWORD, name: 'Nouveau', ...link })
+    const refused = await signUp()
+    expect([refused.status, refused.json?.code]).toEqual([403, 'ORGANIZATION_CLOSED'])
+    expect(await count(`"user" where "email" = $1`, [email('newcomer')])).toBe(0)
+
+    await cancelContractEnd(deps(), { organizationId: orgs.z as string, actor: cli })
+    expect((await signUp()).status).toBe(200)
+    users.newcomer = (await pool.query<{ id: string }>(`select "id" from "user" where "email" = $1`, [email('newcomer')])).rows[0]?.id as string
   })
 })
 
