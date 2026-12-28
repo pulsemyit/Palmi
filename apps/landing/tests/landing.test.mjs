@@ -6,6 +6,8 @@ import { ordinaire } from './ordinaire.mjs'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, extname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { compareSemver } from '../../../tools/release/version.mjs'
+import { RELEASES } from '../site/telechargements.mjs'
 import { SITE_URL, contentSecurityPolicy, inlineScriptHashes, landingServer, renderPage, siteUrl } from '../serve.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -686,10 +688,15 @@ test('la maquette du terminal nomme le vrai service Windows de l’agent', () =>
   }
 })
 
+// #419 : l'ancien nom n'est admis que dans la mention ci-dessous, tant que les fichiers proposés le portent.
+const DERNIERE_VERSION_ANCIEN_NOM = '0.17.26'
+
 test('la documentation Android nomme l’application comme elle s’affiche sur le téléphone', () => {
-  for (const [strings, page] of [
-    ['values', 'documentation/ajouter-un-appareil/android/index.html'],
-    ['values-en', 'en/docs/add-a-device/android/index.html']
+  assert.ok(compareSemver(RELEASES.agents, DERNIERE_VERSION_ANCIEN_NOM) <= 0,
+    `VERSION_AGENTS dépasse ${DERNIERE_VERSION_ANCIEN_NOM} : retirer la mention « myIT Agent » de site/docs-fr.mjs et docs-en.mjs, puis de cet essai`)
+  for (const [strings, page, mention] of [
+    ['values', 'documentation/ajouter-un-appareil/android/index.html', `(« myIT Agent » jusqu’à la version ${DERNIERE_VERSION_ANCIEN_NOM})`],
+    ['values-en', 'en/docs/add-a-device/android/index.html', `(“myIT Agent” up to version ${DERNIERE_VERSION_ANCIEN_NOM})`]
   ]) {
     const app = readFileSync(join(ROOT, '../../android/res', strings, 'strings.xml'), 'utf8')
     const name = app.match(/<string name="app_name">([^<]+)<\/string>/)?.[1]
@@ -697,7 +704,10 @@ test('la documentation Android nomme l’application comme elle s’affiche sur 
     assert.ok(!app.includes('myIT Agent'), `android/res/${strings} : ancien nom`)
     const text = ordinaire(readFileSync(join(ROOT, page), 'utf8'))
     assert.ok(text.includes(name), `${page} : ${name}`)
-    assert.ok(!text.includes('myIT Agent'), `${page} : ancien nom`)
+    // Le JSON-LD HowTo répète le texte des étapes : la mention se compte dans la page visible.
+    const visible = text.replace(/<script\b[\s\S]*?<\/script>/g, '')
+    assert.equal(visible.split(mention).length - 1, 1, `${page} : ${mention}, une seule fois`)
+    assert.ok(!text.replaceAll(mention, '').includes('myIT Agent'), `${page} : ancien nom hors de la mention`)
   }
 })
 

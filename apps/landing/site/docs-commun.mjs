@@ -20,7 +20,7 @@ export const STRUCTURE_DOCS = [
   { key: 'doc-windows', parent: 'doc-appareil', icon: 'i-computer', doc: true, howto: true, suite: 'doc-masse' },
   { key: 'doc-linux', parent: 'doc-appareil', icon: 'i-terminal', doc: true, howto: true, suite: 'doc-masse' },
   { key: 'doc-macos', parent: 'doc-appareil', icon: 'i-computer', doc: true, howto: true, suite: 'doc-masse' },
-  { key: 'doc-android', parent: 'doc-appareil', icon: 'i-screen-share', doc: true, howto: true, suite: 'doc-masse' },
+  { key: 'doc-android', parent: 'doc-appareil', icon: 'i-screen-share', maj: '2026-12-27', doc: true, howto: true, suite: 'doc-masse' },
   { key: 'doc-masse', parent: 'doc', icon: 'i-rocket-launch', doc: true, howto: true, suite: 'doc-maj' },
   { key: 'doc-maj', parent: 'doc', icon: 'i-sync', doc: true, howto: true, suite: 'doc-sauvegarde' },
   { key: 'doc-sauvegarde', parent: 'doc', icon: 'i-history', doc: true, howto: true, suite: 'doc-depannage' },
