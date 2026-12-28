@@ -30,6 +30,9 @@ export function useMachineGroups() {
     }
     if (!force && loadedFor.value === org && status.value === 'success') return
     if (!force && inflight?.org === org) return inflight.promise
+    // Organisation quittée ou personne changée entre-temps : la réponse est ignorée.
+    const epoch = sessionScope.epoch
+    const left = () => activeOrganizationId.value !== org || sessionScope.epoch !== epoch
     const promise = (async () => {
       status.value = 'pending'
       try {
@@ -42,12 +45,12 @@ export function useMachineGroups() {
           all.push(...data.items)
           offset = data.next_offset ?? null
         }
-        if (activeOrganizationId.value !== org) return
+        if (left()) return
         groups.value = all.sort((a, b) => a.name.localeCompare(b.name))
         status.value = 'success'
         loadedFor.value = org
       } catch {
-        if (activeOrganizationId.value !== org) return
+        if (left()) return
         groups.value = []
         status.value = 'error'
         loadedFor.value = org

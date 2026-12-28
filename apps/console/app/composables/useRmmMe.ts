@@ -25,16 +25,19 @@ export function useRmmMe() {
     }
     if (!force && loadedFor.value === org && status.value === 'success') return
     if (!force && inflight?.org === org) return inflight.promise
+    // Organisation quittée ou personne changée entre-temps : la réponse est ignorée.
+    const epoch = sessionScope.epoch
+    const left = () => activeOrganizationId.value !== org || sessionScope.epoch !== epoch
     const promise = (async () => {
       status.value = 'pending'
       try {
         const { data, error } = await api.GET('/me')
-        if (activeOrganizationId.value !== org) return
+        if (left()) return
         me.value = error || !data ? null : data
         status.value = error || !data ? 'error' : 'success'
         loadedFor.value = org
       } catch {
-        if (activeOrganizationId.value !== org) return
+        if (left()) return
         // API injoignable (réseau, proxy) : aucune capacité, l'écran affiche son état d'erreur.
         me.value = null
         status.value = 'error'

@@ -4,7 +4,7 @@ import { mockNuxtImport, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { createError } from 'h3'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
-import { getRmmApiToken, resetRmmApiToken } from '~/composables/useRmmApi'
+import { getRmmApiToken, resetRmmApiToken, sessionScope } from '~/composables/useRmmApi'
 import AccountSetupPage from '~/pages/account-setup.vue'
 import UsersPage from '~/pages/users.vue'
 
@@ -86,7 +86,7 @@ registerEndpoint('/api/console/members/m2/actions', {
 let issuedTokens = 0
 registerEndpoint('/api/auth/token', () => {
   const iat = Math.floor(Date.now() / 1000)
-  return { token: `e30.${btoa(JSON.stringify({ iat, exp: iat + 300, n: ++issuedTokens }))}.x` }
+  return { token: `e30.${btoa(JSON.stringify({ sub: 'u1', org_id: 'org1', iat, exp: iat + 300, n: ++issuedTokens }))}.x` }
 })
 
 const PAUL = { memberId: 'm2', userId: 'u2', name: 'Paul Martin', email: 'paul@exemple.fr', role: 'technician', twoFactorEnabled: false, joinedAt: '2026-12-01T09:00:00Z', lastSignInAt: null, disabled: false, membershipDisabled: false, twoFactorRequired: false, passwordChangeRequired: false }
@@ -166,6 +166,7 @@ describe('fiche d’un membre', () => {
 
 describe('jeton d’API en mémoire à la déconnexion', () => {
   async function cachedToken() {
+    sessionScope.observe({ userId: 'u1', organizationId: 'org1' })
     resetRmmApiToken()
     const token = await getRmmApiToken()
     expect(await getRmmApiToken()).toBe(token)

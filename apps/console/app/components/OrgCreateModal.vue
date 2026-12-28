@@ -52,7 +52,6 @@ async function submit() {
     await switchOrganization(data.id)
     open.value = false
     toast.add({ title: t('org.create.done', { name: data.name }), icon: 'i-material-symbols-check-circle-outline-rounded' })
-    await refreshNuxtData()
   } finally {
     pending.value = false
   }

@@ -330,6 +330,8 @@
   "org": {
     "switch": "Switch organisation",
     "switched": "Active organisation: {name}",
+    "switchError": "Could not switch organisation. Try again.",
+    "heldBack": "The active organisation changed outside this page. Check your last action: it may not have been sent.",
     "none": "No organisation",
     "noRole": "No role",
     "fields": {
@@ -3222,6 +3224,11 @@
       "subtitle": "Proposed on {date}",
       "notFound": "This request cannot be found in the active organization: it does not exist, or it belongs to another organization.",
       "notMember": "This request belongs to an organization you are not a member of: it cannot be shown.",
+      "otherOrganization": {
+        "title": "This request belongs to the organization {name}",
+        "text": "It is not your active organization. Switching applies to all your console tabs.",
+        "action": "Switch to the organization {name}"
+      },
       "orgError": "Could not check your organizations.",
       "client": "Application",
       "clientAgent": "{name} (AI agent)",

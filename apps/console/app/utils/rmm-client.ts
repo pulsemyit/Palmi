@@ -7,6 +7,9 @@ import { inject, type InjectionKey } from 'vue'
 
 export const RMM_CLIENT_KEY: InjectionKey<RmmApiClient> = Symbol('rmm-api-client')
 
+/** Jeton de l'écran courant (`useRmmToken`), pour ce qui n'emprunte pas le client typé (relais, fichiers). */
+export const RMM_TOKEN_KEY: InjectionKey<() => Promise<string>> = Symbol('rmm-api-token')
+
 export function useRmmClient(): RmmApiClient {
   const client = inject(RMM_CLIENT_KEY, null)
   if (!client) throw new Error('client de l\'API non fourni (plugins/rmm-client.ts)')

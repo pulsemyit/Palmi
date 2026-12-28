@@ -13,7 +13,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // y répondrait 403.
   if (to.path.startsWith('/d/')) return
   const isPublic = PUBLIC_PREFIXES.some((p) => to.path === p || to.path.startsWith(p.endsWith('/') ? p : `${p}/`))
-  const { data } = await authClient.getSession()
+  const { data, error } = await authClient.getSession()
+  // Personne et organisation de la session, avant tout appel de la page à l'API (#290).
+  if (!error) await followSession(data)
   if (!data && !isPublic) {
     return navigateTo({ path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} })
   }

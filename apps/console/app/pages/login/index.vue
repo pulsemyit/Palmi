@@ -60,6 +60,8 @@ async function submit() {
       await navigateTo(search ? `/login/two-factor${search}` : { path: '/login/two-factor', query: { redirect: redirectTarget() } })
       return
     }
+    // Session neuve : le jeton d'API gardé en mémoire peut être celui de la personne précédente (#290).
+    resetRmmApiToken()
     const next = oauthRedirectUrl(data)
     await navigateTo(next ?? redirectTarget(), next ? { external: true } : undefined)
   } catch (e) {

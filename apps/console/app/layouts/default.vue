@@ -21,6 +21,8 @@ const crumbs = useBreadcrumbs()
 const { user, role, refreshRole, activeOrganization, activeOrganizationId, isInstanceAdmin, signOut } = useConsole()
 // Capacités des composants (`useCapabilities`) rechargées quand l'organisation active devient connue ou change.
 provide(ACTIVE_ORGANIZATION, activeOrganizationId)
+// Personne ou organisation changée, ici ou dans un autre onglet : la page est remontée (#290).
+const screenKey = useSessionScopeFollow()
 
 await refreshRole()
 watch(activeOrganizationId, () => refreshRole())
@@ -166,7 +168,7 @@ const version = useRuntimeConfig().public.appVersion
         </div>
       </header>
       <div class="w-full max-w-page mx-auto px-4 pt-6 pb-12 min-[960px]:px-10 min-[960px]:pt-8 min-[960px]:pb-[72px]">
-        <slot />
+        <SessionScopeBoundary :key="screenKey"><slot /></SessionScopeBoundary>
       </div>
     </main>
   </div>

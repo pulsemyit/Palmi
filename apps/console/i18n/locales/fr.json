@@ -330,6 +330,8 @@
   "org": {
     "switch": "Changer d’organisation",
     "switched": "Organisation active : {name}",
+    "switchError": "Impossible de changer d’organisation. Réessayez.",
+    "heldBack": "L’organisation active a changé hors de cette page. Vérifiez votre dernière action : elle n’a peut-être pas été envoyée.",
     "none": "Aucune organisation",
     "noRole": "Aucun rôle",
     "fields": {
@@ -3222,6 +3224,11 @@
       "subtitle": "Proposée le {date}",
       "notFound": "Cette demande est introuvable dans l’organisation active : elle n’existe pas, ou elle appartient à une autre organisation.",
       "notMember": "Cette demande appartient à une organisation dont vous n’êtes pas membre : elle ne peut pas être affichée.",
+      "otherOrganization": {
+        "title": "Cette demande appartient à l’organisation {name}",
+        "text": "Ce n’est pas votre organisation active. En changer vaut pour tous vos onglets de la console.",
+        "action": "Passer à l’organisation {name}"
+      },
       "orgError": "Impossible de vérifier vos organisations.",
       "client": "Application",
       "clientAgent": "{name} (agent IA)",

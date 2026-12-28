@@ -14,8 +14,8 @@
 //   active : une boîte demande le code TOTP (« mode sudo », la session est reconfirmée sans reconnexion),
 //   puis la validation repart. Sinon, ou en repli dans la boîte : se reconnecter (déconnexion,
 //   connexion, retour ici, `?org=` compris).
-// - `?org=` différent de l'organisation active : bascule si la personne en est membre, sinon
-//   « introuvable » expliqué. Jamais d'erreur muette.
+// - `?org=` différent de l'organisation active : rien n'est lu ni changé. Membre, la personne passe à cette
+//   organisation d'un bouton (#290) ; sinon, « introuvable » expliqué. Jamais d'erreur muette.
 // - Aucun appareil en ligne : « Valider » désactivé ; certains hors ligne : avertissement.
 // - Session de dépannage visuel (spec §10) : validée par la capacité « prise en main » ; une fois
 //   ouverte, la visionneuse existante (`DesktopView`) rejoint la MÊME session du relais que l'agent
@@ -23,7 +23,6 @@
 //   (`POST /ai-actions/{id}/stop`).
 import type { Schemas } from '@rmm/api-client'
 
-import { getRmmApiToken } from '~/composables/useRmmApi'
 import { apiBaseUrl } from '~/utils/rmm-client'
 
 import { authClient } from '~/utils/auth-client'
@@ -42,6 +41,7 @@ const RELOAD_ON = new Set(['already_decided', 'expired', 'ai_actions_disabled', 
 const { t, te, locale } = useI18n()
 const route = useRoute()
 const api = useRmmClient()
+const getToken = useRmmToken()
 const toast = useToast()
 const { user, activeOrganizationId, switchOrganization } = useConsole()
 const { can, status: meStatus } = useRmmMe()
@@ -53,19 +53,23 @@ useHead({ title: () => t('aiActions.detail.title') })
 
 const id = computed(() => String(route.params.id))
 const action = ref<AiAction | null>(null)
-const state = ref<'pending' | 'ready' | 'notFound' | 'notMember' | 'orgError' | 'error'>('pending')
+const state = ref<'pending' | 'ready' | 'notFound' | 'notMember' | 'otherOrganization' | 'orgError' | 'error'>('pending')
 const scriptName = ref<string | null>(null)
+/** Organisation du lien, proposée quand ce n'est pas l'active. */
+const linkedOrganization = ref<{ id: string; name: string } | null>(null)
+const switching = ref(false)
+const switchError = ref<string | null>(null)
 
 /**
- * Organisation de la demande (`?org=`) : si ce n'est pas l'active, bascule quand la personne en est
- * membre (le jeton de la console ne porte qu'une organisation), sinon `notMember`.
+ * Organisation de la demande (`?org=`) : si ce n'est pas l'active, la page propose d'y passer quand la
+ * personne en est membre (un lien ne change jamais l'organisation de tous ses onglets), sinon `notMember`.
  */
-async function ensureOrganization(): Promise<boolean> {
+async function inLinkedOrganization(): Promise<boolean> {
   const raw = route.query.org
   const wanted = typeof raw === 'string' && raw ? raw : null
   if (!wanted || wanted === activeOrganizationId.value) return true
   // Lien ouvert dans un nouvel onglet : la session n'est pas encore lue par la coque. L'organisation
-  // active est relue ici, pour ne pas basculer vers celle qui l'est déjà.
+  // active est relue ici, pour ne pas proposer celle qui l'est déjà.
   if (!activeOrganizationId.value) {
     const { data: session } = await authClient.getSession()
     if ((session?.session as { activeOrganizationId?: string | null } | undefined)?.activeOrganizationId === wanted) return true
@@ -80,9 +84,28 @@ async function ensureOrganization(): Promise<boolean> {
     state.value = 'notMember'
     return false
   }
-  await switchOrganization(wanted)
-  toast.add({ title: t('org.switched', { name: org.name }), icon: 'i-material-symbols-check-circle-outline-rounded' })
-  return true
+  linkedOrganization.value = { id: org.id, name: org.name }
+  state.value = 'otherOrganization'
+  return false
+}
+
+let left = false
+onBeforeUnmount(() => { left = true })
+
+/** Geste de la personne : la coque remonte ensuite la page dans l'organisation choisie. */
+async function switchToLinked() {
+  const target = linkedOrganization.value
+  if (!target || switching.value) return
+  switching.value = true
+  switchError.value = null
+  try {
+    if (!(await switchOrganization(target.id))) switchError.value = t('org.switchError')
+    else if (!left) await load()
+  } catch {
+    switchError.value = t('org.switchError')
+  } finally {
+    switching.value = false
+  }
 }
 
 async function fetchAction(): Promise<void> {
@@ -111,7 +134,7 @@ async function load() {
   state.value = 'pending'
   action.value = null
   try {
-    if (!(await ensureOrganization())) return
+    if (!(await inLinkedOrganization())) return
     await Promise.all([fetchAction(), labels.load()])
     // Relu après les `await` : TypeScript garde le `null` posé plus haut, d'où la conversion.
     const loaded = action.value as { script_id?: string | null } | null
@@ -275,7 +298,7 @@ async function refuse() {
 
 /**
  * Connexion trop ancienne pour valider : déconnexion, puis connexion avec retour sur CETTE page
- * (`?org=` compris : à la reconnexion, l'organisation active redevient la première de la personne).
+ * (`?org=` compris : si l'organisation active n'est plus celle de la demande, la page propose d'y passer).
  */
 // ---------------------------------------------------------------- « mode sudo » : code TOTP
 
@@ -348,6 +371,17 @@ const STATUS_TONE: Record<AiAction['status'], string> = {
     <div v-if="state === 'pending'" class="rmm-card px-5 py-16 text-center text-(--text-3)">{{ $t('common.loading') }}</div>
     <div v-else-if="state === 'notMember' || state === 'notFound'" role="alert" class="rmm-card px-5 py-16 text-center text-(--text-2)" :data-test="state === 'notMember' ? 'not-member' : 'not-found'">
       {{ state === 'notMember' ? $t('aiActions.detail.notMember') : $t('aiActions.detail.notFound') }}
+    </div>
+    <div v-else-if="state === 'otherOrganization' && linkedOrganization" class="rmm-card px-5 py-14 flex flex-col items-center gap-4 text-center" data-test="other-organization">
+      <div class="flex flex-col gap-1 max-w-[480px] min-w-0">
+        <h1 class="rmm-h2 break-words">{{ $t('aiActions.detail.otherOrganization.title', { name: linkedOrganization.name }) }}</h1>
+        <p class="m-0 text-(--text-2)">{{ $t('aiActions.detail.otherOrganization.text') }}</p>
+      </div>
+      <FormError :message="switchError" />
+      <!-- Nom d'organisation long : le bouton passe à la ligne au lieu de déborder au téléphone. -->
+      <button type="button" class="rmm-btn rmm-btn--primary max-w-full h-auto! min-[960px]:min-h-[38px] py-2 whitespace-normal!" :disabled="switching" data-test="switch-organization" @click="switchToLinked">
+        {{ $t('aiActions.detail.otherOrganization.action', { name: linkedOrganization.name }) }}
+      </button>
     </div>
     <ErrorState v-else-if="state === 'orgError' || state === 'error' || !action" card :title="state === 'orgError' ? $t('aiActions.detail.orgError') : $t('aiActions.loadError')" data-test="load-error" @retry="load" />
 
@@ -533,7 +567,7 @@ const STATUS_TONE: Record<AiAction['status'], string> = {
       <section v-if="isDesktop && sessionOpen && desktopMachine && can('remote_control')" class="flex flex-col gap-2.5" data-test="session-viewer">
         <span class="rmm-section-title">{{ $t('aiActions.detail.watchTitle') }}</span>
         <p class="m-0 text-ui text-(--text-2)">{{ $t('aiActions.detail.watchHint') }}</p>
-        <DesktopView :key="desktopMachine.id" :machine="desktopMachine" :api-base="apiBase" :get-token="getRmmApiToken" auto-join />
+        <DesktopView :key="desktopMachine.id" :machine="desktopMachine" :api-base="apiBase" :get-token="getToken" auto-join />
       </section>
 
       <NuxtLink :to="userDocPath('ai-actions')" class="self-start text-ui" data-test="help-link">{{ $t('aiActions.detail.help') }}</NuxtLink>

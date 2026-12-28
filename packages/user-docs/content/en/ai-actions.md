@@ -4,7 +4,7 @@ An AI agent connected to the console (Claude, ChatGPT…) can propose to run a s
 
 ## Where the request comes from
 
-The agent gives you a link to **AI agent actions**. The same request shows up in the menu, with the number of requests awaiting your approval in the active organization. If the link points to another organization you are a member of, the console switches to it and says so.
+The agent gives you a link to **AI agent actions**. The same request shows up in the menu, with the number of requests awaiting your approval in the active organization. If the link points to another organization you are a member of, the console offers to switch to it: nothing changes until you click **Switch to the organization**.
 
 Only the person the agent acts for can approve or refuse their request. Other members can see it, without deciding it. Each request is read and decided on its own page: there is no bulk approval.
 

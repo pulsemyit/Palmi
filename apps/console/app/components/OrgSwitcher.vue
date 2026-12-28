@@ -15,15 +15,17 @@ onMounted(async () => {
   }
 })
 
+// Le détail de l'organisation arrive après la session : son nom vient de la liste entre-temps.
+const activeName = computed(() => activeOrganization.value.data?.name ?? organizations.value.data?.find((o) => o.id === activeOrganizationId.value)?.name)
+
 const items = computed(() => {
   const list = (organizations.value.data ?? []).map((o) => ({
     label: o.name,
     icon: o.id === activeOrganizationId.value ? 'i-material-symbols-check-rounded' : undefined,
     onSelect: async () => {
       if (o.id === activeOrganizationId.value) return
-      await switchOrganization(o.id)
-      toast.add({ title: t('org.switched', { name: o.name }), icon: 'i-material-symbols-check-circle-outline-rounded' })
-      await refreshNuxtData()
+      // Réussi, le changement est annoncé et la page remontée par la coque (useSessionScopeFollow).
+      if (!(await switchOrganization(o.id))) toast.add({ title: t('org.switchError'), icon: 'i-material-symbols-error-outline-rounded' })
     },
   }))
   const groups: { label: string; icon?: string; onSelect: () => void | Promise<void> }[][] = [list]
@@ -44,11 +46,11 @@ const items = computed(() => {
         :aria-label="$t('org.switch')"
       >
         <span class="size-8 shrink-0 grid place-items-center rounded-(--radius-sm) bg-(--side-active) text-(--side-text) font-semibold text-ui">
-          {{ initials(activeOrganization.data?.name) }}
+          {{ initials(activeName) }}
         </span>
         <span class="flex-1 min-w-0 flex flex-col leading-[1.25]">
           <!-- Sans organisation, le libellé passe à la ligne : la colonne est trop étroite pour lui. -->
-          <span class="font-semibold text-ui" :class="{ truncate: activeOrganization.data }" data-test="org-switcher-name">{{ activeOrganization.data?.name ?? $t('org.none') }}</span>
+          <span class="font-semibold text-ui" :class="{ truncate: activeName }" data-test="org-switcher-name">{{ activeName ?? $t('org.none') }}</span>
           <span class="text-small text-(--side-text-2) truncate">{{ role ? $t(`roles.${role}`) : $t('org.noRole') }}</span>
         </span>
         <RmmIcon name="unfold-more" :size="18" class="text-(--side-text-2)" />

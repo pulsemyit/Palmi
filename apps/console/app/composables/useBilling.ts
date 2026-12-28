@@ -59,11 +59,12 @@ export function useBilling() {
     const refreshing = loadedFor.value === org && state.value === 'available'
     loadedFor.value = org
     const run = ++sequence.value
+    const epoch = sessionScope.epoch
     // Rafraîchissement d'un écran déjà affiché : l'aperçu reste visible jusqu'à la réponse.
     if (!refreshing) state.value = 'pending'
     try {
       const { data, error } = await authClient.$fetch<BillingOverview>('/billing/overview', { method: 'GET', query: { organizationId: org } })
-      if (activeOrganizationId.value !== org || run !== sequence.value) return
+      if (activeOrganizationId.value !== org || run !== sequence.value || epoch !== sessionScope.epoch) return
       if (error || !data) {
         overview.value = null
         state.value = error?.status === 404 || error?.status === 403 || error?.status === 401 ? 'unavailable' : 'error'
@@ -72,7 +73,7 @@ export function useBilling() {
       overview.value = data
       state.value = 'available'
     } catch {
-      if (run !== sequence.value) return
+      if (run !== sequence.value || epoch !== sessionScope.epoch) return
       overview.value = null
       state.value = 'error'
     }

@@ -10,22 +10,35 @@ export interface OrganizationSummary {
   slug: string
 }
 
+/** Au-delà, la session n'a pas été relue (réseau coupé) : le changement est donné pour manqué. */
+const SHELL_FOLLOW_TIMEOUT_MS = 10_000
+
 export function useConsole() {
   const session = authClient.useSession()
   const organizations = authClient.useListOrganizations()
-  const activeOrganization = authClient.useActiveOrganization()
+  const loadedOrganization = authClient.useActiveOrganization()
   const role = useState<string | null>('rmm-active-role', () => null)
 
   const user = computed(() => session.value.data?.user ?? null)
   const isInstanceAdmin = computed(() => hasInstanceAdminRole(user.value as { role?: string | null } | null))
   const activeOrganizationId = computed(() => (session.value.data?.session as { activeOrganizationId?: string | null } | undefined)?.activeOrganizationId ?? null)
 
+  // Le détail de l'organisation est lu à part de la session : celui de l'organisation quittée n'est pas
+  // montré comme l'organisation active (#290).
+  const activeOrganization = computed(() => {
+    const state = loadedOrganization.value
+    if (!session.value.data || !state.data || state.data.id === activeOrganizationId.value) return state
+    return { ...state, data: null }
+  })
+
   async function refreshRole() {
     if (!activeOrganizationId.value) {
       role.value = null
       return
     }
+    const epoch = sessionScope.epoch
     const { data } = await authClient.organization.getActiveMemberRole()
+    if (epoch !== sessionScope.epoch) return
     role.value = data?.role ?? null
   }
 
@@ -33,10 +46,28 @@ export function useConsole() {
     return can(role.value, resource, action)
   }
 
-  async function switchOrganization(organizationId: string) {
-    await authClient.organization.setActive({ organizationId })
-    resetRmmApiToken()
+  /** Attend que la session de la coque porte `organizationId` : le client Better Auth la relit de lui-même. */
+  function shellFollows(organizationId: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (activeOrganizationId.value === organizationId) return resolve(true)
+      const finish = (followed: boolean) => {
+        clearTimeout(timer)
+        stop()
+        resolve(followed)
+      }
+      const timer = setTimeout(() => finish(false), SHELL_FOLLOW_TIMEOUT_MS)
+      const stop = watch(activeOrganizationId, (active) => {
+        if (active === organizationId) finish(true)
+      }, { flush: 'sync' })
+    })
+  }
+
+  /** Change l'organisation active ; faux si le serveur refuse. L'écran est ensuite remonté pour elle. */
+  async function switchOrganization(organizationId: string): Promise<boolean> {
+    const { error } = await authClient.organization.setActive({ organizationId })
+    if (error || !(await shellFollows(organizationId))) return false
     await refreshRole()
+    return true
   }
 
   async function signOut() {
