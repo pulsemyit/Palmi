@@ -1,4 +1,4 @@
-//! Bornes d'une session d'agent authentifiée (#4, #5, #94), contre une vraie base (job
+//! Bornes d'un agent authentifié (#4, #5, #94, #284), contre une vraie base (job
 //! `rust-db`) : textes reçus bornés, inventaire espacé, audit d'origine agent borné, débit ralenti,
 //! trames illisibles sanctionnées, gros messages analysés à tour de rôle.
 
@@ -14,14 +14,23 @@ use futures_util::SinkExt;
 use rmm_agent::tls::WsStream;
 use rmm_protocol::codec;
 use rmm_protocol::eventlog::{EventLevel, EventLogPage, EventRecord};
-use rmm_protocol::handshake::{Arch, OsFamily};
+use rmm_protocol::handshake::{AgentCapability, AgentInfo, Arch, OsFamily};
 use rmm_protocol::ids::{RequestId, SessionId};
 use rmm_protocol::inventory::{InstalledSoftware, Inventory, OsInfo};
 use rmm_protocol::messages::{
-    AgentError, AgentErrorCode, AgentMessage, ChannelRefusal, Correlation,
+    AgentError, AgentErrorCode, AgentMessage, ChannelRefusal, Correlation, ServerMessage,
 };
 use rmm_protocol::update::{UpdateState, UpdateStatus};
-use rmm_server_core::{AgentEvent, AgentHub, Database, OrgScope, PageRequest};
+use rmm_server_core::repo::agent_updates::{
+    CampaignTargets, NewAgentRelease, NewCampaign, ReleaseKind,
+};
+use rmm_server_core::repo::groups::ConsentMode;
+use rmm_server_core::repo::machines::MachineStatus;
+use rmm_server_core::store::StoredFile;
+use rmm_server_core::{
+    AgentEvent, AgentHub, Database, MachineId, OrgRole, OrgScope, PageRequest, UpdateCampaignId,
+    UserId,
+};
 use rmm_server_gateway::GatewayConfig;
 use time::OffsetDateTime;
 use tokio::sync::broadcast;
@@ -46,17 +55,32 @@ struct Setup {
 }
 
 async fn setup(hostname: &str) -> Setup {
+    setup_with(hostname, quiet_config()).await
+}
+
+async fn setup_with(hostname: &str, config: GatewayConfig) -> Setup {
     let db = database(5).await;
     let dir = tempfile::tempdir().expect("répertoire");
-    let gateway = TestGateway::start_with(dir.path(), None, quiet_config()).await;
+    let gateway = TestGateway::start_with(dir.path(), None, config).await;
     let scope = system(&random_org());
     let group = group(&db, &scope).await;
     let secret = token(&db, &scope, &group, 1, time::Duration::hours(1)).await;
     let agent = SimAgent::new(hostname);
+    // Auto-mise à jour annoncée : sans elle, une campagne écarte la machine.
+    let info = AgentInfo {
+        capabilities: vec![AgentCapability::Inventory, AgentCapability::SelfUpdate],
+        ..agent_info(hostname)
+    };
     let (ws, _) = agent
-        .connect(&gateway.url(), gateway.fingerprint, Some(&secret))
+        .connect_with(&gateway.url(), gateway.fingerprint, Some(&secret), info)
         .await
         .expect("enrôlement");
+    // L'annonce est enregistrée avec l'état « en ligne », première écriture de la session.
+    let (db_ref, id) = (&db, agent.agent_id());
+    eventually("machine en ligne", move || async move {
+        machine_of(db_ref, id).await.status == MachineStatus::Online
+    })
+    .await;
     Setup {
         db,
         scope,
@@ -122,6 +146,69 @@ fn update_status(version: &str) -> AgentMessage {
     })
 }
 
+fn owner(scope: &OrgScope) -> OrgScope {
+    let user = UserId::new(format!("user_{}", uuid::Uuid::new_v4().simple())).expect("user");
+    OrgScope::from_verified_claims(scope.org_id().clone(), user, OrgRole::Owner)
+}
+
+/// Campagne dont l'ordre de mise à jour est parti vers `machine` ; rend la version ordonnée.
+async fn ordered_update(
+    db: &Database,
+    scope: &OrgScope,
+    machine: MachineId,
+) -> (UpdateCampaignId, String) {
+    let owner = owner(scope);
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let version = format!("9.9.0-bornes.{}", &id[..8]);
+    db.publish_agent_release(
+        &owner,
+        NewAgentRelease {
+            version: version.clone(),
+            os_family: OsFamily::Linux,
+            arch: Arch::X86_64,
+            kind: ReleaseKind::Binary,
+            file_name: "rmm-agent".into(),
+            notes: String::new(),
+            update_signature: None,
+        },
+        StoredFile {
+            sha256: [0xa8; 32],
+            size: 10,
+        },
+    )
+    .await
+    .expect("version publiée");
+    let campaign = db
+        .create_agent_update_campaign(
+            &owner,
+            NewCampaign {
+                name: format!("Agent {version}"),
+                version: version.clone(),
+                targets: CampaignTargets::Machines(vec![machine]),
+                batch_size: None,
+                failure_threshold_percent: None,
+                rollback_after_secs: None,
+                deadline_hours: None,
+            },
+        )
+        .await
+        .expect("campagne");
+    let now = OffsetDateTime::now_utc();
+    let token_hash = random_signing_key().verifying_key().to_bytes();
+    let claimed = db
+        .claim_update_targets(
+            scope,
+            campaign.id,
+            &[(machine, token_hash)],
+            now,
+            now + time::Duration::hours(1),
+        )
+        .await
+        .expect("réservation");
+    assert_eq!(claimed.len(), 1, "ordre parti");
+    (campaign.id, version)
+}
+
 async fn audit_count(db: &Database, scope: &OrgScope, action: &str) -> usize {
     db.list_audit(scope, PageRequest::first(200))
         .await
@@ -183,7 +270,7 @@ async fn l_inventaire_est_borne_et_espace() {
     gateway.stop().await;
 }
 
-/// #4 : l'audit d'origine agent est borné par session, et un refus de canal pour une session du
+/// #4 : l'audit d'origine agent est borné, et un refus de canal pour une session du
 /// relais inconnue n'est pas audité. Avant : une entrée par message.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
@@ -192,10 +279,12 @@ async fn l_audit_d_origine_agent_est_borne() {
         db,
         scope,
         gateway,
+        agent,
         mut ws,
         _dir,
-        ..
     } = setup("PC-AUDIT").await;
+    let machine = machine_of(&db, agent.agent_id()).await;
+    let (_, version) = ordered_update(&db, &scope, machine.id).await;
     let mut events = gateway.hub.subscribe();
     for _ in 0..20 {
         let refusal = AgentMessage::ChannelRefused {
@@ -206,8 +295,8 @@ async fn l_audit_d_origine_agent_est_borne() {
         };
         send(&mut ws, &refusal).await;
     }
-    for i in 0..100 {
-        send(&mut ws, &update_status(&format!("9.9.{i}"))).await;
+    for _ in 0..100 {
+        send(&mut ws, &update_status(&version)).await;
     }
     received(&mut events, 120).await;
 
@@ -217,6 +306,278 @@ async fn l_audit_d_origine_agent_est_borne() {
         (30..=35).contains(&audited),
         "audit d'origine agent non borné : {audited} entrées pour 100 messages"
     );
+    gateway.stop().await;
+}
+
+/// #284 : les bornes d'audit et d'inventaire sont celles de l'agent, pas de la session. Cinq
+/// connexions successives du même agent, chacune avec un inventaire non demandé et 100 états de
+/// mise à jour, ne font écrire qu'un inventaire et au plus 35 entrées `agent.update_status`.
+/// Avant : 30 entrées et un inventaire de plus à chaque reconnexion.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_reconnexion_ne_remet_pas_les_bornes_a_neuf() {
+    let Setup {
+        db,
+        scope,
+        gateway,
+        agent,
+        ws,
+        _dir,
+    } = setup("PC-RECONNEXIONS").await;
+    let machine = machine_of(&db, agent.agent_id()).await;
+    let (_, version) = ordered_update(&db, &scope, machine.id).await;
+    let mut events = gateway.hub.subscribe();
+    let mut ws = Some(ws);
+    for round in 0..5 {
+        let mut current = match ws.take() {
+            Some(current) => current,
+            None => {
+                agent
+                    .connect(&gateway.url(), gateway.fingerprint, None)
+                    .await
+                    .expect("reconnexion")
+                    .0
+            }
+        };
+        let unsolicited = AgentMessage::Inventory {
+            request_id: None,
+            inventory: Box::new(inventory(format!("PC-TOUR-{round}"))),
+        };
+        send(&mut current, &unsolicited).await;
+        for _ in 0..100 {
+            send(&mut current, &update_status(&version)).await;
+        }
+        // Traités dans l'ordre : les 100 états diffusés, l'inventaire est passé avant eux.
+        received(&mut events, 100).await;
+        drop(current);
+    }
+
+    let audited = audit_count(&db, &scope, "agent.update_status").await;
+    assert!(
+        (30..=35).contains(&audited),
+        "audit remis à neuf par les reconnexions : {audited} entrées pour 500 messages"
+    );
+    let stored = db.get_machine(&scope, machine.id).await.expect("machine");
+    assert_eq!(
+        stored.hostname, "PC-TOUR-0",
+        "seul le premier inventaire est écrit"
+    );
+    gateway.stop().await;
+}
+
+fn unsolicited(hostname: &str) -> AgentMessage {
+    AgentMessage::Inventory {
+        request_id: None,
+        inventory: Box::new(inventory(hostname.into())),
+    }
+}
+
+/// Un poste renommé qui redémarre peu après son inventaire : l'envoi de la reconnexion est écarté, mais la
+/// passerelle redemande l'inventaire à la fin du délai et le nouveau nom est enregistré sans autre
+/// connexion. Horloge avancée, sans attente réelle.
+#[tokio::test]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_inventaire_ecarte_est_redemande_a_la_fin_du_delai() {
+    // Silence toléré (3 battements) plus long que le saut d'horloge : la session reste en vie.
+    let config = GatewayConfig {
+        heartbeat: Duration::from_secs(200),
+        ..GatewayConfig::default()
+    };
+    let Setup {
+        db,
+        scope,
+        gateway,
+        agent,
+        mut ws,
+        _dir,
+    } = setup_with("PC-RENOMME", config).await;
+    let machine = machine_of(&db, agent.agent_id()).await;
+    let mut events = gateway.hub.subscribe();
+    send(&mut ws, &unsolicited("PC-ANCIEN")).await;
+    send(&mut ws, &update_status("9.9.1")).await;
+    received(&mut events, 1).await;
+    drop(ws);
+
+    let (mut ws, _) = agent
+        .connect(&gateway.url(), gateway.fingerprint, None)
+        .await
+        .expect("reconnexion");
+    send(&mut ws, &unsolicited("PC-NOUVEAU")).await;
+    send(&mut ws, &unsolicited("PC-NOUVEAU")).await;
+    send(&mut ws, &update_status("9.9.2")).await;
+    received(&mut events, 1).await;
+    let stored = db.get_machine(&scope, machine.id).await.expect("machine");
+    assert_eq!(stored.hostname, "PC-ANCIEN", "envoi trop rapproché écarté");
+
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(301)).await;
+    tokio::time::resume();
+    let ServerMessage::InventoryRequest { request_id } = next_order(&mut ws).await else {
+        panic!("inventaire non redemandé");
+    };
+    let reply = AgentMessage::Inventory {
+        request_id: Some(request_id),
+        inventory: Box::new(inventory("PC-NOUVEAU".into())),
+    };
+    send(&mut ws, &reply).await;
+    let (db_ref, scope_ref) = (&db, &scope);
+    eventually("nouveau nom enregistré", move || async move {
+        let stored = db_ref.get_machine(scope_ref, machine.id).await;
+        stored.expect("machine").hostname == "PC-NOUVEAU"
+    })
+    .await;
+    gateway.stop().await;
+}
+
+/// Machine retirée puis réenrôlée aussitôt avec la même clé : la nouvelle fiche reçoit son premier
+/// inventaire, et lui seul.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_machine_reenrolee_enregistre_son_premier_inventaire() {
+    let Setup {
+        db,
+        scope,
+        gateway,
+        agent,
+        mut ws,
+        _dir,
+    } = setup("PC-REENROLE").await;
+    let first = machine_of(&db, agent.agent_id()).await;
+    let mut events = gateway.hub.subscribe();
+    send(&mut ws, &unsolicited("PC-AVANT")).await;
+    send(&mut ws, &update_status("9.9.1")).await;
+    received(&mut events, 1).await;
+    db.delete_machine(&scope, first.id).await.expect("retrait");
+    gateway.hub.disconnect(&agent.agent_id());
+
+    let group = db
+        .create_group(&scope, "Réenrôlement", ConsentMode::Prompt)
+        .await
+        .expect("groupe");
+    let secret = token(&db, &scope, &group, 1, time::Duration::hours(1)).await;
+    let (mut ws, _) = agent
+        .connect(&gateway.url(), gateway.fingerprint, Some(&secret))
+        .await
+        .expect("réenrôlement");
+    let second = machine_of(&db, agent.agent_id()).await;
+    assert_ne!(second.id, first.id);
+    send(&mut ws, &unsolicited("PC-APRES")).await;
+    send(&mut ws, &unsolicited("PC-TROP-TOT")).await;
+    send(&mut ws, &update_status("9.9.2")).await;
+    received(&mut events, 1).await;
+    let stored = db.get_machine(&scope, second.id).await.expect("machine");
+    assert_eq!(stored.hostname, "PC-APRES");
+    gateway.stop().await;
+}
+
+/// #284 : 50 reconnexions rapprochées. Au-delà de la rafale tolérée, l'agent est refusé avant
+/// l'inscription au registre : sa session ouverte reste en place. Une fois l'intervalle passé, il est
+/// admis de nouveau, sans rien d'autre à faire.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn des_reconnexions_en_boucle_sont_refusees_puis_readmises() {
+    let Setup {
+        gateway,
+        agent,
+        ws,
+        _dir,
+        ..
+    } = setup("PC-BOUCLE").await;
+    let started = Instant::now();
+    let mut current = ws;
+    let mut admitted = 1;
+    let mut refused = 0;
+    for _ in 0..50 {
+        match agent
+            .connect(&gateway.url(), gateway.fingerprint, None)
+            .await
+        {
+            Ok((ws, _)) => {
+                admitted += 1;
+                current = ws;
+            }
+            Err(_) => refused += 1,
+        }
+    }
+    // 10 admissions, plus une par tranche de 30 s si le runner est lent.
+    let elapsed = started.elapsed();
+    let allowed = 10 + elapsed.as_secs() / 30 + 1;
+    assert!(
+        (10..=allowed).contains(&admitted),
+        "{admitted} admissions et {refused} refus en {elapsed:?}"
+    );
+    assert_eq!(admitted + refused, 51);
+    let mut events = gateway.hub.subscribe();
+    send(&mut current, &update_status("9.9.9")).await;
+    received(&mut events, 1).await;
+    assert!(
+        gateway.hub.is_online(&agent.agent_id()),
+        "un refus ne coupe pas la session en place"
+    );
+
+    // Un essai par seconde : les refus ne repoussent pas la réadmission.
+    let waiting = Instant::now();
+    let mut back = loop {
+        if let Ok((ws, _)) = agent
+            .connect(&gateway.url(), gateway.fingerprint, None)
+            .await
+        {
+            break ws;
+        }
+        assert!(
+            waiting.elapsed() < Duration::from_secs(45),
+            "agent resté dehors"
+        );
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    };
+    println!(
+        "{admitted} admissions, {refused} refus en {elapsed:?} ; réadmis après {:?}",
+        waiting.elapsed()
+    );
+    send(&mut back, &update_status("9.9.10")).await;
+    received(&mut events, 1).await;
+    gateway.stop().await;
+}
+
+/// #284 : seul l'état d'une mise à jour ordonnée par le serveur est audité. Le retour arrière rapporté
+/// après l'annulation de la campagne l'est encore : l'ordre était parti.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn seul_l_etat_d_une_mise_a_jour_ordonnee_est_audite() {
+    let Setup {
+        db,
+        scope,
+        gateway,
+        agent,
+        mut ws,
+        _dir,
+    } = setup("PC-ORDRE").await;
+    let machine = machine_of(&db, agent.agent_id()).await;
+    let mut events = gateway.hub.subscribe();
+    for i in 0..5 {
+        send(&mut ws, &update_status(&format!("9.9.{i}"))).await;
+    }
+    received(&mut events, 5).await;
+    assert_eq!(audit_count(&db, &scope, "agent.update_status").await, 0);
+
+    let (campaign, version) = ordered_update(&db, &scope, machine.id).await;
+    send(&mut ws, &update_status(&version)).await;
+    received(&mut events, 1).await;
+    assert_eq!(audit_count(&db, &scope, "agent.update_status").await, 1);
+
+    db.cancel_agent_update_campaign(&owner(&scope), campaign)
+        .await
+        .expect("annulation");
+    let rolled_back = AgentMessage::UpdateStatus(UpdateStatus {
+        version: version.clone(),
+        state: UpdateState::RolledBack {
+            failed_version: version,
+            reason: None,
+        },
+    });
+    send(&mut ws, &rolled_back).await;
+    received(&mut events, 1).await;
+    assert_eq!(audit_count(&db, &scope, "agent.update_status").await, 2);
     gateway.stop().await;
 }
 

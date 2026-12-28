@@ -20,6 +20,8 @@ use rmm_server_core::{AgentEvent, AgentHub, DispatchError, MachineId, OrgId, met
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
+use crate::limits::{AgentBudget, AgentBudgets};
+
 /// Capacité du flux diffusé aux abonnés ; un abonné en retard perd des messages (`Lagged`).
 const EVENT_CAPACITY: usize = 4096;
 
@@ -68,6 +70,8 @@ pub struct Hub {
     retention: Mutex<Retention>,
     next_generation: AtomicU64,
     queue: usize,
+    /// Budgets des agents, qui survivent à leurs sessions (#284).
+    budgets: AgentBudgets,
 }
 
 /// Octets retenus par le flux diffusé : la taille de chaque message encore en file, du plus ancien
@@ -112,7 +116,13 @@ impl Hub {
             retention: Mutex::new(Retention::default()),
             next_generation: AtomicU64::new(1),
             queue,
+            budgets: AgentBudgets::new(),
         }
+    }
+
+    /// Budget de l'agent, partagé par toutes ses sessions (#284).
+    pub(crate) fn budget(&self, agent: AgentId, now: tokio::time::Instant) -> Arc<AgentBudget> {
+        self.budgets.of(agent, now)
     }
 
     /// Nombre d'agents connectés en ce moment.

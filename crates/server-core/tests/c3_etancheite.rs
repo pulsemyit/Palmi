@@ -3085,6 +3085,12 @@ async fn agent_updates_a_reach_nothing_of_b(
             .await
             .expect("état")
     );
+    assert!(
+        !db.agent_update_was_ordered(agent_a, machine_b, version_b)
+            .await
+            .expect("ordre de mise à jour"),
+        "agent_update_was_ordered"
+    );
     let failure = AgentError {
         code: AgentErrorCode::Internal,
         message: "piraté".into(),
