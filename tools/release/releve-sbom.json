@@ -1,0 +1,26 @@
+{
+  "_commentaire": "Composants qu'aucun verrou ni aucune base de paquets ne nomme (ADR 0048, docs/certification/cspn/19-inventaire-et-sbom.md § 3). Chaque entrée porte la condition qui la rend valable : condition périmée, ou crate à code natif sans entrée = relevé incomplet, donc run rouge. `crates` : code natif compilé par un crate ; `crate_version` si la version livrée ne se lit pas dans celle du crate ; `sauf_fonctionnalite` : pas de code natif tant que cette fonctionnalité Cargo est inactive. `liees` : bibliothèques liées par la chaîne de construction, version lue dans le Dockerfile de l'agent, présence prouvée par `marque` quand le binaire en porte une. `fichiers` : fichiers tiers copiés dans une image, reconnus à leur empreinte.",
+  "crates": [
+    { "crate": "ring", "nom": "ring (C et assembleur dérivés de BoringSSL et CRYPTOGAMS)", "source": "https://github.com/briansmith/ring", "note": "sources contenues dans le crate ring ; pas de version BoringSSL distincte publiée" },
+    { "crate": "openh264-sys2", "crate_version": "0.9.10", "nom": "OpenH264 (C++, Cisco)", "version": "2.7.0", "licence": "BSD-2-Clause", "source": "https://github.com/cisco/openh264/tree/1bca62311e447fd9c39fc93de2c4b96cd5ce971c", "note": "compilé depuis les sources du crate openh264-sys2 0.9.10 (codec_ver.h : 2.7.0.2610)" },
+    { "crate": "wayland-backend", "sauf_fonctionnalite": "log" }
+  ],
+  "liees": [
+    { "artefacts": ["agent-windows-x86_64", "agent-windows-aarch64"], "nom": "CRT Microsoft liée statiquement (libcmt, libvcruntime)", "dockerfile": "build/agent-windows/Dockerfile", "variable": "XWIN_CRT_VERSION", "source": "https://aka.ms/vs/17/release/channel" },
+    { "artefacts": ["agent-windows-x86_64", "agent-windows-aarch64"], "nom": "Universal CRT liée statiquement (libucrt)", "dockerfile": "build/agent-windows/Dockerfile", "variable": "XWIN_SDK_VERSION", "source": "https://aka.ms/vs/17/release/channel" },
+    { "artefacts": ["agent-linux-x86_64", "agent-linux-aarch64"], "nom": "libunwind (LLVM, fournie par Zig)", "dockerfile": "build/agent-linux/Dockerfile", "variable": "ZIG_VERSION", "marque": "libunwind: malformed DW_CFA", "source": "https://ziglang.org/download/", "note": "version de Zig, qui fournit la bibliothèque" },
+    { "artefacts": ["agent-android"], "nom": "libunwind (LLVM, fournie par le NDK Android)", "dockerfile": "build/agent-android/Dockerfile", "variable": "NDK_VERSION", "marque": "libunwind: malformed DW_CFA", "source": "https://developer.android.com/ndk/downloads", "note": "version du NDK, qui fournit la bibliothèque" }
+  ],
+  "fichiers": [
+    {
+      "artefact": "rmm-console-linux-amd64", "dossier": "app/.output/public/fonts", "nom": "polices Geist et Geist Mono", "version": "1.9.2", "licence": "OFL-1.1", "source": "pkg:npm/geist@1.9.2", "note": "cinq fichiers woff2 non modifiés, renommés (NOTICE)",
+      "empreintes": {
+        "Geist-400.woff2": "9b2554b1bab7a16b7e592f24a2928776ee337c1038739f6d09be95e16afcd5aa",
+        "Geist-500.woff2": "5f0af5c55a6853b550e5b70bac054fb70aca977a1d7a3195f5c6953b6b19d553",
+        "Geist-600.woff2": "adde6a779fb07a4fd4b52bc93d61cdcc8e3a466e6216de8ba7a84ff93fe02068",
+        "GeistMono-400.woff2": "9f1fb60a7c2b9320990c8703c347508e814e010a5958cc610be4b020d18bb0c8",
+        "GeistMono-500.woff2": "247179b5a0a8baca5f46fd0e031bb7af475a5293ccbaeee21920ecab29806846"
+      }
+    }
+  ]
+}

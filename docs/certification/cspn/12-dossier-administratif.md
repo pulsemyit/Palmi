@@ -258,7 +258,7 @@ Avant envoi, vérifier la concordance avec le [README](../../../README.md) et le
 | Menaces ([05](05-menaces-et-risques.md)), matrice ([09](09-matrice-exigences-preuves.md)) | Appui | Révisions 0.5 et 0.4, sur 0.17.20 | Résultats d'essais | #63, #78 |
 | Plan d'essais ([08](08-plan-evaluation-et-recette.md)) | Appui | 46 cas, **aucun déclaré exécuté** | Campagne sur le candidat | #78, #82 |
 | Vulnérabilités et maintenance ([11](11-vulnerabilites-et-maintenance.md)) | Appui | Révision 0.1, projet non approuvé | Responsables, durée de support, moyens | **#80, en cours** |
-| Inventaire et SBOM ([19](19-inventaire-et-sbom.md)) | Appui | Relevé sur 0.17.20, pris comme échantillon | SBOM produites à chaque version ; relevé du candidat | #74 |
+| Inventaire et SBOM ([19](19-inventaire-et-sbom.md)) | Appui | Relevé sur 0.17.20, pris comme échantillon ; SBOM automatiques aux versions suivantes | Relevé du candidat | #74 |
 | Périmètre ([16](16-perimetre-et-applicabilite.md)), référentiel ([01](01-referentiel-et-livrables.md)) | Appui | Révisions 0.3 et 0.2, sur 0.17.26 : une décision par composant et par interface | Décision écrite, revue contradictoire, avis de cadrage ; quatre des cinq textes principaux à obtenir | #62 |
 | Manifeste ([13](13-manifeste-evaluation.json)) | Appui | Empreintes des documents à jour ; candidat vide | Artefacts du candidat | #75, #83 |
 

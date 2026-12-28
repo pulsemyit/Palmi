@@ -3,8 +3,8 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-INV-001 |
-| Révision / date | 0.2 — 25 décembre 2026 |
-| État | Inventaire relevé sur une version publiée, prise comme échantillon ; méthode de SBOM **retenue** (§ 2), pas encore branchée sur la livraison |
+| Révision / date | 0.3 — 28 décembre 2026 |
+| État | Inventaire relevé sur une version publiée, prise comme échantillon ; méthode de SBOM **retenue** et appliquée à chaque nouvelle version (§ 2) |
 | Version relevée | 0.17.20, tag `v0.17.20`, commit `ff711e80a800e60baa1b3e98e8475f042e26a7f0` |
 | Chantier | [#74](https://github.com/pulsemyit/Palmi/issues/74) |
 
@@ -39,9 +39,15 @@ qui les a poussées.
 **Méthode retenue par l'éditeur le 24 décembre 2026 : option A, au format CycloneDX.** Le relevé se fait à la
 construction et une analyse de l'image le complète ; les programmes soumis à l'évaluation ne changent pas.
 
-Ce qui existe : `tools/cspn/inventaire.mjs` tire la SBOM d'une table, la contrôle et compare la table à un artefact.
-Ce qui reste à développer : le relevé automatique, la fusion en une table par artefact et le branchement sur la
-livraison. Les outils exacts et leurs versions seront figés à ce moment-là, avec une décision d'architecture. Le format
+**Relevé automatique depuis le 28 décembre 2026** ([ADR 0048](../../adr/0048-releve-automatique-des-composants.md)) : à chaque
+étiquette de version, `.seve/workflows/sbom.yml` relit les images du registre et les agents publiés, produit une SBOM par
+artefact avec sa version et son commit, et les range dans un canal privé. Un relevé incomplet rend ce run rouge et ne range
+rien ; la version reste publiée, mais le paquet de livraison la refuse comme candidate. Le mode d'emploi est dans
+[release.md](../../exploitation/release.md), § 4.2.
+
+Le relevé automatique est **moins large que celui du § 4** : il couvre les composants embarqués et les crates de
+construction, pas les outils ni les paquets système des images de construction, ni les dépendances npm de construction, ni la
+portée `tests`, ni PostgreSQL. Il couvre en plus les agents Windows aarch64, Linux, macOS et Android. Le format
 reste à présenter au laboratoire ([document 10](10-configuration-et-livraison.md), § 5) ; l'outil émet aussi du SPDX
 si celui-ci le demande. Les comparaisons qui ont mené à ce choix suivent.
 
@@ -111,8 +117,9 @@ node tools/cspn/inventaire.mjs sbom rmm-server-linux-amd64 cyclonedx           #
 ```
 
 `comparer` échoue si l'artefact contient un composant absent de la portée `execution`. `--check` est rejoué par le
-job `dossier-cspn` de la CI. Aucun de ces contrôles n'est branché sur la livraison : une nouvelle version ne met
-pas l'inventaire à jour.
+job `dossier-cspn` de la CI. Une nouvelle version ne met pas ces tables à jour : son relevé est dans le canal `sbom` (§ 2),
+fait par `tools/release/releve-sbom.mjs` avec les mêmes sources de vérité, sauf pour Rust : sans journal de construction, un
+crate du graphe Cargo sans trace dans le binaire y porte la preuve `resolu`, et non `compile`.
 
 ## 4. Contenu par artefact
 
@@ -231,12 +238,11 @@ personne nommée et réexaminée tous les 90 jours. Responsable désigné, nom �
 
 | Sujet | État |
 | --- | --- |
-| Production des SBOM à chaque version | Méthode retenue (§ 2) ; relevé automatique et branchement sur la livraison à développer |
-| Inventaire de la version candidate | À refaire au gel |
+| Production des SBOM à chaque version | Faite par `sbom.yml` (§ 2) ; essayée sur la 0.17.26 et la 0.17.27, première étiquette à observer |
+| Inventaire de la version candidate | Relevé automatique au gel ; à compléter pour ce qu'il ne couvre pas (§ 2), PostgreSQL compris |
 | Textes de licence et notices | PR [#258](https://github.com/pulsemyit/Palmi/pull/258), non intégrée ; les licences des tables viennent des métadonnées, et « non relevée » signale une absence |
 | Origine attestée des constructions | [#75](https://github.com/pulsemyit/Palmi/issues/75) ; état de la chaîne : [document 10](10-configuration-et-livraison.md), § 2 |
 | Portée `tests` | Borne supérieure (§ 3) ; un relevé exact demande le journal de compilation des tests |
-| Relevé automatique | Les tables ont été relevées une fois, à la main et par scripts jetables ; seuls le contrôle, la comparaison et la SBOM sont outillés dans le dépôt |
 | Outils installés par `cargo install` ou intégrés à la CI | Le composant est inventorié, pas ses propres dépendances |
 
 ### Conservation
@@ -249,7 +255,7 @@ sur les versions construites, leurs SBOM et les rapports de recherche d'avis. É
 | Exécutable de l'agent (§ 1, même empreinte) | Release Sève `agent-windows-x86_64` | Sans expiration |
 | Serveur, console et Caddy : archive construite du même commit par le run `images` | Releases Sève `rmm-server-linux-amd64`, `rmm-console-linux-amd64`, `rmm-caddy-linux-amd64` | Sans expiration |
 | Artefact `agent-windows` du run de construction | Run Sève `r_oi9zxksjl9fob9gv` | 30 jours, jusqu'au 22 janvier 2027 |
-| SBOM | Régénérées à l'octet depuis les tables du dépôt ; dans la CI quand leur production y sera branchée (§ 2) | Celle du dépôt |
+| SBOM | 0.17.20 : régénérées à l'octet depuis les tables du dépôt. Versions suivant l'ADR 0048 : release Sève privée `sbom` | Celle du dépôt ; sans expiration |
 | Rapports de recherche d'avis | Analyse Trivy dans les journaux des runs ; recherche OSV du § 7 à y déposer | Durée des journaux non vérifiée |
 | Image PostgreSQL | Registre de son éditeur ; la CI ne la garde pas | Non maîtrisée |
 

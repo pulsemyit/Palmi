@@ -31,10 +31,10 @@ const read = (root, path) => JSON.parse(readFileSync(join(root, path), 'utf8'))
 const edit = (root, path, change) => { const o = read(root, path); change(o); write(root, path, o) }
 
 /** Archive OCI d'une image d'une couche ; rend son empreinte. */
-function oci (target, { revision, architecture = 'amd64', corrupt = false }) {
+function oci (target, { revision, architecture = 'amd64', corrupt = false, content = 'couche' }) {
   const dir = mkdtempSync(join(base, 'oci-'))
   const blob = (data) => { const hex = sha(data); write(dir, `blobs/sha256/${hex}`, data); return { digest: `sha256:${hex}`, size: data.length } }
-  const layer = blob(Buffer.from(`couche ${revision} ${architecture}`))
+  const layer = blob(Buffer.from(`${content} ${revision} ${architecture}`))
   const config = blob(Buffer.from(JSON.stringify({ os: 'linux', architecture, config: { Labels: revision ? { 'org.opencontainers.image.revision': revision } : {} } })))
   const manifest = blob(Buffer.from(JSON.stringify({ schemaVersion: 2, config, layers: [layer] })))
   if (corrupt) writeFileSync(join(dir, 'blobs/sha256', layer.digest.slice(7)), 'autre couche')
@@ -94,7 +94,7 @@ before(() => {
   oci(join(base, 'server.tar'), { revision: commit })
   release(root, 'rmm-server-linux-amd64', 'r_img', 'images', { 'rmm-server-linux-amd64.tar': readFileSync(join(base, 'server.tar')) })
   for (const name of ['rmm-server', 'rmm-console', 'rmm-caddy']) {
-    const digest = oci(join(root, `images/${name}/image.tar`), { revision: commit })
+    const digest = oci(join(root, `images/${name}/image.tar`), { revision: commit, content: name })
     write(root, `images/${name}/origine.json`, { repository: `registre.test/public/${name}`, tag: `v${V}`, digest, run: 'r_main' })
   }
   const run = (id, workflowName, event = 'push', category = 'delivery') => ({ run: { id, workflowName, event, category, status: 'passed', sha: commit }, units: [] })
@@ -109,6 +109,17 @@ function pieces (t) {
   cpSync(join(base, 'pieces'), dir, { recursive: true })
   return dir
 }
+/** Relevé des composants (ADR 0048) d'essai, une SBOM par empreinte livrée ; `omit` en retire une. */
+function releve (dir, { version = V, omit } = {}) {
+  const digest = (name) => read(dir, `images/${name}/origine.json`).digest.slice('sha256:'.length)
+  const subjects = { 'rmm-server': digest('rmm-server'), 'rmm-console': digest('rmm-console'), 'rmm-caddy': digest('rmm-caddy'), 'win-x64': sha('exe x64'), 'win-arm': sha('exe arm'), macos: sha('universel'), android: sha('apk'), linux: sha('deb') }
+  const artefacts = Object.entries(subjects).filter(([id]) => id !== omit).map(([id, sha256]) => {
+    const bom = JSON.stringify({ bomFormat: 'CycloneDX', metadata: { component: { version, hashes: [{ content: sha256 }], properties: [{ name: 'rmm:commit', value: commit }] } }, components: [{ name: 'x' }] })
+    write(dir, `sbom/${id}.cdx.json`, bom)
+    return { id, version, commit, sha256, fichier: `${id}.cdx.json`, fichier_sha256: sha(bom) }
+  })
+  write(dir, 'sbom/releve.json', { schema: 'rmm-releve-sbom/1', version, commit, artefacts })
+}
 const options = (extra = {}) => ({ version: V, commit, repo, retired: [], ...extra })
 const refuses = (dir, pattern, extra) => assert.throws(() => assemble(dir, options(extra)), pattern)
 
@@ -119,7 +130,7 @@ test('paquet d\'essai : assemblé, vérifié, preuves absentes écrites comme ab
   assert.equal(manifest.source_commit, commit)
   assert.deepEqual(manifest.build_runs.map((r) => `${r.id} ${r.category}`), ['r_gate untrusted', 'r_apk delivery', 'r_img delivery', 'r_lin delivery', 'r_mac delivery', 'r_main delivery', 'r_win delivery'])
   assert.deepEqual(manifest.build_inputs.map((f) => f.path), ['Cargo.lock', 'build/server/Dockerfile', 'pnpm-lock.yaml'])
-  assert.deepEqual(manifest.gaps, ['13-manifeste-evaluation.json ne désigne pas ce commit et cette version comme candidat', 'SBOM de cette version absentes (méthode : 19-inventaire-et-sbom.md)', 'fournitures cryptographiques de cette version absentes (préparation : 04-mecanismes-cryptographiques.md)'])
+  assert.deepEqual(manifest.gaps, ['13-manifeste-evaluation.json ne désigne pas ce commit et cette version comme candidat', 'SBOM de cette version absentes (canal privé `sbom`, release.md § 4.2)', 'fournitures cryptographiques de cette version absentes (préparation : 04-mecanismes-cryptographiques.md)'])
   assert.match(manifest.notes.join('\n'), /a\.deb non signé/)
   assert.equal(archiveCommit(join(dir, 'sources/source.tar')), commit)
   // Empreinte et étiquette dans des champs séparés, jamais accolées ; aucune adresse à appeler.
@@ -296,8 +307,24 @@ test('candidat : refusé tant qu\'il manque une pièce, accepté une fois le dos
   git('commit', '-qam', 'gel')
   const documents = git('rev-parse', 'HEAD')
   const dir = pieces(t)
-  write(dir, 'sbom/serveur.json', '{}')
   write(dir, 'crypto/inventaire.md', 'x')
+  // Relevé des composants : sans index il compte comme absent ; incomplet, il nomme ce qu'il ne décrit pas ;
+  // d'une autre version ou altéré, c'est une erreur, même pour un essai.
+  const candidate = { candidate: true, documents }
+  write(dir, 'sbom/serveur.json', '{}')
+  refuses(dir, /refusé comme candidat[\s\S]*SBOM de cette version absentes/, candidate)
+  rmSync(join(dir, 'sbom'), { recursive: true })
+  for (const [omit, path] of [['rmm-caddy', 'images/rmm-caddy'], ['win-x64', 'releases/agent-windows-x86_64/rmm-agent.exe'], ['linux', 'releases/agent-linux/a.deb']]) {
+    releve(dir, { omit })
+    refuses(dir, new RegExp(`refusé comme candidat[\\s\\S]*${path} : aucune SBOM ne décrit ce fichier`), candidate)
+    rmSync(join(dir, 'sbom'), { recursive: true })
+  }
+  releve(dir, { version: '9.9.9' })
+  refuses(dir, /relevé de la version 9\.9\.9/)
+  releve(dir)
+  appendFileSync(join(dir, 'sbom/macos.cdx.json'), ' ')
+  refuses(dir, /macos\.cdx\.json : absent ou différent de releve\.json/)
+  releve(dir)
   const { manifest, sums } = assemble(dir, options({ candidate: true, documents }))
   assert.equal(manifest.status, 'candidate')
   assert.deepEqual([manifest.source_commit, manifest.documents_commit, manifest.gaps], [commit, documents, []])

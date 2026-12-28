@@ -228,7 +228,8 @@ export function observe (path) {
     if (/\/app\/scripts\/[^/]+\.mjs$/.test(p)) return pnpmPackages(readFileSync(file, 'utf8'), seen)
     const bytes = readFileSync(file)
     const magic = bytes.subarray(0, 4).toString('latin1')
-    if (magic === '\x7fELF' || magic.startsWith('MZ')) observeBinary(bytes, seen)
+    // ELF, PE, et Mach-O : universel (cafebabe) ou une seule architecture 64 bits (cffaedfe).
+    if (magic === '\x7fELF' || magic.startsWith('MZ') || magic === '\xca\xfe\xba\xbe' || magic === '\xcf\xfa\xed\xfe') observeBinary(bytes, seen)
   }
   const walk = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {

@@ -170,7 +170,8 @@ L'inventaire doit distinguer composants du produit, composants de construction, 
 
 Un premier inventaire de ce type existe pour la version 0.17.20 : [document 19](19-inventaire-et-sbom.md). Il porte sur
 l'agent Windows x86_64 et les quatre images de l'installation auto-hébergée, fixe le format et la méthode de
-génération des SBOM, et décrit le relevé à rejouer sur la version gelée. Il n'est pas branché sur la chaîne de livraison.
+génération des SBOM. Depuis l'[ADR 0048](../../adr/0048-releve-automatique-des-composants.md), le relevé des trois images
+du projet et des agents se fait seul à chaque version ; ses limites sont au § 2 du document 19.
 
 Produire une SBOM exploitable, au format CycloneDX retenu par l'éditeur et à présenter au laboratoire, depuis la construction effective. Ne pas renommer un export intégral de lockfile « SBOM exacte du produit ». Relier les avis à l'artefact concerné, analyser l'atteignabilité et conserver la justification des exceptions avec responsable et date de réexamen.
 
@@ -269,7 +270,7 @@ d'une adresse. Procédure d'exploitation : [`release.md` § 6](../../exploitatio
 | `preuves/seve-proof.json` | Certificat Sève du commit | Même commit ; chaque run de livraison cité est réussi et `delivery` |
 | `sources/source.tar` | Sources exactes du commit | Commit inscrit dans l'archive ; empreinte des entrées de construction |
 | `documents/` | Ce dossier, les guides d'exploitation, les recettes, les ADR et `SECURITY.md`, que les guides font suivre | Empreintes du [manifeste d'évaluation](13-manifeste-evaluation.json) |
-| `sbom/`, `crypto/` | SBOM et fournitures cryptographiques **de la version remise**. L'inventaire de la 0.17.20 ([19](19-inventaire-et-sbom.md)) et la fourniture de préparation ([04](04-mecanismes-cryptographiques.md)) sont dans `documents/` et n'en tiennent pas lieu | Présence seulement |
+| `sbom/`, `crypto/` | SBOM et fournitures cryptographiques **de la version remise**. L'inventaire de la 0.17.20 ([19](19-inventaire-et-sbom.md)) et la fourniture de préparation ([04](04-mecanismes-cryptographiques.md)) sont dans `documents/` et n'en tiennent pas lieu | `sbom/` : version, commit, empreinte de chaque SBOM, et une SBOM pour chaque image et chaque fichier d'agent du paquet. `crypto/` : présence seulement |
 | `manifeste.json`, `BORDEREAU.md`, `SHA256SUMS` | Liste complète, bordereau de remise, empreintes | Recalculés à la vérification |
 
 - **Une contradiction fait refuser le paquet ; une absence y est écrite.** Rien n'est déduit du seul identifiant Git.

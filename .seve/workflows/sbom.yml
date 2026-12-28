@@ -1,0 +1,108 @@
+# Relevé des composants (SBOM) de chaque version publiée : ADR 0048, issue #74, docs/exploitation/release.md § 4.2.
+#
+# Au tag `v*`, ce workflow attend que les images du registre public et les agents soient publiés, les relit là où
+# chacun les prend, et range un relevé complet dans le canal PRIVÉ `sbom` (une release par version, sans expiration,
+# lisible par les seuls comptes du dépôt Sève). Il ne retient jamais une publication : rien ne dépend de lui.
+#
+# Relevé incomplet (artefact absent, composant inexpliqué, déclaration périmée de releve-sbom.json) : run ROUGE,
+# aucun fichier rangé, et `paquet-livraison.mjs --candidat` refuse la version tant que `sbom/` lui manque. Relancer :
+# `seve ci rerun <run> --failed`, sans rien republier. Si c'est l'outil ou releve-sbom.json qui doit changer, corriger
+# sur `main`, puis `seve ci dispatch sbom.yml -f version=<x.y.z>` : même relevé, en artefact du run (30 jours).
+#
+# Aucune recherche de vulnérabilité ici, et rien de public : les listes de correctifs en attente restent où elles sont.
+name: sbom
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version publiée à relever (x.y.z, sans « v »)'
+        required: true
+concurrency:
+  group: sbom-${{ seve.ref }}-${{ inputs.version }}
+  cancel-in-progress: false
+jobs:
+  releve:
+    runs-on: [linux, docker, amd64]
+    timeout-minutes: 180
+    steps:
+      # Commit de main, ou de la branche de sécurité sous la dernière version de main : release.md § 6 bis.
+      - name: Garde de la branche (tag)
+        if: ${{ startsWith(seve.ref, 'refs/tags/') }}
+        cache: false
+        env:
+          REF: ${{ seve.ref }}
+          SHA: ${{ seve.sha }}
+        run: node tools/release/branche-securite.mjs tag "$REF" "$SHA"
+      - id: version
+        name: Version à relever
+        cache: false
+        env:
+          REF: ${{ seve.ref }}
+          DEMANDEE: ${{ inputs.version }}
+        run: |
+          case "$REF" in refs/tags/v*) version=${REF#refs/tags/v} ;; *) version=$DEMANDEE ;; esac
+          printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' || { echo "version invalide : x.y.z attendu, sans « v »" >&2; exit 1; }
+          echo "version=$version" >> "$SEVE_OUTPUT"
+      # Sources du commit publié, à part : à la demande, l'espace de travail est celui d'une autre branche.
+      - id: sources
+        name: Sources du commit publié
+        cache: false
+        env:
+          REF: ${{ seve.ref }}
+          SHA: ${{ seve.sha }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git -c advice.detachedHead=false clone --quiet --depth 1 --branch "v$VERSION" https://github.com/pulsemyit/Palmi.git releve/sources
+          commit=$(git -C releve/sources rev-parse HEAD)
+          case "$REF" in refs/tags/*) [ "$commit" = "$SHA" ] || { echo "tag v$VERSION : $commit sur GitHub, $SHA dans ce run" >&2; exit 1; } ;; esac
+          rust=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' releve/sources/rust-toolchain.toml)
+          [ -n "$rust" ] || { echo "version de Rust illisible dans rust-toolchain.toml" >&2; exit 1; }
+          echo "commit=$commit" >> "$SEVE_OUTPUT"
+          echo "rust=$rust" >> "$SEVE_OUTPUT"
+      - name: Console du même commit, avec cartes de source
+        cache: false
+        run: sh tools/release/reconstruire-console.sh releve/sources
+      # Toolchain du commit publié ; rust-src : graphe des crates livrés avec la bibliothèque standard.
+      - uses: seve/setup-rust@v1
+        with:
+          toolchain: ${{ steps.sources.outputs.rust }}
+          components: rust-src
+      # Les agents se construisent après le tag : l'attente est bornée, et nomme ce qui manque. Placée après la
+      # reconstruction, qui n'a besoin de rien de publié : le runner est retenu moins longtemps sans travailler.
+      - name: Attente des artefacts publiés
+        cache: false
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node tools/release/releve-sbom.mjs attendre --version "$VERSION" --delai 120
+      - name: Artefacts publiés (téléchargement et empreintes)
+        cache: false
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node tools/release/releve-sbom.mjs telecharger --version "$VERSION" --pieces releve/pieces
+      - name: Relevé des composants
+        cache: false
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          COMMIT: ${{ steps.sources.outputs.commit }}
+        run: |
+          node tools/release/releve-sbom.mjs produire --version "$VERSION" --commit "$COMMIT" --sources releve/sources --pieces releve/pieces --sortie sbom
+          node tools/release/releve-sbom.mjs verifier sbom --version "$VERSION" --commit "$COMMIT"
+      - name: Publication en artefact
+        uses: seve/upload-artifact@v1
+        with:
+          name: sbom
+          path: sbom
+      # Canal PRIVÉ : jamais `public` (tools/release/releve-sbom.test.mjs le vérifie).
+      - name: Release Sève (sbom, privée)
+        if: ${{ startsWith(seve.ref, 'refs/tags/v') }}
+        uses: seve/release@v1
+        with:
+          channel: sbom
+          version: ${{ seve.ref_name }}
+          notes: |
+            Relevé des composants (CycloneDX 1.6) des images et agents publiés de cette version. Usage interne :
+            à déposer dans `sbom/` du paquet de livraison (docs/exploitation/release.md § 6).
+          files: |
+            sbom/*.json

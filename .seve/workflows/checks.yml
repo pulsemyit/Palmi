@@ -305,6 +305,11 @@ jobs:
       - name: Paquet de livraison et versions retirées (tests)
         inputs: ['tools/release/**', 'build/agent-windows/verify.sh', 'build/agent-windows/signature-azure.conf', 'build/agent-windows/*.pem', 'build/agent-macos/verify.sh', 'build/agent-macos/signing-cert.sha1', 'build/agent-android/signing-cert.sha256', 'apps/console/package.json']
         run: node --test tools/release/verifier-dist.test.mjs tools/release/versions-retirees.test.mjs tools/release/paquet-livraison.test.mjs
+      # Relevé des composants de chaque version (ADR 0048) : relevé complet, incomplet, refait à l'identique, sur une
+      # version synthétique ; puis releve-sbom.json contre les sources, et canal `sbom` toujours privé.
+      - name: Relevé des composants d'une version (tests)
+        inputs: ['tools/release/**', 'tools/cspn/inventaire.mjs', 'docs/certification/cspn/inventaire/**', '.seve/workflows/*.yml', 'Cargo.lock', 'pnpm-lock.yaml', 'build/*/Dockerfile', 'deploy/compose/caddy/Dockerfile', 'apps/console/public/fonts/**']
+        run: node --test tools/release/releve-sbom.test.mjs
       # Branche de sécurité de la candidate CSPN (issue #80) : ce qu'un tag a le droit de publier, et gardes des workflows.
       - name: Branche de sécurité (gardes de publication, tests)
         inputs: ['tools/release/*.mjs', '.seve/workflows/*.yml']

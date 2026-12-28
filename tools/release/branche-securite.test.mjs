@@ -188,7 +188,7 @@ test('tag : la garde de branche est la première étape de chaque job qui publie
     if (r.seen) seen[file] = r.seen
     else assert.ok(!/^ {4}tags:/m.test(text), `${file} : écoute les tags sans release, à garder aussi`)
   }
-  assert.deepEqual(seen, { 'agent-android.yml': 1, 'agent-linux.yml': 1, 'agent-macos.yml': 1, 'agent-windows.yml': 1, 'images.yml': 3 })
+  assert.deepEqual(seen, { 'agent-android.yml': 1, 'agent-linux.yml': 1, 'agent-macos.yml': 1, 'agent-windows.yml': 1, 'images.yml': 3, 'sbom.yml': 1 })
 })
 
 test('registres : chaque job qui pousse une image est dans main.yml et commence par la garde de main', () => {

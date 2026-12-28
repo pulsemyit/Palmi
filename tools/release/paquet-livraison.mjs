@@ -36,6 +36,7 @@ import { fileURLToPath } from 'node:url'
 import { PublishError } from './errors.mjs'
 import { loadPublicConfig, selectEntries } from './public-releases.mjs'
 import { checkUpdateSignatures, KEYS_FILE, parseUpdateKeys, updateTargets } from './sign-update.mjs'
+import { checkReleve } from './verifier-sbom.mjs'
 import { COMMIT, safePath, sha256Of, walk } from './verifier-dist.mjs'
 import { assertNotRetired, loadRetired, VERSION } from './versions-retirees.mjs'
 
@@ -273,6 +274,22 @@ function describeDocuments (ctx) {
   if (c.source_commit !== ctx.commit || c.version !== ctx.version) ctx.gaps.push('13-manifeste-evaluation.json ne désigne pas ce commit et cette version comme candidat')
 }
 
+/** Relevé des composants (ADR 0048) : cohérent, de cette version et de ce commit, et couvrant ce que le paquet livre. */
+function describeSbom (ctx, artifacts) {
+  const { present, errors, covered } = checkReleve(join(ctx.root, 'sbom'), ctx)
+  ctx.errors.push(...errors)
+  if (!present) { ctx.gaps.push('SBOM de cette version absentes (canal privé `sbom`, release.md § 4.2)'); return }
+  if (errors.length) return
+  for (const a of artifacts) {
+    // Image du registre : empreinte du manifeste amd64. Agents : chaque binaire ou paquet publié ; une archive
+    // (.tar.gz macOS) n'a pas de SBOM propre, son contenu est contrôlé contre le binaire par `signatures`.
+    const subjects = a.kind === 'registry_image'
+      ? (a.platforms ?? []).map((p) => ({ name: `images/${a.name}`, sha256: p.digest.slice('sha256:'.length) }))
+      : ctx.channels.has(a.name) ? a.files.filter((f) => /(^|\/)rmm-agent$|\.(exe|deb|rpm|apk)$/.test(f.name)).map((f) => ({ name: `releases/${a.name}/${f.name}`, sha256: f.sha256 })) : []
+    for (const s of subjects) if (!covered.has(s.sha256)) ctx.gaps.push(`${s.name} : aucune SBOM ne décrit ce fichier`)
+  }
+}
+
 /** Recalcule tout ce que le manifeste affirme, à partir des seuls fichiers du paquet. */
 export function describe (root, { version, commit }) {
   const ctx = { root, version, commit, errors: [], gaps: [], notes: [], files: new Map(), runs: new Map(), channels: new Map(loadPublicConfig().channels.map((c) => [c.name, c])) }
@@ -300,7 +317,7 @@ export function describe (root, { version, commit }) {
   const under = (folder) => [...ctx.files.keys()].filter((p) => p.startsWith(`${folder}/`))
   const sbom = under('sbom')
   const crypto = under('crypto')
-  if (!sbom.length) ctx.gaps.push('SBOM de cette version absentes (méthode : 19-inventaire-et-sbom.md)')
+  describeSbom(ctx, artifacts)
   if (!crypto.length) ctx.gaps.push('fournitures cryptographiques de cette version absentes (préparation : 04-mecanismes-cryptographiques.md)')
   return { errors: ctx.errors, content: { artifacts, build_runs, build_inputs, sbom, crypto, gaps: ctx.gaps, notes: ctx.notes, files: [...ctx.files].map(([path, f]) => ({ path, ...f })) } }
 }

@@ -114,8 +114,8 @@
     },
     {
       "path": "docs/certification/cspn/10-configuration-et-livraison.md",
-      "sha256": "ae3754318718d9a8e50b5b2f9b590d2129560ff016f910339fcbb0962cbb7684",
-      "bytes": 35879,
+      "sha256": "2a4242145657298c3b8da2f70d57f397746c1c2691249b62f19b43f2615c8c96",
+      "bytes": 36104,
       "status": "draft_not_approved"
     },
     {
@@ -126,8 +126,8 @@
     },
     {
       "path": "docs/certification/cspn/12-dossier-administratif.md",
-      "sha256": "393744fae2a46e7533c0b08ac7e0a0181b82efc688489793005e5e92b7b08803",
-      "bytes": 47222,
+      "sha256": "c386bcd7fbacc844448c1d9645166452064b0d5299a03b9200a27c0da12d13ef",
+      "bytes": 47230,
       "status": "draft_not_approved"
     },
     {
@@ -156,8 +156,8 @@
     },
     {
       "path": "docs/certification/cspn/19-inventaire-et-sbom.md",
-      "sha256": "25063e6e4996c798e70042c38aec77b7ecc00c145baeaf03c9f7ea9b701fe2c0",
-      "bytes": 19973,
+      "sha256": "55c0634bc0b9b55d5a10ee95c6cf0ba0977f3d82d9c7a87e2e645eced9a8ca2d",
+      "bytes": 20669,
       "status": "draft_not_approved"
     },
     {
@@ -180,8 +180,8 @@
     },
     {
       "path": "docs/certification/cspn/README.md",
-      "sha256": "a8cd3a6964a59a682b5dadbcbb7fe6de6c57131eb83451d5efbf823dd7d7d40c",
-      "bytes": 12675,
+      "sha256": "42f262bb4012434defef2e69db9fc43b38d9d2b86aed839052708157e54fabc1",
+      "bytes": 12664,
       "status": "draft_not_approved"
     },
     {
