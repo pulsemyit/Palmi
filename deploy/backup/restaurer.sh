@@ -477,11 +477,12 @@ restore_schemas rmm --schema=auth --schema=public
 log "  base restaurée"
 # Sessions de la console purgées (issue #35) : une session volée avant la sauvegarde, ou ouverte depuis
 # par un membre retiré, ne doit pas revivre avec la base restaurée. Chacun se reconnecte. Session du rôle
-# `rmm`, à qui la restauration vient de donner la table.
+# `rmm`, à qui la restauration vient de donner la table. Dans la même transaction, l'inscription libre est refermée
+# (ADR 0046) : ouverte lors de la sauvegarde, elle a pu être fermée depuis ; un administrateur la rouvre.
 dc exec -T --env "$pg_session_env" db psql --username=rmm --dbname=rmm -v ON_ERROR_STOP=1 -Atc \
-  "do \$\$ begin if to_regclass('auth.session') is not null then delete from auth.session; end if; end \$\$" \
-  > /dev/null || die "$EXIT_ERROR" "purge des sessions de la console en échec"
-log "  sessions de la console purgées : chacun se reconnecte"
+  "do \$\$ begin if to_regclass('auth.session') is not null then delete from auth.session; end if; if to_regclass('auth.\"signupSetting\"') is not null then delete from auth.\"signupSetting\"; end if; end \$\$" \
+  > /dev/null || die "$EXIT_ERROR" "purge des sessions de la console ou fermeture de l'inscription libre en échec"
+log "  sessions de la console purgées : chacun se reconnecte ; inscription libre fermée"
 
 # 6. Démarrage de toute la pile, puis contrôle de l'empreinte servie.
 log "6. démarrage de la pile"

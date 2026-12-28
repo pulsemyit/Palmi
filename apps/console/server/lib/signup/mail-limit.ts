@@ -74,6 +74,14 @@ export function createPublicMailGate(pool: Pool, secret: string): PublicMailGate
 }
 
 /**
+ * Plafond appliqué tant que l'inscription est ouverte ; fermée, tout courriel part, comme sur une instance sans
+ * inscription. Un état illisible vaut fermée : une réinitialisation de mot de passe n'est jamais perdue.
+ */
+export function publicMailWhile(isOpen: () => Promise<boolean>, gate: PublicMailGate): PublicMailGate {
+  return async (email, kind) => ((await isOpen()) ? gate(email, kind) : true)
+}
+
+/**
  * Envoi en arrière-plan, s'il est admis (`gate` nul : aucun plafond) : ni son existence ni sa durée ne se lisent
  * dans la réponse. Un échec, préparation du courriel comprise, va au journal du serveur.
  */

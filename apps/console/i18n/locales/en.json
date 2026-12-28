@@ -119,6 +119,16 @@
       "intro": "A sign-up was requested with your address, which already has an account. Sign in; if you have forgotten your password, the sign-in page lets you choose another one.",
       "action": "Sign in",
       "ignore": "If you did not request this, ignore this message: your account has not changed."
+    },
+    "signupOpened": {
+      "subject": "Open sign-up is now open on {host}",
+      "preheader": "An instance administrator has just opened sign-up.",
+      "eyebrow": "Instance security",
+      "title": "Open sign-up is now open",
+      "intro": "{actor} has just opened sign-up on {host}. From the allowed networks, a person without an invitation can now create an account and an organization.",
+      "next": "Any instance administrator can close it, on the “Server” screen, in the “Open sign-up” card.",
+      "action": "View open sign-up",
+      "unexpected": "Weren’t expecting this? Close sign-up, then check with this person that they really opened it."
     }
   },
   "languages": {
@@ -281,6 +291,48 @@
       "machines": "Devices",
       "online": "Online",
       "latest": "Latest published versions"
+    },
+    "signup": {
+      "title": "Open sign-up",
+      "description": "When open, it lets a person without an invitation create an account and an organization, from the allowed networks of this instance.",
+      "loadError": "The state of open sign-up could not be read",
+      "state": {
+        "closed": "Closed",
+        "open": "Open",
+        "suspended": "Suspended"
+      },
+      "suspended": "An administrator opened it, but a server setting is missing: nobody can sign up. It will resume once the settings are complete.",
+      "changedAt": "Last changed on {date}",
+      "problems": "To be set in the server settings file, then restart the console:",
+      "problem": {
+        "missing": "to be filled in",
+        "invalid": "value refused",
+        "too_wide": "address range too wide"
+      },
+      "offer": {
+        "networks": "Allowed networks",
+        "maxPerIpPerDay": "Sign-ups per address per day",
+        "maxPerDay": "Sign-ups per day, in total",
+        "maxOrgs": "Organizations created, at most",
+        "documents": "Documents to accept"
+      },
+      "twoFactor": "To open sign-up, first turn on two-factor authentication on your account.",
+      "twoFactorLink": "Security settings",
+      "twoFactorRecent": "To open sign-up, two-factor authentication must have been on for 24 hours on your account. You can open it from {date}.",
+      "open": "Open sign-up",
+      "close": "Close sign-up",
+      "opened": "Open sign-up is now open",
+      "closed": "Open sign-up is now closed",
+      "unnotified": {
+        "some": "Sign-up was opened, but the email could not be sent to these instance administrators. Let them know yourself:",
+        "unknown": "Sign-up was opened, but nothing confirms that the instance administrators were notified by email. Let them know yourself."
+      },
+      "confirm": {
+        "title": "Open sign-up to these networks?",
+        "description": "Anyone who can reach this console from these networks will be able to create an account and an organization, without an invitation. All instance administrators will be notified by email.",
+        "submit": "Open",
+        "note": "You can close it here at any time: accounts already created will be kept."
+      }
     }
   },
   "help": {
@@ -722,7 +774,11 @@
     "MEMBER_ACTION_FAILED": "The action did not go through. Try again.",
     "SIGN_UP_LINK_INVALID": "This link is no longer valid. If it has already been used, sign in; otherwise, request another one.",
     "SIGN_UP_ACCOUNT_EXISTS": "This address already has an account: sign in.",
-    "SIGN_UP_NOT_ELIGIBLE": "This account cannot create an organization."
+    "SIGN_UP_NOT_ELIGIBLE": "This account cannot create an organization.",
+    "SIGNUP_TWO_FACTOR_REQUIRED": "Turn on two-factor authentication on your account first: it is required to open sign-up.",
+    "SIGNUP_TWO_FACTOR_TOO_RECENT": "Two-factor authentication has been on for less than 24 hours on your account: you cannot open sign-up yet.",
+    "SIGNUP_SETTINGS_MISSING": "A server setting is missing: sign-up cannot be opened.",
+    "SIGNUP_CHANGE_FAILED": "Sign-up did not change: the database or the audit log did not respond. Try again in a moment."
   },
   "executions": {
     "title": "Script runs",
@@ -1842,10 +1898,16 @@
         "backup": "Instance backup",
         "retention": {
           "purge": "Data retention purge"
+        },
+        "signup": {
+          "configured": "Open sign-up opened, closed or changed",
+          "notified": "Email about opening sign-up",
+          "capacity_reached": "Open sign-up limit reached"
         }
       },
       "organization": {
-        "data_purged": "Organization data purged"
+        "data_purged": "Organization data purged",
+        "self_service_created": "Organization created through open sign-up"
       }
     },
     "via": {
@@ -3776,12 +3838,15 @@
       "country": "Choose a country.",
       "terms": "Accept the terms to continue.",
       "privacy": "Accept these documents to continue.",
+      "privacyOnly": "Accept this document to continue.",
       "refused": "This value is not accepted: please correct it."
     },
     "consents": {
       "legend": "Your agreements",
       "terms": "I accept the {cgu} and the {cgv}.",
+      "termsOnly": "I accept the {cgu}.",
       "privacy": "I accept the {privacy} and the {dpa}.",
+      "privacyOnly": "I accept the {privacy}.",
       "newsletter": "I would like to receive news by email (optional)."
     },
     "documents": {

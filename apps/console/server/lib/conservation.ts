@@ -34,7 +34,7 @@ import type { Pool, PoolClient } from 'pg'
 
 import type { AuditSink } from './audit'
 import { isInternalOrganization } from './billing'
-import { LEGAL_ACCEPTANCE_TABLE, SIGNUP_LEDGER_TABLE, SIGNUP_PENDING_TABLE } from './signup/schema'
+import { LEGAL_ACCEPTANCE_TABLE, SIGNUP_LEDGER_TABLE, SIGNUP_PENDING_TABLE, SIGNUP_SETTING_TABLE } from './signup/schema'
 
 /** Rétention et échéances, lues dans l'environnement (mêmes variables que rmm-server). */
 export interface RetentionConfig {
@@ -108,6 +108,8 @@ export const AUTH_TABLE_FATES: Readonly<Record<string, AuthTableFate>> = {
   oauthResource: 'instance',
   oauthClientResource: 'instance',
   oauthClientAssertion: 'instance',
+  // Inscription libre en auto-hébergement (ADR 0046) : ouverte ou fermée, une ligne pour toute l'instance.
+  [SIGNUP_SETTING_TABLE]: 'instance',
   // Onboarding d'une structure (issue #253) : supprimé avec l'organisation activée, avec le compte, ou après
   // ONBOARDING_ABANDONED_DAYS jours sans activité s'il n'a jamais abouti.
   structureOnboarding: 'organization',

@@ -5,7 +5,7 @@
 // (console : version, comptes, certificat TLS public). Écarts à la maquette (E22, docs/console) : ni
 // courbe sur 24 heures, ni ressources de l'hôte, ni journal du serveur (N1 : la collecte et l'historique
 // restent à Prometheus) ; ni « Sauvegarder maintenant » ni « Rechercher des mises à jour » (ces gestes
-// se font sur l'hôte, par script).
+// se font sur l'hôte, par script). Seul geste : ouvrir ou fermer l'inscription libre (ADR 0046), dans sa carte.
 import type { Schemas } from '@rmm/api-client'
 
 import { apiErrorKey } from '~/utils/api-errors'
@@ -398,6 +398,7 @@ const subtitle = computed(() => {
           </div>
         </section>
       </div>
+      <InstanceSignupCard />
       <p class="m-0 text-small text-(--text-3)">{{ $t('server.footnote') }}</p>
     </template>
   </div>

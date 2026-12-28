@@ -1084,6 +1084,8 @@ export function buildAuthOptions(deps: AuthDeps) {
       additionalFields: {
         passwordChangeRequired: { type: 'boolean', required: false, input: false },
         twoFactorRequired: { type: 'boolean', required: false, input: false },
+        // Dernière activation du second facteur, posée par `checkedUserWrite` (two-factor-date.ts).
+        twoFactorSince: { type: 'date', required: false, input: false, returned: false },
       },
     },
     databaseHooks: {

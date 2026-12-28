@@ -45,6 +45,7 @@ import {
   createOpenapiCallbackHandler,
 } from '../../server/lib/onboarding/handlers'
 import { createSignupOrganizationHandler, createSignupOrganizationInfoHandler } from '../../server/lib/signup/handlers'
+import { createSignupSettingChangeHandler, createSignupSettingHandler } from '../../server/lib/signup/instance-setting'
 import { createSignupService } from '../../server/lib/signup/service'
 import { createOnboardingService, type OnboardingService } from '../../server/lib/onboarding/service'
 import { isOpenOAuthPath } from '../../server/lib/mcp-oauth'
@@ -202,6 +203,10 @@ beforeAll(async () => {
   const own = { auth: () => auth, service: () => signupService, baseUrl: () => BASE_URL }
   router.get('/api/console/signup', createSignupOrganizationInfoHandler(own))
   router.post('/api/console/signup', createSignupOrganizationHandler(own))
+  // Son ouverture sur une instance auto-hébergée (ADR 0046) : fabriques de server/api/console/instance/**.
+  const setting = { auth: () => auth, pool: () => pool, audit: () => createMemoryAuditSink(), mailer: createMemoryMailer, baseUrl: () => BASE_URL, settings: () => ({ problems: [], config: null, networks: [] }) }
+  router.get('/api/console/instance/signup', createSignupSettingHandler(setting))
+  router.post('/api/console/instance/signup', createSignupSettingChangeHandler(setting))
   const app = createApp()
   app.use(router)
   const web = toWebHandler(app)
@@ -478,6 +483,12 @@ describe("C3 console : l'organisation A n'atteint aucune ressource de B", () => 
     expect((await probeRoute(anonymous, 'console/signup/index.get.ts', '/api/console/signup')).status).toBe(401)
     expect((await probeRoute(anonymous, 'console/signup/index.post.ts', '/api/console/signup', 'POST', intrusion)).status).toBe(401)
 
+    // Ouverture de l'inscription (ADR 0046) : réglage de l'instance, fermé au propriétaire d'une organisation.
+    expect((await probeRoute(alice, 'console/instance/signup.get.ts', `/api/console/instance/signup?organizationId=${orgs.b}`)).status).toBe(403)
+    expect((await probeRoute(alice, 'console/instance/signup.post.ts', '/api/console/instance/signup', 'POST', { open: true, organizationId: orgs.b })).status).toBe(403)
+    expect((await probeRoute(anonymous, 'console/instance/signup.get.ts', '/api/console/instance/signup')).status).toBe(401)
+    expect((await probeRoute(anonymous, 'console/instance/signup.post.ts', '/api/console/instance/signup', 'POST', { open: true })).status).toBe(401)
+
     // Lien à capacité (destinataire non connecté) : une invitation de B annulée, inconnue ou mal formée
     // est introuvable, sans distinguer ces cas. Une invitation EN ATTENTE n'est lisible qu'avec la clé du
     // lien du courriel (`k`, invitation-key.ts) : l'identifiant seul, connu de celui qui invite, ne
@@ -669,6 +680,9 @@ const ROUTES: Record<string, { probed: true } | { withoutOrgResource: string }> 
   // Organisation de la PERSONNE de la session : identifiant dérivé de son compte, aucun paramètre n'en désigne une autre.
   'console/signup/index.get.ts': { probed: true },
   'console/signup/index.post.ts': { probed: true },
+  // Ouverture de l'inscription (ADR 0046) : administrateur de l'instance seulement.
+  'console/instance/signup.get.ts': { probed: true },
+  'console/instance/signup.post.ts': { probed: true },
   'public/altcha-challenge.ts': { withoutOrgResource: 'point public sans session : émet un défi de preuve de travail signé, ne lit aucune donnée (apps/console/server/lib/altcha.ts)' },
 }
 

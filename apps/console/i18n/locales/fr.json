@@ -119,6 +119,16 @@
       "intro": "Une inscription a été demandée avec votre adresse, qui a déjà un compte. Connectez-vous ; si vous avez oublié votre mot de passe, la page de connexion permet d’en choisir un autre.",
       "action": "Se connecter",
       "ignore": "Si vous n’avez rien demandé, ignorez ce message : votre compte n’a pas changé."
+    },
+    "signupOpened": {
+      "subject": "Inscription libre ouverte sur {host}",
+      "preheader": "Un administrateur de l’instance vient d’ouvrir l’inscription libre.",
+      "eyebrow": "Sécurité de l’instance",
+      "title": "Inscription libre ouverte",
+      "intro": "{actor} vient d’ouvrir l’inscription libre sur {host}. Depuis les réseaux autorisés, une personne sans invitation peut maintenant créer un compte et une organisation.",
+      "next": "Tout administrateur de l’instance peut la fermer, dans l’écran « Serveur », carte « Inscription libre ».",
+      "action": "Voir l’inscription libre",
+      "unexpected": "Vous n’attendiez pas cette ouverture ? Fermez l’inscription, puis vérifiez auprès de cette personne que l’ouverture vient bien d’elle."
     }
   },
   "languages": {
@@ -281,6 +291,48 @@
       "machines": "Appareils",
       "online": "En ligne",
       "latest": "Dernières versions publiées"
+    },
+    "signup": {
+      "title": "Inscription libre",
+      "description": "Ouverte, elle laisse une personne sans invitation créer un compte et une organisation, depuis les réseaux autorisés de cette instance.",
+      "loadError": "L’état de l’inscription libre n’a pas pu être lu",
+      "state": {
+        "closed": "Fermée",
+        "open": "Ouverte",
+        "suspended": "Suspendue"
+      },
+      "suspended": "Un administrateur l’a ouverte, mais un réglage du serveur manque : personne ne peut s’inscrire. Elle reprendra dès que les réglages seront complets.",
+      "changedAt": "Dernier changement le {date}",
+      "problems": "À régler dans le fichier de réglages du serveur, puis redémarrez la console :",
+      "problem": {
+        "missing": "à renseigner",
+        "invalid": "valeur refusée",
+        "too_wide": "plage d’adresses trop large"
+      },
+      "offer": {
+        "networks": "Réseaux autorisés",
+        "maxPerIpPerDay": "Inscriptions par adresse et par jour",
+        "maxPerDay": "Inscriptions par jour, en tout",
+        "maxOrgs": "Organisations créées, au plus",
+        "documents": "Textes à accepter"
+      },
+      "twoFactor": "Pour ouvrir l’inscription, activez d’abord la double authentification sur votre compte.",
+      "twoFactorLink": "Paramètres de sécurité",
+      "twoFactorRecent": "Pour ouvrir l’inscription, la double authentification de votre compte doit être active depuis 24 heures. Vous pourrez l’ouvrir à partir du {date}.",
+      "open": "Ouvrir l’inscription",
+      "close": "Fermer l’inscription",
+      "opened": "Inscription libre ouverte",
+      "closed": "Inscription libre fermée",
+      "unnotified": {
+        "some": "L’inscription a été ouverte, mais le courriel n’a pas pu être envoyé à ces administrateurs de l’instance. Prévenez-les vous-même :",
+        "unknown": "L’inscription a été ouverte, mais rien ne confirme que les administrateurs de l’instance ont été prévenus par courriel. Prévenez-les vous-même."
+      },
+      "confirm": {
+        "title": "Ouvrir l’inscription libre ?",
+        "description": "Toute personne qui joint cette console depuis ces réseaux pourra créer un compte et une organisation, sans invitation. Tous les administrateurs de l’instance seront prévenus par courriel.",
+        "submit": "Ouvrir",
+        "note": "Vous pourrez la fermer ici à tout moment : les comptes déjà créés seront gardés."
+      }
     }
   },
   "help": {
@@ -722,7 +774,11 @@
     "MEMBER_ACTION_FAILED": "L’action n’a pas abouti. Réessayez.",
     "SIGN_UP_LINK_INVALID": "Ce lien n’est plus valable. S’il a déjà servi, connectez-vous ; sinon, demandez-en un autre.",
     "SIGN_UP_ACCOUNT_EXISTS": "Cette adresse a déjà un compte : connectez-vous.",
-    "SIGN_UP_NOT_ELIGIBLE": "Ce compte ne peut pas créer d’organisation."
+    "SIGN_UP_NOT_ELIGIBLE": "Ce compte ne peut pas créer d’organisation.",
+    "SIGNUP_TWO_FACTOR_REQUIRED": "Activez d’abord la double authentification sur votre compte : elle est exigée pour ouvrir l’inscription.",
+    "SIGNUP_TWO_FACTOR_TOO_RECENT": "La double authentification de votre compte est active depuis moins de 24 heures : vous ne pouvez pas encore ouvrir l’inscription.",
+    "SIGNUP_SETTINGS_MISSING": "Un réglage du serveur manque : l’inscription ne peut pas être ouverte.",
+    "SIGNUP_CHANGE_FAILED": "L’inscription n’a pas changé d’état : la base ou le journal d’audit n’a pas répondu. Réessayez dans un instant."
   },
   "executions": {
     "title": "Exécutions de scripts",
@@ -1842,10 +1898,16 @@
         "backup": "Sauvegarde de l’instance",
         "retention": {
           "purge": "Purge de conservation des données"
+        },
+        "signup": {
+          "configured": "Inscription libre ouverte, fermée ou modifiée",
+          "notified": "Courriel d’ouverture de l’inscription libre",
+          "capacity_reached": "Plafond de l’inscription libre atteint"
         }
       },
       "organization": {
-        "data_purged": "Données de l’organisation purgées"
+        "data_purged": "Données de l’organisation purgées",
+        "self_service_created": "Organisation créée par inscription libre"
       }
     },
     "via": {
@@ -3776,12 +3838,15 @@
       "country": "Choisissez un pays.",
       "terms": "Acceptez les conditions pour continuer.",
       "privacy": "Acceptez ces documents pour continuer.",
+      "privacyOnly": "Acceptez ce document pour continuer.",
       "refused": "Cette valeur n’est pas acceptée : corrigez-la."
     },
     "consents": {
       "legend": "Vos accords",
       "terms": "J’accepte les {cgu} et les {cgv}.",
+      "termsOnly": "J’accepte les {cgu}.",
       "privacy": "J’accepte la {privacy} et l’{dpa}.",
+      "privacyOnly": "J’accepte la {privacy}.",
       "newsletter": "Je souhaite recevoir les nouvelles par e-mail (facultatif)."
     },
     "documents": {

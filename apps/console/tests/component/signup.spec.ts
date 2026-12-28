@@ -20,6 +20,8 @@ const h = await vi.hoisted(async () => {
     session: null as unknown,
     open: true,
     newsletter: false,
+    /** Documents proposés ; `null` : les quatre du mode hébergé. */
+    documents: null as null | Record<string, string>,
     posts: [] as { path: string; body: Record<string, unknown> }[],
     refusal: null as null | { code: string; field?: string; status: number },
     signIns: [] as Record<string, unknown>[],
@@ -60,7 +62,7 @@ vi.mock('~/utils/auth-client', () => ({
 }))
 
 const DOCUMENTS = { cgu: 'https://pages.example.test/cgu', cgv: 'https://pages.example.test/cgv', privacy: 'https://pages.example.test/privacy', dpa: 'https://pages.example.test/dpa' }
-const info = () => ({ documents: DOCUMENTS, newsletter: h.newsletter })
+const info = () => ({ documents: h.documents ?? DOCUMENTS, newsletter: h.newsletter })
 const accept = (path: string, answer: unknown) => ({
   method: 'POST' as const,
   handler: async (event: H3Event) => {
@@ -84,7 +86,7 @@ registerEndpoint('/api/console/signup', accept('organization', { organizationId:
 registerEndpoint('/api/public/signup/challenge', () => ({ algorithm: 'SHA-256', challenge: 'c', maxnumber: 1, salt: 's', signature: 'x' }))
 
 beforeEach(async () => {
-  Object.assign(h, { session: null, open: true, newsletter: false, refusal: null, eligible: false, signedOut: 0, switchRefused: false })
+  Object.assign(h, { session: null, open: true, newsletter: false, documents: null, refusal: null, eligible: false, signedOut: 0, switchRefused: false })
   h.navigations.length = 0
   h.posts.length = 0
   h.signIns.length = 0
@@ -206,6 +208,29 @@ describe('écran de démarrage', () => {
     const w = await mount(StartPage, { route: '/demarrage', global: { stubs: { EnrollmentCreateModal: true } } })
     await waitFor(() => w.find('[data-test="start-add"]').exists())
     expect(h.navigations).toEqual([])
+  })
+  it('organisation inscrite sur une instance auto-hébergée : même écran', async () => {
+    h.client = machines(0)
+    h.org.value = { data: { id: 'org1', metadata: { rmm: { origin: 'open_signup' } } } }
+    const w = await mount(StartPage, { route: '/demarrage', global: { stubs: { EnrollmentCreateModal: true } } })
+    await waitFor(() => w.find('[data-test="start-add"]').exists())
+    expect(h.navigations).toEqual([])
+  })
+  it('instance auto-hébergée : ni conditions de vente, ni document que l’exploitant n’a pas fourni', async () => {
+    const { cgu, privacy, dpa } = DOCUMENTS
+    for (const [documents, sentences] of [
+      [{ cgu, privacy }, ['J’accepte les conditions générales d’utilisation.', 'J’accepte la politique de confidentialité.']],
+      [{ cgu, privacy, dpa }, ['J’accepte les conditions générales d’utilisation.', 'J’accepte la politique de confidentialité et l’annexe sur les données personnelles.']],
+    ] as const) {
+      Object.assign(h, { eligible: true, documents })
+      h.orgId.value = null
+      h.client = machines(0)
+      const w = await mount(StartPage, { route: '/demarrage' })
+      await waitFor(() => w.find('[data-test="signup-organization-form"]').exists())
+      expect(w.findAll('fieldset label').map((l) => l.text())).toEqual(sentences)
+      expect(w.findAll('a[target="_blank"]').map((a) => a.attributes('href'))).toEqual(Object.values(documents))
+      await resetApp()
+    }
   })
   it('dès le premier appareil, ou pour une autre organisation : liste des appareils', async () => {
     h.client = machines(1)

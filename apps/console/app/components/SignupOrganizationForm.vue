@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Création de son organisation par une personne connectée, née de l'inscription libre (ADR 0035, lot L3) : nom,
-// pays et accords, jamais pré-cochés. Le serveur contrôle tout de nouveau (server/lib/signup/service.ts).
+// Création de son organisation par une personne connectée, née de l'inscription libre (ADR 0035, lot L3 ; ADR 0046) :
+// nom, pays et accords, jamais pré-cochés. Une instance auto-hébergée ne vend rien et peut ne pas fournir l'annexe sur
+// les données personnelles : l'accord ne nomme que les documents reçus. Le serveur contrôle tout de nouveau (server/lib/signup/service.ts).
 import { COUNTRY_CODES, FRENCH_DROM } from '#shared/foreign-company'
 import { ORGANIZATION_NAME_MAX, type LegalDocument, type SignupInfo } from '#shared/signup'
 
@@ -31,7 +32,7 @@ const checks: Record<FieldKey, () => string | null> = {
   organizationName: () => (organizationName.value.trim() ? null : 'signup.validation.organization'),
   country: () => (country.value ? null : 'signup.validation.country'),
   terms: () => (terms.value ? null : 'signup.validation.terms'),
-  privacy: () => (privacy.value ? null : 'signup.validation.privacy'),
+  privacy: () => (privacy.value ? null : props.info.documents.dpa ? 'signup.validation.privacy' : 'signup.validation.privacyOnly'),
 }
 const FIELDS = Object.keys(checks) as FieldKey[]
 /** Clé i18n du message de chaque champ ; affiché à l'envoi, puis revu à chaque saisie. */
@@ -123,7 +124,7 @@ const href = (document: LegalDocument) => props.info.documents[document]
             :aria-describedby="problems.terms ? 'signup-terms-error' : undefined"
             data-test="signup-terms"
           >
-          <i18n-t keypath="signup.consents.terms" tag="label" for="signup-terms" class="text-ui cursor-pointer" scope="global">
+          <i18n-t :keypath="info.documents.cgv ? 'signup.consents.terms' : 'signup.consents.termsOnly'" tag="label" for="signup-terms" class="text-ui cursor-pointer" scope="global">
             <template #cgu><a :href="href('cgu')" target="_blank" rel="noopener">{{ $t('signup.documents.cgu') }}</a></template>
             <template #cgv><a :href="href('cgv')" target="_blank" rel="noopener">{{ $t('signup.documents.cgv') }}</a></template>
           </i18n-t>
@@ -142,7 +143,7 @@ const href = (document: LegalDocument) => props.info.documents[document]
             :aria-describedby="problems.privacy ? 'signup-privacy-error' : undefined"
             data-test="signup-privacy"
           >
-          <i18n-t keypath="signup.consents.privacy" tag="label" for="signup-privacy" class="text-ui cursor-pointer" scope="global">
+          <i18n-t :keypath="info.documents.dpa ? 'signup.consents.privacy' : 'signup.consents.privacyOnly'" tag="label" for="signup-privacy" class="text-ui cursor-pointer" scope="global">
             <template #privacy><a :href="href('privacy')" target="_blank" rel="noopener">{{ $t('signup.documents.privacy') }}</a></template>
             <template #dpa><a :href="href('dpa')" target="_blank" rel="noopener">{{ $t('signup.documents.dpa') }}</a></template>
           </i18n-t>

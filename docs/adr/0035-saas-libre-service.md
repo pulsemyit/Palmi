@@ -422,6 +422,9 @@ résiliation se font sans Pulse myIT. La résiliation et la suppression automati
 
 ## 7. Mode d'exploitation
 
+> Amendement **proposé**, non validé : l'[ADR 0046](0046-inscription-libre-en-auto-hebergement.md) admettrait
+> l'inscription libre en auto-hébergement, sans Stripe. Le mode hébergé n'y change pas.
+
 Le libre-service n'existe qu'en **mode hébergé**. C'est le mode explicite demandé par #107, avec un nom
 indicatif :
 

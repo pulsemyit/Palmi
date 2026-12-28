@@ -315,13 +315,16 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       RMM_BILLING_PLANS: ${RMM_BILLING_PLANS:-}
       RMM_BILLING_STRIPE_MODE: ${RMM_BILLING_STRIPE_MODE:-}
-      # Inscription libre (ADR 0035), mode hébergé seulement : fermée par défaut. Ouverte, la clé ALTCHA, les
-      # pages juridiques, leurs versions et les trois plafonds sont exigés (docs/exploitation/inscription-libre.md).
+      # Inscription libre, fermée par défaut (docs/exploitation/inscription-libre.md). Auto-hébergement (ADR 0046) :
+      # RMM_SIGNUP_MODE reste à invitation ; ces réglages complets, un administrateur de l'instance l'ouvre dans la
+      # console. Mode hébergé (ADR 0035) : RMM_SIGNUP_MODE, RMM_LEGAL_VERSIONS et RMM_SIGNUP_MAX_TRIAL_ORGS.
       RMM_SIGNUP_MODE: ${RMM_SIGNUP_MODE:-invitation}
       RMM_LEGAL_VERSIONS: ${RMM_LEGAL_VERSIONS:-}
       RMM_SIGNUP_MAX_PER_IP_PER_DAY: ${RMM_SIGNUP_MAX_PER_IP_PER_DAY:-}
       RMM_SIGNUP_MAX_PER_DAY: ${RMM_SIGNUP_MAX_PER_DAY:-}
       RMM_SIGNUP_MAX_TRIAL_ORGS: ${RMM_SIGNUP_MAX_TRIAL_ORGS:-}
+      RMM_SIGNUP_MAX_ORGS: ${RMM_SIGNUP_MAX_ORGS:-}
+      RMM_SIGNUP_DOCUMENTS: ${RMM_SIGNUP_DOCUMENTS:-}
       RMM_SIGNUP_BLOCKED_DOMAINS: ${RMM_SIGNUP_BLOCKED_DOMAINS:-}
       # Onboarding d'une structure (issue #253), facultatif : URL et jeton Openapi eSignature ensemble ou
       # aucun ; sans eux, aucun onboarding (docs/exploitation/onboarding.md).

@@ -56,6 +56,8 @@ new_compose() {
 cluster source
 q source rmm "CREATE SCHEMA auth; CREATE TABLE auth.\"user\" (id text PRIMARY KEY, email text NOT NULL);
   CREATE TABLE auth.session (id text PRIMARY KEY);
+  CREATE TABLE auth.\"signupSetting\" (id text PRIMARY KEY, state text NOT NULL);
+  INSERT INTO auth.\"signupSetting\" VALUES ('instance', 'open');
   INSERT INTO auth.\"user\" VALUES ('u1', 'membre@example.test'); INSERT INTO auth.session VALUES ('s1')"
 export PG_REEL="$work/source" FAUX_ETAT="$work/etat-source"
 mkdir "$FAUX_ETAT"
@@ -103,6 +105,7 @@ sh "$backup_dir/restaurer.sh" --compose-dir "$work/vierge" --identite "$work/don
 [ "$(q cible rmm_server 'SELECT count(*) FROM rmm.machines')" = 2 ] || fail "parc non restauré"
 [ "$(q cible rmm 'SELECT email FROM auth."user"')" = membre@example.test ] || fail "comptes non restaurés"
 [ "$(q cible rmm 'SELECT count(*) FROM auth.session')" = 0 ] || fail "sessions de la console non purgées"
+[ "$(q cible rmm 'SELECT count(*) FROM auth."signupSetting"')" = 0 ] || fail "inscription libre rouverte par la restauration"
 [ "$(q cible postgres "SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = 'rmm.machines'::regclass")" \
   = rmm_data ] || fail "rmm.machines n'appartient pas à rmm_data après le démarrage"
 if q cible rmm_server 'SELECT email FROM auth."user"' > /dev/null 2>&1; then

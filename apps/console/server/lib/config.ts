@@ -2,7 +2,7 @@
 // il sert aussi aux scripts (migration, amorçage) et aux tests.
 import { PRODUCT_NAME } from '../../shared/brand'
 import { ConfigError } from './config-error'
-import { loadSignupConfig, type SignupConfig } from './signup/config'
+import { loadOpenSignup, loadSignupConfig, type HostedSignupConfig, type OpenSignupSettings } from './signup/config'
 import { loadOnboardingConfig, type OnboardingConfig, type OnboardingUnavailable } from './onboarding/config'
 
 export { ConfigError }
@@ -76,8 +76,13 @@ export interface ConsoleConfig {
    * `RMM_ESIGN_OPENAPI_ENABLED` éteint, par défaut, ou clés absentes) : routes en 404, aucun appel Openapi.
    */
   onboarding?: OnboardingConfig | OnboardingUnavailable | null
-  /** Inscription libre (ADR 0035, lot L3) : `null` par défaut, un compte ne se crée que sur invitation. */
-  signup: SignupConfig | null
+  /** Inscription libre du mode hébergé (ADR 0035, lot L3) : `null` par défaut, un compte ne se crée que sur invitation. */
+  signup: HostedSignupConfig | null
+  /**
+   * Auto-hébergement (ADR 0046) : ce que le serveur permet d'ouvrir ; `null` en mode hébergé. Des réglages
+   * complets n'ouvrent rien : l'ouverture, faite par un administrateur de l'instance, est en base.
+   */
+  openSignup: OpenSignupSettings | null
   production: boolean
 }
 
@@ -128,6 +133,8 @@ export function loadConfig(env: Env = process.env): ConsoleConfig {
     }
   }
 
+  const hosted = loadHostingMode(env) === 'hosted'
+  const production = env.NODE_ENV === 'production'
   return {
     databaseUrl: required(env, 'DATABASE_URL'),
     // Absente : DATABASE_URL (développement, tests) ; voir `dataDatabaseUrl` (db.ts).
@@ -142,9 +149,10 @@ export function loadConfig(env: Env = process.env): ConsoleConfig {
     mailFrom: env.SMTP_FROM?.trim() || `${PRODUCT_NAME} <no-reply@${new URL(baseUrl).hostname}>`,
     smtp,
     billing: loadBillingConfig(env),
-    onboarding: loadOnboardingConfig(env, { baseUrl, production: env.NODE_ENV === 'production' }),
-    signup: loadSignupConfig(env, { hosted: loadHostingMode(env) === 'hosted', production: env.NODE_ENV === 'production', smtp: smtp !== null }),
-    production: env.NODE_ENV === 'production',
+    onboarding: loadOnboardingConfig(env, { baseUrl, production }),
+    signup: loadSignupConfig(env, { hosted, production, smtp: smtp !== null }),
+    openSignup: hosted ? null : loadOpenSignup(env, { production, smtp: smtp !== null }),
+    production,
   }
 }
 

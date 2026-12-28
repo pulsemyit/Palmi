@@ -3,7 +3,7 @@
 // « Ajoutez votre premier appareil ». Il réutilise la fenêtre d'enrôlement existante et se ferme dès que la
 // première machine est enrôlée. Toute autre organisation (invitation, opérateur, auto-hébergement) va droit aux
 // appareils.
-import { isSelfServiceOrganization, type SignupInfo } from '#shared/signup'
+import { isSignupOrganization, type SignupInfo } from '#shared/signup'
 
 import { apiErrorKey } from '~/utils/api-errors'
 import { authClient } from '~/utils/auth-client'
@@ -94,7 +94,7 @@ async function look() {
 
 watch(organization, (org) => {
   if (!org || waiting.value) return
-  if (isSelfServiceOrganization(org.metadata)) void look()
+  if (isSignupOrganization(org.metadata)) void look()
   else void navigateTo('/devices', { replace: true })
 }, { immediate: true })
 onBeforeUnmount(() => {

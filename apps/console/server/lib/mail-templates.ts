@@ -91,6 +91,24 @@ export function signupExistingMail(locale: MailLocale, to: string, url: string):
   return addressMail(locale, to, url, MESSAGES[locale].emails.signupExisting)
 }
 
+/**
+ * Inscription libre ouverte (ADR 0046) : prévient un administrateur de l'instance, celui qui ouvre compris.
+ * `url` : l'écran « Serveur », où elle se ferme.
+ */
+export function signupOpenedMail(locale: MailLocale, to: string, name: string, actorName: string, actorEmail: string, url: string): MailMessage {
+  const e = MESSAGES[locale].emails
+  const m = e.signupOpened
+  const params = { actor: `${actorName} (${actorEmail})`, host: new URL(url).host }
+  const greeting = fmt(e.greeting, { name })
+  const intro = fmt(m.intro, params)
+  return {
+    to,
+    subject: fmt(m.subject, params),
+    text: text([greeting, intro, m.next], { label: m.action, url }, [m.unexpected]),
+    html: fillEmail('account-notice', { ...commonVars(locale, url), ...m, greeting, intro }),
+  }
+}
+
 /** Courriel à une adresse dont le nom n'est pas connu, sur le gabarit de la vérification d'adresse. */
 function addressMail(locale: MailLocale, to: string, url: string, m: Messages['emails']['signup']): MailMessage {
   const greeting = MESSAGES[locale].emails.hello

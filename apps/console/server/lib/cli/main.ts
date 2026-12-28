@@ -15,11 +15,12 @@ import { isOrgRole } from '../../../shared/access'
 import { createLogAuditSink, createMemoryAuditSink } from '../audit'
 import { createAuth, type Auth } from '../auth'
 import { createBillingRuntime } from '../billing'
-import { ConfigError, loadConfig } from '../config'
+import { ConfigError, loadConfig, loadHostingMode } from '../config'
 import { cancelContractEnd, ContractError, endContract, listContracts, loadRetentionConfig, RetentionConfigError, runConsoleRetention } from '../conservation'
 import { createDataPool, createPool, dataDatabaseUrl } from '../db'
 import { createMemoryMailer } from '../mailer'
 import { createRmmAuditSink } from '../rmm-schema'
+import { closeSignup } from '../signup/state'
 import { CONSENT_MODES, ConfigFileError, loadBootstrapSpec, parseEmail, parsePersonName, parseSlug, type ConsentMode, type UserSpec } from './bootstrap-config'
 import {
   addIpEntry,
@@ -82,6 +83,10 @@ Fin de contrat et conservation (issue #234, docs/exploitation/conservation.md)
   org contracts                                    organisations résiliées et leur échéance
   retention run [--dry-run]                        un passage des purges de la console (sessions expirées,
                                                    comptes des organisations résiliées) ; --dry-run : compte
+
+Inscription libre d'une instance auto-hébergée (docs/exploitation/inscription-libre.md)
+  signup close [--reason <cause>]                  ferme aussitôt, sans passer par un compte de la console ;
+                                                   l'ouverture ne se fait que dans la console, écran « Serveur »
 
 Groupes et jetons d'enrôlement
   group create --org <slug> --name <nom> [--consent prompt|notify|none]
@@ -325,6 +330,17 @@ async function dispatch(ctx: CliContext, command: string, action: string | undef
         if (error instanceof ContractError || error instanceof RetentionConfigError) throw new CliError(error.message)
         throw error
       }
+      return
+    }
+
+    // Ni schéma rmm ni compte exigés : la fermeture doit rester possible quand le reste ne va plus.
+    case 'signup close': {
+      if (loadHostingMode(io.env) === 'hosted') throw new CliError("mode hébergé : l'inscription libre se ferme avec RMM_SIGNUP_MODE=invitation, puis un redémarrage de la console")
+      const closed = await closeSignup(
+        { pool: ctx.pool, audit: createRmmAuditSink(ctx.dataPool, createLogAuditSink()) },
+        { actor: { userId: null, email: null, kind: 'system', system: 'cli' }, ip: null, details: { reason: ctx.reason } },
+      )
+      io.stdout(closed ? 'inscription libre fermée : comptes, organisations et accords sont gardés' : 'inscription libre déjà fermée : rien à faire')
       return
     }
 

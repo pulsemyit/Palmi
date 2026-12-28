@@ -12,8 +12,10 @@ import { BREVO_CONTACTS_URL, brevoContactBody } from '../lib/lead'
 import { createMailer, type Mailer } from '../lib/mailer'
 import { createAiAccessReader, createAiSessionReader, createRmmAuditSink, createRmmOrgIpAllowlist, type AiAccessReader, type AiSessionReader } from '../lib/rmm-schema'
 import { verifyAltchaPayload } from '../lib/altcha'
-import { createPublicMailGate, type PublicMailGate } from '../lib/signup/mail-limit'
+import type { SignupConfig } from '../lib/signup/config'
+import { createPublicMailGate, publicMailWhile, type PublicMailGate } from '../lib/signup/mail-limit'
 import { createSignupService, type SignupRuntime, type SignupService } from '../lib/signup/service'
+import { isSignupOpen, whileSignupOpen } from '../lib/signup/state'
 import { usedChallenges } from './altcha-runtime'
 import { leadConfig } from './lead-runtime'
 
@@ -82,34 +84,22 @@ export function serverMailer(): Mailer {
   return mailer
 }
 
-let signup: SignupRuntime | null | undefined
-
-/** Inscription libre (ADR 0035), ou `null` : fermée, valeur par défaut. */
-function serverSignup(): SignupRuntime | null {
-  if (signup !== undefined) return signup
-  const config = serverConfig().signup
-  if (!config) return (signup = null)
-  // Nouvelles par e-mail : la liste Brevo des formulaires du site, si elle est configurée.
+/** Nouvelles par e-mail, mode hébergé seulement : la liste Brevo des formulaires du site, si elle est configurée. */
+function newsletterOf(): Pick<SignupRuntime, 'subscribeNewsletter'> {
   const lead = leadConfig()
   const listId = lead?.lists.newsletter
-  signup = {
-    config,
-    verifyAltcha: (payload) => verifyAltchaPayload(payload, config.altchaKey, usedChallenges, Date.now(), 'signup'),
-    ...(lead && listId !== undefined
-      ? {
-          subscribeNewsletter: async ({ email, organizationName }) => {
-            const res = await fetch(BREVO_CONTACTS_URL, {
-              method: 'POST',
-              headers: { 'api-key': lead.apiKey, 'content-type': 'application/json', accept: 'application/json' },
-              body: JSON.stringify(brevoContactBody({ form: 'newsletter', email, company: organizationName, source: 'inscription' }, listId)),
-              signal: AbortSignal.timeout(8000),
-            })
-            if (!res.ok) throw new Error(`Brevo : ${res.status}`)
-          },
-        }
-      : {}),
+  if (!lead || listId === undefined) return {}
+  return {
+    subscribeNewsletter: async ({ email, organizationName }) => {
+      const res = await fetch(BREVO_CONTACTS_URL, {
+        method: 'POST',
+        headers: { 'api-key': lead.apiKey, 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify(brevoContactBody({ form: 'newsletter', email, company: organizationName, source: 'inscription' }, listId)),
+        signal: AbortSignal.timeout(8000),
+      })
+      if (!res.ok) throw new Error(`Brevo : ${res.status}`)
+    },
   }
-  return signup
 }
 
 /** Plafond commun des courriels demandés sans session vers une même adresse. */
@@ -119,10 +109,8 @@ function serverPublicMail(): PublicMailGate {
 
 let signupService: SignupService | undefined
 
-/** Service de l'inscription libre, ou `null` : fermée. */
-export function serverSignupService(): SignupService | null {
-  const runtime = serverSignup()
-  if (!runtime) return null
+/** Service de l'inscription libre, construit une fois : sa configuration ne change qu'au redémarrage. */
+function signupServiceOf(config: SignupConfig, newsletter: () => Pick<SignupRuntime, 'subscribeNewsletter'> = () => ({})): SignupService {
   signupService ??= createSignupService({
     pool: serverPool(),
     dataPool: serverDataPool(),
@@ -131,9 +119,25 @@ export function serverSignupService(): SignupService | null {
     publicMail: serverPublicMail(),
     baseUrl: serverConfig().baseUrl,
     hashPassword: async (password) => (await serverAuth().$context).password.hash(password),
-    runtime,
+    runtime: { config, verifyAltcha: (payload) => verifyAltchaPayload(payload, config.altchaKey, usedChallenges, Date.now(), 'signup'), ...newsletter() },
   })
   return signupService
+}
+
+/** Auto-hébergement (ADR 0046) : ouverte par un administrateur de l'instance, état relu à chaque requête. */
+const openSignupService = whileSignupOpen({ pool: serverPool, settings: () => serverConfig().openSignup }, (config) => signupServiceOf(config))
+
+/** Service de l'inscription libre, ou `null` : fermée, valeur par défaut. */
+export async function serverSignupService(): Promise<SignupService | null> {
+  const { signup } = serverConfig()
+  return signup ? signupServiceOf(signup, newsletterOf) : openSignupService()
+}
+
+/** Plafond des courriels, tant que l'inscription est ouverte ; `null` si elle ne peut pas l'être. */
+function signupMailGate(): PublicMailGate | null {
+  const { signup, openSignup } = serverConfig()
+  if (signup) return serverPublicMail()
+  return openSignup?.config ? publicMailWhile(() => isSignupOpen(serverPool()), serverPublicMail()) : null
 }
 
 export function serverAuth(): Auth {
@@ -143,8 +147,8 @@ export function serverAuth(): Auth {
       config,
       // Facturation SaaS (lot 12) : en mode hébergé seulement (`RMM_HOSTING_MODE`).
       billing: createBillingRuntime(config.billing),
-      // Inscription libre ouverte (ADR 0035) : plafond commun des courriels demandés sans session.
-      publicMail: serverSignup() ? serverPublicMail() : null,
+      // Inscription libre ouverte (ADR 0035, ADR 0046) : plafond commun des courriels demandés sans session.
+      publicMail: signupMailGate(),
       pool: serverPool(),
       dataPool: serverDataPool(),
       mailer: serverMailer(),

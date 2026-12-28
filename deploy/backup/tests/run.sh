@@ -351,6 +351,10 @@ purge=$(line_of 'delete from auth.session')
 [ "$purge" -gt "$(line_of 'pg_restore')" ] && [ "$purge" -lt "$(line_of 'compose up -d$')" ] \
   || fail "journal : purge des sessions hors de l'ordre (après la base, avant le démarrage)"
 ok "sessions de la console purgées après la base, avant le démarrage"
+# ADR 0046 : l'inscription libre se referme dans la même commande.
+[ -f "$FAUX_ETAT/inscription-fermee" ] || fail "inscription libre non refermée par la restauration"
+grep -q 'inscription libre fermée' "$work/sortie" || fail "fermeture de l'inscription libre non annoncée"
+ok "inscription libre refermée avec la purge des sessions"
 # Issue #301 : le vidage peut porter une vue ou une contrainte piégée. Le superutilisateur ne se connecte
 # qu'une fois, avant la restauration, pour lire le catalogue ; la consigne finale ne le propose pas non plus.
 super=$(grep -n -e '--username=postgres' -e '-U postgres' -e '--role' "$journal" || true)

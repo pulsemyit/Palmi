@@ -58,6 +58,12 @@ const consoleInfo = {
   tls: { host: 'console.exemple.fr', validTo: '2026-12-10T00:00:00Z', validFrom: '2026-09-11T00:00:00Z', issuer: "Let's Encrypt — E6", trusted: true, error: null },
 }
 registerEndpoint('/api/console/instance', () => consoleInfo)
+// Inscription libre (ADR 0046) : la carte a ses propres essais (instance-signup.spec.ts).
+let signupReads = 0
+registerEndpoint('/api/console/instance/signup', () => {
+  signupReads++
+  return { state: 'closed', changedAt: null, unnotified: [], problems: [], offer: null, twoFactorEnabled: false, twoFactorReadyAt: null }
+})
 
 beforeEach(async () => {
   h.admin.value = true
@@ -68,6 +74,19 @@ afterEach(async () => {
 })
 
 describe('Serveur', () => {
+  it('inscription libre : la carte est affichée à l’administrateur de l’instance, et à lui seul', async () => {
+    signupReads = 0
+    h.client = createFakeClient({ 'GET /instance/status': () => ok(status()) }).client
+    const w = await mount(ServerPage, { route: '/server' })
+    await waitFor(() => w.find('[data-test="signup-state"]').exists())
+    expect(signupReads).toBe(1)
+    await resetApp()
+    h.admin.value = false
+    const other = await mount(ServerPage, { route: '/server' })
+    await waitFor(() => other.find('[data-test="forbidden"]').exists())
+    expect([other.find('[data-test="signup-state"]').exists(), signupReads]).toEqual([false, 1])
+  })
+
   it('indicateurs, parc et versions de l’agent', async () => {
     h.client = createFakeClient({ 'GET /instance/status': () => ok(status()) }).client
     const w = await mount(ServerPage, { route: '/server' })

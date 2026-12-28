@@ -12,6 +12,9 @@
 // effet, reprise par la tentative suivante ou retirée par l'entretien ; jamais une organisation en
 // libre-service sans ligne.
 //
+// Instance auto-hébergée (ADR 0046) : mêmes étapes, sans commerce. Ni ligne de facturation, ni entretien, ni
+// abonnement aux nouvelles ; l'organisation porte une origine distincte, et le plafond compte les organisations.
+//
 // L'état de facturation n'autorise ni ne refuse aucune action d'une organisation : il est écrit ici, et compté
 // pour fermer les NOUVELLES inscriptions au-delà du plafond de l'instance.
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
@@ -21,13 +24,23 @@ import type { Pool, PoolClient } from 'pg'
 import { CREATOR_ROLE } from '../../../shared/access'
 import { COUNTRY_CODES } from '../../../shared/foreign-company'
 import { checkPersonName } from '../../../shared/person-name'
-import { isSelfServiceOrganization, LEGAL_DOCUMENTS, ORGANIZATION_NAME_MAX, SELF_SERVICE_ORIGIN, SIGNUP_CONSENTS, SIGNUP_LINK_HOURS, signupLinkPath } from '../../../shared/signup'
+import {
+  isOpenSignupOrganization,
+  isSelfServiceOrganization,
+  LEGAL_DOCUMENTS,
+  OPEN_SIGNUP_ORIGIN,
+  ORGANIZATION_NAME_MAX,
+  SELF_SERVICE_ORIGIN,
+  SIGNUP_CONSENTS,
+  SIGNUP_LINK_HOURS,
+  signupLinkPath,
+} from '../../../shared/signup'
 import type { AuditSink } from '../audit'
 import { signupExistingMail, signupMail, type MailLocale } from '../mail-templates'
 import type { Mailer } from '../mailer'
 import { organizationSlug } from '../organization-slug'
 import { clientRateKey } from '../rate-limit'
-import type { SignupConfig } from './config'
+import { isOpenSignupConfig, type SignupConfig } from './config'
 import { sendPublicMail, type PublicMailGate } from './mail-limit'
 import { LEGAL_ACCEPTANCE_TABLE, SIGNUP_LEDGER_TABLE, SIGNUP_PENDING_TABLE } from './schema'
 
@@ -157,15 +170,32 @@ export function parseSignupOrganization(body: Record<string, unknown>): { organi
   return { organizationName, country, newsletter: consents.newsletter === true }
 }
 
+/** Places gardées aux demandes admises depuis moins d'une heure, dont l'organisation n'existe pas encore. */
+async function heldPlaces(client: Pool | PoolClient): Promise<string[]> {
+  const waiting = await client.query<{ id: string }>(`select "reference" as id from "${SIGNUP_LEDGER_TABLE}" where "kind" = 'signup' and "reference" is not null and "createdAt" > ${HOLD}`)
+  return waiting.rows.map((r) => r.id)
+}
+
 /**
  * Places d'essai occupées : organisations en essai qui existent encore, et demandes admises depuis moins d'une
  * heure. Une même organisation prévue ne compte qu'une fois ; `except` n'est pas comptée.
  */
 export async function occupiedTrials(deps: Pick<SignupDeps, 'dataPool'>, client: Pool | PoolClient, except?: string): Promise<number> {
-  const waiting = await client.query<{ id: string }>(`select "reference" as id from "${SIGNUP_LEDGER_TABLE}" where "kind" = 'signup' and "reference" is not null and "createdAt" > ${HOLD}`)
+  const waiting = await heldPlaces(client)
   const trials = await deps.dataPool.query<{ id: string }>(`select organization_id as id from rmm.organization_billing where status = 'trial'`)
   const existing = await client.query<{ id: string }>(`select "id" from "organization" where "id" = any($1::text[])`, [trials.rows.map((r) => r.id)])
-  const occupied = new Set([...waiting.rows, ...existing.rows].map((r) => r.id))
+  const occupied = new Set([...waiting, ...existing.rows.map((r) => r.id)])
+  if (except) occupied.delete(except)
+  return occupied.size
+}
+
+/**
+ * Auto-hébergement : organisations nées de l'inscription qui existent encore, résiliées comprises, et demandes
+ * de moins d'une heure. Celles que crée l'administrateur de l'instance ne comptent pas.
+ */
+async function occupiedPlaces(client: PoolClient, except?: string): Promise<number> {
+  const born = await client.query<{ id: string; metadata: string | null }>(`select "id", "metadata" from "organization" where "metadata" like $1`, [`%${OPEN_SIGNUP_ORIGIN}%`])
+  const occupied = new Set([...(await heldPlaces(client)), ...born.rows.filter((o) => isOpenSignupOrganization(o.metadata)).map((o) => o.id)])
   if (except) occupied.delete(except)
   return occupied.size
 }
@@ -200,12 +230,27 @@ export type SignupService = ReturnType<typeof createSignupService>
 
 export function createSignupService(deps: SignupServiceDeps) {
   const { config } = deps.runtime
-  let capacityReportedAt = 0
+  /** Instance auto-hébergée ; faux en mode hébergé. */
+  const selfHosted = isOpenSignupConfig(config)
+  /** Plafond d'organisations du mode : sa variable, et s'il est atteint. */
+  const organizationCap = isOpenSignupConfig(config)
+    ? { name: 'RMM_SIGNUP_MAX_ORGS', reached: async (client: PoolClient, except?: string) => (await occupiedPlaces(client, except)) >= config.maxOrgs }
+    : { name: 'RMM_SIGNUP_MAX_TRIAL_ORGS', reached: async (client: PoolClient, except?: string) => (await occupiedTrials(deps, client, except)) >= config.maxTrialOrgs }
+  const reports = new Map<string, { at: number; refusals: number }>()
 
-  /** Plafond atteint : l'exploitant le voit au journal de l'instance, une fois par heure au plus. */
+  /**
+   * Plafond atteint : l'exploitant le voit au journal de l'instance. Mode hébergé : une entrée par heure, tous
+   * plafonds confondus. Auto-hébergement : une par plafond et par heure, avec les refus depuis la précédente.
+   */
   async function reportCapacity(limit: string): Promise<void> {
-    if (Date.now() - capacityReportedAt < 3_600_000) return
-    capacityReportedAt = Date.now()
+    const key = selfHosted ? limit : ''
+    const last = reports.get(key) ?? { at: 0, refusals: 0 }
+    const refusals = last.refusals + 1
+    if (Date.now() - last.at < 3_600_000) {
+      reports.set(key, { at: last.at, refusals })
+      return
+    }
+    reports.set(key, { at: Date.now(), refusals: 0 })
     console.warn(`[inscription] plafond ${limit} atteint : nouvelles inscriptions refusées`)
     await deps.audit.record({
       occurredAt: new Date().toISOString(),
@@ -215,7 +260,7 @@ export function createSignupService(deps: SignupServiceDeps) {
       organizationId: null,
       target: { type: 'instance', id: limit },
       ip: null,
-      details: { limit },
+      details: { limit, ...(selfHosted ? { refusals: String(refusals) } : {}) },
     })
   }
 
@@ -253,7 +298,7 @@ export function createSignupService(deps: SignupServiceDeps) {
       if (!deps.runtime.verifyAltcha(body.altcha)) throw new SignupError('SIGN_UP_CAPTCHA_FAILED', 'Invalid, expired or reused challenge')
       const id = newId()
       const token = randomBytes(32).toString('base64url')
-      let refusal: 'address' | 'RMM_SIGNUP_MAX_PER_DAY' | 'RMM_SIGNUP_MAX_TRIAL_ORGS' | null
+      let refusal: string | null
       try {
         refusal = await transaction(deps.pool, true, async (client) => {
           const key = clientRateKey(context.ip)
@@ -263,7 +308,7 @@ export function createSignupService(deps: SignupServiceDeps) {
           )
           if (Number(res.rows[0]?.ip ?? 0) >= config.maxPerIpPerDay) return 'address'
           if (Number(res.rows[0]?.day ?? 0) >= config.maxPerDay) return 'RMM_SIGNUP_MAX_PER_DAY'
-          if ((await occupiedTrials(deps, client)) >= config.maxTrialOrgs) return 'RMM_SIGNUP_MAX_TRIAL_ORGS'
+          if (await organizationCap.reached(client)) return organizationCap.name
           await client.query(`insert into "${SIGNUP_LEDGER_TABLE}" ("id", "kind", "key", "reference", "createdAt") values ($1, 'signup', $2, $3, now())`, [newId(), key, reservedOrganizationId(id)])
           await client.query(
             `insert into "${SIGNUP_PENDING_TABLE}" ("id", "email", "tokenHash", "createdAt", "expiresAt") values ($1, $2, $3, now(), now() + make_interval(hours => $4))`,
@@ -275,7 +320,10 @@ export function createSignupService(deps: SignupServiceDeps) {
         console.error('[inscription] plafonds illisibles : inscription refusée', error)
         throw new SignupError('SIGN_UP_UNAVAILABLE', 'Sign-up is temporarily unavailable')
       }
-      if (refusal === 'address') throw new SignupError('SIGN_UP_TOO_MANY', 'Too many sign-ups from this address')
+      if (refusal === 'address') {
+        if (selfHosted) await reportCapacity('RMM_SIGNUP_MAX_PER_IP_PER_DAY')
+        throw new SignupError('SIGN_UP_TOO_MANY', 'Too many sign-ups from this address')
+      }
       if (refusal) {
         await reportCapacity(refusal)
         throw new SignupError('SIGN_UP_FULL', 'Sign-up is momentarily full')
@@ -335,20 +383,21 @@ export function createSignupService(deps: SignupServiceDeps) {
       const { organizationName, country, newsletter } = parseSignupOrganization(body)
       const id = reservedOrganizationId(actor.userId)
       const slug = organizationSlug(organizationName, id)
-      const documents = { ...config.legalVersions }
+      /** Documents proposés, avec leur version : ceux que la personne vient d'accepter. */
+      const accepted = LEGAL_DOCUMENTS.flatMap((document) => (config.legalVersions[document] ? [{ document, version: config.legalVersions[document] }] : []))
       let outcome: 'created' | 'existing' | 'refused' | 'full'
       try {
         outcome = await transaction(deps.pool, true, async (client) => {
           const user = await client.query(`select 1 from "user" where "id" = $1 and ${ELIGIBLE} for update`, [actor.userId])
           if ((user.rowCount ?? 0) === 0) return 'refused'
-          const accepted = await client.query(`select 1 from "${LEGAL_ACCEPTANCE_TABLE}" where "acceptedBy" = $1 limit 1`, [actor.userId])
-          if ((accepted.rowCount ?? 0) > 0) {
+          const proof = await client.query(`select 1 from "${LEGAL_ACCEPTANCE_TABLE}" where "acceptedBy" = $1 limit 1`, [actor.userId])
+          if ((proof.rowCount ?? 0) > 0) {
             const kept = await client.query(`select 1 from "organization" where "id" = $1`, [id])
             return (kept.rowCount ?? 0) > 0 ? 'existing' : 'refused'
           }
-          if ((await occupiedTrials(deps, client, id)) >= config.maxTrialOrgs) return 'full'
-          // 1. Avant l'organisation : elle ne doit jamais exister sans sa ligne.
-          await insertTrial(deps.dataPool, id)
+          if (await organizationCap.reached(client, id)) return 'full'
+          // 1. Mode hébergé, avant l'organisation : elle ne doit jamais exister sans sa ligne.
+          if (!selfHosted) await insertTrial(deps.dataPool, id)
           // 2. L'organisation et son propriétaire.
           const now = new Date()
           await client.query(`insert into "organization" ("id", "name", "slug", "createdAt", "metadata") values ($1, $2, $3, $4, $5)`, [
@@ -356,14 +405,14 @@ export function createSignupService(deps: SignupServiceDeps) {
             organizationName,
             slug,
             now,
-            JSON.stringify({ rmm: { kind: 'client', origin: SELF_SERVICE_ORIGIN, country } }),
+            JSON.stringify({ rmm: { kind: 'client', origin: selfHosted ? OPEN_SIGNUP_ORIGIN : SELF_SERVICE_ORIGIN, country } }),
           ])
           await client.query(`insert into "member" ("id", "organizationId", "userId", "role", "createdAt") values ($1, $2, $3, $4, $5)`, [newId(), id, actor.userId, CREATOR_ROLE, now])
           // 3. La preuve des accords.
-          for (const document of LEGAL_DOCUMENTS) {
+          for (const { document, version } of accepted) {
             await client.query(
               `insert into "${LEGAL_ACCEPTANCE_TABLE}" ("id", "acceptedBy", "acceptedFor", "document", "version", "acceptedAt", "ip") values ($1, $2, $3, $4, $5, $6, $7)`,
-              [newId(), actor.userId, id, document, documents[document], now, actor.ip],
+              [newId(), actor.userId, id, document, version, now, actor.ip],
             )
           }
           // 4. Le groupe par défaut, repris sans doublon.
@@ -376,14 +425,14 @@ export function createSignupService(deps: SignupServiceDeps) {
       }
       if (outcome === 'refused') throw new SignupError('SIGN_UP_NOT_ELIGIBLE', 'This account cannot create an organization')
       if (outcome === 'full') {
-        await reportCapacity('RMM_SIGNUP_MAX_TRIAL_ORGS')
+        await reportCapacity(organizationCap.name)
         throw new SignupError('SIGN_UP_FULL', 'Sign-up is momentarily full')
       }
       if (outcome === 'existing') return { organizationId: id }
       await audited('organization.self_service_created', { userId: actor.userId, email: actor.email }, { type: 'organization', id }, actor.ip, {
         slug,
         country,
-        ...Object.fromEntries(LEGAL_DOCUMENTS.map((d) => [`accepted_${d}`, documents[d]])),
+        ...Object.fromEntries(accepted.map((a) => [`accepted_${a.document}`, a.version])),
       })
       if (newsletter && deps.runtime.subscribeNewsletter) {
         // Sans attendre : un service tiers lent ne retarde pas la création.

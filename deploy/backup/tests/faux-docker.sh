@@ -77,7 +77,9 @@ if [ "${1:-}" = compose ]; then
       [ -f "$etat/en-marche-rmm-server" ] || { echo 'role "rmm_server" does not exist' >&2; exit 2; }
       echo 3
       ;;
-    "exec -T --env PGOPTIONS=-c search_path=pg_catalog,pg_temp db psql --username=rmm "*"delete from auth.session"*) touch "$etat/sessions-purgees" ;;
+    "exec -T --env PGOPTIONS=-c search_path=pg_catalog,pg_temp db psql --username=rmm "*"delete from auth.session"*)
+      touch "$etat/sessions-purgees"
+      case "$*" in *'delete from auth."signupSetting"'*) touch "$etat/inscription-fermee" ;; esac ;;
     "run --rm --no-deps -T db-roles") touch "$etat/roles-poses" ;;
     "exec -T --env PGOPTIONS=-c search_path=pg_catalog,pg_temp db sh -c pg_restore "*)
       # La vraie commande du conteneur, avec un faux pg_restore (faux-pg_restore.sh) dans le PATH.

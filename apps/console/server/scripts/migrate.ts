@@ -12,6 +12,7 @@
 // 3. Crée les tables et colonnes manquantes (`getMigrations`), dans `auth`.
 // 4. Donne la portée `rmm:actions` aux clients OAuth inscrits avant elle (`ensureMcpClientScopes`).
 // 5. Donne une échéance aux clés de jetons créées avant la rotation automatique (`ensureJwksExpiry`).
+// 6. Date les seconds facteurs activés avant que la console n'en garde la date (`dateUnknownTwoFactor`, ADR 0046 § 5).
 //
 // Migration programmatique (`getMigrations` de `better-auth/db/migration`), plutôt que la CLI : elle tourne avec
 // les seules dépendances de la console et un rôle PostgreSQL non superutilisateur. Idempotente : seules
@@ -30,6 +31,7 @@ import { ensureBillingConstraints } from '../lib/billing'
 import { AUTH_SCHEMA, checkSchemaName, createPool } from '../lib/db'
 import { createMemoryMailer } from '../lib/mailer'
 import { ensureMcpClientScopes } from '../lib/mcp-oauth'
+import { dateUnknownTwoFactor } from '../lib/two-factor-date'
 
 /** Schémas où `db:migrate` créait les tables Better Auth avant que le schéma soit fixé. */
 export const LEGACY_AUTH_SCHEMAS = ['public', 'rmm'] as const
@@ -305,6 +307,7 @@ export async function migrate(databaseUrl: string, schemas: { target?: string; l
     await ensureBillingConstraints(pool)
     await ensureMcpClientScopes(pool)
     await ensureJwksExpiry(pool)
+    await dateUnknownTwoFactor(pool)
     return { created: toBeCreated.map((t) => t.table), altered: toBeAdded.map((t) => t.table), moved }
   } finally {
     await pool.end()
