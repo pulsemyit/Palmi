@@ -806,6 +806,7 @@
       "cancelSent": "Stop requested on {count} device: the agent ends the process and its children. | Stop requested on {count} devices: the agent ends the process and its children.",
       "offlineNotice": "{count} device offline: the script was not sent to it and nothing was queued. | {count} devices offline: the script was not sent to them and nothing was queued.",
       "offlineRow": "Offline at launch: not run, nothing queued.",
+      "reconnecting": "Connection to the server lost. Live progress will resume automatically…",
       "streamError": "Live progress was interrupted.",
       "resume": "Resume",
       "notFound": "This run cannot be found.",

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Suivi en direct d'une exécution (lot 2) : sortie, code de retour, durée et état par machine,
 // machine hors ligne signalée comme telle, annulation (critère 3).
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import ExecutionLive from '../../app/components/ExecutionLive.vue'
 import { fakeApi, json, me, route, sseStream } from './support/fake-api'
@@ -229,6 +229,66 @@ describe('ExecutionLive', () => {
     expect(row(w, M1).find('[data-test=output]').text()).toContain('déjà reçu')
     const card = w.find('.rmm-card').element
     expect(card.compareDocumentPosition(banner.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+describe('ExecutionLive pendant un redémarrage du serveur (#418)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** Le premier flux se coupe après une sortie ; ensuite, le serveur répond selon `up`. */
+  async function cut(locale: 'fr' | 'en') {
+    vi.useFakeTimers()
+    const streams = [sseStream(), sseStream()] as const
+    const server = { up: false }
+    let first = true
+    const fake = fakeApi([
+      me(['view_machines', 'run_commands']),
+      route('GET', `/executions/${EXEC}/events`, () => {
+        if (first) {
+          first = false
+          return streams[0].response()
+        }
+        return server.up ? streams[1].response() : json({ code: 'bad_gateway', message: '' }, 502)
+      }),
+    ])
+    const w = mountWith(ExecutionLive, fake, { executionId: EXEC }, locale)
+    await vi.advanceTimersByTimeAsync(10)
+    streams[0].send('snapshot', { type: 'snapshot', results: [res(M1, 'running', { hostname: 'PC-COMPTA-01' })] })
+    streams[0].send('output', { type: 'output', machine_id: M1, seq: 0, stream: 'stdout', data: 'déjà reçu\n' })
+    await vi.advanceTimersByTimeAsync(10)
+    expect(w.find('[data-test=reconnecting]').exists()).toBe(false)
+    streams[0].close()
+    await vi.advanceTimersByTimeAsync(30_000)
+    return { w, server, back: streams[1] }
+  }
+
+  it.each([
+    ['fr', 'Connexion au serveur interrompue. Le suivi reprendra automatiquement…'],
+    ['en', 'Connection to the server lost. Live progress will resume automatically…'],
+  ] as const)('attend sans erreur (%s), puis reprend', async (locale, message) => {
+    const { w, server, back } = await cut(locale)
+    const waiting = w.get('[data-test=reconnecting]')
+    expect(waiting.attributes('role')).toBe('status')
+    expect(waiting.text()).toBe(message)
+    expect(w.find('[data-test=stream-error]').exists()).toBe(false)
+    expect(row(w, M1).find('[data-test=output]').text()).toContain('déjà reçu')
+
+    server.up = true
+    back.send('snapshot', { type: 'snapshot', results: [res(M1, 'running', { hostname: 'PC-COMPTA-01', stdout: 'déjà reçu\n' })] })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(w.find('[data-test=reconnecting]').exists()).toBe(false)
+    expect(w.find('[data-test=stream-error]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('affiche l’erreur et « Reprendre » si le serveur ne revient pas', async () => {
+    const { w } = await cut('fr')
+    await vi.advanceTimersByTimeAsync(70_000)
+    expect(w.find('[data-test=reconnecting]').exists()).toBe(false)
+    expect(w.get('[data-test=error-retry]').text()).toBe('Reprendre')
+    w.unmount()
   })
 })
 

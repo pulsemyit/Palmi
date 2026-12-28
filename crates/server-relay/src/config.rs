@@ -15,6 +15,11 @@ pub const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_secs(3600);
 /// Borne haute de la durée maximale d'une session.
 pub const MAX_SESSION_DURATION_LIMIT: Duration = Duration::from_secs(7 * 24 * 3600);
 
+/// À l'arrêt du serveur, attente maximale des dernières traces ([`crate::Relay::drain`]). Plus longue
+/// que la clôture d'un enregistrement ([`RecordingLimits::close_timeout`]) : la trace de fin de
+/// session, écrite après cette clôture, a encore le temps de l'être (#418).
+pub const SHUTDOWN_DRAIN: Duration = Duration::from_secs(10);
+
 /// Réglage invalide.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{name} invalide : {reason}")]
@@ -102,7 +107,8 @@ pub struct RecordingLimits {
     pub queue_frames: usize,
     /// Octets en attente d'écriture, au plus (au moins une trame de taille maximale).
     pub queue_bytes: usize,
-    /// Délai accordé au dernier lot et à la clôture de l'enregistrement en fin de session.
+    /// Délai accordé au dernier lot et à la clôture de l'enregistrement en fin de session. Plus
+    /// court que [`SHUTDOWN_DRAIN`], qui le couvre à l'arrêt du serveur (#418).
     pub close_timeout: Duration,
 }
 
@@ -115,7 +121,7 @@ impl Default for RecordingLimits {
             max_input_bytes: 4 * 1024 * 1024,
             queue_frames: 4096,
             queue_bytes: 16 * 1024 * 1024,
-            close_timeout: Duration::from_secs(10),
+            close_timeout: Duration::from_secs(8),
         }
     }
 }

@@ -95,7 +95,7 @@ pub use ai_viewer::{AiViewer, AiViewerError, Screens};
 pub use authority::{RenewalDenied, ViewerAuthority, ViewerLease};
 pub use config::{
     AGENT_LEG_PATH, ConfigError, DEFAULT_IDLE_TIMEOUT, DEFAULT_MAX_SESSION_DURATION,
-    MAX_SESSION_DURATION_LIMIT, RecordingLimits, RelayConfig, VIEWER_SUBPROTOCOL,
+    MAX_SESSION_DURATION_LIMIT, RecordingLimits, RelayConfig, SHUTDOWN_DRAIN, VIEWER_SUBPROTOCOL,
 };
 pub use files::TransferSpec;
 pub use leg::{Incoming, Outgoing, close_code};

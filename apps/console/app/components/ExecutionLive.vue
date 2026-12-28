@@ -30,6 +30,8 @@ const { resolve, nameOf } = useMachines()
 const state = ref<RunState>({})
 const phase = ref<'connecting' | 'live' | 'done' | 'error'>('connecting')
 const failure = ref<string | null>(null)
+// Coupure en cours de reconnexion (redémarrage du serveur, réseau) : une attente, pas une erreur (#418).
+const reconnecting = ref(false)
 const expanded = ref<Record<string, boolean>>({})
 const cancelling = ref(false)
 const cancelNotice = ref<string | null>(null)
@@ -86,10 +88,12 @@ async function start() {
   controller = new AbortController()
   phase.value = 'connecting'
   failure.value = null
+  reconnecting.value = false
   const outcome = await followExecution(
     client,
     props.executionId,
     (event) => {
+      reconnecting.value = false
       state.value = applyEvent(state.value, event)
       if (event.type === 'snapshot') {
         phase.value = 'live'
@@ -99,8 +103,11 @@ async function start() {
         if (event.results.length <= 3) for (const r of event.results) if (r.status !== 'queued' && r.status !== 'offline') expanded.value[r.machine_id] ??= true
       }
     },
-    { signal: controller.signal, retryDelaysMs: props.retryDelaysMs },
+    { signal: controller.signal, retryDelaysMs: props.retryDelaysMs, onRetry: () => (reconnecting.value = true) },
   )
+  // Suivi abandonné (autre exécution, page quittée) : l'état appartient au suivant.
+  if (outcome.kind === 'aborted') return
+  reconnecting.value = false
   if (outcome.kind === 'end') {
     try {
       await reconcile()
@@ -206,6 +213,9 @@ const headline = computed(() => {
     </div>
     <div v-if="launchOffline" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="note" data-test="offline-notice">
       <RmmIcon name="cloud-off" :size="18" class="text-(--warn)" /><span>{{ t('executions.live.offlineNotice', { count: launchOffline }) }}</span>
+    </div>
+    <div v-if="reconnecting" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--surface-2) text-ui" role="status" data-test="reconnecting">
+      <RmmIcon name="info" :size="18" class="text-(--text-2)" /><span>{{ t('executions.live.reconnecting') }}</span>
     </div>
     <div class="rmm-card overflow-hidden">
       <div v-if="phase === 'connecting' && !runs.length" class="px-5 py-10 text-center text-(--text-2)">{{ t('executions.live.connecting') }}</div>

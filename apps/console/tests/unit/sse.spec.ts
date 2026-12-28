@@ -1,8 +1,8 @@
 // Lecteur SSE par `fetch` (flux d'une exécution, lot 2) : découpage des événements et suivi avec
 // reconnexion ou fin propre.
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { followExecution, parseSse, type SseMessage, toExecutionEvent } from '../../app/utils/sse'
+import { DEFAULT_RETRY_DELAYS, followExecution, parseSse, type SseMessage, toExecutionEvent } from '../../app/utils/sse'
 import { errorBody, fakeApi, route, sseStream, TOKEN } from './support/fake-api'
 
 function streamOf(chunks: (string | Uint8Array)[]): ReadableStream<Uint8Array> {
@@ -92,7 +92,7 @@ describe('followExecution', () => {
     const api = fakeApi([route('GET', `/executions/${ID}/events`, () => streams.shift()!.response())])
     const sleep = vi.fn(async () => undefined)
     const events: string[] = []
-    const done = followExecution(api.client, ID, (e) => events.push(e.type), { sleep, retryDelaysMs: [10, 20] })
+    const done = followExecution(api.client, ID, (e) => events.push(e.type), { sleep, retryDelaysMs: [10, 20], random: () => 0 })
     first.send('snapshot', snapshot)
     first.close()
     second.send('snapshot', snapshot)
@@ -147,5 +147,67 @@ describe('followExecution', () => {
     s.send('snapshot', snapshot)
     await expect(done).resolves.toEqual({ kind: 'aborted' })
     expect(events).toEqual(['snapshot'])
+  })
+})
+
+// Issue #418 : horloge simulée, délais réels de la console.
+describe('followExecution pendant un redémarrage du serveur', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** Suit une exécution dont le flux se coupe à 0 s ; le serveur ne répond de nouveau qu'après `downMs`. */
+  async function follow(downMs: number, random: () => number) {
+    const first = sseStream()
+    const back = sseStream()
+    const start = Date.now()
+    const attempts: number[] = []
+    const api = fakeApi([
+      route('GET', `/executions/${ID}/events`, () => {
+        attempts.push(Date.now() - start)
+        if (attempts.length === 1) return first.response()
+        return Date.now() - start < downMs ? errorBody(502, 'bad_gateway') : back.response()
+      }),
+    ])
+    const events: string[] = []
+    const onRetry = vi.fn()
+    let endedAt: number | null = null
+    const done = followExecution(api.client, ID, (e) => events.push(e.type), { random, onRetry }).then((outcome) => {
+      endedAt = Date.now() - start
+      return outcome
+    })
+    first.send('snapshot', snapshot)
+    first.close()
+    back.send('snapshot', snapshot)
+    back.send('end', { type: 'end' })
+    await vi.advanceTimersByTimeAsync(120_000)
+    return { attempts, events, onRetry, done, endedAt: () => endedAt }
+  }
+
+  it('reprend seul après 45 s d’indisponibilité, en peu de requêtes', async () => {
+    const { attempts, events, onRetry, done } = await follow(45_000, () => 0)
+    await expect(done).resolves.toEqual({ kind: 'end' })
+    expect(events).toEqual(['snapshot', 'snapshot', 'end'])
+    expect(attempts).toEqual([0, 1000, 3000, 7000, 14_000, 24_000, 36_000, 48_000])
+    expect(onRetry).toHaveBeenCalledTimes(7)
+  })
+
+  it('abandonne après une minute au moins, 90 s au plus, si le serveur ne revient pas', async () => {
+    for (const [draw, total] of [[0, 60_000], [1, 90_000]] as const) {
+      const { attempts, done, endedAt } = await follow(Number.POSITIVE_INFINITY, () => draw)
+      await expect(done).resolves.toEqual({ kind: 'failed' })
+      expect(endedAt()).toBe(total)
+      expect(attempts).toHaveLength(DEFAULT_RETRY_DELAYS.length + 1)
+    }
+  })
+
+  it('espace les essais de plus en plus et décale les suivis coupés ensemble', async () => {
+    expect([...DEFAULT_RETRY_DELAYS].sort((a, b) => a - b)).toEqual(DEFAULT_RETRY_DELAYS)
+    const early = await follow(Number.POSITIVE_INFINITY, () => 0.1)
+    const late = await follow(Number.POSITIVE_INFINITY, () => 0.9)
+    for (let i = 1; i < early.attempts.length; i++) expect(late.attempts[i]).toBeGreaterThan(early.attempts[i]!)
   })
 })

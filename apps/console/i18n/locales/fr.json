@@ -806,6 +806,7 @@
       "cancelSent": "Interruption demandée à {count} appareil : l’agent termine le processus et ses enfants. | Interruption demandée à {count} appareils : l’agent termine le processus et ses enfants.",
       "offlineNotice": "{count} appareil hors ligne : le script ne lui a pas été envoyé et rien n’a été mis en file d’attente. | {count} appareils hors ligne : le script ne leur a pas été envoyé et rien n’a été mis en file d’attente.",
       "offlineRow": "Hors ligne au lancement : non exécuté, rien en file d’attente.",
+      "reconnecting": "Connexion au serveur interrompue. Le suivi reprendra automatiquement…",
       "streamError": "Le suivi en direct a été interrompu.",
       "resume": "Reprendre",
       "notFound": "Cette exécution est introuvable.",

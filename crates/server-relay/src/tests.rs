@@ -72,7 +72,8 @@ impl AuditSink for MemoryAudit {
 }
 
 /// Stockage des enregistrements en mémoire. Réglage coupé par organisation (`disabled`), lots lents
-/// (`append_delay`) ou en échec (`fail_appends`) pour les tests de dégradation.
+/// (`append_delay`) ou en échec (`fail_appends`), clôture lente (`close_delay`) pour les tests de
+/// dégradation et d'arrêt.
 /// Lot écrit : session, numéro, contenu, compteurs.
 type StoredChunk = (SessionId, u32, Vec<u8>, RecordingProgress);
 
@@ -80,6 +81,7 @@ type StoredChunk = (SessionId, u32, Vec<u8>, RecordingProgress);
 struct MemoryRecordings {
     disabled: Mutex<HashSet<String>>,
     append_delay: Mutex<Option<Duration>>,
+    close_delay: Mutex<Option<Duration>>,
     fail_appends: std::sync::atomic::AtomicBool,
     created: Mutex<Vec<(OrgId, String, NewTerminalRecording)>>,
     chunks: Mutex<Vec<StoredChunk>>,
@@ -175,8 +177,14 @@ impl RecordingStore for MemoryRecordings {
         id: SessionId,
         progress: RecordingProgress,
     ) -> Pin<Box<dyn Future<Output = rmm_server_core::Result<()>> + Send + 'a>> {
-        lock(&self.closed).push((id, progress));
-        Box::pin(async { Ok(()) })
+        let delay = *lock(&self.close_delay);
+        Box::pin(async move {
+            if let Some(delay) = delay {
+                tokio::time::sleep(delay).await;
+            }
+            lock(&self.closed).push((id, progress));
+            Ok(())
+        })
     }
 }
 
@@ -796,6 +804,48 @@ async fn l_arret_attend_les_traces_de_fin_dans_un_delai_borne() {
     assert_eq!(close.remove(0).2.details["reason"], "arrêt du serveur");
     assert_eq!(fx.audit.find("terminal.leave").len(), 1);
     assert!(fx.recordings.closed(id).is_some());
+}
+
+/// Issue #418 : un enregistrement lent à clore est complet après l'arrêt (dernier lot, clôture, trace
+/// de fin). Horloge simulée : les délais sont ceux du serveur.
+#[tokio::test]
+async fn l_arret_attend_un_enregistrement_lent_a_clore() {
+    let fx = fixture();
+    let (id, agent, mut viewer) = fx.connected().await;
+    agent.send(RelayFrame::Data(b"derniere sortie".to_vec()));
+    assert_eq!(data(viewer.frame().await), b"derniere sortie");
+    *lock(&fx.recordings.close_delay) = Some(Duration::from_secs(7));
+    tokio::time::pause();
+    fx.relay.close_all("arrêt du serveur");
+    assert!(
+        fx.relay.drain(SHUTDOWN_DRAIN).await,
+        "enregistrement clos dans le délai"
+    );
+
+    let closed = fx.recordings.closed(id).expect("enregistrement clos");
+    assert!(!closed.truncated);
+    assert_eq!(closed.bytes_out, 15);
+    let events = fx.recordings.events(id);
+    assert!(
+        events
+            .iter()
+            .any(|e| e[1] == "o" && event_bytes(e) == b"derniere sortie"),
+        "dernier lot écrit : {events:?}"
+    );
+    assert_eq!(fx.audit.find("terminal.close").len(), 1);
+}
+
+/// Issue #418 : un enregistrement que la base ne clôt pas ne prive pas l'arrêt de la trace de fin.
+#[tokio::test]
+async fn l_arret_inscrit_la_fin_meme_si_l_enregistrement_ne_se_clot_pas() {
+    let fx = fixture();
+    let (id, _agent, _viewer) = fx.connected().await;
+    *lock(&fx.recordings.close_delay) = Some(Duration::from_secs(3600));
+    tokio::time::pause();
+    fx.relay.close_all("arrêt du serveur");
+    assert!(fx.relay.drain(SHUTDOWN_DRAIN).await, "arrêt dans le délai");
+    assert!(fx.recordings.closed(id).is_none());
+    assert_eq!(fx.audit.find("terminal.close").len(), 1);
 }
 
 /// Issue #415 : à l'arrêt, la fin d'un transfert est inscrite sans attendre le résultat de l'agent.
