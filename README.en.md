@@ -34,6 +34,8 @@
   <img src="docs/readme/console-appareils-1280-clair.webp" alt="Device list of an organization, with each device’s group, system and status" width="860">
 </p>
 
+Still choosing a tool? Read [Which open source RMM should you choose?](https://palmi-project.org/en/compare/open-source-rmm/): projects, licenses and limits, with sources.
+
 ## What PALMI does
 
 - **Remote control**: remote desktop with NAT traversal, no inbound port at the client site.

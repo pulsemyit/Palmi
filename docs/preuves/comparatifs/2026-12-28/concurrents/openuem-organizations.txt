@@ -1,0 +1,6 @@
+Source : https://openuem.eu/docs/Administration/organizations/
+Relevé : 28/12/2026
+SHA-256 de l'original : daf483c9c6cfcad1d795ea97719a036209040281f56c94eb7ff2e244546e9afe
+Passages cités (original complet conservé hors du dépôt) :
+
+OpenUEM can have different organizations on the same installation.

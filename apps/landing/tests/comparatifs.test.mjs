@@ -18,6 +18,7 @@ import { LIBRES_EN, COMMUN_EN } from '../site/vs-libres-en.mjs'
 import { LIBRES_FR, COMMUN_FR } from '../site/vs-libres-fr.mjs'
 import { TARIFS, mensuelCloud } from '../site/tarifs.mjs'
 import { cibles, MAJ_VS } from '../site/vs.mjs'
+import { MAJ_GUIDE } from '../site/vs-guide.mjs'
 import { esc } from '../site/composants.mjs'
 import { GRILLE, GROUPES, LIGNES, CONDITIONS, ETATS, VERIFIE_LE, caseDe, nomLigne, notes } from '../site/vs-grille.mjs'
 import { BESOINS, GEO } from '../site/vs-geo.mjs'
@@ -28,7 +29,8 @@ const read = (file) => readFileSync(join(ROOT, file), 'utf8')
 const SLUGS = ['tactical-rmm', 'teamviewer', 'meshcentral', 'rustdesk', 'ninjaone']
 const BASE = { fr: '/comparatifs/', en: '/en/compare/' }
 const DATA = { fr: VS_FR, en: VS_EN }
-const vsPages = () => pages().filter((p) => p.parent === 'comparatifs')
+// les « PALMI vs X » ; le guide de choix (#424), aussi sous l'index, a ses essais dans guide.test.mjs
+const vsPages = () => pages().filter((p) => p.parent === 'comparatifs' && !p.guide)
 const SLUGS_LIBRES = ['medulla', 'netlock-rmm', 'breeze']
 const LIBRES = { fr: LIBRES_FR, en: LIBRES_EN }
 const COMMUN = { fr: COMMUN_FR, en: COMMUN_EN }
@@ -93,8 +95,10 @@ test('sitemap.xml (avec lastmod), llms.txt et llms-full.txt listent les seize pa
   const llms = read('llms.txt')
   const full = read('llms-full.txt')
   for (const p of [page('comparatifs'), ...vsPages()]) {
+    // les comparatifs gardent leur date de vérification ; l'index a changé avec le guide (#424)
+    const maj = p.key === 'comparatifs' ? MAJ_GUIDE : MAJ_VS
     for (const l of ['fr', 'en']) {
-      const loc = `<loc>{{SITE_URL}}${p[l].path}</loc>\n    <lastmod>${MAJ_VS}</lastmod>`
+      const loc = `<loc>{{SITE_URL}}${p[l].path}</loc>\n    <lastmod>${maj}</lastmod>`
       assert.ok(sitemap.includes(loc), `${p.key}/${l} : sitemap`)
       assert.ok(llms.includes(`]({{SITE_URL}}${p[l].path})`), `${p.key}/${l} : llms.txt`)
       assert.ok(full.includes(`URL: {{SITE_URL}}${p[l].path}\n`), `${p.key}/${l} : llms-full.txt`)

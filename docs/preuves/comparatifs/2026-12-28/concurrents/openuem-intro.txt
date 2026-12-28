@@ -1,0 +1,6 @@
+Source : https://openuem.eu/docs/intro/
+Relevé : 28/12/2026
+SHA-256 de l'original : 675da88f0d05fe45dadf79db1154011e5025660d9675723d382b32eb72504ee0
+Passages cités (original complet conservé hors du dépôt) :
+
+unified endpoint manager which keeps an inventory of your IT assets

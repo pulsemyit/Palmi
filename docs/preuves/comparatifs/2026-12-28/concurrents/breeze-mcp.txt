@@ -1,0 +1,8 @@
+Source : https://docs.breezermm.com/features/mcp-server/
+Relevé : 28/12/2026
+SHA-256 de l'original : ddbe0f1178f40a3dda8f2bd8ced6d3c0f04153d4a95a8c1c8dff6a7ff85fda9f
+Passages cités (original complet conservé hors du dépôt) :
+
+By default, Tier 3 actions cannot be executed over MCP. (With MCP_TIER3_INTENTS_ENABLED=true they are filed for human approval instead; see Approvals over MCP.)
+
+are exempt from this deny for core-registry Tier 3 tools

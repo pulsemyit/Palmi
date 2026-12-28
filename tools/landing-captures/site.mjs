@@ -19,6 +19,7 @@ const { chromium } = await import(pathToFileURL(join(resolve(process.env.PLAYWRI
 
 const VIEWPORTS = {
   375: { viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  390: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
   768: { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
   1280: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }
 }
@@ -29,6 +30,7 @@ const PAGES = {
   apres: [
     ['accueil-fr', '/'], ['accueil-en', '/en/'],
     ['tarifs', '/tarifs/'], ['en-pricing', '/en/pricing/'],
+    ['guide-rmm', '/comparatifs/rmm-open-source/'], ['en-guide-rmm', '/en/compare/open-source-rmm/'],
     ['vs-ninjaone', '/comparatifs/palmi-vs-ninjaone/'], ['en-vs-ninjaone', '/en/compare/palmi-vs-ninjaone/'],
     ['fonctionnalites', '/fonctionnalites/'], ['bureau-a-distance', '/fonctionnalites/bureau-a-distance/'],
     ['faq', '/faq/'], ['404', '/page-absente/'], ['msp', '/msp/'], ['securite', '/securite/'],

@@ -1,0 +1,8 @@
+Source : https://raw.githubusercontent.com/medulla-tech/medulla/master/LICENCE.txt
+Relevé : 28/12/2026
+SHA-256 de l'original : f55973dbab2f434302c7c34ad70ebcbaf09a0f779b76cd3a5089b1397ce6f052
+Passages cités (original complet conservé hors du dépôt) :
+
+GNU GENERAL PUBLIC LICENSE
+
+Version 2, June 1991
