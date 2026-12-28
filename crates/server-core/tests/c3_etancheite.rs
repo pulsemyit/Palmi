@@ -473,6 +473,11 @@ async fn c3_l_organisation_a_ne_voit_ni_ne_modifie_aucune_ressource_de_b() {
                 .await,
             "append_command_output",
         );
+        assert_not_found(
+            db.mark_command_output_truncated(scope, job_b.id, machine_b)
+                .await,
+            "mark_command_output_truncated",
+        );
         let finished = CommandFinished {
             job_id: job_b.id,
             status: CommandStatus::Completed { exit_code: 0 },
