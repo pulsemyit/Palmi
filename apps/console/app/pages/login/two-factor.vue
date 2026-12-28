@@ -50,6 +50,8 @@ async function submit() {
       error.value = t(authErrorKey(err))
       return
     }
+    // Session neuve : le jeton d'API gardé en mémoire peut être celui de la personne précédente (#290).
+    resetRmmApiToken()
     const next = oauthRedirectUrl(data)
     if (next) {
       await navigateTo(next, { external: true })

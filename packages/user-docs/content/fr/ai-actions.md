@@ -4,7 +4,7 @@ Un agent IA branché sur la console (Claude, ChatGPT…) peut proposer d’exéc
 
 ## D’où vient la demande
 
-L’agent vous donne un lien vers **Actions des agents IA**. La même demande apparaît dans le menu, avec le nombre de demandes qui attendent votre validation dans l’organisation active. Si le lien porte une autre organisation dont vous êtes membre, la console bascule sur elle et le dit.
+L’agent vous donne un lien vers **Actions des agents IA**. La même demande apparaît dans le menu, avec le nombre de demandes qui attendent votre validation dans l’organisation active. Si le lien porte une autre organisation dont vous êtes membre, la console vous propose d’y passer : rien ne change tant que vous n’avez pas cliqué sur **Passer à l’organisation**.
 
 Seule la personne pour qui l’agent agit peut valider ou refuser sa demande. Les autres membres la voient, sans pouvoir la trancher. Chaque demande se lit et se tranche sur sa propre page : il n’y a pas de validation groupée.
 

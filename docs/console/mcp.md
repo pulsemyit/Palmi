@@ -125,8 +125,8 @@ rebrancher).
    défaut pris pour un absent. Jamais de valeur secrète : un script qui déclare un paramètre secret se
    lance depuis la console. Rien ne part vers les postes ; la demande est en attente 15 minutes au plus,
    10 au plus par personne et par organisation.
-2. Il vous donne le lien `https://console.<domaine>/ai-actions/<id>?org=<organisation>` (la console
-   bascule sur cette organisation). L'écran montre l'application cliente, la justification **écrite par
+2. Il vous donne le lien `https://console.<domaine>/ai-actions/<id>?org=<organisation>` (si ce
+   n'est pas l'organisation active, la console propose d'y passer, d'un bouton). L'écran montre l'application cliente, la justification **écrite par
    l'agent**, les machines et leur état, le shell, le **contexte d'exécution**, le délai et le **texte
    intégral** du script, numéroté, avec son empreinte SHA-256. Menu « Actions des agents IA » : vos
    demandes en attente, puis l'historique.

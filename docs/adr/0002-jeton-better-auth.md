@@ -160,7 +160,8 @@ Linux et n'entre pas dans la vérification Windows de la CI.
   pourront exiger un jeton récent (`iat`). Fenêtre résiduelle chiffrée dans « Révision du 28 novembre
   2026 ». À rediscuter si un besoin de révocation immédiate apparaît.
 - **Changement d'organisation active :** la console doit redemander un jeton après `set-active` ; l'ancien
-  porte l'ancienne organisation jusqu'à son expiration.
+  porte l'ancienne organisation jusqu'à son expiration. Le changement peut venir d'un autre onglet : voir
+  « Révision du 28 décembre 2026 ».
 - **Rotation de clés :** automatique depuis l'ADR 0040 (90 jours, ancienne clé publiée 1 jour) ; le
   vérificateur suit la rotation par `kid`. Révocation d'urgence et âge maximal du cache : ADR 0040.
 - Les identifiants d'organisation sont des chaînes (pas des UUID) : `OrgId` est une chaîne opaque. Si le
@@ -183,8 +184,9 @@ droits côté API jusqu'à environ 15 min 30 s.
 - Cache du jeton dans la console (`apps/console/app/utils/token-cache.ts`) : renouvellement 30 s avant
   l'expiration, marge bornée à la moitié de la durée de vie ; l'expiration est comptée sur l'horloge du
   navigateur à partir de la réception (`exp - iat`), pour qu'un poste à l'horloge décalée ne présente pas
-  un jeton déjà expiré pour l'API. Un 401 invalide le cache et la requête est rejouée une fois avec un
-  jeton neuf (`useRmmApi`). Testé dans `apps/console/tests/unit/token-cache.spec.ts`.
+  un jeton déjà expiré pour l'API. Un 401 invalide le cache : l'appel suivant demande un
+  jeton neuf. Depuis le 28 décembre 2026, le cache est lié à la personne et à l'organisation (révision
+  ci-dessous). Testé dans `apps/console/tests/unit/token-cache.spec.ts`.
 - Tolérance d'horloge du vérificateur Rust (`crates/server-auth`, `VerifierConfig::leeway`) ramenée à
   **10 s** (changement porté par la tâche des services Rust).
 - Depuis l'ADR 0040, le vérificateur refuse aussi tout jeton de plus de 300 s ou sans `iat`.
@@ -269,3 +271,36 @@ neuf porte l'autre organisation). Le spectateur interne d'un agent IA (ADR 0022)
 à échéance : son accès est gouverné par le serveur MCP ; il reste soumis à la durée maximale et à
 l'inactivité de la session.
 
+## Révision du 28 décembre 2026 : jeton lié à ce que l'écran affiche (issue #290)
+
+**Besoin.** L'organisation active appartient à la session, commune à tous les onglets, alors que le jeton et
+les données affichées sont gardés par chaque onglet. La console présentait son jeton sans vérifier qu'il
+désignait encore la personne et l'organisation à l'écran.
+
+**Règle.** Un appel à l'API ne part qu'avec un jeton émis pour la personne (`sub`) et l'organisation
+(`org_id`) que l'écran affichait quand l'appel a été lancé.
+
+**Décision** (`apps/console/app/utils/session-scope.ts`, `composables/useRmmApi.ts`) :
+
+- le cache est rangé par personne et organisation ; il est vidé à la connexion, à la fin du second facteur,
+  à la déconnexion et à tout changement de l'une ou de l'autre ;
+- chaque changement ouvre une nouvelle **époque** : les états partagés sont vidés, la page est remontée
+  (`SessionScopeBoundary.vue`), les lectures en cours, flux de suivi compris, sont coupées. Une autre
+  personne : la page entière est rechargée ;
+- un appel appartient à l'époque de son écran. L'époque passée, il est abandonné, jamais rejoué, même si un
+  jeton valide est disponible ; une écriture déjà partie va à son terme dans l'organisation où elle a été
+  demandée ;
+- un jeton reçu pour une autre identité fait relire la session une fois. Si elle a changé, l'écran suit et
+  le dit ; sinon le jeton est redemandé une seule fois ;
+- un jeton de la même personne **sans** organisation (appartenance désactivée, compte à sécuriser) reste
+  présenté : il n'ouvre aucune organisation, et l'administration de l'instance en dépend.
+
+L'usage courant ne change pas : un jeton par échéance, aucune relecture de session en plus. Le client Better
+Auth ne diffuse pas `set-active` entre onglets : un onglet resté visible suit au renouvellement de son jeton
+ou au prochain retour sur lui, et ses appels visent jusque-là l'organisation qu'il affiche. Un lien
+`/ai-actions/<id>?org=…` ne change plus l'organisation active : la personne le demande d'un bouton.
+
+Ne sont pas concernées les routes de la console elle-même (Better Auth, `server/api/console/**`), qui lisent
+la session du serveur à chaque requête. Testé dans `tests/unit/token-cache.spec.ts`,
+`tests/unit/session-scope.spec.ts`, `tests/component/session-scope.spec.ts` et
+`tests/component/ai-actions.spec.ts`.

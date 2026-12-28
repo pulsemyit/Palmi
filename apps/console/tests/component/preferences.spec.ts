@@ -25,6 +25,8 @@ const h = await vi.hoisted(async () => {
   return {
     user: ref({ id: 'u1', name: 'Lucie Lecture', email: 'lucie@exemple.test' }),
     none: ref(null),
+    session: ref({ data: null, error: null, isPending: true }),
+    organizations: ref({ data: [] }),
     active: ref({ data: { name: 'Atelier Vannes' } }),
     count: ref(0),
     update: null as unknown as () => Promise<{ error: { code?: string; status?: number } | null }>,
@@ -33,6 +35,7 @@ const h = await vi.hoisted(async () => {
 })
 
 mockNuxtImport('useConsole', () => () => ({
+  session: h.session, organizations: h.organizations,
   user: h.user, role: h.none, isInstanceAdmin: h.none, activeOrganizationId: h.none, activeOrganization: h.active,
   refreshRole: async () => {}, allowed: () => false, signOut: async () => {},
 }))

@@ -1,6 +1,6 @@
 // Actions des agents IA (MCP v2, spec 2026-11-30-mcp-v2-actions §4.6 et §4.8) : écran de validation
 // (script intégral numéroté et empreinte, contexte SYSTEM en évidence, justification étiquetée, appareils
-// hors ligne, ré-authentification, bascule d'organisation par `?org=`, refus avec motif, lecture seule
+// hors ligne, ré-authentification, passage à l'organisation du lien (`?org=`) sur geste, refus avec motif, lecture seule
 // pour un autre membre), liste sans validation groupée, compteur du menu, origine d'une exécution ;
 // session de dépannage visuel (prise en main exigée, consentement du poste, arrêt par la personne).
 import { mockNuxtImport, registerEndpoint } from '@nuxt/test-utils/runtime'
@@ -38,6 +38,7 @@ const h = await vi.hoisted(async () => {
     /** Organisation active de la session côté serveur (lue avant que la coque ne la connaisse). */
     sessionOrg: 'org00000000000000000000000000001' as string | null,
     events: [] as string[],
+    switchRefused: false,
     navigations: [] as { to: unknown; options: unknown }[],
     signOuts: 0,
   }
@@ -51,7 +52,9 @@ mockNuxtImport('useConsole', () => () => ({
   allowed: () => true,
   switchOrganization: async (id: string) => {
     h.events.push(`switch:${id}`)
+    if (h.switchRefused) return false
     h.org.value = id
+    return true
   },
 }))
 mockNuxtImport('navigateTo', () => (to: unknown, options?: unknown) => {
@@ -146,6 +149,7 @@ beforeEach(async () => {
   ]
   h.sessionOrg = ORG
   h.events.length = 0
+  h.switchRefused = false
   h.navigations.length = 0
   h.signOuts = 0
   h.totpCodes.length = 0
@@ -426,14 +430,37 @@ describe('écran de validation', () => {
 })
 
 describe('organisation du lien (?org=)', () => {
-  it('autre organisation dont la personne est membre : bascule, puis affichage', async () => {
+  it('autre organisation dont la personne est membre : rien lu ni changé avant son geste, puis affichage', async () => {
     const fake = api(action())
     h.client = fake.client
     const w = await mount(AiActionPage, { route: at(OTHER_ORG) })
+    await waitFor(() => w.find('[data-test="other-organization"]').exists())
+    await settle()
+    expect(h.events).toEqual([])
+    expect(h.org.value).toBe(ORG)
+    expect(fake.calls).toHaveLength(0)
+    expect(w.get('[data-test="other-organization"]').text()).toContain('Cette demande appartient à l’organisation Clinique du Parc')
+    const button = w.get('[data-test="switch-organization"]')
+    // Un vrai bouton : atteint et actionné au clavier sans rien ajouter.
+    expect(button.element.tagName).toBe('BUTTON')
+    expect(button.text()).toBe('Passer à l’organisation Clinique du Parc')
+
+    await button.trigger('click')
     await waitFor(() => w.find('[data-test="script-viewer"]').exists())
     expect(h.events).toEqual([`switch:${OTHER_ORG}`, 'GET'])
-    expect(h.org.value).toBe(OTHER_ORG)
-    expect(w.find('[data-test="not-found"]').exists()).toBe(false)
+    expect(w.find('[data-test="other-organization"]').exists()).toBe(false)
+  })
+
+  it('changement refusé par le serveur : message, la demande n’est pas lue, un nouvel essai est possible', async () => {
+    h.switchRefused = true
+    const fake = api(action())
+    h.client = fake.client
+    const w = await mount(AiActionPage, { route: at(OTHER_ORG) })
+    await waitFor(() => w.find('[data-test="switch-organization"]').exists())
+    await w.get('[data-test="switch-organization"]').trigger('click')
+    await waitFor(() => w.text().includes('Impossible de changer d’organisation. Réessayez.'))
+    expect(fake.calls).toHaveLength(0)
+    expect(w.get('[data-test="switch-organization"]').attributes('disabled')).toBeUndefined()
   })
 
   it('organisation active déjà la bonne : aucune bascule', async () => {
@@ -452,13 +479,15 @@ describe('organisation du lien (?org=)', () => {
     expect(h.events).toEqual(['GET'])
   })
 
-  it('lien ouvert dans un nouvel onglet, autre organisation : bascule', async () => {
+  it('lien ouvert dans un nouvel onglet, autre organisation : proposée, pas de bascule', async () => {
     h.org.value = null
     h.sessionOrg = ORG
-    h.client = api(action()).client
+    const fake = api(action())
+    h.client = fake.client
     const w = await mount(AiActionPage, { route: at(OTHER_ORG) })
-    await waitFor(() => w.find('[data-test="script-viewer"]').exists())
-    expect(h.events).toEqual([`switch:${OTHER_ORG}`, 'GET'])
+    await waitFor(() => w.find('[data-test="switch-organization"]').exists())
+    expect(h.events).toEqual([])
+    expect(fake.calls).toHaveLength(0)
   })
 
   it('organisation dont la personne n’est pas membre : « introuvable » expliqué, rien demandé', async () => {
