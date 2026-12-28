@@ -229,7 +229,10 @@ modèle d'une prise en main par un technicien.
   consigné dans `NOTICE`), ou tuiles JPEG décodées en Rust pur (`image`, `zune-jpeg`) et posées dans
   l'image. Rien avant la première image clé ; une erreur de décodage redemande une image clé. Capture
   réduite à 1 568 px de grand côté (ratio gardé), encodée en PNG, empreinte SHA-256. Image bornée à
-  80 millions de pixels. Chaque tuile JPEG est vérifiée sur son en-tête **avant** décodage (dimensions
+  16 777 216 pixels (4096 × 4096), la plus grande que les agents envoient en tuiles : au-delà de
+  4096 × 2304, ils la réduisent de moitié, un écran 8K part donc en 3840 × 2160. Au-delà de la borne,
+  l'agent IA reçoit `image_too_large` et la session continue. Tuile de 512 × 512 au plus (les agents
+  en envoient de 64 × 64). Chaque tuile JPEG est vérifiée sur son en-tête **avant** décodage (dimensions
   égales au rectangle annoncé), puis décodée avec des `Limits` de `image` bornées à ces dimensions
   (#54). Le décodage tourne sur un fil bloquant (`spawn_blocking`).
 - Placé dans `rmm-server-relay` (module `ai_viewer`) plutôt que dans un crate à part : seul le serveur

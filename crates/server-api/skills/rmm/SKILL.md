@@ -124,8 +124,9 @@ d'audit de l'organisation.
   `too_many_requests` (30 propositions par heure, retirées comprises),
   `already_decided`, `expired`, `ai_desktop_disabled`, `ip_not_allowed`, `desktop_busy`, `too_many_sessions`,
   `session_not_open`, `session_closed`, `session_expired`, `screenshot_required`, `screen_changed`,
-  `no_image`, `untypable`, `rate_limited` (120 appels d'outil par minute et par personne au plus :
-  regroupez vos lectures, attendez une minute). C'est une information à transmettre à la personne, pas
+  `no_image`, `image_too_large` (écran trop grand : choisissez un seul écran), `untypable`,
+  `rate_limited` (120 appels d'outil par minute et par personne au plus : regroupez vos lectures,
+  attendez une minute). C'est une information à transmettre à la personne, pas
   un incident à contourner.
 - Une demande de session de dépannage passe `refused` (`desktop_in_use`) si une session de bureau
   s'ouvre sur la machine pendant la validation : l'agent IA ne la rejoint pas. `action_get` en donne le

@@ -15,6 +15,10 @@
 //! - plafond de sortie par session (20 Mio par défaut) : au-delà, la sortie n'est plus enregistrée
 //!   (repère `output_limit`, marquée tronquée), les entrées continuent de l'être, et
 //!   `terminal.recording.degraded` (`reason: output_limit`) est journalisé (#55) ;
+//! - plafond de la sortie en taille encodée par session (28 Mio par défaut, base64 et enveloppe de
+//!   chaque ligne) ; au-delà, même effet que le plafond de sortie (#283) ;
+//! - une seule ligne de fin du processus par session, écrite même une fois la sortie plafonnée : le
+//!   code de sortie reste connu. La jambe agent ferme d'ailleurs la session à un second `exited` ;
 //! - plafond des saisies par session (4 Mio encodés par défaut, compté sur le chemin chaud) : la
 //!   saisie qui le dépasserait n'est ni enregistrée ni transmise à l'agent, la session est fermée
 //!   (personne ne tape sans trace), avec le repère `input_limit` et
@@ -330,6 +334,8 @@ impl Recorder {
             seq: 0,
             progress: RecordingProgress::default(),
             output_capped: false,
+            agent_encoded: 0,
+            exit_recorded: false,
             output_audited: false,
             input_capped: Arc::clone(&self.input_capped),
             input_marked: false,
@@ -380,6 +386,10 @@ struct Writer {
     seq: u32,
     progress: RecordingProgress,
     output_capped: bool,
+    /// Lignes de sortie déjà écrites, en taille encodée (#283).
+    agent_encoded: u64,
+    /// Fin du processus déjà écrite : une seule ligne par session (#283).
+    exit_recorded: bool,
     /// `output_limit` journalisé (indépendant du verrou `degraded` : une autre dégradation ne le
     /// masque pas).
     output_audited: bool,
@@ -488,7 +498,7 @@ impl Writer {
                         self.push(&json!([at_ms, "r", format!("{cols}x{rows}")]));
                     }
                     (Ok(TerminalControl::Exited { exit_code }), Source::Agent) => {
-                        self.push(&json!([at_ms, "x", exit_code]));
+                        self.exited(at_ms, exit_code);
                     }
                     _ => {}
                 }
@@ -507,15 +517,53 @@ impl Writer {
             usize::try_from(max.saturating_sub(self.progress.bytes_out)).unwrap_or(usize::MAX);
         let kept = &payload[..payload.len().min(room)];
         if !kept.is_empty() {
+            if !self.push_agent(at_ms, &json!([at_ms, "o", STANDARD.encode(kept)])) {
+                return;
+            }
             self.progress.bytes_out = self.progress.bytes_out.saturating_add(len64(kept));
-            self.push(&json!([at_ms, "o", STANDARD.encode(kept)]));
         }
         if kept.len() < payload.len() {
-            self.output_capped = true;
-            self.progress.truncated = true;
-            self.push(&json!([at_ms, "m", "output_limit"]));
-            tracing::info!(session_id = %self.context.session_id, "plafond de l'enregistrement du terminal atteint");
+            self.cap_output(at_ms);
         }
+    }
+
+    /// Fin du processus : une ligne au plus par session, hors du plafond de sortie (#283).
+    fn exited(&mut self, at_ms: u64, exit_code: Option<i32>) {
+        if self.exit_recorded {
+            return;
+        }
+        self.exit_recorded = true;
+        self.push(&json!([at_ms, "x", exit_code]));
+    }
+
+    /// Ligne de sortie, comptée en taille encodée contre le plafond de la session (#283). Rend
+    /// `false` si elle n'est pas écrite (plafond atteint).
+    fn push_agent(&mut self, at_ms: u64, line: &Value) -> bool {
+        let mut encoded = match serde_json::to_vec(line) {
+            Ok(encoded) => encoded,
+            Err(error) => {
+                tracing::warn!(%error, "événement du terminal non encodé");
+                return false;
+            }
+        };
+        encoded.push(b'\n');
+        let total = self.agent_encoded.saturating_add(len64(&encoded));
+        if total > self.context.limits.max_agent_encoded_bytes {
+            self.cap_output(at_ms);
+            return false;
+        }
+        self.agent_encoded = total;
+        self.buffer.extend_from_slice(&encoded);
+        true
+    }
+
+    /// Plafond de sortie atteint (octets bruts ou taille encodée) : repère `output_limit`, la sortie
+    /// n'est plus écrite.
+    fn cap_output(&mut self, at_ms: u64) {
+        self.output_capped = true;
+        self.progress.truncated = true;
+        self.push(&json!([at_ms, "m", "output_limit"]));
+        tracing::info!(session_id = %self.context.session_id, "plafond de l'enregistrement du terminal atteint");
     }
 
     /// Repère `input_limit` une fois le plafond des saisies atteint (la session se ferme).

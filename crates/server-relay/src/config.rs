@@ -93,6 +93,10 @@ pub struct RecordingLimits {
     /// Plafond de sortie enregistrée par session, en octets bruts ; au-delà, la sortie n'est plus
     /// enregistrée (les entrées, si).
     pub max_output_bytes: u64,
+    /// Plafond de la sortie enregistrée par session, en taille encodée (base64 et enveloppe de
+    /// chaque ligne) ; au-delà, même effet que `max_output_bytes`. Borne ce qui est écrit en base,
+    /// quel que soit le découpage des trames de l'agent (#283).
+    pub max_agent_encoded_bytes: u64,
     /// Plafond des saisies enregistrées par session (trames des spectateurs), en octets encodés
     /// estimés (base64 et enveloppe de la ligne, voir `recording::input_cost`). La saisie qui le
     /// dépasserait n'est pas transmise et **la session est fermée** : la saisie est la trace
@@ -112,6 +116,8 @@ impl Default for RecordingLimits {
             flush_interval: Duration::from_secs(2),
             flush_bytes: 64 * 1024,
             max_output_bytes: 20 * 1024 * 1024,
+            // Base64 de 20 Mio (26,7 Mio) et l'enveloppe de lignes de taille ordinaire.
+            max_agent_encoded_bytes: 28 * 1024 * 1024,
             max_input_bytes: 4 * 1024 * 1024,
             queue_frames: 4096,
             queue_bytes: 16 * 1024 * 1024,
@@ -246,6 +252,7 @@ impl RecordingLimits {
         if self.flush_bytes == 0
             || self.queue_frames == 0
             || self.max_output_bytes == 0
+            || self.max_agent_encoded_bytes == 0
             || self.max_input_bytes == 0
         {
             return Err(ConfigError {
@@ -329,6 +336,13 @@ mod tests {
             RelayConfig {
                 recording: RecordingLimits {
                     flush_interval: Duration::ZERO,
+                    ..RecordingLimits::default()
+                },
+                ..base.clone()
+            },
+            RelayConfig {
+                recording: RecordingLimits {
+                    max_agent_encoded_bytes: 0,
                     ..RecordingLimits::default()
                 },
                 ..base.clone()

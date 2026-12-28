@@ -220,7 +220,7 @@ des agents des postes. L'image n'est jamais conservée, seulement son empreinte.
 Outils : `desktop_session_propose`, `desktop_screenshot`, `desktop_click`, `desktop_move`,
 `desktop_scroll`, `desktop_type`, `desktop_key`, `desktop_select_screen`, `desktop_session_end`. Refus
 propres : `ai_desktop_disabled`, `ip_not_allowed`, `desktop_busy`, `too_many_sessions`, `session_not_open`,
-`session_closed`, `session_expired`, `screenshot_required`, `screen_changed`, `no_image`,
+`session_closed`, `session_expired`, `screenshot_required`, `screen_changed`, `no_image`, `image_too_large`,
 `untypable`. Route de la console : `POST /api/v1/ai-actions/{id}/stop`. L'agent IA ne rejoint jamais
 une session de bureau existante : si une s'ouvre pendant la validation, la demande est refusée
 (`desktop_in_use`, motif dans `decision_note`).
