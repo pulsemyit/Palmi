@@ -700,6 +700,8 @@
     "INVITATION_NOT_FOUND": "Invitation not found or expired.",
     "YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION": "This invitation is meant for another address.",
     "MEMBER_NOT_FOUND": "Member not found.",
+    "ORGANIZATION_CLOSED": "This organization has been closed: it no longer accepts members and can no longer be opened.",
+    "ORGANIZATION_NAME_INVALID": "The name must be 1 to 100 characters, without line breaks or invisible characters.",
     "ORGANIZATION_NOT_EMPTY": "The organisation still has a fleet: remove its devices, stop its running deployments and campaigns, revoke its enrolment tokens and download links, then try again.",
     "AMBIGUOUS_MEMBER_REFERENCE": "Ambiguous request: the member is designated twice.",
     "IMPERSONATION_FORBIDDEN": "Not available while you act as another account.",

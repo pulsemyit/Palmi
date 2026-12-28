@@ -29,6 +29,8 @@ import type { Pool } from 'pg'
 import { ac, assignableRoles, CREATOR_ROLE, hasRole, isInstanceAdmin, roles } from '../../shared/access'
 import { pendingAccountRequirements, type RequirementFields } from '../../shared/account-requirements'
 import { PRODUCT_NAME } from '../../shared/brand'
+import { checkOrganizationText } from '../../shared/organization-name'
+import { ORGANIZATION_NAME_MAX } from '../../shared/signup'
 import { AI_SESSION_REFUSAL_CODES, describeAiSessionRefusal, describeAuthAction, describeConsentIpRefusal, describeImpersonationRefusal, isAuditedAdminAction, type AuditResult, type AuditSink } from './audit'
 import { billingPlugins, billingReference, billingSchemaPlugin, isOrganizationBillingPath, noteAuthLog, noteBillingFailure, runInWebhookScope, sameRmmMarker, type BillingRuntime } from './billing'
 import { DEFAULT_MCP_REDIRECT_ORIGINS, mcpResourceUrl, type ConsoleConfig } from './config'
@@ -522,10 +524,23 @@ export function buildAuthOptions(deps: AuthDeps) {
     // sinon chaîne de requête) ; vide ou divergent entre les deux : refusé (issue #100).
     const reference = isOrganizationBillingPath(ctx.path) ? billingReference(ctx.body, ctx.query).referenceId : null
     if (reference) ids.add(reference)
-    // Annuler une invitation agit sur l'organisation de l'invitation.
-    const invitationId = ctx.path === '/organization/cancel-invitation' ? text(input.invitationId) : null
+    // Annuler ou accepter une invitation agit sur l'organisation de l'invitation, que la requête ne nomme pas.
+    const byInvitation = ctx.path === '/organization/cancel-invitation' || ctx.path === '/organization/accept-invitation'
+    const invitationId = byInvitation ? text(input.invitationId) : null
     if (invitationId) ids.add((await invitationOrganization(pool, invitationId)) ?? `invitation:${invitationId}`)
     return [...ids]
+  }
+
+  /** Organisation résiliée (issue #234) : on n'y entre plus (`ORGANIZATION_CLOSED`). État illisible : refus. */
+  async function refuseClosedOrganization(organizationId: string): Promise<void> {
+    let closed: boolean
+    try {
+      closed = await closedOrganizations.isClosed(organizationId)
+    } catch (error) {
+      console.error('[auth] fin de contrat illisible', organizationId, error)
+      throw new APIError('SERVICE_UNAVAILABLE', { code: 'ORGANIZATION_STATE_UNAVAILABLE', message: 'Cannot check whether the organization is closed; try again later' })
+    }
+    if (closed) throw new APIError('FORBIDDEN', { code: 'ORGANIZATION_CLOSED', message: 'This organization has been closed by the instance operator' })
   }
 
   /**
@@ -712,6 +727,9 @@ export function buildAuthOptions(deps: AuthDeps) {
       if (!email || !invitationId || !(await isValidSignUpInvitation(pool, config.secret, invitationId, body.invitationKey, email))) {
         throw new APIError('FORBIDDEN', { code: 'SIGN_UP_REQUIRES_INVITATION', message: 'Sign-up requires a pending invitation' })
       }
+      // Aucun compte n'est créé pour entrer dans une organisation résiliée (issue #307).
+      const organizationId = await invitationOrganization(pool, invitationId)
+      if (organizationId) await refuseClosedOrganization(organizationId)
       return undefined
     }
 
@@ -737,16 +755,7 @@ export function buildAuthOptions(deps: AuthDeps) {
     // Organisation résiliée (issue #234) : on n'y entre plus, ni en la rendant active, ni en acceptant une
     // invitation. Les autres chemins sont fermés par le filtre de la console (organisation active résiliée).
     if (ctx.path === '/organization/set-active' || ctx.path === '/organization/accept-invitation') {
-      for (const organizationId of await designatedOrganizations(ctx, { ...query, ...body })) {
-        let closed: boolean
-        try {
-          closed = await closedOrganizations.isClosed(organizationId)
-        } catch (error) {
-          console.error('[auth] fin de contrat illisible', organizationId, error)
-          throw new APIError('SERVICE_UNAVAILABLE', { code: 'ORGANIZATION_STATE_UNAVAILABLE', message: 'Cannot check whether the organization is closed; try again later' })
-        }
-        if (closed) throw new APIError('FORBIDDEN', { code: 'ORGANIZATION_CLOSED', message: 'This organization has been closed by the instance operator' })
-      }
+      for (const organizationId of await designatedOrganizations(ctx, { ...query, ...body })) await refuseClosedOrganization(organizationId)
     }
 
     // Supprimer une organisation : seulement une fois son parc vidé (issue #90, écart E25). Sinon ses
@@ -770,6 +779,11 @@ export function buildAuthOptions(deps: AuthDeps) {
     // son marqueur (issue #25). Les autres clés de `metadata` restent libres.
     if (ctx.path === '/organization/update') {
       const data = body.data && typeof body.data === 'object' ? (body.data as Record<string, unknown>) : null
+      // Le slug désigne l'organisation dans la CLI d'exploitation et l'amorçage : seul l'exploitant de
+      // l'instance le change, jamais l'API (issue #309).
+      if (data && data.slug !== undefined) {
+        throw new APIError('FORBIDDEN', { code: 'ORGANIZATION_SLUG_READ_ONLY', message: 'The identifier of an organization is set by the instance and cannot be changed' })
+      }
       if (data && data.metadata !== undefined) {
         const session = await sessionOf(ctx)
         const organizationId = text(body.organizationId) ?? activeOrganizationOf(session)
@@ -778,6 +792,20 @@ export function buildAuthOptions(deps: AuthDeps) {
           throw new APIError('FORBIDDEN', { code: 'ORGANIZATION_MARKER_READ_ONLY', message: 'The rmm metadata of an organization is set by the instance and cannot be changed' })
         }
       }
+      // Seuls les champs présents sont contrôlés : un nom déjà enregistré hors de ces bornes ne bloque rien.
+      const bounded: Record<string, string> = {}
+      if (data && data.name !== undefined) {
+        const name = checkOrganizationText(data.name)
+        if (name === null) throw new APIError('BAD_REQUEST', { code: 'ORGANIZATION_NAME_INVALID', message: `The name must be 1 to ${ORGANIZATION_NAME_MAX} printable characters` })
+        bounded.name = name
+      }
+      // Logo : vide ou `null`, il s'efface.
+      if (data && data.logo !== undefined && data.logo !== null && data.logo !== '') {
+        const logo = checkOrganizationText(data.logo)
+        if (logo === null) throw new APIError('BAD_REQUEST', { code: 'ORGANIZATION_LOGO_INVALID', message: `The logo must be at most ${ORGANIZATION_NAME_MAX} printable characters` })
+        bounded.logo = logo
+      }
+      return Object.keys(bounded).length > 0 ? { context: { body: { ...body, data: { ...data, ...bounded } } } } : undefined
     }
 
     // Seul un propriétaire nomme un propriétaire, et seul un propriétaire modifie ou retire un

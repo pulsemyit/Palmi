@@ -149,6 +149,7 @@ afterAll(async () => {
   await pool.query(`delete from rmm.enrollment_tokens where organization_id = any($1)`, [orgIds])
   await pool.query(`delete from rmm.ip_allowlist_entries where organization_id = any($1)`, [orgIds])
   await pool.query(`delete from rmm.machine_groups where organization_id = any($1)`, [orgIds])
+  await pool.query(`delete from rmm.organization_contracts where organization_id = any($1)`, [orgIds])
   await pool.query(`delete from "member" where "organizationId" = any($1) or "userId" = any($2)`, [orgIds, userIds])
   await pool.query(`delete from "organization" where "id" = any($1)`, [orgIds])
   await pool.query(`delete from "session" where "userId" = any($1)`, [userIds])
@@ -363,6 +364,41 @@ describe('commandes unitaires', () => {
     const internal = await cli(['org', 'create', '--slug', `interne-bis-${RUN}`, '--name', 'Bis', '--owner', ADMIN_EMAIL, '--internal'])
     expect(internal.code).toBe(1)
     expect(internal.err.join('\n')).toContain('une seule par instance')
+  })
+})
+
+describe('organisation désignée par --org', () => {
+  it('un slug égal à l’identifiant d’une autre organisation ne la masque pas : refusé (#309)', async () => {
+    const [a, b] = [`cle-${RUN}`, `seconde-${RUN}`]
+    const insert = (id: string, slug: string) => pool.query(`insert into "organization" ("id", "name", "slug", "createdAt") values ($1, $1, $2, now())`, [id, slug])
+    const list = (org: string) => cli(['ip-allowlist', 'list', '--org', org])
+    await insert(a, `victime-${RUN}`)
+    expect((await list(a)).out.join('\n')).toContain(`victime-${RUN}`)
+    // La CLI ne crée pas elle-même l'ambiguïté.
+    const create = await cli(['org', 'create', '--slug', a, '--name', 'Homonyme', '--owner', ADMIN_EMAIL])
+    expect([create.code, create.err.join('\n')]).toEqual([1, expect.stringContaining("l'identifiant d'une autre organisation")])
+
+    await insert(b, a)
+    const ambiguous = await list(a)
+    expect([ambiguous.code, ambiguous.out, ambiguous.err.join('\n')]).toEqual([1, [], expect.stringContaining('désigne deux organisations')])
+    // Chacune reste désignable sans ambiguïté.
+    expect((await list(`victime-${RUN}`)).code).toBe(0)
+    expect((await list(b)).out.join('\n')).toContain(a)
+  })
+
+  it('organisation résiliée : aucun membre ajouté, aucun compte créé (#307)', async () => {
+    const slug = `fermee-${RUN}`
+    expect((await cli(['org', 'create', '--slug', slug, '--name', 'Fermée', '--owner', ADMIN_EMAIL])).code).toBe(0)
+    const id = await orgId(slug)
+    await pool.query(`insert into rmm.organization_contracts (organization_id, ended_at, ended_by, purge_due_at) values ($1, now(), 'system:test', now() + interval '30 days')`, [id])
+    const newcomer = `tardif-${RUN}@amorcage.test`
+    const secret = join(dir, 'mdp-tardif')
+    for (const args of [['--email', TECH_EMAIL], ['--email', newcomer, '--name', 'Tardif', '--generate-password', secret]]) {
+      const run = await cli(['org', 'add-member', '--org', slug, '--role', 'viewer', ...args])
+      expect([run.code, run.err.join('\n')]).toEqual([1, expect.stringContaining('résiliée')])
+    }
+    expect([await userExists(newcomer), existsSync(secret)]).toEqual([false, false])
+    expect((await pool.query(`select 1 from "member" where "organizationId" = $1`, [id])).rowCount).toBe(1)
   })
 })
 

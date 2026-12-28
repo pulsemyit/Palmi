@@ -19,6 +19,7 @@ import type { Pool, PoolClient } from 'pg'
 
 import { hasRole, type OrgRole } from '../../../shared/access'
 import type { Auth } from '../auth'
+import { createClosedOrganizationReader } from '../conservation'
 import { CidrError, parseCidr } from '../ip-filter'
 import { MAX_TOKEN_USES, MAX_TOKEN_VALID_DAYS, type ConsentMode, type UserSpec } from './bootstrap-config'
 import { discardSecretFile, resolvePassword, SecretError, writeSecretFile, type SecretIo } from './secrets'
@@ -189,13 +190,23 @@ function isInternal(metadata: unknown): boolean {
   }
 }
 
-/** Organisation par identifiant court (slug) ou par identifiant Better Auth. */
+/**
+ * Organisation par identifiant Better Auth ou par identifiant court (slug). Une valeur qui désigne deux
+ * organisations, l'une par son identifiant, l'autre par son slug, est refusée : aucune des deux n'est choisie
+ * à la place de l'exploitant (issue #309).
+ */
 export async function findOrganization(pool: Pool, slugOrId: string): Promise<OrgRow | null> {
   const res = await pool.query<{ id: string; slug: string; name: string; metadata: string | null }>(
-    `select "id", "slug", "name", "metadata" from "organization" where "slug" = $1 or "id" = $1 order by ("slug" = $1) desc limit 1`,
+    `select "id", "slug", "name", "metadata" from "organization" where "id" = $1 or "slug" = $1 order by ("id" = $1) desc limit 2`,
     [slugOrId],
   )
-  const row = res.rows[0]
+  const [row, other] = res.rows
+  if (row && other) {
+    throw new CliError(
+      `« ${slugOrId} » désigne deux organisations : c'est l'identifiant de l'une et l'identifiant court de l'autre (${other.id}). ` +
+        `Désigner la première par son identifiant court, la seconde par son identifiant (org list)`,
+    )
+  }
   return row ? { id: row.id, slug: row.slug, name: row.name, internal: isInternal(row.metadata) } : null
 }
 
@@ -231,6 +242,7 @@ export async function ensureOrganization(
     ctx.report('existing', `organisation ${spec.slug} (${existing.name})`)
     return { org: existing, outcome: 'existing' }
   }
+  if (existing) throw new CliError(`identifiant court ${spec.slug} refusé : c'est l'identifiant d'une autre organisation`)
   if (spec.internal) {
     const other = await internalOrganization(ctx.pool)
     if (other) throw new CliError(`l'organisation interne existe déjà (${other.slug}) : une seule par instance`)
@@ -254,6 +266,13 @@ export async function ensureOrganization(
   return { org: { id: created.id, slug: spec.slug, name: spec.name, internal: spec.internal }, outcome: 'created' }
 }
 
+/** Aucun membre n'entre dans une organisation résiliée (issue #307) : annuler d'abord la résiliation. */
+export async function refuseClosedOrganization(ctx: CliContext, org: OrgRow): Promise<void> {
+  if (await createClosedOrganizationReader(ctx.dataPool).isClosed(org.id)) {
+    throw new CliError(`organisation ${org.slug} résiliée : aucun membre ajouté (org cancel-end-contract pour la rouvrir)`)
+  }
+}
+
 /** Membre d'une organisation. Un membre déjà présent garde son rôle (signalé s'il diffère). */
 export async function ensureMember(ctx: CliContext, org: OrgRow, user: { id: string; email: string }, role: OrgRole): Promise<Outcome> {
   const res = await ctx.pool.query<{ role: string }>(`select "role" from "member" where "organizationId" = $1 and "userId" = $2 limit 1`, [org.id, user.id])
@@ -265,6 +284,7 @@ export async function ensureMember(ctx: CliContext, org: OrgRow, user: { id: str
     ctx.report('existing', `membre ${user.email} dans ${org.slug} (${current.role})`)
     return 'existing'
   }
+  await refuseClosedOrganization(ctx, org)
   try {
     await ctx.auth().api.addMember({ body: { userId: user.id, role, organizationId: org.id } })
   } catch (error) {

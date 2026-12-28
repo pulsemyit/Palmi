@@ -2,6 +2,7 @@
 // Paramètres › Organisation › Général (maquette) : identité de l'organisation (nom) et suppression.
 // Les autres champs de la maquette (domaine, support, adresse, personnalisation de l'agent, export,
 // transfert de propriété) attendent leurs lots : non livrés ici.
+import { ORGANIZATION_NAME_MAX } from '#shared/signup'
 import { authClient } from '~/utils/auth-client'
 import { authErrorKey } from '~/utils/auth-errors'
 
@@ -85,7 +86,7 @@ async function deleteOrganization() {
           <div class="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
             <label class="flex flex-col gap-1.5">
               <span class="rmm-label">{{ $t('org.fields.name') }}</span>
-              <input v-model="name" class="rmm-input" :disabled="!canUpdate">
+              <input v-model="name" class="rmm-input" :maxlength="ORGANIZATION_NAME_MAX" :disabled="!canUpdate">
             </label>
             <label class="flex flex-col gap-1.5">
               <span class="rmm-label">{{ $t('org.fields.slug') }}</span>

@@ -700,6 +700,8 @@
     "INVITATION_NOT_FOUND": "Invitation introuvable ou expirée.",
     "YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION": "Cette invitation est destinée à une autre adresse.",
     "MEMBER_NOT_FOUND": "Membre introuvable.",
+    "ORGANIZATION_CLOSED": "Cette organisation est résiliée : elle n’accepte plus de membres et ne s’ouvre plus.",
+    "ORGANIZATION_NAME_INVALID": "Le nom doit compter 1 à 100 caractères, sans retour à la ligne ni caractère invisible.",
     "ORGANIZATION_NOT_EMPTY": "L’organisation a encore un parc : retirez ses appareils, arrêtez ses déploiements et campagnes en cours, révoquez ses jetons d’enrôlement et ses liens de téléchargement, puis recommencez.",
     "AMBIGUOUS_MEMBER_REFERENCE": "Requête ambiguë : le membre est désigné deux fois.",
     "IMPERSONATION_FORBIDDEN": "Indisponible pendant que vous agissez sous l’identité d’un autre compte.",
