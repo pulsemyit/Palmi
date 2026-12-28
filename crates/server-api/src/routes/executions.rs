@@ -121,7 +121,18 @@ pub(crate) async fn create_execution(
         max_output_bytes: body.max_output_bytes.unwrap_or(MAX_STORED_OUTPUT_BYTES),
         machines: body.machine_ids.into_iter().map(MachineId).collect(),
     };
-    let created = launch_execution(&state, &ctx.scope, request, None).await?;
+    // Dans une tâche détachée, que le gestionnaire attend : si le client ferme la connexion, chaque
+    // ordre part quand même, ou sa machine est marquée hors ligne tout de suite. L'arrêt du serveur
+    // l'attend (#418, comme l'annulation).
+    let state = state.0.clone();
+    let launched = state
+        .relay()
+        .clone()
+        .spawn_traced(async move { launch_execution(&state, &ctx.scope, request, None).await });
+    let created = launched.await.map_err(|error| {
+        tracing::error!(%error, "lancement interrompu");
+        ApiError::internal()
+    })??;
     Ok((StatusCode::CREATED, Json(created)))
 }
 

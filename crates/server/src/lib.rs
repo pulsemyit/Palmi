@@ -42,7 +42,7 @@ use rmm_server_core::Database;
 use rmm_server_core::repo::retention::PurgeMode;
 use rmm_server_core::store::PackageStore;
 use rmm_server_gateway::{Gateway, ServerIdentity, bind_listener};
-use rmm_server_relay::{Relay, RelayConfig};
+use rmm_server_relay::{Relay, RelayConfig, SHUTDOWN_DRAIN};
 use rmm_server_tasks::{ArtifactService, Scheduler, SystemClock, Throttle};
 use tokio_util::sync::CancellationToken;
 
@@ -50,10 +50,9 @@ use crate::config::AppConfig;
 use crate::jwks::JwksCaches;
 use crate::probes::Probes;
 
-/// À l'arrêt, temps laissé aux sessions du relais pour écrire leurs dernières traces (fin de session,
-/// départ d'un spectateur, clôture de l'enregistrement) une fois les écouteurs fermés (#77).
-const RELAY_DRAIN: std::time::Duration = std::time::Duration::from_secs(5);
-/// Temps laissé ensuite au passage du planificateur en cours et à l'écouteur des métriques (#415).
+/// Temps laissé, une fois les écouteurs fermés, au passage du planificateur en cours et à l'écouteur
+/// des métriques (#415), pendant que les sessions du relais écrivent leurs dernières traces, au plus
+/// [`SHUTDOWN_DRAIN`] (#77).
 const BACKGROUND_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Préfixe des chemins du dépôt des binaires (`/packages/{déploiement}/{machine}/{jeton}`), servis
@@ -362,17 +361,17 @@ pub async fn run_with_listeners(
     let operator = operator.await;
     // Une requête encore en cours à l'arrêt a pu ouvrir une session après la fermeture des autres.
     relay.close_all("arrêt du serveur");
-    if !relay.drain(RELAY_DRAIN).await {
-        tracing::error!(
-            sessions = relay.session_count(),
-            "arrêt : des traces (fins de session, opérations en cours) n'ont pas pu être inscrites \
-             au journal d'audit à temps"
-        );
-    }
-    if operator.is_err() {
-        return Err(RunError::OperatorTask);
-    }
-    // Le reste est borné aussi (#415) : le total tient sous le délai d'arrêt de l'orchestrateur.
+    let traces = async {
+        if !relay.drain(SHUTDOWN_DRAIN).await {
+            tracing::error!(
+                sessions = relay.session_count(),
+                "arrêt : des traces (fins de session, opérations en cours) n'ont pas pu être \
+                 inscrites au journal d'audit à temps"
+            );
+        }
+    };
+    // Le reste est borné aussi (#415), et attendu en même temps que les traces (#418) : le total
+    // tient sous le délai d'arrêt de l'orchestrateur.
     let background = async {
         if scheduler_task.await.is_err() {
             return Err(RunError::TasksTask);
@@ -389,7 +388,11 @@ pub async fn run_with_listeners(
         }
         Ok(())
     };
-    match tokio::time::timeout(BACKGROUND_GRACE, background).await {
+    let ((), background) = tokio::join!(traces, tokio::time::timeout(BACKGROUND_GRACE, background));
+    if operator.is_err() {
+        return Err(RunError::OperatorTask);
+    }
+    match background {
         Ok(result) => result?,
         Err(_) => tracing::warn!("arrêt : tâches de fond interrompues"),
     }
@@ -410,4 +413,23 @@ fn listen(
         None => bind_listener(addr),
     };
     listener.map_err(|source| RunError::Listen { what, addr, source })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use rmm_server_relay::RecordingLimits;
+
+    use super::*;
+
+    /// Issue #418 : l'attente des traces couvre la clôture d'un enregistrement, et l'arrêt entier
+    /// (écouteurs, puis traces et tâches de fond ensemble) tient en 20 secondes.
+    #[test]
+    fn les_delais_d_arret_sont_coherents() {
+        assert!(RecordingLimits::default().close_timeout < SHUTDOWN_DRAIN);
+        let listeners = operator::OperatorLimits::default().shutdown_grace;
+        let total = listeners + SHUTDOWN_DRAIN.max(BACKGROUND_GRACE);
+        assert!(total <= Duration::from_secs(20), "{total:?}");
+    }
 }

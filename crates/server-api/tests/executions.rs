@@ -487,6 +487,78 @@ async fn l_arret_attend_la_trace_d_une_annulation() {
     );
 }
 
+/// Issue #418 : le client coupe la connexion dès le premier ordre parti. Les autres machines
+/// reçoivent le leur, celle que la passerelle ne joint plus est marquée hors ligne, et l'arrêt du
+/// serveur attend le tout. L'écriture ralentie garantit que la réponse n'arrive pas avant l'abandon.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_lancement_abandonne_par_le_client_va_a_son_terme_avant_l_arret() {
+    let app = app().await;
+    let f = fleet(&app, "PC-LANCEMENT-1").await;
+    let more = enroll(
+        &app,
+        &f.scope,
+        &f.group,
+        &[
+            "PC-LANCEMENT-2".to_owned(),
+            "PC-LANCEMENT-3".to_owned(),
+            "PC-LANCEMENT-PARTI".to_owned(),
+        ],
+    )
+    .await;
+    // En ligne pour la base, mais déconnectée de la passerelle au moment de l'envoi.
+    let gone = &more[2];
+    app.hub.set_online(gone.agent_id, false);
+    let reachable = [&f.machine, &more[0], &more[1]];
+    let user = random_user();
+    let token = app.token(&f.org, &user, "technician");
+
+    let slow = SlowAudit::on_action(&f.org, "command.undeliverable").await;
+    let body = run_body(&[f.machine.id.0, more[0].id.0, more[1].id.0, gone.id.0]);
+    abandon_once(app.post("/executions", &token, body), || {
+        app.hub.sent_count() > 0
+    })
+    .await;
+    app.relay.close_all("arrêt du serveur");
+    let drained = app.relay.drain(Duration::from_secs(10)).await;
+    slow.remove().await;
+    assert!(drained, "arrêt dans le délai");
+
+    for machine in reachable {
+        let sent = app.hub.sent_to(&machine.agent_id);
+        assert_eq!(run_orders(&sent).len(), 1, "ordre parti : {}", machine.id);
+    }
+    assert!(app.hub.sent_to(&gone.agent_id).is_empty());
+
+    let list = app.get("/executions", &token).await;
+    list.expect(StatusCode::OK);
+    let job = list.json()["items"][0]["id"]
+        .as_str()
+        .expect("exécution inscrite")
+        .to_owned();
+    let results = app.get(&format!("/executions/{job}/results"), &token).await;
+    results.expect(StatusCode::OK);
+    let results = results.json();
+    let items = results["items"].as_array().expect("items");
+    assert_eq!(items.len(), 4);
+    for item in items {
+        let expected = if item["machine_id"] == json!(gone.id) {
+            "offline"
+        } else {
+            "pending"
+        };
+        assert_eq!(item["status"], expected, "{item}");
+    }
+    let actions = audit_actions(&app, &f.scope).await;
+    for action in ["command.run", "command.undeliverable"] {
+        let written = actions
+            .iter()
+            .filter(|(a, actor, _)| a == action && actor == &user)
+            .count();
+        assert_eq!(written, 1, "{action} : {actions:?}");
+    }
+}
+
 /// Issue #415 : l'arrêt du serveur termine les flux de suivi ouverts, et ceux demandés ensuite.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]

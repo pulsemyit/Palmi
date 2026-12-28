@@ -108,15 +108,28 @@ export type FollowOutcome =
 
 export interface FollowOptions {
   signal?: AbortSignal
-  /** Délais successifs avant chaque reconnexion après une coupure ; au-delà, abandon. */
+  /** Délais successifs avant chaque reconnexion après une coupure, au minimum ; au-delà, abandon. */
   retryDelaysMs?: number[]
+  /** Tirage du décalage ajouté à chaque délai, de 0 à 1 (remplaçable dans les tests). */
+  random?: () => number
   /** Attente (remplaçable dans les tests). */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
   /** Appelé à chaque (re)connexion, avant le premier événement. */
   onConnect?: (attempt: number) => void
+  /** Appelé à chaque coupure, avant l'attente qui précède la reconnexion. */
+  onRetry?: () => void
 }
 
-const DEFAULT_RETRY_DELAYS = [500, 1000, 2000, 4000, 8000]
+/**
+ * Une minute d'essais au moins (#418) : un redémarrage ordinaire du serveur y tient (arrêt de 20 s au
+ * plus, puis démarrage). Huit requêtes par suivi, de plus en plus espacées.
+ */
+export const DEFAULT_RETRY_DELAYS = [1000, 2000, 4000, 7000, 10_000, 12_000, 12_000, 12_000]
+/**
+ * Part du délai ajoutée au hasard : les suivis coupés ensemble par un redémarrage ne reviennent pas
+ * tous au même instant.
+ */
+const RETRY_JITTER = 0.5
 
 function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
@@ -147,6 +160,7 @@ export async function followExecution(
   const { signal } = options
   const delays = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS
   const sleep = options.sleep ?? defaultSleep
+  const random = options.random ?? Math.random
   let failures = 0
   let attempt = 0
   let unauthorizedRetried = false
@@ -192,7 +206,8 @@ export async function followExecution(
     if (signal?.aborted) break
     if (reconnectNow) continue
     if (failures >= delays.length) return { kind: 'failed' }
-    await sleep(delays[failures] ?? 0, signal)
+    options.onRetry?.()
+    await sleep((delays[failures] ?? 0) * (1 + RETRY_JITTER * random()), signal)
     failures++
   }
   return { kind: 'aborted' }
