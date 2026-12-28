@@ -29,7 +29,7 @@ use rmm_server_core::repo::ai_actions::{
 };
 use rmm_server_core::{AuditEvent, MachineId, OrgScope, Outcome};
 use rmm_server_relay::AiViewerError;
-use rmm_server_relay::ai_viewer::frame::Snapshot;
+use rmm_server_relay::ai_viewer::frame::{MAX_PIXELS, Snapshot};
 use rmm_server_relay::ai_viewer::input::{
     Basis, InputError, Layout, MAX_KEYS_BYTES, MAX_SCROLL_NOTCHES, MAX_TYPE_CHARS, key_combo,
     mobile_key, mobile_text, type_text,
@@ -268,6 +268,15 @@ fn viewer_failure(error: AiViewerError) -> ToolFailure {
             "no_image",
             "aucune image du poste pour l'instant (l'utilisateur n'a peut-être pas encore accepté \
              la prise en main) : réessayez dans quelques secondes",
+        ),
+        AiViewerError::TooLarge(width, height) => refused(
+            "image_too_large",
+            format!(
+                "l'image du poste ({width} × {height} pixels) dépasse la taille admise pour une \
+                 capture ({MAX_PIXELS} pixels) : affichez un seul écran avec \
+                 desktop_select_screen (0 : écran principal), ou demandez à la personne de réduire \
+                 la résolution. La prise en main du technicien continue"
+            ),
         ),
         other => {
             tracing::warn!(error = %other, "dépannage visuel : échec du spectateur interne");
@@ -570,6 +579,9 @@ fn button(value: Option<&str>) -> Result<MouseButton, ToolFailure> {
 /// Base des coordonnées : la dernière capture remise, si l'image n'a pas changé de géométrie
 /// depuis (autre écran, autre résolution).
 fn current_basis(session: &AiDesktopSession) -> Result<ShotBasis, ToolFailure> {
+    if let Some((width, height)) = session.viewer.too_large() {
+        return Err(viewer_failure(AiViewerError::TooLarge(width, height)));
+    }
     let basis = ai_desktop::lock(&session.basis).clone().ok_or_else(|| {
         refused(
             "screenshot_required",
@@ -781,7 +793,7 @@ async fn act(
         Ok(reply) => Ok(reply),
         // L'action est partie : on le dit même sans capture.
         Err(ToolFailure::Refused {
-            code: "no_image",
+            code: "no_image" | "image_too_large",
             message,
             ..
         }) => Ok(Reply::json(

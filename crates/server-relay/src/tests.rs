@@ -2947,6 +2947,149 @@ async fn le_spectateur_interne_rend_une_capture_et_envoie_les_entrees_de_l_agent
     assert!(fx.relay.status(fx.scope.org_id(), id).is_some());
 }
 
+/// #286 : le code asynchrone du spectateur interne (géométrie, compte des images, capture) ne
+/// prend jamais le verrou que le décodage tient pendant tout son travail. Un décodage qui dure ne
+/// retient ni les outils MCP ni les fils de l'exécuteur.
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn un_decodage_lent_ne_retient_pas_les_lectures_du_spectateur_interne() {
+    let fx = fixture();
+    let (id, _grant, mut agent) = fx.desktop_with_agent().await;
+    let viewer = fx
+        .relay
+        .attach_ai_viewer(fx.scope.clone(), id)
+        .expect("spectateur interne");
+    agent
+        .next_desktop_control(|c| *c == DesktopControl::RequestKeyframe)
+        .await;
+    agent.send(jpeg_keyframe(640, 360, [10, 120, 200]));
+    let first = viewer.screenshot(1568, STEP).await.expect("capture");
+
+    let held = Duration::from_secs(3);
+    let holder = viewer.hold_decode_lock(held);
+    let started = std::time::Instant::now();
+    assert_eq!(
+        viewer.geometry().map(|g| (g.width, g.height)),
+        Some((640, 360))
+    );
+    assert_eq!(viewer.frames_applied(), 1);
+    let shot = viewer.screenshot(1568, STEP).await.expect("capture");
+    assert_eq!(shot.sha256, first.sha256);
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "lectures retenues {elapsed:?} par le verrou du décodage"
+    );
+    tokio::task::spawn_blocking(move || holder.join().expect("fil du verrou"))
+        .await
+        .expect("fil");
+    viewer.leave(true, "fin du test").await;
+}
+
+/// #286 : une image au-delà de la taille admise donne à l'agent IA une erreur claire ; le technicien
+/// la reçoit, la session continue, aucune image clé n'est redemandée, et l'image suivante est rendue.
+#[tokio::test(flavor = "multi_thread")]
+async fn une_image_trop_grande_est_signalee_sans_couper_le_technicien() {
+    use rmm_protocol::desktop::{ALL_SCREENS, VideoCodec, VideoFrame, VideoFrameHeader};
+    let fx = fixture();
+    let (id, grant, mut agent) = fx.desktop_with_agent().await;
+    let mut technician = fx.join(id, grant.token.expose());
+    fx.wait(id, |s| s.viewers == 1).await;
+    let viewer = fx
+        .relay
+        .attach_ai_viewer(fx.scope.clone(), id)
+        .expect("spectateur interne");
+    fx.wait(id, |s| s.viewers == 2).await;
+    agent.send(jpeg_keyframe(64, 48, [10, 120, 200]));
+    viewer.screenshot(1568, STEP).await.expect("capture");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    while agent.rx.try_recv().is_ok() {}
+
+    let large = VideoFrame {
+        header: VideoFrameHeader {
+            codec: VideoCodec::JpegTiles,
+            keyframe: true,
+            screen: ALL_SCREENS,
+            width: 5000,
+            height: 4000,
+            timestamp_us: 2,
+            input_seq: 0,
+        },
+        body: rmm_protocol::desktop::encode_tiles(&[]).expect("tuiles"),
+    }
+    .encode();
+    agent.send(RelayFrame::Data(large.clone()));
+    let waited = tokio::time::timeout(STEP, async {
+        while viewer.too_large().is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    });
+    waited.await.expect("image refusée");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(
+        agent.rx.try_recv().is_err(),
+        "rien n'est redemandé au poste"
+    );
+    // L'image d'avant n'est pas rendue à la place.
+    assert!(matches!(
+        viewer.screenshot(1568, Duration::from_millis(50)).await,
+        Err(AiViewerError::TooLarge(5000, 4000))
+    ));
+    assert_eq!(viewer.closed(), None);
+    loop {
+        if let RelayFrame::Data(payload) = technician.frame().await
+            && payload == large
+        {
+            break;
+        }
+    }
+    assert_eq!(
+        fx.relay
+            .status(fx.scope.org_id(), id)
+            .expect("ouverte")
+            .viewers,
+        2
+    );
+
+    agent.send(jpeg_keyframe(64, 48, [10, 120, 200]));
+    let shot = tokio::time::timeout(STEP, async {
+        while viewer.too_large().is_some() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        viewer.screenshot(1568, STEP).await
+    });
+    let shot = shot.await.expect("image suivante").expect("capture");
+    assert_eq!((shot.width, shot.height), (64, 48));
+    viewer.leave(true, "fin du test").await;
+}
+
+/// #286 : une capture abandonnée par son appelant garde le tour jusqu'à la fin de son calcul : les
+/// calculs de capture d'une session ne se cumulent pas.
+#[tokio::test(flavor = "multi_thread")]
+async fn une_capture_abandonnee_garde_le_tour_jusqu_a_la_fin_du_calcul() {
+    let fx = fixture();
+    let (id, _grant, mut agent) = fx.desktop_with_agent().await;
+    let viewer = fx
+        .relay
+        .attach_ai_viewer(fx.scope.clone(), id)
+        .expect("spectateur interne");
+    agent
+        .next_desktop_control(|c| *c == DesktopControl::RequestKeyframe)
+        .await;
+    agent.send(jpeg_keyframe(2560, 1440, [10, 120, 200]));
+    assert!(viewer.wait_frame_after(0, STEP).await, "image reçue");
+
+    // Délai nul : l'appel est lancé, puis abandonné aussitôt.
+    let abandoned = tokio::time::timeout(Duration::ZERO, viewer.screenshot(1568, STEP)).await;
+    assert!(abandoned.is_err(), "capture abandonnée en cours de calcul");
+    assert!(viewer.capturing(), "le calcul en cours tient le tour");
+    viewer
+        .screenshot(1568, STEP)
+        .await
+        .expect("capture suivante");
+    assert!(!viewer.capturing());
+    viewer.leave(true, "fin du test").await;
+}
+
 /// Un refus de consentement (ou toute fin de session) est vu par le spectateur interne, avec son
 /// motif ; une session d'une autre organisation n'accepte pas de spectateur interne.
 #[tokio::test(flavor = "multi_thread")]
@@ -3314,6 +3457,135 @@ async fn au_plafond_des_saisies_la_session_est_fermee_et_rien_ne_passe_sans_trac
             .is_some_and(|r| r.contains("plafond des saisies"))
     );
     assert_eq!(close.details["recording_truncated"], true);
+}
+
+/// #283 : un terminal ne finit qu'une fois. Un second `exited` de l'agent ferme la session : il
+/// n'est ni diffusé ni enregistré.
+#[tokio::test]
+async fn un_second_exited_de_l_agent_ferme_la_session() {
+    let fx = fixture();
+    let (id, agent, mut viewer) = fx.connected().await;
+    agent.control(&TerminalControl::Exited { exit_code: Some(0) });
+    assert!(matches!(viewer.frame().await, RelayFrame::Control(_)));
+    let again = serde_json::to_vec(&TerminalControl::Exited { exit_code: None }).expect("json");
+    for _ in 0..1000 {
+        if !agent.try_send(RelayFrame::Control(again.clone())) {
+            break;
+        }
+    }
+    match viewer.frame().await {
+        RelayFrame::Close(reason) => assert!(reason.contains("deux fois"), "{reason}"),
+        other => panic!("fin de session attendue, reçu {other:?}"),
+    }
+    fx.gone(id).await;
+    viewer.ends().await;
+
+    let events = fx.recordings.events(id);
+    assert_eq!(kinds(&events), ["x"], "{events:?}");
+}
+
+/// #283 : la sortie enregistrée est bornée en taille encodée, quel que soit le découpage des trames
+/// de l'agent. Une sortie en trames d'un octet s'arrête au plafond encodé, bien avant le plafond
+/// de sortie en octets bruts.
+#[tokio::test]
+async fn une_sortie_en_trames_d_un_octet_reste_sous_le_plafond_encode() {
+    let budget = 2048;
+    let fx = fixture_with(recording_config(RecordingLimits {
+        max_agent_encoded_bytes: budget,
+        ..RecordingLimits::default()
+    }));
+    let (id, agent, mut viewer) = fx.connected().await;
+    for _ in 0..1000 {
+        agent.send(RelayFrame::Data(b"a".to_vec()));
+        viewer.frame().await;
+    }
+    end_session(&fx, id, agent, viewer).await;
+
+    let events = fx.recordings.events(id);
+    let outputs: Vec<_> = events.iter().filter(|e| e[1] == "o").collect();
+    assert!(!outputs.is_empty());
+    assert!(outputs.len() < 1000, "plafond encodé atteint avant la fin");
+    let encoded: usize = fx
+        .recordings
+        .chunks_of(id)
+        .iter()
+        .map(|(_, data, _)| data.len())
+        .sum();
+    // Les lignes de sortie, plus le seul repère `output_limit`.
+    assert!(
+        encoded <= usize::try_from(budget).expect("budget") + 64,
+        "{encoded} octets enregistrés"
+    );
+    assert_eq!(kinds(&events).last().map(String::as_str), Some("m"));
+    assert_eq!(events.last().expect("repère")[2], "output_limit");
+    let closed = fx.recordings.closed(id).expect("clos");
+    assert!(closed.truncated);
+    assert_eq!(
+        closed.bytes_out,
+        u64::try_from(outputs.len()).expect("compte")
+    );
+    let degraded = fx.audit.find("terminal.recording.degraded");
+    assert_eq!(degraded[0].2.details["reason"], "output_limit");
+}
+
+/// #283 : l'enregistreur n'écrit qu'une fin de processus, quel que soit le nombre de contrôles
+/// `exited` qui lui parviennent.
+#[tokio::test]
+async fn l_enregistreur_n_ecrit_qu_une_fin_de_processus() {
+    let limits = RecordingLimits {
+        queue_frames: 100_000,
+        ..RecordingLimits::default()
+    };
+    let fx = fixture();
+    let session_id = SessionId::new_random();
+    let recorder = Recorder::new(&limits, Instant::now());
+    let exited = RelayFrame::Control(
+        serde_json::to_vec(&TerminalControl::Exited { exit_code: Some(0) }).expect("json"),
+    );
+    let exited = Bytes::from(exited.encode());
+    for _ in 0..100_000 {
+        recorder.capture(Source::Agent, &exited);
+    }
+    recorder.spawn(RecordingContext {
+        session_id,
+        machine: fx.machine,
+        opener: fx.scope.clone(),
+        opened_at: OffsetDateTime::now_utc(),
+        params: TerminalParams {
+            shell: Shell::Bash,
+            context: ExecContext::System,
+            cols: 80,
+            rows: 24,
+            operator_name: "tech@exemple.fr".into(),
+        },
+        limits,
+        store: fx.recordings.clone(),
+        audit: fx.audit.clone(),
+    });
+    recorder.finish(STEP).await;
+
+    assert_eq!(kinds(&fx.recordings.events(session_id)), ["x"]);
+    let closed = fx.recordings.closed(session_id).expect("clos");
+    assert!(!closed.truncated, "aucune trame perdue");
+}
+
+/// #283 : le code de sortie du processus reste enregistré une fois la sortie plafonnée.
+#[tokio::test]
+async fn le_code_de_sortie_est_enregistre_meme_au_plafond_de_sortie() {
+    let fx = fixture_with(recording_config(RecordingLimits {
+        max_output_bytes: 4,
+        ..RecordingLimits::default()
+    }));
+    let (id, agent, mut viewer) = fx.connected().await;
+    agent.send(RelayFrame::Data(b"abcdef".to_vec()));
+    viewer.frame().await;
+    agent.control(&TerminalControl::Exited { exit_code: Some(3) });
+    viewer.frame().await;
+    end_session(&fx, id, agent, viewer).await;
+
+    let events = fx.recordings.events(id);
+    assert_eq!(kinds(&events), ["o", "m", "x"], "{events:?}");
+    assert_eq!(events[2][2], 3);
 }
 
 /// #51 : plafond par défaut, débit soutenu d'un spectateur : ce qui est enregistré reste sous le

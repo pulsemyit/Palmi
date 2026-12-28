@@ -77,7 +77,8 @@ use rmm_protocol::desktop::{
 use rmm_protocol::ids::{AgentId, SessionId};
 use rmm_protocol::messages::{AgentMessage, ChannelRefusal, Correlation, ServerMessage};
 use rmm_protocol::relay::{
-    ChannelKind, ChannelParams, LegRole, RelayFrame, RelayHello, RelayOpen, TerminalParams,
+    ChannelKind, ChannelParams, LegRole, RelayFrame, RelayHello, RelayOpen, TerminalControl,
+    TerminalParams,
 };
 use rmm_server_core::{
     AgentEvent, AgentHub, AuditEvent, Database, DispatchError, MachineId, OrgId, OrgScope, Outcome,
@@ -310,6 +311,9 @@ const CONSENT_AUDIT_RATE: f64 = 0.1;
 
 /// Motif de fermeture d'une session dont l'agent dépasse le seau d'audit des consentements.
 const CONSENT_FLOOD: &str = "trop de consentements de l'agent : session fermée";
+/// Motif de fermeture d'un terminal dont l'agent annonce une seconde fois la fin du processus
+/// (#283) : faute de protocole, qui ferait sinon grossir l'enregistrement sans fin.
+const EXITED_TWICE: &str = "fin du terminal annoncée deux fois par l'agent : session fermée";
 
 /// Ce que le relais fait d'un contrôle `consent` de la jambe agent (#113).
 #[derive(Debug, PartialEq, Eq)]
@@ -1390,6 +1394,8 @@ impl Relay {
         } else {
             config.agent_bytes_per_sec
         });
+        // Un terminal ne finit qu'une fois : un second `exited` ferme la session (#283).
+        let mut exited_seen = false;
         loop {
             tokio::select! {
                 () = session.closed.cancelled() => {
@@ -1419,6 +1425,18 @@ impl Relay {
                         limiter.acquire(bytes.len() as u64).await;
                         match leg::check_frame(session.kind, session.direction(), LegRole::Agent, &bytes) {
                             Ok(Verdict::Forward) => {
+                                if agent_terminal_exited(session.kind, &bytes) {
+                                    if exited_seen {
+                                        tracing::warn!(
+                                            session_id = %session.id,
+                                            agent_id = %session.agent,
+                                            "fin du terminal annoncée deux fois : session fermée"
+                                        );
+                                        session.close(EXITED_TWICE);
+                                        continue;
+                                    }
+                                    exited_seen = true;
+                                }
                                 metrics::RELAY_BYTES.add(
                                     &[kind_name(session.kind), "agent_to_viewers"],
                                     bytes.len() as u64,
@@ -2106,6 +2124,20 @@ fn agent_desktop_control(kind: ChannelKind, bytes: &[u8]) -> Option<DesktopContr
         return None;
     };
     DesktopControl::parse_from(&json, LegRole::Agent).ok()
+}
+
+/// La trame (déjà admise) est-elle le contrôle `exited` d'un terminal ?
+fn agent_terminal_exited(kind: ChannelKind, bytes: &[u8]) -> bool {
+    if kind != ChannelKind::Terminal || bytes.first() != Some(&CONTROL_TAG) {
+        return false;
+    }
+    let Ok(RelayFrame::Control(json)) = RelayFrame::decode(bytes) else {
+        return false;
+    };
+    matches!(
+        serde_json::from_slice::<TerminalControl>(&json),
+        Ok(TerminalControl::Exited { .. })
+    )
 }
 
 /// Étiquette d'un refus de canal (voir [`refusal_reason`]).

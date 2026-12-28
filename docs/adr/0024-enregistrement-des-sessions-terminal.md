@@ -79,10 +79,16 @@ de la réponse (droits, audit de la lecture, en-tête), pas l'envoi du corps.
   compris) : la saisie qui le dépasserait n'est **ni enregistrée ni transmise à l'agent**, et la
   session est **fermée** (motif « plafond des saisies enregistrées atteint »). La saisie est la trace
   principale : personne ne tape sans elle. Repère `input_limit`, `truncated`,
-  `terminal.recording.degraded` (`reason: input_limit`). Avec les deux plafonds, la taille d'un
-  enregistrement est bornée (environ 35 Mio encodés au plus).
+  `terminal.recording.degraded` (`reason: input_limit`).
+- Plafond de **28 Mio encodés** pour la sortie de l'agent, comptée ligne par ligne en taille encodée
+  (#283) : une sortie découpée en trames d'un octet ne fait pas grossir l'enregistrement au-delà ;
+  l'effet est celui du plafond de sortie (repère `output_limit`). La fin du processus tient en une
+  seule ligne par session, écrite même au plafond : le code de sortie reste connu. La jambe agent
+  n'admet d'ailleurs qu'un `exited` par session : le second est une faute de protocole qui ferme la
+  session. Avec ces plafonds, la taille d'un enregistrement est bornée (environ 32 Mio encodés au
+  plus, plus quelques repères).
 - À la fin de la session, le dernier lot et la clôture (heure de fin, compteurs) sont attendus au plus
-  10 s avant `terminal.close`, qui porte alors `recording_id` et `recording_truncated`. `terminal.open` porte `recorded`.
+  8 s avant `terminal.close`, qui porte alors `recording_id` et `recording_truncated`. `terminal.open` porte `recorded`.
 
 Bornes : `RecordingLimits` de `RelayConfig`.
 
@@ -160,8 +166,8 @@ d'audit** : la purge de l'ADR 0011 existait (`purge_audit_older_than`) sans êtr
   d'ouvrir la session (le changement est lui-même journalisé).
 - La vue « Saisies » de la console regroupe les touches tapées en lignes par utilisateur ; l'édition de
   ligne (retour arrière, flèches, complétion) n'y est pas rejouée : la relecture de l'écran fait foi.
-- Volume : au plus 20 Mio de sortie et 4 Mio de saisies encodées par session. Le nombre de sessions
-  simultanées est borné par organisation (32), mais pas le cumul dans le temps : pas de quota par
-  organisation ni d'espace disque global en v1, à surveiller avec la rétention choisie.
+- Volume : au plus 20 Mio de sortie (28 Mio encodés) et 4 Mio de saisies encodées par
+  session. Le nombre de sessions simultanées est borné par organisation (32), mais pas le cumul dans
+  le temps : pas de quota par organisation ni d'espace disque global en v1, à surveiller avec la rétention choisie.
 - Une session terminal dont les saisies atteignent leur plafond est fermée : le technicien en ouvre une
   nouvelle (enregistrée à part).
