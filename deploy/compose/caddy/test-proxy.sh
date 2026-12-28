@@ -259,7 +259,9 @@ download_page_open() {
     "/d/$SLUG/../../login" "/d/$SLUG/..%2F..%2Fapi%2Fv1%2Fmachines" "/api/v1/download-pages/$SLUG/../../machines" \
     /_nuxt/../api/v1/machines /_nuxt/..%2Flogin /fonts/%2e%2e/api/v1/machines "//_nuxt/../login" \
     "/api/v1/agent-downloads/$APK/../../machines" /email/ /email/autre.png /email/rmm-hub.pngx \
-    /email/rmm-hub.png/x /email/../login /email/%2e%2e/api/v1/machines; do
+    /email/rmm-hub.png/x /email/../login /email/%2e%2e/api/v1/machines \
+    /api/auth/stripe/webhook%3F/../../sign-in/email /api/auth/stripe/webhook%23/../../sign-in/email \
+    /api/auth/oauth2/token%3F/../../sign-in/email "/d/$SLUG%3F/../../login" /_nuxt/x%3F/../../login; do
     code=$(curl -sk --path-as-is --resolve console.rmm.localhost:443:127.0.0.1 -o /dev/null -w '%{http_code}' \
       "https://console.rmm.localhost$path")
     [ "$code" = 403 ] || fail "hors liste, $path : code $code au lieu de 403 (exemption de la page de téléchargement trop large)"

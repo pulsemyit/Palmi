@@ -7,6 +7,8 @@
 //    (crochet `before` de auth.ts) : la liste de l'organisation active est donc celle de la requête.
 //    Exception : l'autorisation d'un client MCP, dont le jeton porte TOUTES les organisations à accès IA
 //    activé de la personne ; leurs listes sont contrôlées par auth.ts (`mcp-consent-ip.ts`, issue #150).
+// Le chemin examiné est celui que le gestionnaire final sert : une URL lue de deux façons est rejetée (400,
+// `isAmbiguousRequestPath`) avant toute exemption.
 // Un `X-Forwarded-For` illisible venant d'un proxy de confiance est rejeté (400) ; une liste
 // d'organisation illisible (base en erreur) donne 503 : jamais d'ouverture par défaut.
 // L'adresse retenue est réécrite dans `x-rmm-client-ip` (toute valeur envoyée par le client est
@@ -47,6 +49,25 @@ export interface IpFilterHandlerOptions {
   exemptPatterns?: readonly RegExp[]
 }
 
+/**
+ * Invariant du filtre (issue #312) : le chemin sur lequel il décide est celui que le gestionnaire final sert.
+ * Le filtre lit `event.path`, décodé par h3 ; Better Auth et les métadonnées OAuth relisent l'URL brute
+ * (`toWebRequest`, `getRequestURL`). Une requête dont les deux lectures ne désignent pas le même chemin, ou
+ * dont le chemin porte un délimiteur encodé (`?`, `#`) ou une barre oblique inverse, à tout niveau
+ * d'encodage, est ambiguë : refusée (400). La chaîne de requête n'est pas examinée.
+ */
+export function isAmbiguousRequestPath(rawUrl: string, eventPath: string): boolean {
+  const rawPath = rawUrl.split('?')[0] ?? ''
+  if (/\\|%(25)*(3f|23|5c)/i.test(rawPath)) return true
+  let routed: string
+  try {
+    routed = new URL(rawUrl.replace(/^[/\\]+/, '/'), 'http://filtre.invalid').pathname
+  } catch {
+    return true
+  }
+  return normalizeRequestPath(routed) !== normalizeRequestPath(eventPath)
+}
+
 /** Le chemin brut de la requête est-il exempté de toute liste d'IP ? */
 export function isExemptPath(rawPath: string, exact: ReadonlySet<string> | undefined, prefixes: readonly string[] | undefined, patterns?: readonly RegExp[]): boolean {
   const raw = rawPath.split('?')[0] ?? ''
@@ -75,6 +96,13 @@ export function createIpFilterHandler(options: IpFilterHandlerOptions) {
     }
 
     req.headers[CLIENT_IP_HEADER] = clientIp ? clientIp.toString() : ''
+
+    // Avant toute exemption : le chemin examiné est celui que le gestionnaire final sert (#312).
+    const rawUrl = (req as { originalUrl?: string }).originalUrl || req.url || '/'
+    if (isAmbiguousRequestPath(rawUrl, event.path)) {
+      options.onReject?.({ clientIp: clientIp ? clientIp.toString() : null, path: pathForLog(event.path), reason: 'ambiguous-path' })
+      throw createError({ statusCode: 400, statusMessage: 'Bad Request', data: { code: 'AMBIGUOUS_REQUEST_PATH' } })
+    }
 
     if (isExemptPath(event.path, options.exemptPaths, options.exemptPrefixes, options.exemptPatterns)) return
 
