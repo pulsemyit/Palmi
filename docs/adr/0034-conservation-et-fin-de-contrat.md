@@ -38,7 +38,9 @@ Option 3. Les rôles de l'ADR 0031 restent inchangés.
   ses pages (`ORGANIZATION_CLOSED`) ; l'API Rust répond `403 organization_closed`. Annulable tant que
   `data_purged_at` est vide. Aucun membre n'entre dans une organisation résiliée (invitation acceptée, compte
   créé depuis une invitation, `org add-member`) ; les invitations en attente sont annulées, et le restent si la
-  résiliation est annulée (#307).
+  résiliation est annulée (#307). Le motif `ORGANIZATION_CLOSED` n'est donné, au changement d'organisation et à
+  l'acceptation d'une invitation, qu'à une personne connectée et membre de l'organisation ou destinataire de
+  l'invitation (suite de #430 et #437).
 - **rmm-server** (`server-tasks/src/conservation.rs`), au démarrage puis toutes les heures : purge de
   l'historique (sept règles), puis des organisations échues, une transaction par organisation
   (`SELECT … FOR UPDATE` : deux passages simultanés n'en suppriment qu'un), puis des fichiers de paquets

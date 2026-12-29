@@ -36,7 +36,7 @@ const h = await vi.hoisted(async () => {
 })
 const ORGS = [{ id: 'A', name: 'Cabinet Morel' }, { id: 'B', name: 'Clinique du Parc' }, { id: 'résiliée', name: 'Atelier Nadar' }, { id: 'refusée', name: 'Refusée' }]
 /** Ce que dit toute annonce d'un changement d'organisation (#433). */
-const LOST = 'Dans tous vos onglets, une saisie en cours est perdue et un terminal ouvert est fermé.'
+const LOST = 'Dans tous vos onglets, une saisie en cours est perdue. Un terminal ou une prise en main ouverts sont fermés.'
 const SWITCHED = `Organisation active : Clinique du Parc ${LOST}`
 const session = (of: Identity | null) => of && { user: { id: of.user, name: of.user, email: `${of.user}@exemple.test` }, session: { activeOrganizationId: of.org } }
 /** L'onglet relit la session du serveur (retour sur l'onglet, signal du client Better Auth). */

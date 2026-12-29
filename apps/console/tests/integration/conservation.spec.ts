@@ -239,6 +239,128 @@ describe('invitations d’une organisation résiliée (#307)', () => {
   })
 })
 
+describe('le motif « organisation résiliée » n’est donné qu’à qui est concerné (suite de #430 et #437)', () => {
+  const UNKNOWN = `absente-${RUN}`
+  const slugs = { closed: `fermee-${RUN}`, open: `ouverte-${RUN}` }
+  type Link = { invitationId: string; invitationKey: string }
+  const links = {} as { closed: Link; open: Link }
+  const clients = {} as { anonymous: Client; stranger: Client; member: Client; recipient: Client }
+  const reply = (res: { status: number; json: unknown }) => [res.status, res.json]
+  const setActive = async (client: Client, body: Record<string, unknown>) => reply(await client.post('/organization/set-active', body))
+  const accept = async (client: Client, body: Record<string, unknown>) => reply(await client.post('/organization/accept-invitation', body))
+  /** Appel interne sans session : statut et code de l'erreur levée. */
+  const internal = async (call: Promise<unknown>) =>
+    call.then(
+      () => ['accepté'],
+      (error: { status?: unknown; body?: { code?: unknown } }) => [error.status, error.body?.code],
+    )
+
+  async function invite(key: 'closed' | 'open'): Promise<Link> {
+    expect((await clients.member.post('/organization/set-active', { organizationId: orgs[key] })).status).toBe(200)
+    const res = await clients.member.post('/organization/invite-member', { email: email('recipient'), role: 'viewer', organizationId: orgs[key] })
+    expect(res.status, JSON.stringify(res.json)).toBe(200)
+    const link = mailer.sent.findLast((m) => m.to === email('recipient'))?.text.match(/\/invitation\/([^?\s]+)\?k=([A-Za-z0-9_-]+)/)
+    return { invitationId: link?.[1] ?? '', invitationKey: link?.[2] ?? '' }
+  }
+
+  beforeAll(async () => {
+    users.stranger = await ensureUser('stranger')
+    users.recipient = await ensureUser('recipient')
+    for (const key of ['closed', 'open'] as const) {
+      const org = await auth.api.createOrganization({ body: { name: slugs[key], slug: slugs[key], userId: users.other, metadata: { rmm: { kind: 'client' } } } })
+      orgs[key] = org?.id as string
+    }
+    for (const key of ['anonymous', 'stranger', 'member', 'recipient'] as const) clients[key] = new Client(auth)
+    await clients.stranger.signIn(email('stranger'), PASSWORD)
+    await clients.member.signIn(email('other'), PASSWORD)
+    await clients.recipient.signIn(email('recipient'), PASSWORD)
+    links.closed = await invite('closed')
+    links.open = await invite('open')
+    await endContract(deps(), { organizationId: orgs.closed as string, actor: cli, purgeDays: 30 })
+    // Invitation restée en attente, pour que seule la résiliation distingue les deux.
+    await pool.query(`update "invitation" set "status" = 'pending' where "id" = $1`, [links.closed.invitationId])
+  })
+
+  afterAll(async () => {
+    await cancelContractEnd(deps(), { organizationId: orgs.closed as string, actor: cli })
+  })
+
+  it('set-active, anonyme : la même réponse pour une organisation résiliée, active ou inexistante', async () => {
+    const expected = await setActive(clients.anonymous, { organizationId: orgs.open })
+    expect(expected[0]).toBe(401)
+    for (const body of [{ organizationId: orgs.closed }, { organizationId: UNKNOWN }, { organizationSlug: slugs.closed }, { organizationSlug: slugs.open }, { organizationSlug: UNKNOWN }]) {
+      expect(await setActive(clients.anonymous, body), JSON.stringify(body)).toEqual(expected)
+    }
+  })
+
+  it('set-active, connecté non membre : la même réponse que pour une organisation active', async () => {
+    const byId = await setActive(clients.stranger, { organizationId: orgs.open })
+    expect(byId).toMatchObject([403, { code: 'USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION' }])
+    expect(await setActive(clients.stranger, { organizationId: orgs.closed })).toEqual(byId)
+    expect(await setActive(clients.stranger, { organizationId: UNKNOWN })).toEqual(byId)
+    expect(await setActive(clients.stranger, { organizationSlug: slugs.closed })).toEqual(await setActive(clients.stranger, { organizationSlug: slugs.open }))
+    // Un identifiant ET un identifiant court : seul le premier est lu par Better Auth.
+    expect(await setActive(clients.stranger, { organizationId: UNKNOWN, organizationSlug: slugs.closed })).toEqual(byId)
+    expect(await setActive(clients.stranger, { organizationId: null, organizationSlug: slugs.closed })).toEqual(await setActive(clients.stranger, { organizationId: null, organizationSlug: slugs.open }))
+  })
+
+  it('set-active, membre : le motif reste donné et l’entrée refusée', async () => {
+    for (const body of [{ organizationId: orgs.closed }, { organizationSlug: slugs.closed }]) {
+      expect(await setActive(clients.member, body), JSON.stringify(body)).toMatchObject([403, { code: 'ORGANIZATION_CLOSED' }])
+    }
+    expect((await setActive(clients.member, { organizationId: orgs.open }))[0]).toBe(200)
+  })
+
+  it('accept-invitation, anonyme : la même réponse pour une invitation résiliée, active ou inconnue', async () => {
+    const expected = await accept(clients.anonymous, { invitationId: links.open.invitationId })
+    expect(expected[0]).toBe(401)
+    for (const body of [{ invitationId: links.closed.invitationId }, { invitationId: UNKNOWN }, { invitationId: UNKNOWN, organizationId: orgs.closed }]) {
+      expect(await accept(clients.anonymous, body), JSON.stringify(body)).toEqual(expected)
+    }
+  })
+
+  it('accept-invitation, destinataire d’une autre adresse (même membre) : la même réponse que pour une organisation active', async () => {
+    for (const client of [clients.stranger, clients.member]) {
+      const expected = await accept(client, { invitationId: links.open.invitationId })
+      expect(expected).toMatchObject([403, { code: 'YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION' }])
+      expect(await accept(client, { invitationId: links.closed.invitationId })).toEqual(expected)
+      expect(await accept(client, { invitationId: links.open.invitationId, organizationId: orgs.closed })).toEqual(expected)
+    }
+  })
+
+  it('accept-invitation, invitation inconnue : une organisation désignée en plus ne change rien', async () => {
+    const expected = await accept(clients.stranger, { invitationId: UNKNOWN })
+    expect(expected).toMatchObject([400, { code: 'INVITATION_NOT_FOUND' }])
+    for (const extra of [{ organizationId: orgs.closed }, { organizationSlug: slugs.closed }, { organizationId: orgs.open }]) {
+      expect(await accept(clients.stranger, { invitationId: UNKNOWN, ...extra }), JSON.stringify(extra)).toEqual(expected)
+    }
+  })
+
+  it('accept-invitation, destinataire : le motif reste donné et l’entrée refusée', async () => {
+    expect(await accept(clients.recipient, { invitationId: links.closed.invitationId })).toMatchObject([403, { code: 'ORGANIZATION_CLOSED' }])
+    expect(await count(`"member" where "organizationId" = $1 and "userId" = $2`, [orgs.closed, users.recipient])).toBe(0)
+  })
+
+  it('appel interne sans session : refusé comme pour une organisation active ou inexistante', async () => {
+    const active = await internal(auth.api.setActiveOrganization({ body: { organizationId: orgs.open } }))
+    expect(active[0]).not.toBe('accepté')
+    expect(await internal(auth.api.setActiveOrganization({ body: { organizationId: orgs.closed } }))).toEqual(active)
+    expect(await internal(auth.api.setActiveOrganization({ body: { organizationId: UNKNOWN } }))).toEqual(active)
+    const invitation = await internal(auth.api.acceptInvitation({ body: { invitationId: links.open.invitationId } }))
+    expect(invitation[0]).not.toBe('accepté')
+    expect(await internal(auth.api.acceptInvitation({ body: { invitationId: links.closed.invitationId } }))).toEqual(invitation)
+  })
+
+  it('inscription sur invitation : sans la clé et l’adresse du lien, la résiliation ne se voit pas', async () => {
+    const signUp = async (link: Link, address: string) => reply(await new Client(auth).post('/sign-up/email', { email: address, password: PASSWORD, name: 'Autre', ...link }))
+    for (const [link, address] of [[{ invitationKey: 'fausse' }, email('recipient')], [{}, email('autre')]] as const) {
+      const expected = await signUp({ ...links.open, ...link }, address)
+      expect(expected).toMatchObject([403, { code: 'SIGN_UP_REQUIRES_INVITATION' }])
+      expect(await signUp({ ...links.closed, ...link }, address)).toEqual(expected)
+    }
+  })
+})
+
 describe('suppression à l’échéance', () => {
   it('rien n’est fait côté comptes tant que rmm-server n’a pas supprimé le parc', async () => {
     const report = await runConsoleRetention({ ...deps(), config: CONFIG })
