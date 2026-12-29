@@ -53,6 +53,7 @@ sans équivalence automatique avec une gravité de vulnérabilité.
 | DEC-03 | Niveau d'authentification, récupération, bornes de révocation et fermeture des canaux actifs | Sécurité et exploitation ; #67/#68 ; [administration](07-administration-utilisation.md) |
 | DEC-04 | Configuration livrée, rôles SQL, réseau, installation indépendante et restauration des identités. Décidé le 25 décembre 2026 : images évaluées, celles du registre ([10](10-configuration-et-livraison.md) § 11) | Exploitation et livraison ; #71/#75/#79 ; [installation](06-installation-securisee.md) |
 | DEC-05 | Support **après** la décision de certification, ressources, financement et contrat de laboratoire | Direction ; #80/#81 ; [maintenance](11-vulnerabilites-et-maintenance.md) § 10 (décidé le 25 décembre 2026 : branche de sécurité du gel à la décision de certification), [administratif](12-dossier-administratif.md) |
+| DEC-06 | Statut de Caddy et de PostgreSQL. Décidé par l'humain le 27 décembre 2026 : leur inclusion dans le périmètre évalué reste **ouverte jusqu'à l'avis du laboratoire** | Avis du CESTI, puis produit et sécurité ; #62 ; question Q-04, [demande de cadrage](12-dossier-administratif.md) § 12.2 |
 
 Pour chaque décision, enregistrer auteur habilité, date, alternatives, motivation, portée, conditions,
 preuve et réexamen. Une acceptation interne du risque n'est pas un accord du CCN. Les propositions

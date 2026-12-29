@@ -3,7 +3,7 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-ST-001 |
-| Révision / date | 0.3 — 27 décembre 2026 |
+| Révision / date | 0.4 — 29 décembre 2026 |
 | État | Projet éditeur, non approuvé, non déposable en l'état ; réserves listées au §6 |
 | Base de description | Version déclarée 0.17.20, commit `6a971e719d633ace5fe35376e70370327f5880c9` (`main` au 24 décembre 2026). Le document 06 porte sur 0.17.20 ; les documents 03, 04, 07, 08 et 13 restent rédigés sur 0.9.0, commit `1bdb78c` ; 01 et 16 portent sur 0.17.26 (RES-16) |
 | Commanditaire proposé | PULSE MYIT, réponse de l'humain à la carte `c_xtnpec` (#81), « Quelle société porte la demande CSPN ? » : « PULSE MYIT » ; décision écrite, adresse et signataire à fournir |
@@ -17,15 +17,16 @@
 | 0.1 | Rédaction initiale sur le code 0.9.0, commit `1bdb78c` |
 | 0.2 | Description refaite sur la version 0.17.14, puis portée sur la 0.17.20. Catégories exclusives par composant, inventaire des interfaces (routes hors OpenAPI, IPC, CLI, options), spécification exacte des mécanismes à la place des garanties non démontrées, menaces reliées aux interfaces, réserves explicites. Complétée le 24 décembre 2026 par les réponses de l'humain à DS-04, DS-05 et DS-06 (§6.2) |
 | 0.3 | Réponses de l'humain transmises le 27 décembre 2026 : périmètre confirmé (DS-01 à DS-03, D-01, D-05), versions de l'agent en mode certifié (DS-07), inscription libre incluse et à développer (DS-08), nom et société (D-04). H-12, RES-02, RES-15 et RES-17 revues. La base de description ne change pas |
+| 0.4 | Réponse de l'humain du 27 décembre 2026 : statut de Caddy et de PostgreSQL ouvert jusqu'à l'avis du laboratoire (DS-01, DS-02, RES-02). Rien d'autre ne change |
 
 Cette cible décrit le produit observé et un profil candidat. Elle ne présente aucune exigence proposée comme déjà implémentée et ne constitue pas une cible acceptée par l'ANSSI. Sa structure suit les exigences E_CSPN_ST_1 à E_CSPN_ST_23 de NOTE-09 v1.0 telles que résumées dans le [référentiel](01-referentiel-et-livrables.md) ; le contrôle exigence par exigence et ses réserves figurent dans la [matrice](09-matrice-exigences-preuves.md), §2.
 
 ### Conventions de lecture
 
 - **Catégories exclusives.** Chaque élément du système appartient à une seule catégorie : **P** (produit évalué), **E** (environnement de confiance, couvert par une hypothèse H-xx) ou **A** (attaquant potentiel, acteur A-xx). Un élément absent de la configuration évaluée est marqué **hors configuration** ; ses interfaces encore présentes dans un artefact livré restent décrites au §4 et au §5.
-- **Classement provisoire.** Lorsque le classement dépend d'une décision ouverte, la catégorie retenue est la plus prudente et le point est noté DS-xx (§6.2). Une décision contraire modifiera la cible.
+- **Classement provisoire.** Lorsque le classement dépend d'une décision ouverte, la catégorie retenue est la plus prudente et le point est noté DS-xx (§6.2). Exception : Caddy et PostgreSQL, marqués **ouverte**, sans catégorie retenue avant l'avis du laboratoire. Une décision contraire modifiera la cible.
 - **Deux séries de décisions.** Les DS-xx sont propres à cette cible. Les D-xx désignent les décisions du [document de périmètre](16-perimetre-et-applicabilite.md), §6 (#62).
-- **Choix d'abord pris par délégation.** Les choix DS-01 à DS-03 ont d'abord porté la mention « réponse de l'agent local, pas un accord humain ». L'humain les a confirmés le 24 décembre 2026 (§6.2). D-06 du document 16 reste choisi par délégation.
+- **Choix d'abord pris par délégation.** Les choix DS-01 à DS-03 ont d'abord porté la mention « réponse de l'agent local, pas un accord humain ». L'humain les a confirmés le 24 décembre 2026, puis a rouvert DS-01 et DS-02 le 27 (§6.2). D-06 du document 16 reste choisi par délégation.
 - **Réponses de l'humain.** DS-01 à DS-08 reposent sur des réponses de l'humain (§6.2). Elles ne valent ni décision écrite de l'éditeur, ni avis du CESTI ou du CCN. Elles fixent le profil **visé**. `RMM_PROFILE=cspn`, le profil d'authentification privilégiée, la coupure de la mise à jour automatique, la distinction des versions d'agent certifiées et l'inscription libre en auto-hébergement **n'existent pas dans le code** : tout ce qui en dépend est écrit comme attendu.
 - **Mécanismes.** Le §3 décrit ce que fait le code à la base de description, puis ce qui n'est **pas** revendiqué. Les sources sont données sous la forme `chemin:ligne`.
 - **Preuves.** Les tests positifs et de refus de chaque fonction, et les résultats d'exécution disponibles, sont dans la [matrice](09-matrice-exigences-preuves.md), §5. L'existence d'un test ne vaut pas résultat sur un artefact candidat.
@@ -46,11 +47,11 @@ La version 0.17.20 (`Cargo.toml:6`, `apps/console/package.json:3`) est une réf�
 | Proxy | Image `rmm-caddy` construite par l'éditeur : Caddy et module `caddy-l4` | Caddy 2.11.9, `caddy-l4` v0.1.3 (`deploy/compose/caddy/Dockerfile:15-16,31`) ; Go obtenu au build (`GOTOOLCHAIN=auto`, ligne 23) | `Caddyfile` livré | Digest, version de Go effective, fichier effectif |
 | Configuration livrée | `deploy/compose` (Compose, Caddyfile, `.env.example`, génération des secrets), migrations `crates/server-core/migrations` et schéma `auth` | Fichiers du commit | Pile Compose de référence | Empreintes et valeurs effectives expurgées |
 | Outils d'exploitation | CLI `rmm-server` et `console-admin`, scripts `deploy/backup` | Fichiers du commit | Livrés avec la pile | Empreintes ; recette par un tiers (#79) |
-| Base de données | Image tierce `postgres:17.12-trixie` épinglée par digest (`deploy/compose/docker-compose.yml:51`) | 17.12 | Instance dédiée à la pile, dans le produit (DS-02) | Digest, configuration effective, suivi des correctifs du moteur (#74, #80) |
+| Base de données | Image tierce `postgres:17.12-trixie` épinglée par digest (`deploy/compose/docker-compose.yml:51`) | 17.12 | Instance dédiée à la pile ; statut ouvert (DS-02) | Digest, configuration effective, suivi des correctifs du moteur (#74, #80) |
 | Agents Linux, macOS, Android | `crates/agent-linux`, `agent-macos`, `agent-android`, `android/` | 0.17.20 | **Hors configuration** (DS-04, réponse de l'humain : seul l'agent Windows x86_64 est admis dans le profil) | Absence des binaires dans le paquet ; routes serveur associées traitées au §5 |
 | Extension MCP/IA | Routeur `/mcp` Rust, fournisseur OAuth de la console, demandes d'actions IA | 0.17.20 | **Hors configuration** (D-01, option A) ; coupé par défaut, routes OAuth en 404 (§5) | Preuve d'exclusion sur la livraison (RES-07, #65) |
 
-**Règle de périmètre.** Le document 16 (§6) retient l'option A : console, serveur, Caddy, PostgreSQL et agent Windows x86_64, en auto-hébergement seul. L'humain a confirmé ce choix (§6.2) ; ce n'est ni une décision écrite de l'éditeur, ni un avis du CESTI ou du CCN. Il n'autorise pas à omettre une interface encore accessible dans un artefact livré : le serveur et la console servent aussi les pages Android, les téléchargements publics, les formulaires du site public et les routes d'onboarding. L'humain a confirmé l'exclusion des agents autres que Windows x86_64 et des fonctions de l'offre hébergée (DS-04) ; leur fermeture reste à développer. L'inscription libre est incluse, mais son adaptation à l'auto-hébergement reste à développer (DS-08). Ces interfaces sont décrites au §4 et traitées au §5.
+**Règle de périmètre.** Le document 16 (§6) retient l'option A : console, serveur et agent Windows x86_64, en auto-hébergement seul. L'humain a confirmé ce choix (§6.2) et laissé ouvert le statut de Caddy et de PostgreSQL jusqu'à l'avis du laboratoire ; ce n'est ni une décision écrite de l'éditeur, ni un avis du CESTI ou du CCN. Il n'autorise pas à omettre une interface encore accessible dans un artefact livré : le serveur et la console servent aussi les pages Android, les téléchargements publics, les formulaires du site public et les routes d'onboarding. L'humain a confirmé l'exclusion des agents autres que Windows x86_64 et des fonctions de l'offre hébergée (DS-04) ; leur fermeture reste à développer. L'inscription libre est incluse, mais son adaptation à l'auto-hébergement reste à développer (DS-08). Ces interfaces sont décrites au §4 et traitées au §5.
 
 ### 1.2 Concepteurs, domaines et dépendances
 
@@ -87,8 +88,8 @@ Le profil proposé est une installation auto-hébergée sur un hôte Linux dédi
 | Agent Windows et ses processus auxiliaires | P | FS-04 à FS-07, FS-09 | Binaires de l'éditeur, exécutés en `SYSTEM` |
 | Configuration livrée : Compose, Caddyfile, migrations, schémas et rôles SQL créés par le produit | P | FS-03, FS-09 | Fournie par l'éditeur ; les trois rôles de connexion SQL (ADR 0031) en font partie |
 | CLI `rmm-server` et `console-admin`, scripts de sauvegarde | P | FS-09, FS-10 | Fournis par l'éditeur |
-| Caddy et `caddy-l4`, compilés dans l'image `rmm-caddy` | P (DS-01) | FS-09, FS-11 | Image construite et livrée par l'éditeur : composant tiers intégré, non maîtrisé par l'utilisateur |
-| PostgreSQL (image officielle non modifiée, épinglée par digest) | P (DS-02) | FS-03, FS-08, FS-09 | Composant tiers livré par la pile Compose ; il porte le cloisonnement des rôles, les données et les journaux |
+| Caddy et `caddy-l4`, compilés dans l'image `rmm-caddy` | **Ouverte** : P ou E (DS-01) | FS-09, FS-11 | Image construite et livrée par l'éditeur : composant tiers intégré, non maîtrisé par l'utilisateur |
+| PostgreSQL (image officielle non modifiée, épinglée par digest) | **Ouverte** : P ou E (DS-02) | FS-03, FS-08, FS-09 | Composant tiers livré par la pile Compose ; il porte le cloisonnement des rôles, les données et les journaux |
 | Hôte Linux, moteur de conteneurs, réseau interne Compose | E | H-01, H-11 | Administrés par l'exploitant ; le lien JWKS en HTTP interne en dépend |
 | Collecteur de métriques interne | E | H-01 | Rattaché au réseau interne ; aucune route publique |
 | Système Windows du poste : noyau, SCM, DPAPI, sessions WTS | E | H-02 | Maintenu par l'exploitant client |
@@ -299,7 +300,7 @@ L'alignement des textes publics (CDC, README, site, guides) sur ces formulations
 | I-05 | HTTP 3000, Nitro | Interne, joint par Caddy | §4.2 | `apps/console/server/` |
 | I-06 | TLS 8443, écouteur agents | Interne, joint par I-02 | En-tête PROXY v2 exigé du proxy ; `/agent` (poignée de main), `/relay` (jeton de jambe), `/packages/{deployment}/{machine}/{token}`, `/packages/agent/{campaign}/{machine}/{token}` ; tout autre chemin : 404 | `crates/server-gateway/src/gateway.rs:71-98,420-456`, `crates/server-tasks/src/download.rs:84-86` |
 | I-07 | HTTP 9464, `/metrics` | Désactivé dans le binaire ; activé par le Compose sur l'adresse interne | Aucune authentification ; aucune route Caddy | `crates/server/src/config.rs:384-393`, `telemetry.rs:47` |
-| I-08 | PostgreSQL 5432 | Interne au produit (DS-02), sans TLS, non publié | Mot de passe de chacun des trois rôles (FS-09) ; superutilisateur pour le service `db-roles` et l'administrateur de l'hôte | `deploy/compose/docker-compose.yml:51` |
+| I-08 | PostgreSQL 5432 | Interne à la pile, sans TLS, non publié ; statut ouvert (DS-02) | Mot de passe de chacun des trois rôles (FS-09) ; superutilisateur pour le service `db-roles` et l'administrateur de l'hôte | `deploy/compose/docker-compose.yml:51` |
 | I-09 | SMTP sortant | Sortant | Hôte, port, TLS et authentification fixés par l'exploitant | `apps/console/server/lib/mailer.ts` |
 | I-10 | Récupération du JWKS par `rmm-server` | Interne, HTTP `http://console:3000/api/auth/jwks` | Aucune ; intégrité par H-11 | `crates/server-auth/src/jwks.rs:50-88` |
 | I-11 | Sortant facultatif : Stripe, Brevo, Openapi eSignature, registres d'entreprises, script Feedback Hub chargé par le navigateur | Hors configuration | §5 | `apps/console/server/lib/billing.ts`, `lead.ts`, `onboarding/`, `app/plugins/feedback.client.ts` |
@@ -392,7 +393,7 @@ Une désactivation n'est retenue qu'avec la preuve qu'aucune interface de la fon
 | ID | Réserve | Effet sur la cible | Suivi |
 | --- | --- | --- | --- |
 | RES-01 | Le texte de NOTE-09 v1.0 n'a pas pu être relu le 4 décembre 2026 (accès automatisé refusé par le site) ; la correspondance E_CSPN_ST repose sur la lecture du 4 décembre consignée dans 01. Texte toujours manquant le 27 décembre 2026 (01, § 2.1) | Confronter chaque exigence au texte archivé avec son empreinte | #62 |
-| RES-02 | Périmètre confirmé par l'humain le 25 décembre 2026. Les catégories de Caddy et de PostgreSQL (DS-01, DS-02) sont à confirmer nommément (document 16, § 6). Aucune décision écrite de l'éditeur, aucun avis du CESTI ni du CCN | Les catégories P de Caddy et de PostgreSQL peuvent encore changer (Q-04) | #62 |
+| RES-02 | Périmètre confirmé par l'humain le 25 décembre 2026. Les catégories de Caddy et de PostgreSQL (DS-01, DS-02) sont ouvertes jusqu'à l'avis du laboratoire : humain, 27 décembre 2026 (document 16, § 6). Aucune décision écrite de l'éditeur, aucun avis du CESTI ni du CCN | Hypothèses, interfaces et preuves de Caddy et de PostgreSQL à arrêter après l'avis (Q-04) | #62 |
 | RES-03 | Version, artefacts et empreintes non figés | Aucune propriété n'est attachée à un binaire | #75, #83 |
 | RES-04 | Aucun résultat d'essai sur artefact candidat ; seuls des résultats d'exécution des tests du dépôt sont référencés | Fonctions « à démontrer » | #78 |
 | RES-05 | Points d'accès Better Auth figés par un méta-test du dépôt, non extraits de l'artefact | §4.2 à confirmer pour `/api/auth/*` | #63, #65 |
@@ -419,11 +420,12 @@ Les documents de travail antérieurs nommaient ces points D-01 à D-05 ; ils son
 
 - Carte `c_og09br`, « Confirmes-tu le périmètre de la cible, choisi en ton nom par l'agent local ? » : « Oui, tout » (24 décembre 2026). D'après le relevé du pilote, elle confirme DS-01 à DS-03, ainsi que D-01 (option A) et D-05 du document 16. Elle ne porte pas sur D-06.
 - Carte `c_umrcl4` (#81), périmètre à faire évaluer (console, serveur et agent Windows x86_64, en auto-hébergement, sans IA) : « Oui, je confirme ce périmètre ».
+- Réponse du 27 décembre 2026, transmise par le pilote le 29 : « Attendre l'avis du laboratoire pour Caddy et PostgreSQL ». Elle rouvre DS-01 et DS-02 et l'emporte sur les deux précédentes pour ces composants.
 
-| ID | Question | Choix confirmé | Conséquence | Reste à faire |
+| ID | Question | Choix confirmé, ou statut | Conséquence | Reste à faire |
 | --- | --- | --- | --- | --- |
-| DS-01 (ex D-01) | Catégorie de Caddy et `caddy-l4` | Dans le produit (P) | Versions, configuration et refus à éprouver par le laboratoire | Avis du laboratoire (Q-04) ; inventaire et maintenance (#74, #80) |
-| DS-02 (ex D-02) | Catégorie de PostgreSQL | Dans le produit (P) | Le moteur tiers entre dans l'évaluation : version, configuration, rôles et correctifs. H-11 ne couvre plus que son isolement et son accès superutilisateur | Avis du laboratoire (Q-04) ; écarts #194 et #300 ; inventaire et maintenance (#74, #80) |
+| DS-01 (ex D-01) | Catégorie de Caddy et `caddy-l4` | **Ouvert** jusqu'à l'avis du laboratoire | Si P : versions, configuration et refus à éprouver par le laboratoire. Si E : hypothèse à ajouter au §2.3 | Avis du laboratoire (Q-04) ; inventaire et maintenance (#74, #80) |
+| DS-02 (ex D-02) | Catégorie de PostgreSQL | **Ouvert** jusqu'à l'avis du laboratoire | Si P : version, configuration, rôles et correctifs du moteur évalués. Si E : hypothèse à ajouter au §2.3. H-11 ne couvre aujourd'hui que son isolement et son accès superutilisateur | Avis du laboratoire (Q-04) ; écarts #194 et #300 ; inventaire et maintenance (#74, #80) |
 | DS-03 (ex D-03) | Authenticité des mises à jour d'agent | Paquets signés par l'éditeur avant le gel, installation contrôlée avec vérification de la signature, mise à jour automatique désactivée dans le profil évalué ; rien n'est revendiqué avant preuve | La vérification par l'agent n'est pas requise. La carte cite #39 : cette issue est close, la signature Windows à la livraison relève de l'ADR 0032 | Coupure à développer (DS-06, tranchée par l'humain) ; vérification et provenance à éprouver sur l'artefact (#12, #75, #291) ; avis du laboratoire (Q-06) |
 
 **Autres réponses de l'humain.** Origine : cartes Sève de #63, #65 et #68, dont les réponses ont été transmises par le pilote Sève, le 24 décembre 2026 pour DS-04 à DS-06 et le 27 décembre 2026 pour DS-07 et DS-08. Elles ne valent ni avis du CESTI ou du CCN, ni preuve : hormis le téléchargement et la publication d'un agent, déjà présents (DS-07), **rien de ce qu'elles retiennent n'est développé.** Une confirmation écrite de l'éditeur reste à verser au dossier.

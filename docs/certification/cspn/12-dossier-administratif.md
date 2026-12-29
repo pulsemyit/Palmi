@@ -3,9 +3,9 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-ADM-001 |
-| Révision / date | 0.4 — 27 décembre 2026 (#62 : décisions du 25 décembre datées, ADM-11 et ADM-12, demande d'avis de cadrage) ; 0.3 le 27 décembre 2026 (réponses de l'humain sur le nom, la société et le périmètre) ; 0.2 le 25 décembre 2026 (DOS-12 / #81) ; 0.1 le 4 décembre 2026 |
+| Révision / date | 0.5 — 29 décembre 2026 (#62 : statut de Caddy et de PostgreSQL ouvert, question au laboratoire détaillée au § 12.2) ; 0.4 le 27 décembre 2026 (#62 : décisions du 25 décembre datées, ADM-11 et ADM-12, demande d'avis de cadrage) ; 0.3 le 27 décembre 2026 (réponses de l'humain sur le nom, la société et le périmètre) ; 0.2 le 25 décembre 2026 (DOS-12 / #81) ; 0.1 le 4 décembre 2026 |
 | État | Préparation non signée. **Aucune demande envoyée, aucun laboratoire contacté, aucun devis reçu, aucun engagement pris** |
-| Cible de référence | [02](02-cible-de-securite.md), RMM-CSPN-ST-001 révision 0.3 du 27 décembre 2026, qui décrit la version 0.17.20 ; projet non approuvé |
+| Cible de référence | [02](02-cible-de-securite.md), RMM-CSPN-ST-001 révision 0.4 du 29 décembre 2026, qui décrit la version 0.17.20 ; projet non approuvé |
 | Dépend de | [#62](https://github.com/pulsemyit/Palmi/issues/62) périmètre, [#63](https://github.com/pulsemyit/Palmi/issues/63) cible, [#75](https://github.com/pulsemyit/Palmi/issues/75) paquet de livraison, [#80](https://github.com/pulsemyit/Palmi/issues/80) vulnérabilités et maintenance. **#75 et #80 ne sont pas terminées** |
 
 Ce document prépare trois démarches distinctes : la demande de certification au Centre de certification national (CCN) de l'ANSSI, la consultation des laboratoires (CESTI) et la piste de financement open source. Il ne remplace pas le formulaire officiel.
@@ -34,7 +34,8 @@ Ce document prépare trois démarches distinctes : la demande de certification a
 | Produit | PALMI, nom de code PROJET-RMM ; nom retenu par l'humain le 25 décembre 2026 (D-04) |
 | Nature | Administration et prise en main à distance de parcs informatiques : bureau distant, terminal, scripts, fichiers, paquets et correctifs, inventaire, journaux Windows |
 | Licence et code | AGPL-3.0-only ; <https://github.com/pulsemyit/Palmi>, **public**, constaté les 25 et 27 décembre 2026 |
-| Évalué | Console, serveur `rmm-server`, Caddy et PostgreSQL livrés, configuration, outils d'exploitation, **agent Windows x86_64 seul** |
+| Évalué | Console, serveur `rmm-server`, configuration, outils d'exploitation, **agent Windows x86_64 seul** |
+| Statut ouvert | **Caddy et PostgreSQL**, livrés par la pile : produit évalué ou environnement, selon l'avis du laboratoire |
 | Mode | **Auto-hébergement seul**, pile Compose sur hôte Linux amd64 |
 | Exclu | **MCP, OAuth des clients MCP et actions IA** ; agents Windows aarch64, Linux, macOS et Android ; Stripe, Feedback Hub, pages publiques Android et fonctions de l'offre hébergée |
 | Version candidate | **Aucune.** Le [manifeste](13-manifeste-evaluation.json) est vide sur ce point |
@@ -44,7 +45,8 @@ Ce document prépare trois démarches distinctes : la demande de certification a
 | Choix | Origine | Ce qui reste ouvert |
 | --- | --- | --- |
 | Console, serveur et agent Windows x86_64, en auto-hébergement, sans IA (D-01 A, D-03, D-05) | Délégation du 17 décembre 2026, puis réponse de l'humain du 25 décembre : « Oui, je confirme ce périmètre » (`c_umrcl4`) | Décision écrite de l'éditeur ; avis du CESTI et du CCN |
-| Caddy et PostgreSQL dans le produit (DS-01, DS-02) ; Stripe et Feedback Hub exclus | **Délégation du 17 décembre 2026** : réponse d'un agent local, pas de l'humain. La réponse du 25 décembre ne les nomme pas ; lecture retenue au document [16](16-perimetre-et-applicabilite.md) § 6 | À confirmer nommément dans la décision écrite ; question Q-04 |
+| Statut de Caddy et de PostgreSQL laissé ouvert (DS-01, DS-02) | Réponse de l'humain, 27 décembre 2026 : « Attendre l'avis du laboratoire pour Caddy et PostgreSQL ». Remplace le choix par délégation du 17 décembre | Avis du laboratoire (Q-04, § 12.2), puis décision de l'éditeur |
+| Stripe et Feedback Hub exclus | **Délégation du 17 décembre 2026** : réponse d'un agent local, pas de l'humain. La réponse du 25 décembre ne les nomme pas ; lecture retenue au document [16](16-perimetre-et-applicabilite.md) § 6 | À confirmer nommément dans la décision écrite |
 | Mise à jour automatique de l'agent hors du profil (DS-03, DS-06) | Réponse de l'humain, 24 décembre 2026 | Non développé ; question Q-06 |
 | Seuls agents Windows x86_64 admis, fonctions de l'offre hébergée exclues, mécanisme `RMM_PROFILE=cspn` (DS-04) | Réponses de l'humain, 24 décembre 2026 | **Profil non développé** : aucune exclusion n'est prouvée ([#65](https://github.com/pulsemyit/Palmi/issues/65)) |
 | Second facteur imposé (DS-05) | Réponse de l'humain, 24 décembre 2026 | Non développé ([#68](https://github.com/pulsemyit/Palmi/issues/68)) |
@@ -119,7 +121,7 @@ Tant qu'aucun candidat n'est gelé, demander une **estimation de cadrage** et se
 | ID | Ligne | Ce que l'offre doit préciser |
 | --- | --- | --- |
 | DV-01 | Cadrage et recevabilité | Travaux inclus, échanges avec le CCN, livrable, ce qui reste dû si le CCN refuse |
-| DV-02 | Évaluation du périmètre de base | Charge par activité (cible, installation, documentation, conformité, résistance) et par composant : console, serveur, agent Windows. **Caddy et PostgreSQL sur une sous-ligne à part** (Q-04) |
+| DV-02 | Évaluation du périmètre de base | Charge par activité (cible, installation, documentation, conformité, résistance) et par composant : console, serveur, agent Windows. **Caddy et PostgreSQL sur une sous-ligne à part**, chiffrée pour chacune des deux lectures du § 12.2 (Q-04) |
 | DV-03 | Cryptographie | Analyse selon CRY-P-01 et PG-083, générateur d'aléa compris ; mécanismes retenus, code à fournir, sous-traitance éventuelle |
 | DV-04 | Préparation ou pré-évaluation | Contenu, équipe, et **effet écrit sur le droit d'évaluer ensuite** (§ 6.2). Jamais fondue dans DV-02 |
 | DV-05 | Nouveaux essais | Prix d'un contre-essai après correctif, nombre inclus, seuil où il devient une nouvelle évaluation, reprise de l'analyse cryptographique |
@@ -247,7 +249,7 @@ Avant envoi, vérifier la concordance avec le [README](../../../README.md) et le
 | Pièce | Nature | État réel | Ce qui manque | Suivi |
 | --- | --- | --- | --- | --- |
 | Formulaire CER-F-01 | Formelle | Non obtenu, non rempli, non signé | V14.8, identités, signatures | #81 |
-| Cible de sécurité ([02](02-cible-de-securite.md)) | Formelle | Projet, révision 0.3, sur 0.17.20 | Lever ou faire accepter RES-01 à RES-17 ; revue signée | #63 |
+| Cible de sécurité ([02](02-cible-de-securite.md)) | Formelle | Projet, révision 0.4, sur 0.17.20 | Lever ou faire accepter RES-01 à RES-17 ; revue signée | #63 |
 | Fourniture cryptographique ([04](04-mecanismes-cryptographiques.md)) | Formelle | Préparation relue le 25 décembre ; binaires de la 0.17.20 | Relecture par une personne compétente ; relevés sur le candidat | #64 |
 | Guide d'installation ([06](06-installation-securisee.md)) | Formelle | Projet, révision 0.5 ; étapes serveur jouées par l'éditeur | Relecture par un tiers ; procédure du profil ; agent Windows | #71, #79 |
 | Guide d'administration ([07](07-administration-utilisation.md)) | Formelle | Projet, révision 0.2, sur 0.17.24 et correctifs à livrer | Points à compléter ; parcours joués par un tiers | #72, #79 |
@@ -259,7 +261,7 @@ Avant envoi, vérifier la concordance avec le [README](../../../README.md) et le
 | Plan d'essais ([08](08-plan-evaluation-et-recette.md)) | Appui | 46 cas, **aucun déclaré exécuté** | Campagne sur le candidat | #78, #82 |
 | Vulnérabilités et maintenance ([11](11-vulnerabilites-et-maintenance.md)) | Appui | Révision 0.4, choix principaux décidés les 25 et 27 décembre 2026 | Trois personnes à nommer, branche de sécurité à ouvrir au gel, support après certification, moyens | **#80, en cours** |
 | Inventaire et SBOM ([19](19-inventaire-et-sbom.md)) | Appui | Relevé sur 0.17.20, pris comme échantillon ; SBOM automatiques aux versions suivantes | Relevé du candidat | #74 |
-| Périmètre ([16](16-perimetre-et-applicabilite.md)), référentiel ([01](01-referentiel-et-livrables.md)) | Appui | Révisions 0.3 et 0.2, sur 0.17.26 : une décision par composant et par interface | Décision écrite, revue contradictoire, avis de cadrage ; quatre des cinq textes principaux à obtenir | #62 |
+| Périmètre ([16](16-perimetre-et-applicabilite.md)), référentiel ([01](01-referentiel-et-livrables.md)) | Appui | Révisions 0.4 et 0.2, sur 0.17.26 : une position par composant et par interface, Caddy et PostgreSQL ouverts | Décision écrite, revue contradictoire, avis de cadrage ; quatre des cinq textes principaux à obtenir | #62 |
 | Manifeste ([13](13-manifeste-evaluation.json)) | Appui | Empreintes des documents à jour ; candidat vide | Artefacts du candidat | #75, #83 |
 
 Les vulnérabilités non corrigées, les secrets d'essai et les pièces à diffusion restreinte passent par un canal convenu. Le premier courriel n'en contient aucun.
@@ -296,7 +298,7 @@ R = réalise ; A = assume la décision ; C = consulté ; I = informé. Inscrire 
 | --- | --- | --- | --- | --- |
 | ADM-01 | Personnes morales, concepteur, titulaire et droits sur le code | Direction | Ouverte en partie. PULSE MYIT porte la demande : humain, 25 décembre 2026 | Fiche validée et pièces légales, hors du dépôt |
 | ADM-02 | Nom commercial et version candidate | Produit | Nom PALMI : humain, 25 décembre 2026 (D-04). Version ouverte (#83) | Décision écrite, tag et manifeste |
-| ADM-03 | Configuration Windows et variantes | Produit, sécurité | Périmètre confirmé par l'humain le 25 décembre 2026, DS-04 le 24 ; profil non développé | Décision écrite, puis avis du CESTI et du CCN |
+| ADM-03 | Configuration Windows et variantes | Produit, sécurité | Périmètre confirmé par l'humain le 25 décembre 2026, DS-04 le 24 ; profil non développé. Caddy et PostgreSQL ouverts jusqu'à l'avis du laboratoire : humain, 27 décembre 2026 | Décision écrite, puis avis du CESTI et du CCN |
 | ADM-04 | IA, MCP et interfaces actives | Sécurité | Exclusion confirmée par l'humain le 25 décembre 2026, non prouvée | Décision écrite, preuves de #65, avis du CCN |
 | ADM-05 | Support de la version évaluée | Direction, produit | Ouverte en partie (#80). Du gel à la décision de certification, une branche de sécurité : humain, 25 décembre 2026 ([11](11-vulnerabilites-et-maintenance.md) § 8). Ensuite, rien n'est décidé | Politique approuvée, moyens et durée |
 | ADM-06 | Laboratoire, impartialité et devis | Direction | Ouverte ; personne n'est consulté | Déclarations du § 6.2, offre acceptée |
@@ -361,7 +363,7 @@ Avant envoi : compléter les crochets, remplacer la version de lecture par celle
 > | --- | --- |
 > | Console web et serveur, sur Linux amd64 | Dans le produit évalué |
 > | Agent Windows x86_64 | Dans le produit évalué |
-> | Proxy Caddy et base PostgreSQL, livrés par la pile d'installation | Dans le produit évalué ; votre avis est demandé |
+> | Proxy Caddy et base PostgreSQL, livrés par la pile d'installation | **Non arrêtée** : nous attendons votre avis (question 2) |
 > | Configuration livrée, outils d'administration, sauvegarde et restauration | Dans le produit évalué |
 > | Hôte Linux, moteur de conteneurs, système Windows, navigateur, relais de courriel | Environnement |
 > | Agents Windows aarch64, Linux, macOS et Android | Exclus |
@@ -388,7 +390,7 @@ Avant envoi : compléter les crochets, remplacer la version de lecture par celle
 > **9. Nos questions**
 >
 > 1. Un outil de prise en main à distance, avec un agent `SYSTEM`, est-il recevable en CSPN ? Sa taille impose-t-elle un découpage ?
-> 2. Caddy et PostgreSQL relèvent-ils du produit ou de son environnement ? Quelles preuves attendez-vous pour chacun ?
+> 2. Caddy et PostgreSQL relèvent-ils du produit évalué ou de son environnement ? La réponse peut différer pour chacun. Quelles preuves attendez-vous dans chaque cas ? Les faits et les deux lectures suivent la liste.
 > 3. Une exclusion par profil d'instance, testée et visible, suffit-elle quand le code reste dans les images ? Faut-il une construction séparée ?
 > 4. Comment traiter le décodeur vidéo présent dans le serveur mais réservé à la fonction d'IA exclue ?
 > 5. Les routes communes à toutes les configurations doivent-elles être évaluées même si la fonction qui les emploie est exclue ?
@@ -397,6 +399,23 @@ Avant envoi : compléter les crochets, remplacer la version de lecture par celle
 > 8. Quelles versions de Windows, de Linux et de navigateur figer pour un seul banc ?
 > 9. Quelles éditions des textes appliquerez-vous, en particulier pour CRY-P-01 (v4.2 ou v5.0) ?
 > 10. Quelles fournitures sont exigées au démarrage, et par quel canal protégé ?
+>
+> **Détail de la question 2 : Caddy et PostgreSQL.** Notre position est ouverte ; nous la fixerons après votre avis.
+>
+> | Fait | Caddy | PostgreSQL |
+> | --- | --- | --- |
+> | Rôle | Seul point d'entrée réseau. Termine le TLS de la console, applique la première liste d'adresses autorisées, pose des en-têtes de sécurité et transmet l'adresse du client. Aiguille le canal des agents sans le déchiffrer | Conserve comptes, sessions, parc, commandes et traces. Trois rôles de connexion séparent les comptes de la console et les données du parc |
+> | Version livrée | Caddy 2.11.9 et module `caddy-l4` 0.1.3 | PostgreSQL 17.12 |
+> | Origine | Image construite par nous, dépendances figées | Image officielle non modifiée, épinglée par empreinte |
+> | Ce que nous écrivons | Configuration du proxy | Schémas, migrations, rôles et droits |
+> | Interfaces | TCP 80 et 443 publiés ; en interne, HTTP vers la console (3000) et l'API (8080), TCP vers l'écouteur des agents (8443) | TCP 5432, réseau interne seulement, mot de passe par rôle, sans TLS |
+>
+> | Lecture | Arguments | Ce qu'elle entraînerait, à confirmer par vous |
+> | --- | --- | --- |
+> | **Dans le produit évalué** | Nous livrons et configurons les deux ; des fonctions de sécurité passent par eux ; Caddy est la première surface exposée | Versions, configuration et refus éprouvés avec le reste ; charge et prix plus élevés ; inventaire et suivi des vulnérabilités de ces logiciels tiers à notre charge pour la version certifiée ; analyse d'impact à chaque montée de version |
+> | **Dans l'environnement** | Logiciels tiers généralistes, maintenus par d'autres ; PostgreSQL n'est ni modifié, ni publié | Hypothèses à ajouter à la cible : versions, configuration, isolement et correctifs. Notre configuration resterait dans le produit. La cible devrait dire quelles propriétés reposent sur eux sans être évaluées : TLS de la console et filtrage d'adresses pour Caddy, séparation des rôles et conservation des traces pour PostgreSQL |
+>
+> Si vous retenez l'environnement, dites-nous si cette hypothèse est recevable pour un composant que nous livrons nous-mêmes et, pour Caddy, exposé au réseau.
 >
 > **10. Pièces disponibles sur demande.** Projet de cible, architecture, description des mécanismes cryptographiques, menaces, guides, plan d'essais, inventaire des composants et liste des réserves. Ce sont des projets non approuvés.
 

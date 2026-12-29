@@ -41,13 +41,13 @@ La colonne « objet » est un repère synthétique ; le [texte officiel NOTE-09]
 | E_CSPN_ST_1 | Complétude des chapitres | 02 §1 à §7 | Partielle | RES-01 (plan à confronter au texte), RES-14 (revue signée) | [#62][i62], [#63][i63] |
 | E_CSPN_ST_2 | Compréhension par les utilisateurs | 02, conventions de lecture ; [07](07-administration-utilisation.md) | Partielle | TEST-45 à produire ; RES-14 | [#72][i72], [#76][i76] |
 | E_CSPN_ST_3 | Présentation loyale | 02 §3, mécanismes « non revendiqués » et formulations retirées | Traitée, à valider | Textes publics (CDC, README, site, guides) alignés par #76 ; S6 maintenue, vérification de signature dans le code depuis la 0.17.25, pas encore revendiquée | [#63][i63], [#76][i76] |
-| E_CSPN_ST_4 | Produit complet et frontières | 02 §1.1 et §1.4 | Partielle | RES-02, RES-15 ; DS-01, DS-02 et le périmètre confirmés par l'humain, sans décision écrite de l'éditeur ; DS-04 (agents Windows x86_64 seuls, offre hébergée exclue), profil non développé ; DS-08 (inscription libre incluse), non développée | [#62][i62], [#65][i65] |
+| E_CSPN_ST_4 | Produit complet et frontières | 02 §1.1 et §1.4 | Partielle | RES-02, RES-15 ; périmètre confirmé par l'humain, sans décision écrite de l'éditeur ; statut de Caddy et de PostgreSQL ouvert (DS-01, DS-02) ; DS-04 (agents Windows x86_64 seuls, offre hébergée exclue), profil non développé ; DS-08 (inscription libre incluse), non développée | [#62][i62], [#65][i65] |
 | E_CSPN_ST_5 | Version non ambiguë | 02 §1.1 ; [13](13-manifeste-evaluation.json) | Non satisfaite | RES-03 : aucune version candidate ni empreinte d'artefact ; l'outil de paquet qui les relève existe ([10](10-configuration-et-livraison.md) § 10) | [#75][i75], [#83][i83] |
 | E_CSPN_ST_6 | Fonctionnalités et usage | 02 §1.3 et §3 | Traitée, à valider | — | [#63][i63], [#72][i72] |
 | E_CSPN_ST_7 | Concepteurs identifiés | 02 §1.2 | Partielle | Personne morale et signataire à confirmer | [#74][i74], [#81][i81] |
 | E_CSPN_ST_8 | Domaines d'agrément | 02 §1.2 | Partielle | Domaines confirmés par le CESTI et le CCN | [#62][i62], [#81][i81] |
 | E_CSPN_ST_9 | Environnement d'emploi | 02 §1.4 et §2.3 ; [06](06-installation-securisee.md) | Partielle | Guide 06 sur 0.17.20, étapes serveur jouées par l'éditeur ; relecture extérieure et agent Windows à faire ; versions d'OS, d'hôte et de navigateur à figer ; TEST-01/16/44 | [#71][i71], [#79][i79] |
-| E_CSPN_ST_10 | Position de confiance de chaque composant | 02 §1.4 (une catégorie P, E ou A par élément) et §2.2 | Traitée, à valider | Caddy et PostgreSQL en P (DS-01, DS-02, confirmés par l'humain), avis du laboratoire attendu (Q-04) ; RES-15 | [#62][i62], [#63][i63] |
+| E_CSPN_ST_10 | Position de confiance de chaque composant | 02 §1.4 (une catégorie P, E ou A par élément) et §2.2 | Partielle | Caddy et PostgreSQL sans catégorie jusqu'à l'avis du laboratoire (DS-01, DS-02, Q-04) ; RES-15 | [#62][i62], [#63][i63] |
 | E_CSPN_ST_11 | Dépendances et maintenance | 02 §1.2 et §1.5 ; [10](10-configuration-et-livraison.md) | Partielle | RES-10 : SBOM par artefact, maintenance et correctifs, Caddy et PostgreSQL compris | [#74][i74], [#80][i80] |
 | E_CSPN_ST_12 | Biens sensibles | 02 §2.1 | Traitée, à valider | — | [#63][i63] |
 | E_CSPN_ST_13 | Utilisateurs humains et systèmes | 02 §2.2 | Traitée, à valider | Client OAuth lié à chaque demande d'action (#66) ; validité pour FS-12 seulement, hors profil | [#63][i63], [#66][i66], [#72][i72] |
@@ -62,7 +62,7 @@ La colonne « objet » est un repère synthétique ; le [texte officiel NOTE-09]
 | E_CSPN_ST_22 | Interfaces documentées | 02 §4.2 (Nitro) et §4.3 (OpenAPI et hors OpenAPI) | Partielle | RES-05 : catalogue Better Auth à extraire de l'artefact | [#63][i63], [#65][i65], [#78][i78] |
 | E_CSPN_ST_23 | Fonctions désactivées | 02 §5 | Partielle | RES-07 : MCP et OAuth coupés et testés dans le dépôt ; routes et exemptions Android, Stripe et formulaires encore montées ; RES-15 ; profil `RMM_PROFILE=cspn` retenu (DS-04), non développé ; RES-17 : mise à jour automatique de l'agent non désactivable, coupure retenue (DS-06) non développée ; TEST-26/27 | [#65][i65], [#78][i78] |
 
-Bilan : 8 exigences traitées à valider (ST_3, 6, 10, 12, 13, 14, 16, 17), 13 partielles, 2 non satisfaites (ST_5, ST_20). Aucune n'est déclarée conforme : seule la revue technique signée puis la revue du CESTI peuvent clore une ligne.
+Bilan : 7 exigences traitées à valider (ST_3, 6, 12, 13, 14, 16, 17), 14 partielles, 2 non satisfaites (ST_5, ST_20). Aucune n'est déclarée conforme : seule la revue technique signée puis la revue du CESTI peuvent clore une ligne.
 
 Une exclusion reste une décision à obtenir. Le statut « non applicable » requiert une justification, un décideur et l'absence d'effet sur la surface d'attaque ; il ne remplace pas un essai manquant.
 

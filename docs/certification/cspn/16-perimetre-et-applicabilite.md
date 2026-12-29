@@ -3,8 +3,8 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-PER-001 |
-| Révision / date | 0.3 — 27 décembre 2026 (#62 : inventaire repris sur la 0.17.26, une décision par composant et par interface, référentiel) ; 0.2 le 27 décembre 2026 (réponses de l'humain, #63 et #81) ; 0.1 le 4 décembre 2026 |
-| État | **Choix inscrits, sans décision écrite de l'éditeur ni revue contradictoire.** Périmètre, nom PALMI et société PULSE MYIT confirmés par l'humain ; Caddy, PostgreSQL et accès du laboratoire choisis par délégation (§ 6). Aucun avis du CESTI ni du CCN n'est obtenu |
+| Révision / date | 0.4 — 29 décembre 2026 (#62 : statut de Caddy et de PostgreSQL laissé ouvert, réponse de l'humain du 27 décembre) ; 0.3 le 27 décembre 2026 (#62 : inventaire repris sur la 0.17.26, une décision par composant et par interface, référentiel) ; 0.2 le 27 décembre 2026 (réponses de l'humain, #63 et #81) ; 0.1 le 4 décembre 2026 |
+| État | **Choix inscrits, sans décision écrite de l'éditeur ni revue contradictoire.** Périmètre, nom PALMI et société PULSE MYIT confirmés par l'humain ; **statut de Caddy et de PostgreSQL ouvert** jusqu'à l'avis du laboratoire ; accès du laboratoire choisi par délégation (§ 6). Aucun avis du CESTI ni du CCN n'est obtenu |
 | Base de lecture | Version déclarée 0.17.26, commit `73c0bdde086500cb9dca43e0682dda21936b0011` ; à revoir sur le tag candidat |
 | Chantier | [#62 — DOS-01](https://github.com/pulsemyit/Palmi/issues/62), épopée [#61](https://github.com/pulsemyit/Palmi/issues/61) |
 | Méthode | Lecture statique du dépôt. Aucun binaire construit, aucun essai joué pour ce document |
@@ -33,14 +33,14 @@ candidat. Un test marqué « présent » existe dans le dépôt ; son résultat 
 
 ## 1. Composants
 
-### 1.1 Composants inclus
+### 1.1 Composants inclus, et deux composants au statut ouvert (C-03, C-04)
 
 | ID | Composant et artefact | Raison | Origine | À l'exécution |
 | --- | --- | --- | --- | --- |
 | C-01 | Console Nuxt 4, Nitro et Better Auth : image `rmm-console` | Porte les comptes, les sessions, les droits et l'interface | H, 25/12 | Distroless Node 24, utilisateur 65532 (`build/console/Dockerfile:60,77`) |
 | C-02 | Serveur Rust `rmm-server` : passerelle, API, relais et planificateur dans **un seul processus** | Décide des droits et commande les agents | H, 25/12 | Distroless Debian 13, utilisateur 65532 (`build/server/Dockerfile:79,94`). Contient aussi le code des options exclues (§ 2.1) |
-| C-03 | Caddy 2.11.9 et `caddy-l4` 0.1.3 : image `rmm-caddy` | Seul composant publié sur le réseau ; construit et configuré par l'éditeur | D (DS-01, voir § 6) | Root dans le conteneur, toutes capacités retirées sauf `NET_BIND_SERVICE`, système de fichiers en lecture seule (`deploy/compose/docker-compose.yml:36-38,353`) ; modules Go figés (`deploy/compose/caddy/build/go.sum`) |
-| C-04 | PostgreSQL 17.12, image officielle épinglée par empreinte | Porte les données, les traces et la séparation des rôles | D (DS-02, voir § 6) | Non publié, sans TLS ; trois rôles de connexion (`docker-compose.yml:43-51`, [ADR 0031](../../adr/0031-roles-postgresql-console-et-serveur.md)) |
+| C-03 | Caddy 2.11.9 et `caddy-l4` 0.1.3 : image `rmm-caddy` | **Statut ouvert.** Seul composant publié sur le réseau ; construit et configuré par l'éditeur | H, 27/12 (DS-01, § 6) | Root dans le conteneur, toutes capacités retirées sauf `NET_BIND_SERVICE`, système de fichiers en lecture seule (`deploy/compose/docker-compose.yml:36-38,353`) ; modules Go figés (`deploy/compose/caddy/build/go.sum`) |
+| C-04 | PostgreSQL 17.12, image officielle épinglée par empreinte | **Statut ouvert.** Porte les données, les traces et la séparation des rôles | H, 27/12 (DS-02, § 6) | Non publié, sans TLS ; trois rôles de connexion (`docker-compose.yml:43-51`, [ADR 0031](../../adr/0031-roles-postgresql-console-et-serveur.md)) |
 | C-05 | Pile Compose, `deploy/install.sh`, `generate-secrets.sh`, fichier d'amorçage, modèle `.env.cspn.example` | La configuration livrée fait partie de ce qui s'évalue | C | Hôte de l'exploitant |
 | C-06 | `console-admin`, CLI de la console | Amorce l'instance et l'administre sans passer par la console web | C | Image de C-01, profil Compose `admin`, accès direct à la base (`docker-compose.yml:215-218`) |
 | C-07 | Sous-commandes de `rmm-server` : `cert-fingerprint`, `transfer-machine`, `record-backup`, `purge-retention` | Agissent sur l'identité du serveur, les machines et les traces | C | `crates/server/src/main.rs:39-53` |
@@ -50,7 +50,8 @@ candidat. Un test marqué « présent » existe dans le dépôt ; son résultat 
 | C-16 | Aide embarquée, `packages/user-docs` | Servie par la console | C | Dans l'image de C-01 |
 
 Les bibliothèques internes `crates/protocol`, `crates/desktop` et `packages/api-client` suivent les composants qui les
-embarquent. Le statut exact de C-03 et de C-04, produit évalué ou environnement, est à confirmer par le laboratoire (Q-04).
+embarquent. **C-03 et C-04 ne sont ici ni inclus, ni exclus** : produit évalué
+ou environnement, leur statut attend l'avis du laboratoire (Q-04, § 6).
 
 ### 1.2 Composants exclus
 
@@ -113,7 +114,7 @@ révision 0.2 du présent document employait une autre numérotation, abandonné
 | I-05 | HTTP 3000, console | **Incluse** | Jointe par Caddy | H, 25/12 | V-01, V-14, V-15 |
 | I-06 | TLS 8443, `/agent`, `/relay`, `/packages/…` | **Incluse** | Canal de commande des postes | H, 25/12 | V-18, agents d'autres systèmes |
 | I-07 | HTTP 9464, métriques | **Exclue de la configuration évaluée** | Coupée par le modèle du profil (`.env.cspn.example:52`), sans authentification. Le Compose l'active par défaut (`docker-compose.yml:167`) | C | Écouteur interne si l'exploitant la réactive. Aucune preuve archivée de sa fermeture |
-| I-08 | PostgreSQL 5432 | **Incluse** | Interne au produit, avec C-04 | D (DS-02) | Tables des options exclues |
+| I-08 | PostgreSQL 5432 | **Ouverte** | Suit le statut de C-04 | H, 27/12 (DS-02) | Tables des options exclues |
 | I-09 | SMTP sortant | **Incluse** côté console | Porte les liens d'invitation et de réinitialisation ; le relais est dans l'environnement | C | — |
 | I-10 | Lecture des clés publiques de la console par le serveur | **Incluse** | Fonde l'authentification de l'API | C | — |
 | I-11 | Sorties vers Stripe, Brevo, Openapi, registres, Feedback Hub | **Exclue** | Fonctions exclues | D (voir § 6) ; H, 24/12 (DM-2) pour Brevo, Openapi et registres | Aucun appel sans variable posée : preuves de V-04, V-05, V-14, V-15 |
@@ -167,7 +168,7 @@ de verrouillage.
 
 ### 4.1 Composants tiers exécutés
 
-Tous sont **inclus** avec le composant qui les embarque. Inventaire complet : [document 19](19-inventaire-et-sbom.md).
+Tous sont **inclus** avec le composant qui les embarque, sauf Caddy, PostgreSQL et ce qu'ils embarquent : statut ouvert (§ 6). Inventaire complet : [document 19](19-inventaire-et-sbom.md).
 
 | Domaine | Composant | Remarque pour le périmètre |
 | --- | --- | --- |
@@ -224,15 +225,21 @@ D-02 (mécanisme d'exclusion) est traité par [#65](https://github.com/pulsemyit
 | `c_umrcl4` (#81) | 25 décembre 2026 | Périmètre à faire évaluer : console, serveur et agent Windows x86_64, en auto-hébergement, sans IA | « Oui, je confirme ce périmètre » | D-01, D-05, et D-03 par la mention « Windows x86_64 » |
 | `c_o93nee` (#81) | 25 décembre 2026 | « Sous quel nom présenter le produit à l'ANSSI et aux laboratoires ? » | « PALMI » | D-04, en partie |
 | `c_xtnpec` (#81) | 25 décembre 2026 | « Quelle société porte la demande CSPN ? » | « PULSE MYIT » | D-04, en partie |
+| `c_dog3qv` | 27 décembre 2026 | Caddy et PostgreSQL dans le périmètre évalué | « Attendre l'avis du laboratoire pour Caddy et PostgreSQL » | DS-01 et DS-02, C-03, C-04 et I-08 |
 
-Deux autres réponses du même jour, sur le lieu des pièces confidentielles et sur le programme open source, sont dans la
+Deux autres réponses du 25 décembre, sur le lieu des pièces confidentielles et sur le programme open source, sont dans la
 [fiche administrative](12-dossier-administratif.md) § 11 (ADM-11, ADM-12).
 
-**Ce que l'humain n'a pas confirmé nommément.** La réponse du 25 décembre ne cite ni Caddy, ni PostgreSQL, ni Stripe, ni
+**Caddy et PostgreSQL : décision du 27 décembre 2026.** L'inclusion de Caddy et de PostgreSQL dans le périmètre évalué
+reste **ouverte jusqu'à l'avis du laboratoire**. Cette réponse remplace, pour ces deux composants, le choix par délégation
+du 17 décembre et toute lecture du « Oui, tout » du 24 décembre, y compris là où un document du dossier la cite encore. La
+question, les faits et les deux lectures sont dans la [demande de cadrage](12-dossier-administratif.md) § 12.2.
+
+**Ce que l'humain n'avait pas confirmé nommément avant cette date.** La réponse du 25 décembre ne cite ni Caddy, ni PostgreSQL, ni Stripe, ni
 le Feedback Hub. Un relevé antérieur du pilote les rattachait au « Oui, tout » du 24 décembre, ce que reprennent la
 [cible](02-cible-de-securite.md) (DS-01, DS-02) et le document 17 (DM-6). Son message du 27 décembre les présente comme des
 choix par délégation, dont seul le périmètre a été confirmé ensuite. **Ce document retient la lecture prudente :
-délégation**, à confirmer nommément dans la décision écrite (§ 10).
+délégation**. Elle ne vaut plus que pour Stripe et le Feedback Hub, à confirmer nommément dans la décision écrite (§ 10).
 
 Ces réponses ne sont ni une décision écrite de l'éditeur, ni un avis du CESTI ou du CCN. La décision écrite (auteur
 habilité, date, motif) est à reporter dans le [suivi](15-suivi-evaluation.md), registre DEC-01.
@@ -253,10 +260,10 @@ L'option A reste la seule compatible avec l'état actuel des écarts IA et de la
 
 | Champ | Valeur |
 | --- | --- |
-| Choix | **Option A** — console, serveur, Caddy, PostgreSQL et agent Windows x86_64 ; IA, Stripe, feedback et autres agents exclus, avec preuve de leur exclusion |
+| Choix | **Option A** — console, serveur et agent Windows x86_64 ; IA, Stripe, feedback et autres agents exclus, avec preuve de leur exclusion. Le choix du 17 décembre y comptait Caddy et PostgreSQL ; leur statut est ouvert depuis le 27 décembre 2026 |
 | Origine, citée telle quelle | Réponse à la carte Sève `c_k7tvyl` (#62 D1, étendue du produit présentée au CESTI), « donnée par l'agent local du poste sur délégation de l'humain (« Pour RMM prends les décisions pour moi, tu fais au mieux, l'objectif est de simplifier la certification. ») ; l'app la marque « réponse de l'agent local, pas un accord humain » » |
 | Transmise par | Pilote Sève du projet, message du 17 décembre 2026 |
-| Confirmation | Console, serveur, agent Windows x86_64, auto-hébergement et absence d'IA : réponse de l'humain du 25 décembre 2026 (`c_umrcl4`). Caddy, PostgreSQL, Stripe et Feedback Hub : voir en tête du § 6 |
+| Confirmation | Console, serveur, agent Windows x86_64, auto-hébergement et absence d'IA : réponse de l'humain du 25 décembre 2026 (`c_umrcl4`). Caddy, PostgreSQL (ouverts), Stripe et Feedback Hub : voir en tête du § 6 |
 | Portée | Choix de préparation. Ce n'est ni un avis du CESTI, ni une décision du CCN. La condition de clôture de #62 (décision écrite, revue par un mainteneur et un responsable sécurité) reste à remplir |
 
 **Périmètre retenu et preuves d'exclusion.** Une ligne par élément : composants au § 1, options au § 2, interfaces au
@@ -404,7 +411,7 @@ Rien de cette liste ne peut être fait par la préparation documentaire. Aucun n
 | N° | Action | Qui | Preuve attendue |
 | --- | --- | --- | --- |
 | 1 | Nommer les responsables produit, sécurité, technique et maintenance, un suppléant pour chacun, et le signataire | Direction de PULSE MYIT | Désignation datée, gardée hors du dépôt (ADM-01, ADM-11) |
-| 2 | Signer la **décision écrite de périmètre**. Elle reprend les § 1 à 4 et confirme nommément Caddy, PostgreSQL, Stripe, Feedback Hub, les lignes **C** et le sort de D-06 | Personne habilitée | Décision datée, reportée en DEC-01 |
+| 2 | Signer la **décision écrite de périmètre**. Elle reprend les § 1 à 4 et confirme nommément Stripe, Feedback Hub, les lignes **C** et le sort de D-06. Caddy et PostgreSQL y restent ouverts tant que l'avis du laboratoire (n° 4) manque ; leur statut se décide ensuite | Personne habilitée | Décision datée, reportée en DEC-01 |
 | 3 | Mener la **revue contradictoire** du périmètre et des preuves manquantes | Un mainteneur et un responsable sécurité, avec l'exploitation. Au moins un relecteur n'a pas contribué au dossier | Compte rendu daté, lié à un commit, avec les désaccords |
 | 4 | Envoyer la demande d'avis de cadrage ([12](12-dossier-administratif.md) § 12), puis consigner les réponses | Personne autorisée par l'éditeur | Avis daté du laboratoire sur Q-01 et Q-03 à Q-10 |
 | 5 | Interroger le CCN sur la recevabilité et sur l'exclusion de l'IA (Q-02, QA-01, QA-02) | La même | Réponse datée du CCN |

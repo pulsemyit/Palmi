@@ -18,8 +18,8 @@ et contrôle. Ce qui n'est pas arrêté est marqué **à compléter** (§ 10).
 
 ## 1. Profil et versions
 
-Dans le produit évalué : console, `rmm-server`, Caddy, PostgreSQL, agent Windows x86_64, en auto-hébergement
-seul. Hors profil : IA et MCP, Stripe, Feedback Hub, agents Linux, macOS, Android et Windows ARM64. Ces choix
+Dans le produit évalué : console, `rmm-server`, agent Windows x86_64, en auto-hébergement seul. Caddy et
+PostgreSQL sont installés avec eux ; leur statut reste ouvert jusqu'à l'avis du laboratoire. Hors profil : IA et MCP, Stripe, Feedback Hub, agents Linux, macOS, Android et Windows ARM64. Ces choix
 sont confirmés par l'humain ([périmètre § 6](16-perimetre-et-applicabilite.md)) ; il ne s'agit ni d'une décision
 écrite de l'éditeur, ni d'un avis du laboratoire. Inventaire des interfaces exclues et comportement attendu du
 profil : [document 17](17-inventaire-variantes-exclues.md).
