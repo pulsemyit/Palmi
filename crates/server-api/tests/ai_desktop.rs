@@ -386,6 +386,38 @@ async fn l_arret_attend_la_fin_d_une_session_d_agent_ia() {
     assert_eq!(close.len(), 1, "fin inscrite avant la fin de l'attente");
 }
 
+/// La réponse d'une capture garde sa place dans le plafond de mémoire du relais jusqu'à ce qu'elle
+/// soit écrite, puis la rend.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn la_reponse_d_une_capture_garde_sa_place_jusqu_a_sa_remise() {
+    const IMAGE: usize = 640 * 360 * 3;
+    let app = app().await;
+    let f = fleet(&app, "PC-REMISE").await;
+    enable_desktop(&app, &f.org).await;
+    let (id, mcp, agent, _session) = opened_session(&app, &f, &random_user()).await;
+    agent.keyframe(640, 360, [10, 120, 200]);
+    let params = json!({ "name": "desktop_screenshot", "arguments": { "id": id } });
+    let response = app
+        .mcp_request_from(ip(PEER), &[], Some(&mcp), "tools/call", params)
+        .await;
+    response.expect(StatusCode::OK);
+    assert!(image_block(&response.json()["result"]).is_some());
+    let used = app.relay.ai_image_bytes();
+    assert!(
+        used >= IMAGE + response.body.len(),
+        "{used} octets réservés avec la réponse"
+    );
+    drop(response);
+    for _ in 0..200 {
+        if app.relay.ai_image_bytes() == IMAGE {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("{} octets encore réservés", app.relay.ai_image_bytes());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
 async fn session_validee_capture_clic_frappe_puis_arret_par_la_personne() {

@@ -7,11 +7,14 @@
 mod fuzz;
 
 use std::io::Cursor;
+use std::sync::Arc;
 
 use image::{ImageFormat, Rgb, RgbImage};
 use openh264::encoder::Encoder;
 use openh264::formats::{RgbSliceU8, YUVBuffer};
 use rmm_protocol::desktop::{JpegTile, VideoCodec, VideoFrame, VideoFrameHeader, encode_tiles};
+use rmm_server_core::OrgId;
+use rmm_server_relay::ai_viewer::budget::ImageBudget;
 use rmm_server_relay::ai_viewer::frame::{FrameStore, MAX_PIXELS};
 
 const WIDTH: u16 = 64;
@@ -76,7 +79,8 @@ fn les_images_supportent_les_mutations() {
     let healthy = h264().swap_remove(0);
     let mut corpus: Vec<Vec<u8>> = h264().iter().map(VideoFrame::encode).collect();
     corpus.push(tiles().encode());
-    let mut store = FrameStore::new();
+    let budget = Arc::new(ImageBudget::default());
+    let mut store = FrameStore::new(budget.share(OrgId::new("org_a").expect("org")));
     let summary = fuzz::run("images du bureau", 1_000, &corpus, |input| {
         let Ok(mut frame) = VideoFrame::decode(input) else {
             return false;
@@ -95,5 +99,7 @@ fn les_images_supportent_les_mutations() {
         }
         result.is_ok_and(|updated| updated)
     });
+    drop(store);
+    assert_eq!(budget.used(), 0, "place rendue après chaque refus");
     assert!(summary.accepted > 0 && summary.accepted < summary.executions);
 }

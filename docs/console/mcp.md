@@ -221,7 +221,9 @@ Outils : `desktop_session_propose`, `desktop_screenshot`, `desktop_click`, `desk
 `desktop_scroll`, `desktop_type`, `desktop_key`, `desktop_select_screen`, `desktop_session_end`. Refus
 propres : `ai_desktop_disabled`, `ip_not_allowed`, `desktop_busy`, `too_many_sessions`, `session_not_open`,
 `session_closed`, `session_expired`, `screenshot_required`, `screen_changed`, `no_image`, `image_too_large`,
-`untypable`. Route de la console : `POST /api/v1/ai-actions/{id}/stop`. L'agent IA ne rejoint jamais
+`capture_busy`, `untypable`. `capture_busy` : les sessions d'agent IA du serveur se partagent un plafond de
+mémoire d'images, et il est atteint ; la session et la prise en main du technicien continuent, il suffit de
+redemander une capture quelques secondes plus tard. Une organisation ne peut en prendre que les trois quarts. Route de la console : `POST /api/v1/ai-actions/{id}/stop`. L'agent IA ne rejoint jamais
 une session de bureau existante : si une s'ouvre pendant la validation, la demande est refusée
 (`desktop_in_use`, motif dans `decision_note`).
 

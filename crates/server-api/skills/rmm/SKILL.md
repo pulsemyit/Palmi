@@ -124,7 +124,8 @@ d'audit de l'organisation.
   `too_many_requests` (30 propositions par heure, retirées comprises),
   `already_decided`, `expired`, `ai_desktop_disabled`, `ip_not_allowed`, `desktop_busy`, `too_many_sessions`,
   `session_not_open`, `session_closed`, `session_expired`, `screenshot_required`, `screen_changed`,
-  `no_image`, `image_too_large` (écran trop grand : choisissez un seul écran), `untypable`,
+  `no_image`, `image_too_large` (écran trop grand : choisissez un seul écran),
+  `capture_busy` (serveur occupé : réessayez dans quelques secondes), `untypable`,
   `rate_limited` (120 appels d'outil par minute et par personne au plus : regroupez vos lectures,
   attendez une minute). C'est une information à transmettre à la personne, pas
   un incident à contourner.
