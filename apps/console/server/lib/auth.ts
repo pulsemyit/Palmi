@@ -184,6 +184,12 @@ async function invitationOrganization(pool: Pool, invitationId: string): Promise
   return res.rows[0]?.organizationId ?? null
 }
 
+/** Organisation de l'invitation, seulement si elle est adressée à `email` (comparaison de Better Auth). */
+async function invitationOrganizationFor(pool: Pool, invitationId: string, email: string): Promise<string | null> {
+  const res = await pool.query<{ organizationId: string }>(`select "organizationId" from "invitation" where "id" = $1 and lower("email") = lower($2) limit 1`, [invitationId, email])
+  return res.rows[0]?.organizationId ?? null
+}
+
 /** Organisations dont `userId` est membre (journal de chaque organisation d'un membre usurpé). */
 async function organizationsOf(pool: Pool, userId: string): Promise<string[]> {
   const res = await pool.query<{ organizationId: string }>(`select "organizationId" from "member" where "userId" = $1 order by "organizationId"`, [userId])
@@ -524,9 +530,8 @@ export function buildAuthOptions(deps: AuthDeps) {
     // sinon chaîne de requête) ; vide ou divergent entre les deux : refusé (issue #100).
     const reference = isOrganizationBillingPath(ctx.path) ? billingReference(ctx.body, ctx.query).referenceId : null
     if (reference) ids.add(reference)
-    // Annuler ou accepter une invitation agit sur l'organisation de l'invitation, que la requête ne nomme pas.
-    const byInvitation = ctx.path === '/organization/cancel-invitation' || ctx.path === '/organization/accept-invitation'
-    const invitationId = byInvitation ? text(input.invitationId) : null
+    // Annuler une invitation agit sur l'organisation de l'invitation, que la requête ne nomme pas.
+    const invitationId = ctx.path === '/organization/cancel-invitation' ? text(input.invitationId) : null
     if (invitationId) ids.add((await invitationOrganization(pool, invitationId)) ?? `invitation:${invitationId}`)
     return [...ids]
   }
@@ -541,6 +546,31 @@ export function buildAuthOptions(deps: AuthDeps) {
       throw new APIError('SERVICE_UNAVAILABLE', { code: 'ORGANIZATION_STATE_UNAVAILABLE', message: 'Cannot check whether the organization is closed; try again later' })
     }
     if (closed) throw new APIError('FORBIDDEN', { code: 'ORGANIZATION_CLOSED', message: 'This organization has been closed by the instance operator' })
+  }
+
+  /**
+   * Entrée dans une organisation résiliée, par `set-active` ou `accept-invitation` (suite de #430 et #437). Le
+   * motif n'est donné qu'à une personne connectée et membre de l'organisation, ou destinataire de
+   * l'invitation. Toute autre demande est laissée à Better Auth, qui répond sans regarder la résiliation.
+   */
+  async function refuseEntryIntoClosedOrganization(ctx: HookCtx, input: Record<string, unknown>): Promise<void> {
+    const session = await sessionOf(ctx)
+    if (!session) {
+      // Refusé ici pour une requête HTTP : une session illisible à l'instant ne doit pas sauter le contrôle.
+      // Appel interne sans requête : l'endpoint exige lui-même ses en-têtes et une session.
+      if (ctx.request) throw new APIError('UNAUTHORIZED', { code: 'UNAUTHORIZED', message: 'Unauthorized' })
+      return
+    }
+    if (ctx.path === '/organization/accept-invitation') {
+      // Seule l'organisation de l'invitation compte : l'endpoint ignore toute autre désignation.
+      const invitationId = text(input.invitationId)
+      const organizationId = invitationId ? await invitationOrganizationFor(pool, invitationId, session.user.email) : null
+      if (organizationId) await refuseClosedOrganization(organizationId)
+      return
+    }
+    for (const organizationId of await designatedOrganizations(ctx, input)) {
+      if ((await memberRole(pool, session.user.id, organizationId)) !== null) await refuseClosedOrganization(organizationId)
+    }
   }
 
   /**
@@ -755,7 +785,7 @@ export function buildAuthOptions(deps: AuthDeps) {
     // Organisation résiliée (issue #234) : on n'y entre plus, ni en la rendant active, ni en acceptant une
     // invitation. Les autres chemins sont fermés par le filtre de la console (organisation active résiliée).
     if (ctx.path === '/organization/set-active' || ctx.path === '/organization/accept-invitation') {
-      for (const organizationId of await designatedOrganizations(ctx, { ...query, ...body })) await refuseClosedOrganization(organizationId)
+      await refuseEntryIntoClosedOrganization(ctx, { ...query, ...body })
     }
 
     // Supprimer une organisation : seulement une fois son parc vidé (issue #90, écart E25). Sinon ses

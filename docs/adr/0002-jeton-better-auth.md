@@ -295,7 +295,7 @@ désignait encore la personne et l'organisation à l'écran.
 - un jeton de la même personne **sans** organisation (appartenance désactivée, compte à sécuriser) reste
   présenté : il n'ouvre aucune organisation, et l'administration de l'instance en dépend.
 
-La personne est prévenue de ce qu'un changement d'organisation fait perdre (saisie en cours, terminal ouvert),
+La personne est prévenue de ce qu'un changement d'organisation fait perdre (saisie en cours, terminal ou prise en main ouverts),
 avant de le demander depuis un lien d'agent IA et dans l'annonce du changement (issue #433). Un refus du serveur
 est dit avec son motif (organisation résiliée, par exemple).
 

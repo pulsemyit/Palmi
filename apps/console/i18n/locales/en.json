@@ -383,7 +383,7 @@
     "switch": "Switch organisation",
     "switched": "Active organisation: {name}",
     "switchError": "Could not switch organisation. Try again.",
-    "switchedLost": "In all your tabs, unsaved input is lost and an open terminal is closed.",
+    "switchedLost": "In all your tabs, unsaved input is lost. An open terminal or remote control session is closed.",
     "heldBack": "The active organisation changed outside this page. Check your last action: it may not have been sent.",
     "none": "No organisation",
     "noRole": "No role",
@@ -3291,7 +3291,7 @@
       "notMember": "This request belongs to an organization you are not a member of: it cannot be shown.",
       "otherOrganization": {
         "title": "This request belongs to the organization {name}",
-        "text": "It is not your active organization. Switching applies to all your console tabs: unsaved input is lost and an open terminal closes.",
+        "text": "It is not your active organization. Switching applies to all your console tabs: unsaved input is lost. An open terminal or remote control session is closed.",
         "action": "Switch to the organization {name}"
       },
       "orgError": "Could not check your organizations.",

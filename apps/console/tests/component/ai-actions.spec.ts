@@ -445,7 +445,7 @@ describe('organisation du lien (?org=)', () => {
     // Un vrai bouton : atteint et actionné au clavier sans rien ajouter.
     expect(button.element.tagName).toBe('BUTTON')
     expect(button.text()).toBe('Passer à l’organisation Clinique du Parc')
-    expect(w.get('[data-test="other-organization"]').text()).toContain('une saisie en cours y est perdue et un terminal ouvert s’y ferme')
+    expect(w.get('[data-test="other-organization"]').text()).toContain('une saisie en cours y est perdue. Un terminal ou une prise en main ouverts sont fermés')
 
     await button.trigger('click')
     await waitFor(() => w.find('[data-test="script-viewer"]').exists())
