@@ -10,6 +10,8 @@
 # (`ci.schedule_branches` n'agit que sur une branche de livraison, et ignore les autres sans rien dire). Sans
 # branche : verts, « rien à surveiller ». Aucun secret n'est cité ici.
 #
+# Image PostgreSQL du Compose : job `image-postgres`, rapport non bloquant (issue #74).
+#
 # Un run rouge se traite comme une gate rouge : docs/exploitation/audit-dependances.md § 2 (avis) et
 # docs/exploitation/analyse-secrets.md § 3 (secret). Suivi : `seve ci runs --workflow audit-quotidien.yml`.
 name: audit-quotidien
@@ -38,6 +40,36 @@ jobs:
       - name: Analyse de secrets (gitleaks)
         cache: false
         run: sh tools/analyse-secrets.sh
+
+  # Image PostgreSQL, tierce : celle que le Compose référence, jamais recopiée ici (issue #74). Rapport NON bloquant :
+  # HIGH et CRITICAL y sont écrites, le job reste vert. Il est rouge si l'analyse n'a pas eu lieu (image absente, Trivy
+  # en panne, paquets non reconnus) : tools/analyse-image-postgres.mjs. Résumé dans la dernière étape.
+  image-postgres:
+    runs-on: [linux, docker, amd64]
+    timeout-minutes: 20
+    steps:
+      - id: image
+        name: Image PostgreSQL du Compose
+        cache: false
+        run: node tools/analyse-image-postgres.mjs reference
+      - name: Copie de l'image
+        cache: false
+        run: |
+          set -eu
+          mkdir -p image-postgres
+          skopeo --tmpdir "$(mktemp -d)" copy --retry-times 3 --quiet \
+            "docker://${{ steps.image.outputs.reference }}" oci-archive:image-postgres/postgres.tar
+      - id: trivy
+        name: Trivy (rapport)
+        cache: false
+        uses: seve/trivy@v1
+        with:
+          image: image-postgres/postgres.tar
+          exit-code: '0'
+      - name: Résumé (échec si l'analyse n'a pas eu lieu)
+        if: ${{ !cancelled() }}
+        cache: false
+        run: node tools/analyse-image-postgres.mjs rapport "${{ steps.trivy.outputs.report }}"
 
   # Scripts, verrous et exceptions de la branche elle-même, comme sa propre gate. Chaque étape tourne même si la
   # précédente a trouvé quelque chose.

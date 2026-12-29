@@ -409,6 +409,10 @@ jobs:
       - name: Trivy bloquant avant publication
         inputs: ['tools/trivy-bloquant.test.mjs', '.seve/workflows/main.yml']
         run: node --test tools/trivy-bloquant.test.mjs
+      # Analyse nocturne de l'image PostgreSQL (audit-quotidien.yml, issue #74) : faille au rapport, analyse manquée en échec.
+      - name: Analyse de l'image PostgreSQL (tests)
+        inputs: ['tools/analyse-image-postgres.mjs', 'tools/analyse-image-postgres.test.mjs', 'deploy/compose/docker-compose.yml', '.seve/workflows/audit-quotidien.yml']
+        run: node --test tools/analyse-image-postgres.test.mjs
       # Clés de signature des agents remises au seul tag et à la demande, clé publique de Google épinglée
       # dans pepk.sh (issue #50).
       - name: Clés de signature (tag et demande seulement, PEPK épinglé)

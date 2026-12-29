@@ -205,7 +205,8 @@ l'outillage ou un verrou change : `sh tools/audit-dependances.sh simulation`.
 
 ### Ce que cette veille ne couvre pas
 
-- **L'image PostgreSQL**, composant tiers du produit (DS-02) : aucune analyse automatique relevée.
+- **L'image PostgreSQL**, composant tiers du produit (DS-02), n'a qu'un **rapport de nuit** qui ne bloque rien (#74) : aucune
+  alerte ne prévient d'une faille, il faut le lire ([`audit-dependances.md`](../../exploitation/audit-dependances.md), § 5).
 - Le C et C++ liés aux binaires, la CRT Microsoft et les bibliothèques incluses dans Node.js : pas de paquet à comparer
   ([19](19-inventaire-et-sbom.md), § 7). Suivre les annonces de leurs éditeurs.
 - Une version **plus ancienne** : seules `main` et la future branche de sécurité sont suivies. `seve deps images` ne suit que
