@@ -244,7 +244,7 @@ Qui : propriétaire ou administrateur ; un technicien peut annuler une exécutio
 | Un compte | Désactiver l'accès, puis couper l'interrupteur concerné sans attendre l'expiration du jeton | Voir § 3.3 |
 | Toute l'instance | Exploitant : arrêter le service `rmm-server` ; plus aucun ordre ne part | Sort des processus déjà lancés sur les postes : **à compléter (#67)** |
 
-La résiliation d'une organisation (`org end-contract`) **n'est pas un arrêt d'urgence** : elle ferme l'accès des membres, mais les agents restent connectés et les tâches planifiées tournent.
+La résiliation d'une organisation (`org end-contract`) **n'est pas un arrêt d'urgence** : elle ferme l'accès des membres, mais les agents restent connectés et les tâches planifiées tournent. Seul l'enrôlement d'un nouvel appareil est refusé (#443).
 
 Après l'arrêt : lire les résultats machine par machine, car « annulé » ne prouve pas que rien ne s'est exécuté.
 

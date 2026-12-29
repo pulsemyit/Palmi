@@ -57,7 +57,8 @@ const REFUSALS_CAPACITY: usize = 4096;
 pub(crate) struct Refusals {
     /// Machines désactivées dont le refus a été audité dans la fenêtre (par identité d'agent).
     disabled_audited: RecentKeys,
-    /// Jetons d'enrôlement refusés par la base (expirés, révoqués, épuisés, inconnus). Seule une
+    /// Jetons d'enrôlement refusés par la base (expirés, révoqués, épuisés, inconnus, ou d'une
+    /// organisation résiliée : ceux-là peuvent resservir si la résiliation est annulée). Seule une
     /// empreinte salée du jeton est gardée en mémoire.
     dead_tokens: RecentKeys,
 }

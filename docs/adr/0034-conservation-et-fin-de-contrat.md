@@ -46,6 +46,12 @@ Option 3. Les rôles de l'ADR 0031 restent inchangés.
   celle qui l'invite. L'amorçage signale une organisation résiliée et la passe (#431). Si
   la connexion demandait le retour vers une page, ce membre passe par l'écran de démarrage, et le retour n'est
   suivi qu'une fois une organisation ouverte (#440).
+  Aucun nouvel appareil n'y est enrôlé (#443, décision de l'éditeur du 29/12/2026) : le jeton est refusé sans
+  consommer d'usage, avec le motif `organization_closed` dans l'audit de l'organisation, et l'agent reçoit le refus
+  d'un jeton invalide. Un appareil réinstallé sans son identité, ou retiré du parc, compte comme nouveau.
+  Le contrôle est dans la transaction de l'enrôlement, sous un verrou `SHARE` de `organization_contracts` : une
+  résiliation simultanée passe entièrement avant (refus) ou entièrement après (appareil déjà en place). Annuler la
+  résiliation rend leur effet aux jetons encore valables.
 - **rmm-server** (`server-tasks/src/conservation.rs`), au démarrage puis toutes les heures : purge de
   l'historique (sept règles), puis des organisations échues, une transaction par organisation
   (`SELECT … FOR UPDATE` : deux passages simultanés n'en suppriment qu'un), puis des fichiers de paquets
@@ -79,7 +85,8 @@ fonctions de suppression restent valables ; seul l'appel de la partie console mi
 ## Test réel
 
 - `crates/server-core/tests/db_fin_de_contrat.rs` (PostgreSQL réel) : rien à J+29, tout à J+30, idempotence
-  (une seule entrée d'audit), mode test sans suppression, annulation.
+  (une seule entrée d'audit), mode test sans suppression, annulation ; enrôlement refusé dans une organisation
+  résiliée, puis accepté après annulation, et résiliation simultanée dans les deux ordres (#443).
 - `crates/server-core/tests/c3_etancheite.rs` : la suppression de B laisse A intacte, y compris
   l'historique que A garde sur une machine transférée vers B (issue #302) ; une organisation résiliée ne
   reçoit plus de machine.
@@ -89,7 +96,7 @@ fonctions de suppression restent valables ; seul l'appel de la partie console mi
 ## Conséquences
 
 - Pendant les 30 jours, le parc d'une organisation résiliée continue de tourner (agents connectés, tâches
-  planifiées), ce qui garde la résiliation annulable. À la suppression, le planificateur coupe les
+  planifiées) sans s'agrandir, ce qui garde la résiliation annulable. À la suppression, le planificateur coupe les
   sessions encore ouvertes des agents de l'organisation ; une session dont la machine a disparu (purge
   par une autre instance) se coupe d'elle-même à sa mise à jour de présence suivante (au plus 60 s) ; la
   reconnexion est refusée (issue #308).
