@@ -10,5 +10,10 @@
 // composant d'icône de Nuxt UI (`UIcon`, nom `Icon`) et celui de @nuxt/icon (`NuxtIcon`) sont donc
 // remplacés par des doublures vides, et aucune icône n'est jamais demandée.
 import { config } from '@vue/test-utils'
+import { vi } from 'vitest'
+
+// Le `beforeAll` qui démarre l'application Nuxt est déjà enregistré (@nuxt/test-utils passe avant ce fichier),
+// avec le délai long de vitest.component.config.ts. Les hooks des specs, enregistrés après, gardent 10 s.
+vi.setConfig({ hookTimeout: 10_000 })
 
 config.global.stubs = { ...config.global.stubs, Icon: true, UIcon: true, NuxtIcon: true }
