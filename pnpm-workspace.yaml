@@ -16,3 +16,8 @@ overrides:
   # garde l'entrée CommonJS et `extract`/`create` ; node-pre-gyp ne charge tar que dans ses commandes
   # install/package, que @vercel/nft n'appelle pas. À retirer quand node-pre-gyp déclarera tar ^8.
   tar: ^8.0.2
+  # node-forge < 1.5.0 : GHSA-9qhm-wq3j-j774 (>= 1.4.3, corrigé en 1.5.0) et GHSA-q5xr-2c22-5qfr (<= 1.4.5,
+  # corrigé en 1.4.6), publiés le 2026-12-28. Seul consommateur : listhen 1.10.1 (déclare ^1.4.0, qui admet
+  # 1.5.0), via nitropack et @nuxt/devtools-kit. listhen ne s'en sert que pour les certificats du serveur de
+  # développement en HTTPS (pki, pkcs12). À retirer quand listhen déclarera node-forge ^1.5.0.
+  node-forge: ^1.5.0
