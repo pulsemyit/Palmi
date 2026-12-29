@@ -163,6 +163,55 @@ async fn s5_jeton_expire_revoque_epuise_ou_inconnu_refuse() {
     gateway.stop().await;
 }
 
+/// Organisation résiliée (#443) : un nouvel appareil reçoit le même refus que pour un jeton invalide ;
+/// un appareil déjà en place se reconnecte.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_organisation_resiliee_refuse_un_nouvel_agent_et_garde_les_siens() {
+    let db = database(5).await;
+    let dir = tempfile::tempdir().expect("répertoire");
+    let gateway = TestGateway::start(dir.path(), None).await;
+    let org = random_org();
+    let scope = system(&org);
+    let group = group(&db, &scope).await;
+    let secret = token(&db, &scope, &group, 5, time::Duration::hours(1)).await;
+    let known = SimAgent::new("PC-EN-PLACE");
+    let (ws, _) = known
+        .connect(&gateway.url(), gateway.fingerprint, Some(&secret))
+        .await
+        .expect("enrôlement");
+    drop(ws);
+
+    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL (job rust-db)");
+    let pool = sqlx::PgPool::connect(&url).await.expect("connexion");
+    sqlx::query(
+        "INSERT INTO rmm.organization_contracts (organization_id, ended_by, purge_due_at) \
+         VALUES ($1, 'system:test', now() + interval '30 days')",
+    )
+    .bind(org.as_str())
+    .execute(&pool)
+    .await
+    .expect("fin de contrat");
+
+    let result = SimAgent::new("PC-NOUVEAU")
+        .connect(&gateway.url(), gateway.fingerprint, Some(&secret))
+        .await;
+    assert_eq!(refused(result), RejectReason::EnrollmentRefused);
+    let entries = audit(&db, &scope).await;
+    let denied = entries
+        .iter()
+        .find(|e| e.action == "machine.enroll" && e.outcome == Outcome::Denied)
+        .expect("refus audité");
+    assert_eq!(denied.details["reason"], "organization_closed");
+    assert_eq!(denied.source_ip, Some(LOCALHOST));
+
+    known
+        .connect(&gateway.url(), gateway.fingerprint, None)
+        .await
+        .expect("reconnexion d'un appareil en place");
+    gateway.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
 async fn un_agent_desactive_est_refuse_et_le_refus_est_audite() {

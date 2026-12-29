@@ -212,7 +212,7 @@ Chaque fonction est décrite par son comportement à la base de description, pui
 
 ### FS-05 — Enrôlement
 
-- **Comportement.** Jeton `rmm_enr_` de 32 octets aléatoires, seul son SHA-256 est conservé ; durée de 1 s à 30 jours, 1 à 10 000 usages ; consommation par un `UPDATE` conditionnel dans la transaction qui crée la machine et écrit l'audit ; révocation par `revoked_at` ; refus d'un jeton connu audité, une fois par jeton mort présenté en boucle (`crates/server-core/src/repo/enrollment.rs:28-31,104-152,230,291-395`). L'agent efface le jeton de sa configuration après enrôlement.
+- **Comportement.** Jeton `rmm_enr_` de 32 octets aléatoires, seul son SHA-256 est conservé ; durée de 1 s à 30 jours, 1 à 10 000 usages ; consommation par un `UPDATE` conditionnel dans la transaction qui crée la machine et écrit l'audit ; révocation par `revoked_at` ; refus dans une organisation résiliée, sans usage consommé (#443) ; refus d'un jeton connu audité, une fois par jeton mort présenté en boucle (`crates/server-core/src/repo/enrollment.rs:28-31,104-152,230,296-424`). L'agent efface le jeton de sa configuration après enrôlement.
 - **Non revendiqué.** L'acheminement initial de l'URL, de l'épingle et du jeton par le paquet d'installation est une hypothèse (H-05, H-12). Les copies du jeton dans des fichiers d'installation ou des journaux restent à vérifier (TEST-43).
 
 ### FS-06 — Sessions et opérations distantes contrôlées

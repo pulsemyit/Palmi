@@ -267,6 +267,10 @@ impl Database {
     /// La consommation est une seule instruction conditionnelle (`use_count < max_uses`, non expiré,
     /// non révoqué) : deux agents concurrents ne peuvent pas dépasser le nombre d'usages. Si la
     /// création de la machine échoue (agent déjà enrôlé), l'usage n'est pas consommé.
+    ///
+    /// Une organisation résiliée ne reçoit plus de nouvel appareil (issue #443) : refus, usage non
+    /// consommé. Résiliation et enrôlement simultanés passent l'un après l'autre (verrou de table,
+    /// voir [`Database::enroll_agent_from`]).
     pub async fn enroll_agent(
         &self,
         token: &str,
@@ -278,8 +282,9 @@ impl Database {
 
     /// Comme [`Database::enroll_agent`], avec l'IP source de l'agent : elle est écrite dans l'entrée
     /// d'audit de l'enrôlement et portée par la portée rendue. Un refus pour un jeton **connu**
-    /// (expiré, révoqué, épuisé) est audité, refusé, dans l'organisation du jeton ; un jeton inconnu
-    /// ne désigne aucune organisation : la passerelle le journalise seulement.
+    /// (expiré, révoqué, épuisé, ou d'une organisation résiliée) est audité, refusé, dans l'organisation
+    /// du jeton ; un jeton inconnu ne désigne aucune organisation : la passerelle le journalise
+    /// seulement.
     pub async fn enroll_agent_from(
         &self,
         token: &str,
@@ -304,6 +309,25 @@ impl Database {
                 .await;
             return Err(Error::EnrollmentRefused);
         };
+        // Le verrou `SHARE` exclut toute écriture des fins de contrat jusqu'à la fin de cette
+        // transaction : une résiliation en cours est attendue puis vue, une résiliation suivante
+        // attend. Il laisse passer les autres enrôlements et les lectures. Pris après le verrou du
+        // jeton, comme la purge de fin de contrat (jetons supprimés, puis contrat marqué).
+        sqlx::query("LOCK TABLE rmm.organization_contracts IN SHARE MODE")
+            .execute(&mut *tx)
+            .await?;
+        let closed: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM rmm.organization_contracts WHERE organization_id = $1)",
+        )
+        .bind(&org)
+        .fetch_one(&mut *tx)
+        .await?;
+        if closed {
+            tx.rollback().await?;
+            self.audit_refused_enrollment(token, agent_id, info, source_ip)
+                .await;
+            return Err(Error::EnrollmentRefused);
+        }
         let mut scope = OrgScope::for_agent(OrgId::new(org)?, agent_id);
         if let Some(ip) = source_ip {
             scope = scope.with_source_ip(ip);
@@ -347,8 +371,9 @@ impl Database {
         Ok(AgentSession { scope, machine })
     }
 
-    /// Audite un enrôlement refusé quand le jeton existe (expiré, révoqué ou épuisé), dans
-    /// l'organisation du jeton. Best effort : un échec d'audit est journalisé, le refus reste.
+    /// Audite un enrôlement refusé quand le jeton existe (expiré, révoqué, épuisé, ou d'une
+    /// organisation résiliée), dans l'organisation du jeton. Best effort : un échec d'audit est
+    /// journalisé, le refus reste.
     async fn audit_refused_enrollment(
         &self,
         token: &str,
@@ -361,8 +386,10 @@ impl Database {
                WHEN revoked_at IS NOT NULL THEN 'revoked' \
                WHEN expires_at <= now() THEN 'expired' \
                WHEN use_count >= max_uses THEN 'exhausted' \
+               WHEN EXISTS (SELECT 1 FROM rmm.organization_contracts c \
+                 WHERE c.organization_id = t.organization_id) THEN 'organization_closed' \
                ELSE 'refused' END \
-             FROM rmm.enrollment_tokens WHERE token_hash = $1",
+             FROM rmm.enrollment_tokens t WHERE token_hash = $1",
         )
         .bind(token_hash(token))
         .fetch_optional(self.pool())

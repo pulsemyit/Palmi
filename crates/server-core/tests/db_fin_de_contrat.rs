@@ -14,7 +14,10 @@ use rmm_server_core::repo::retention::{
     AUDIT_LOG, KEPT_ORGANIZATION_TABLES, ORGANIZATION_DATA_PURGED_ACTION, ORGANIZATION_TABLES,
     PurgeMode,
 };
-use rmm_server_core::{AuditEvent, AuditFilter, Database, InstanceAuditor, OrgId, PageRequest};
+use rmm_server_core::{
+    AuditEvent, AuditFilter, Database, EnrollmentTokenId, Error, InstanceAuditor, OrgId, OrgScope,
+    Outcome, PageRequest,
+};
 use time::{Duration, OffsetDateTime};
 
 async fn pool() -> sqlx::PgPool {
@@ -370,4 +373,195 @@ async fn la_migration_refuse_une_echeance_avant_la_fin_de_contrat() {
     .execute(&pool)
     .await;
     assert!(refused.is_err());
+}
+
+/// Jeton de cinq usages dans un nouveau groupe de `scope` : identifiant et secret.
+async fn token(db: &Database, scope: &OrgScope) -> (EnrollmentTokenId, String) {
+    let group = group(db, scope, "Postes").await;
+    let (token, secret) = db
+        .create_enrollment_token(
+            scope,
+            NewEnrollmentToken {
+                group_id: group.id,
+                label: "jeton".into(),
+                valid_for: Duration::hours(1),
+                max_uses: 5,
+            },
+        )
+        .await
+        .expect("jeton");
+    (token.id, secret.expose().to_owned())
+}
+
+async fn uses(db: &Database, scope: &OrgScope, id: EnrollmentTokenId) -> u32 {
+    db.get_enrollment_token(scope, id)
+        .await
+        .expect("jeton")
+        .use_count
+}
+
+/// Attend qu'une autre connexion soit bloquée par un verrou de la connexion `holder`.
+async fn someone_waits_for(pool: &sqlx::PgPool, holder: i32) {
+    for _ in 0..200 {
+        let waiting: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
+        )
+        .bind(holder)
+        .fetch_one(pool)
+        .await
+        .expect("verrous");
+        if waiting {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("aucune connexion n'attend");
+}
+
+async fn backend_pid(conn: &mut sqlx::PgConnection) -> i32 {
+    sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(conn)
+        .await
+        .expect("pid")
+}
+
+/// Issue #443 : une organisation résiliée ne reçoit plus de nouvel appareil. Aucun usage n'est
+/// consommé, le refus est audité avec son motif, les appareils en place se reconnectent, et le même
+/// jeton sert de nouveau une fois la résiliation annulée.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_organisation_resiliee_refuse_un_nouvel_appareil_jusqu_a_l_annulation() {
+    let db = database().await;
+    let pool = pool().await;
+    let org = random_org();
+    let scope = owner(&org);
+    let (id, secret) = token(&db, &scope).await;
+    let known = db
+        .enroll_agent(&secret, &random_key(), &agent_info("PC-EN-PLACE"))
+        .await
+        .expect("avant la résiliation");
+
+    let now = OffsetDateTime::now_utc();
+    end_contract(&pool, &org, now, now + Duration::days(30)).await;
+    let refused = db
+        .enroll_agent(&secret, &random_key(), &agent_info("PC-NOUVEAU"))
+        .await;
+    assert!(
+        matches!(refused, Err(Error::EnrollmentRefused)),
+        "{refused:?}"
+    );
+    assert_eq!(uses(&db, &scope, id).await, 1, "usage non consommé");
+
+    let denied: Vec<_> = db
+        .list_audit(&scope, PageRequest::first(50))
+        .await
+        .expect("audit")
+        .items
+        .into_iter()
+        .filter(|e| e.action == "machine.enroll" && e.outcome == Outcome::Denied)
+        .collect();
+    assert_eq!(denied.len(), 1, "{denied:?}");
+    assert_eq!(denied[0].details["reason"], "organization_closed");
+    assert_eq!(denied[0].details["hostname"], "PC-NOUVEAU");
+    assert_eq!(denied[0].target_id, Some(id.to_string()));
+
+    let back = db
+        .authenticate_agent(known.machine.agent_id)
+        .await
+        .expect("appareil en place");
+    assert_eq!(back.machine.id, known.machine.id);
+
+    sqlx::query("DELETE FROM rmm.organization_contracts WHERE organization_id = $1")
+        .bind(org.as_str())
+        .execute(&pool)
+        .await
+        .expect("annulation");
+    db.enroll_agent(&secret, &random_key(), &agent_info("PC-NOUVEAU"))
+        .await
+        .expect("résiliation annulée");
+    assert_eq!(uses(&db, &scope, id).await, 2);
+}
+
+/// Issue #443 : un enrôlement lancé pendant une résiliation l'attend, puis est refusé.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_enrolement_attend_la_resiliation_en_cours_puis_est_refuse() {
+    let db = database().await;
+    let pool = pool().await;
+    let org = random_org();
+    let scope = owner(&org);
+    let (id, secret) = token(&db, &scope).await;
+
+    let mut ending = pool.begin().await.expect("transaction");
+    let holder = backend_pid(&mut ending).await;
+    sqlx::query(
+        "INSERT INTO rmm.organization_contracts (organization_id, ended_by, purge_due_at) \
+         VALUES ($1, 'system:test', now() + interval '30 days')",
+    )
+    .bind(org.as_str())
+    .execute(&mut *ending)
+    .await
+    .expect("résiliation en cours");
+    let enrolling = tokio::spawn({
+        let (db, secret) = (db.clone(), secret.clone());
+        async move {
+            db.enroll_agent(&secret, &random_key(), &agent_info("PC-SIMULTANE"))
+                .await
+        }
+    });
+    someone_waits_for(&pool, holder).await;
+    ending.commit().await.expect("résiliation");
+
+    let refused = enrolling.await.expect("tâche");
+    assert!(
+        matches!(refused, Err(Error::EnrollmentRefused)),
+        "{refused:?}"
+    );
+    assert_eq!(uses(&db, &scope, id).await, 0, "usage non consommé");
+}
+
+/// Issue #443 : une résiliation lancée pendant un enrôlement l'attend. Une fois qu'elle a répondu,
+/// aucun appareil ne s'ajoute plus.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_resiliation_attend_l_enrolement_en_cours() {
+    let db = database().await;
+    let pool = pool().await;
+    let org = random_org();
+    let scope = owner(&org);
+    let (_, secret) = token(&db, &scope).await;
+
+    // Le verrou du groupe retient l'enrôlement à la création de la machine (clé étrangère).
+    let mut hold = pool.begin().await.expect("transaction");
+    let holder = backend_pid(&mut hold).await;
+    sqlx::query("SELECT 1 FROM rmm.machine_groups WHERE organization_id = $1 FOR UPDATE")
+        .bind(org.as_str())
+        .execute(&mut *hold)
+        .await
+        .expect("verrou du groupe");
+    let enrolling = tokio::spawn({
+        let db = db.clone();
+        async move {
+            db.enroll_agent(&secret, &random_key(), &agent_info("PC-EN-COURS"))
+                .await
+        }
+    });
+    someone_waits_for(&pool, holder).await;
+    let ending = tokio::spawn({
+        let (pool, org) = (pool.clone(), org.clone());
+        async move {
+            let now = OffsetDateTime::now_utc();
+            end_contract(&pool, &org, now, now + Duration::days(30)).await;
+        }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert!(!ending.is_finished(), "la résiliation attend l'enrôlement");
+    hold.rollback().await.expect("verrou rendu");
+
+    enrolling
+        .await
+        .expect("tâche")
+        .expect("enrôlé avant la résiliation");
+    ending.await.expect("résiliation");
+    assert!(db.organization_closed(&org).await.expect("fermée"));
 }
