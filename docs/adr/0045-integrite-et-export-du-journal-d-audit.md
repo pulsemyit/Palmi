@@ -39,9 +39,13 @@ produit ira, et ce qu'il faudra construire pour le tenir.
 
 - Déconnexion, changement d'organisation active, nom et image du compte : non tracés, avec leur raison dans le
   code (`apps/console/server/lib/audit.ts:207-211`). La question posée par #76 sur ce point reste ouverte.
-- Réinitialisation du mot de passe avec un lien : l'entrée `user.password.reset` ne nomme pas le compte de façon
-  sûre, car la personne n'a en général pas de session. La demande du lien et l'annulation des autres liens en
-  attente n'ont pas d'entrée propre.
+- Réinitialisation du mot de passe avec un lien : la demande du lien et l'annulation des autres liens en attente
+  n'ont pas d'entrée propre. Jusqu'à la version 0.17.29, l'entrée `user.password.reset` ne nommait pas le compte de
+  façon sûre. Depuis, une réussite a pour cible le compte dont le mot de passe a changé, un échec n'en nomme aucun.
+  L'entrée va toujours au journal de l'instance, avec un acteur inconnu : le lien prouve l'accès à une boîte aux
+  lettres, pas une identité. Le compte connecté dans ce navigateur, s'il y en a un, est en détail (`sessionUserId`) :
+  le journal de son organisation ne reçoit donc pas l'identifiant d'un compte qui peut lui être étranger (choix de
+  l'humain, carte c_doy7rj).
 - Lecture du journal d'audit lui-même : non tracée.
 - Requête sans jeton valable (401) et refus de la liste d'IP de la console : journal du processus seulement.
 - Changement de la durée de rétention : c'est une variable d'environnement, donc un geste de l'exploitant. La

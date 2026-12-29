@@ -124,6 +124,7 @@ export function describeAuthAction(path: string, body: Body, returned: unknown):
       // Réussi, il ferme toujours les autres sessions du compte (auth.ts, `guard` ; ADR 0043, D1).
       return { action: 'user.password.change', targetType: 'user', targetId: null, organizationId: null, details: returned === undefined ? {} : { otherSessionsRevoked: 'true' } }
     case '/reset-password':
+      // Cible (le compte du lien, si le mot de passe a changé), acteur inconnu et session en détail : auth.ts (`recordAudit`).
       return { action: 'user.password.reset', targetType: 'user', targetId: null, organizationId: null, details: {} }
     // Serveur d'autorisation du MCP (spec MCP §4.1) : inscription dynamique d'un client (sans session :
     // journal de l'instance) et décision de la personne sur l'écran de consentement. La révocation passe

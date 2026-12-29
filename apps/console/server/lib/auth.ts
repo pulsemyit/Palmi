@@ -931,12 +931,20 @@ export function buildAuthOptions(deps: AuthDeps) {
     const failed = error !== null || returned === undefined
     // Une session d'agent IA ouverte est un refus d'autorisation (409) ; un état illisible (503), un échec.
     const result: AuditResult = !failed ? 'success' : error && (isDenial(error) || aiRefusal === 'AI_SESSION_OPEN') ? 'denied' : 'failure'
-    const session = await sessionOf(ctx)
+    const openSession = await sessionOf(ctx)
+    // Lien de réinitialisation : il prouve l'accès à une boîte aux lettres, pas une identité, et il vaut pour SON
+    // compte, quelle que soit la session de ce navigateur. Acteur inconnu, journal de l'instance ; la session ouverte
+    // n'est qu'un détail (choix de l'humain, carte c_doy7rj). Le compte visé, lu par la garde, n'est nommé que si le
+    // mot de passe a changé : un lien inconnu, expiré ou déjà utilisé n'établit rien.
+    const byResetLink = description === described && ctx.path === '/reset-password'
+    const session = byResetLink ? null : openSession
+    if (byResetLink && !failed) description.targetId = resetTargetOf(ctx)
     const returnedUser = !failed && returned && typeof returned === 'object' ? (returned as { user?: { id?: string; email?: string } }).user : undefined
     const ip = ctx.headers?.get(CLIENT_IP_HEADER) || ctx.request?.headers.get(CLIENT_IP_HEADER) || null
     const details: Record<string, string | null> = {
       ...description.details,
       ...(error ? { error: String((error.body as { code?: string } | undefined)?.code ?? error.status) } : {}),
+      ...(byResetLink && openSession ? { sessionUserId: openSession.user.id } : {}),
     }
     // Fin d'une usurpation : la session usurpée vient d'être supprimée, lue par la garde.
     const stopped = ctx.path === '/admin/stop-impersonating' && ctx.request ? stopImpersonations.get(ctx.request) : undefined

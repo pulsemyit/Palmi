@@ -293,12 +293,20 @@ Une action faite par un administrateur de l'instance sous l'identité d'un membr
 
 **Entrées écrites par la version 0.17.24 ou une version antérieure** : pour une action sur le compte d'un membre ou la révocation d'un client MCP, l'acteur inscrit est le membre représenté et l'administrateur réel n'est que dans le détail `impersonatedBy` ; un refus opposé pendant une session d'agent IA n'y mentionne pas l'administrateur. Ces entrées ne sont pas réécrites. Une entrée qui porte `impersonatedBy` sans `impersonatedUserId` est de ce type : lire l'administrateur dans `impersonatedBy`.
 
+**Mot de passe réinitialisé avec un lien** : l'entrée `user.password.reset`, réussie ou refusée, est toujours au **journal de l'instance**, jamais à celui d'une organisation.
+
+- **Acteur** : inconnu (`unknown`), même si une personne est connectée dans ce navigateur. Le lien prouve l'accès à la boîte aux lettres, pas l'identité de qui l'utilise.
+- **Cible** : le compte dont le mot de passe a changé ; vide si la réinitialisation est refusée.
+- **Détail `sessionUserId`** : le compte connecté dans ce navigateur, s'il y en a un. Ce n'est ni l'acteur établi, ni forcément le compte réinitialisé.
+
+Dans les entrées écrites par la version 0.17.29 ou une version antérieure, l'acteur et la cible sont le compte connecté dans ce navigateur, qui peut être un autre que le compte réinitialisé, et l'entrée est au journal de son organisation active ; sans session, l'acteur est inconnu et la cible est vide. Ne pas s'y fier : rapprocher l'entrée de la connexion suivante. Ces entrées ne sont pas réécrites.
+
 **Ce que le journal ne contient pas.** À dire à qui lit un relevé :
 
 | Absent du journal d'audit | Où le chercher |
 | --- | --- |
 | Déconnexion, changement d'organisation active, nom et image du compte | Nulle part |
-| Compte concerné par une réinitialisation faite avec un lien | L'entrée `user.password.reset` donne l'heure et l'adresse, sans nommer le compte de façon sûre : la rapprocher de la connexion suivante |
+| Compte visé par une réinitialisation refusée | Nulle part : un lien inconnu, expiré ou déjà utilisé n'établit aucun compte. L'entrée `user.password.reset` en échec donne l'heure, l'adresse et le motif, sans cible |
 | Demande de lien « mot de passe oublié » | Un envoi raté : sortie de `console`. La demande elle-même : nulle part |
 | Annulation des liens de réinitialisation en attente | Pas d'entrée propre : elle suit tout mot de passe changé, réinitialisé ou imposé. Un échec : sortie de `console` |
 | Lecture du journal d'audit lui-même | Journal d'accès du proxy : adresse et heure, pas la personne |

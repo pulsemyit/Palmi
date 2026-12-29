@@ -4,8 +4,12 @@
 // - un mot de passe changé par la personne connectée, ou imposé par l'administrateur de l'instance, annule de
 //   même tous les liens en attente du compte ;
 // - la demande d'un lien donne la même réponse, sans attendre l'envoi, que l'adresse ait un compte ou non ;
-// - un envoi raté reste au journal du serveur, et l'administrateur a toujours le résultat réel du sien.
+// - un envoi raté reste au journal du serveur, et l'administrateur a toujours le résultat réel du sien ;
+// - l'entrée d'audit `user.password.reset` désigne le compte dont le mot de passe a changé, quelle que soit la
+//   session du navigateur ; un échec n'en désigne aucun, et le jeton n'est écrit nulle part ;
+// - cette entrée va toujours au journal de l'instance, acteur inconnu ; la session ouverte n'y est qu'un détail.
 import { randomBytes } from 'node:crypto'
+import { inspect } from 'node:util'
 
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -29,7 +33,9 @@ let pool: pg.Pool
 let auth: Auth
 let savedJwks: unknown[] = []
 const mailer = createMemoryMailer()
+const audit = createMemoryAuditSink()
 const users: Record<string, string> = {}
+let tiersOrg = ''
 const email = (key: string) => `${key}-${RUN}@reinitialisation.example`
 
 const authWith = (over: Pick<AuthDeps, 'mailer'> & Partial<AuthDeps>): Auth => createAuth({ config, pool, audit: createMemoryAuditSink(), ...over })
@@ -93,15 +99,19 @@ beforeAll(async () => {
   // échouer. Mises de côté, puis remises à la fin.
   savedJwks = (await pool.query(`select * from "jwks"`)).rows
   await pool.query(`delete from "jwks"`)
-  auth = authWith({ mailer })
-  for (const key of ['cible', 'voisin', 'double', 'reglages', 'impose', 'instance', 'envoi']) await ensureUser(key)
+  auth = authWith({ mailer, audit })
+  for (const key of ['cible', 'voisin', 'double', 'reglages', 'impose', 'instance', 'envoi', 'trace', 'tiers']) await ensureUser(key)
   await pool.query(`update "user" set "role" = 'admin' where "id" = $1`, [users.instance])
+  const org = await auth.api.createOrganization({ body: { name: `Tiers ${RUN}`, slug: `tiers-${RUN}`, userId: users.tiers, metadata: { rmm: { kind: 'client' } } } })
+  tiersOrg = org!.id
 })
 
 afterAll(async () => {
   if (pool) {
     const userIds = Object.values(users)
     await pool.query(`delete from "verification" where "value" = any($1)`, [userIds])
+    await pool.query(`delete from "member" where "organizationId" = $1`, [tiersOrg])
+    await pool.query(`delete from "organization" where "id" = $1`, [tiersOrg])
     await pool.query(`delete from "session" where "userId" = any($1)`, [userIds])
     await pool.query(`delete from "account" where "userId" = any($1)`, [userIds])
     await pool.query(`delete from "user" where "id" = any($1)`, [userIds])
@@ -219,6 +229,90 @@ describe('liens en attente après un mot de passe imposé par l’administrateur
     }
     await new Client(auth).signIn(email('impose'), NEW_PASSWORD)
     expect((await openLink(neighbour)).get('token')).toBe(neighbour)
+  })
+})
+
+describe('entrée d’audit d’une réinitialisation', () => {
+  /** Navigateur sans session, ou avec une session ouverte sur `key`. */
+  async function browser(key: string | null, password = PASSWORD): Promise<Client> {
+    const client = new Client(auth)
+    if (key) await client.signIn(email(key), password)
+    return client
+  }
+
+  /** Présente un lien : la réponse faite à l'appelant et ce que dit la seule entrée écrite. */
+  async function reset(client: Client, token: string, newPassword = NEW_PASSWORD) {
+    const from = audit.entries.length
+    const res = await client.post('/reset-password', { token, newPassword })
+    const written = audit.entries.slice(from)
+    expect(written.map((e) => e.action)).toEqual(['user.password.reset'])
+    const { result, actor, organizationId, target, details } = written[0]!
+    return { answer: [res.status, res.json?.code ?? null], result, actor, organizationId, target, details }
+  }
+
+  /** Commun à toute entrée : acteur inconnu, journal de l'instance (organisation nulle). */
+  const unattributed = { actor: { userId: null, email: null }, organizationId: null }
+  const sessionDetail = (session: string | null) => (session ? { sessionUserId: users[session] } : {})
+
+  it('la session de l’autre compte porte bien une organisation active', async () => {
+    expect((await (await browser('tiers')).get('/get-session')).json.session.activeOrganizationId).toBe(tiersOrg)
+  })
+
+  it.each([
+    ['sans session', null],
+    ['avec la session d’un autre compte', 'tiers'],
+    ['avec une session du même compte', 'trace'],
+  ])('réussie %s : la cible est le compte changé, l’acteur est inconnu, au journal de l’instance', async (_label, session) => {
+    // Mot de passe connu avant d'ouvrir la session, quel que soit l'ordre des cas.
+    expect((await reset(await browser(null), await receiveLink('trace'), PASSWORD)).answer).toEqual([200, null])
+    const client = await browser(session)
+    expect(await reset(client, await receiveLink('trace'))).toEqual({
+      ...unattributed,
+      answer: [200, null],
+      result: 'success',
+      target: { type: 'user', id: users.trace },
+      details: sessionDetail(session),
+    })
+    await browser('trace', NEW_PASSWORD)
+  })
+
+  it.each([
+    ['sans session', null],
+    ['avec la session d’un autre compte', 'tiers'],
+  ])('refusée %s : aucun compte désigné, et la même réponse pour tout lien qui ne vaut rien', async (_label, session) => {
+    const client = await browser(session)
+    const refusal = (error: string) => ({
+      ...unattributed,
+      answer: [400, error],
+      result: 'failure',
+      target: { type: 'user', id: null },
+      details: { error, ...sessionDetail(session) },
+    })
+    const used = await receiveLink('trace')
+    expect((await reset(await browser(null), used)).answer).toEqual([200, null])
+    const expired = await receiveLink('trace')
+    await pool.query(`update "verification" set "expiresAt" = now() - interval '1 minute' where "identifier" = $1`, [`reset-password:${expired}`])
+    expect(await reset(client, randomBytes(12).toString('hex'))).toEqual(refusal('INVALID_TOKEN'))
+    expect(await reset(client, used)).toEqual(refusal('INVALID_TOKEN'))
+    expect(await reset(client, expired)).toEqual(refusal('INVALID_TOKEN'))
+    // Lien valable, mot de passe refusé : rien n'a changé pour ce compte, l'entrée ne le désigne pas.
+    expect(await reset(client, await receiveLink('trace'), TOO_SHORT)).toEqual(refusal('PASSWORD_TOO_SHORT'))
+  })
+
+  it('ni le jeton ni le lien ne sont écrits, au journal d’audit comme dans la sortie du serveur', async () => {
+    const from = audit.entries.length
+    const output = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined))
+    try {
+      const token = await receiveLink('trace')
+      const client = await browser('tiers')
+      expect((await reset(client, token)).result).toBe('success')
+      expect((await reset(client, token)).result).toBe('failure')
+      const written = inspect([audit.entries.slice(from), output.map((spy) => spy.mock.calls)], { depth: 10, maxStringLength: null, maxArrayLength: null })
+      expect(written).toContain('user.password.reset')
+      expect(written).not.toContain(token)
+    } finally {
+      for (const spy of output) spy.mockRestore()
+    }
   })
 })
 
