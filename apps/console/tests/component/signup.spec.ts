@@ -300,7 +300,8 @@ describe('écran de démarrage', () => {
     await waitFor(() => w.find('[data-test="start-no-organization"]').exists())
     expect(h.switched).toEqual(['org2'])
     // Motif inconnu (réseau coupé, par exemple) : rien ne dit que l'organisation est résiliée.
-    expect(w.text()).toContain('Réessayez')
+    expect(w.text()).toContain('Votre organisation n’a pas pu être ouverte.')
+    expect(w.get('[data-test="start-retry"] [data-test="error-retry"]').text()).toBe('Réessayer')
     expect(w.text()).not.toContain('résiliée')
   })
   it('organisation activée mais session illisible ensuite : aucune autre n’est essayée', async () => {
@@ -385,6 +386,9 @@ describe('écran de démarrage', () => {
     await waitFor(() => w.find('[data-test="start-no-organization"]').exists())
     const retry = w.find('[data-test="start-retry"] [data-test="error-retry"]')
     expect(retry.text()).toBe('Réessayer')
+    expect(retry.classes()).toContain('rmm-btn--primary')
+    expect(w.text()).toContain('Votre organisation n’a pas pu être ouverte.')
+    expect(w.get('[data-test="start-sign-in-again"]').classes()).toContain('rmm-btn--ghost')
     await retry.trigger('click')
     expect(h.reloads).toEqual([{ force: true }])
   })
@@ -396,8 +400,16 @@ describe('écran de démarrage', () => {
     const w = await mount(StartPage, { route: '/demarrage' })
     await waitFor(() => w.find('[data-test="start-no-organization"]').exists())
     expect(w.find('[data-test="start-retry"]').exists()).toBe(false)
-    expect(w.text()).toContain('contactez un administrateur de l’organisation')
-    expect(w.text()).toContain('contactez l’opérateur de l’instance')
+    expect(w.text()).toContain('Aucune de vos organisations ne peut être ouverte.')
+    expect(w.findAll('[data-test="start-unavailable-cases"] li').map((li) => li.text())).toEqual([
+      'Accès désactivé : contactez un administrateur de l’organisation.',
+      'Organisation résiliée : contactez l’opérateur de l’instance.',
+      'Invitation reçue : ouvrez le lien du courriel.',
+    ])
+    const again = w.get('[data-test="start-sign-in-again"]').classes()
+    expect(again).toContain('rmm-btn')
+    expect(again).not.toContain('rmm-btn--primary')
+    expect(again).not.toContain('rmm-btn--ghost')
   })
   it('compte sans organisation : la crée avec ses accords, jamais pré-cochés et exigés', async () => {
     h.orgId.value = null

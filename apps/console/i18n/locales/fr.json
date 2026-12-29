@@ -3909,7 +3909,13 @@
     "noOrganization": {
       "title": "Aucune organisation active",
       "text": "Votre compte n’a pas d’organisation active. Demandez une invitation à un administrateur de votre organisation, puis reconnectez-vous.",
-      "closed": "Aucune de vos organisations ne peut être ouverte. Si votre accès est désactivé, contactez un administrateur de l’organisation. Si elle est résiliée, contactez l’opérateur de l’instance. Si une autre organisation vous a invité, ouvrez le lien reçu par courriel.",
+      "closed": "Aucune de vos organisations ne peut être ouverte.",
+      "failed": "Votre organisation n’a pas pu être ouverte.",
+      "cases": {
+        "disabled": "Accès désactivé : contactez un administrateur de l’organisation.",
+        "ended": "Organisation résiliée : contactez l’opérateur de l’instance.",
+        "invited": "Invitation reçue : ouvrez le lien du courriel."
+      },
       "action": "Se reconnecter"
     },
     "crumb": "Démarrage"

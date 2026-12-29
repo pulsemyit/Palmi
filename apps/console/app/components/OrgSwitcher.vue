@@ -18,6 +18,11 @@ onMounted(async () => {
 // Le détail de l'organisation arrive après la session : son nom vient de la liste entre-temps.
 const activeName = computed(() => activeOrganization.value.data?.name ?? organizations.value.data?.find((o) => o.id === activeOrganizationId.value)?.name)
 
+/** Un refus répondu avant la fermeture du menu a déjà placé le focus sur son encadré : il y reste (#442). */
+function keepMovedFocus(event: Event) {
+  if (document.activeElement?.hasAttribute('data-keeps-focus')) event.preventDefault()
+}
+
 const items = computed(() => {
   const list = (organizations.value.data ?? []).map((o) => ({
     label: o.name,
@@ -26,7 +31,7 @@ const items = computed(() => {
       if (o.id === activeOrganizationId.value) return
       // Réussi, le changement est annoncé et la page remontée par la coque (useSessionScopeFollow).
       const refusal = await switchOrganization(o.id)
-      if (refusal) toast.add({ title: t(refusal), icon: 'i-material-symbols-error-outline-rounded' })
+      if (refusal) toast.add({ title: t(refusal), color: 'error', icon: 'i-material-symbols-error-outline-rounded' })
     },
   }))
   const groups: { label: string; icon?: string; onSelect: () => void | Promise<void> }[][] = [list]
@@ -40,7 +45,7 @@ const items = computed(() => {
 
 <template>
   <div>
-    <UDropdownMenu :items="items" :content="{ align: 'start' }" :ui="{ content: 'w-(--reka-dropdown-menu-trigger-width) min-w-56' }">
+    <UDropdownMenu :items="items" :content="{ align: 'start', onCloseAutoFocus: keepMovedFocus }" :ui="{ content: 'w-(--reka-dropdown-menu-trigger-width) min-w-56' }">
       <button
         type="button"
         class="w-full flex items-center gap-2.5 min-h-12 px-2.5 py-2 rounded-(--radius-sm) border border-(--side-active) bg-transparent text-left cursor-pointer text-(--side-text) hover:bg-(--side-active)"

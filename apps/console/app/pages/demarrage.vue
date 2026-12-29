@@ -34,6 +34,8 @@ const activationFailure = ref<string | null>(null)
 /** Refus propres à une organisation : la suivante peut s'ouvrir, et l'écran en donne la raison. */
 const UNAVAILABLE = ['errors.ORGANIZATION_CLOSED', 'errors.MEMBERSHIP_DISABLED']
 let activating = false
+const unknownFailure = computed(() => activationFailure.value === 'org.switchError')
+const unavailable = computed(() => activationFailure.value === 'start.noOrganization.closed')
 const memberships = computed(() => (organizations.value.data ?? []).map(({ id }) => ({ id })))
 const noOrganization = computed(() => !activeOrganizationId.value && !organizations.value.isPending && (memberships.value.length === 0 || activationFailure.value !== null))
 watch([activeOrganizationId, memberships], async ([active, list]) => {
@@ -136,11 +138,18 @@ onBeforeUnmount(() => {
   </div>
   <div v-else-if="noOrganization" class="rmm-card px-6 py-12 flex flex-col items-center gap-4 text-center" data-test="start-no-organization">
     <h1 class="rmm-h1">{{ $t('start.noOrganization.title') }}</h1>
-    <!-- Motif inconnu : un nouvel essai peut ouvrir l'organisation (#440). -->
-    <ErrorState v-if="activationFailure === 'org.switchError'" compact :title="$t('org.switchError')" data-test="start-retry" @retry="retry" />
+    <!-- Motif inconnu : un nouvel essai peut ouvrir l'organisation (#440, #442). -->
+    <ErrorState v-if="unknownFailure" compact primary class="pb-0!" :title="$t('start.noOrganization.failed')" data-test="start-retry" @retry="retry" />
+    <!-- Refus connus : à chacun son interlocuteur. -->
+    <template v-else-if="unavailable">
+      <p class="m-0 max-w-[520px] text-(--text-2)">{{ $t('start.noOrganization.closed') }}</p>
+      <ul class="m-0 pl-5 list-disc max-w-[520px] flex flex-col gap-1 text-left text-(--text-2)" data-test="start-unavailable-cases">
+        <li v-for="key in ['disabled', 'ended', 'invited']" :key="key">{{ $t(`start.noOrganization.cases.${key}`) }}</li>
+      </ul>
+    </template>
     <p v-else class="m-0 max-w-[520px] text-(--text-2)">{{ $t(activationFailure ?? 'start.noOrganization.text') }}</p>
     <FormError :message="creationError" />
-    <button type="button" class="rmm-btn" :class="activationFailure === 'org.switchError' ? 'rmm-btn--ghost' : 'rmm-btn--primary'" data-test="start-sign-in-again" @click="signOut">{{ $t('start.noOrganization.action') }}</button>
+    <button type="button" class="rmm-btn" :class="unknownFailure ? 'rmm-btn--ghost -mt-2' : { 'rmm-btn--primary': !unavailable }" data-test="start-sign-in-again" @click="signOut">{{ $t('start.noOrganization.action') }}</button>
   </div>
   <div v-else-if="waiting" class="flex flex-col gap-6" data-test="start">
     <div class="flex flex-col gap-1.5">

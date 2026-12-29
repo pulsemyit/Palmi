@@ -3909,7 +3909,13 @@
     "noOrganization": {
       "title": "No active organization",
       "text": "Your account has no active organization. Ask an administrator of your organization for an invitation, then sign in again.",
-      "closed": "None of your organizations can be opened. If your access is disabled, contact an administrator of the organization. If it has been closed, contact the instance operator. If another organization has invited you, open the link you received by email.",
+      "closed": "None of your organizations can be opened.",
+      "failed": "Your organization could not be opened.",
+      "cases": {
+        "disabled": "Access disabled: contact an administrator of the organization.",
+        "ended": "Organization closed: contact the instance operator.",
+        "invited": "Invitation received: open the link in the email."
+      },
       "action": "Sign in again"
     },
     "crumb": "Get started"

@@ -31,6 +31,8 @@ const h = await vi.hoisted(async () => {
     tokens: 0,
     reloads: 0,
     navigations: [] as unknown[],
+    /** Organisations résiliées en cours d'essai (une résiliation peut être annulée). */
+    terminated: [] as string[],
     none: ref(0),
   }
 })
@@ -64,6 +66,7 @@ vi.mock('~/utils/auth-client', async () => {
       organization: {
         getActiveMemberRole: async () => ({ data: { role: 'owner' }, error: null }),
         setActive: async ({ organizationId }: { organizationId: string }) => {
+          if (h.terminated.includes(organizationId)) return { data: null, error: { status: 403, code: 'ORGANIZATION_CLOSED' } }
           if (organizationId === 'résiliée') return { data: null, error: { status: 403, code: 'ORGANIZATION_CLOSED' } }
           if (organizationId === 'refusée') return { data: null, error: { status: 403 } }
           h.server = { ...h.server!, org: organizationId }
@@ -143,6 +146,7 @@ beforeEach(async () => {
   h.server = null
   h.tokenWithoutOrganization = false
   h.endsAtRefetch = false
+  h.terminated = []
   h.shell.value = { data: null, error: null, isPending: true }
   h.navigations = []
   sent = []
@@ -304,6 +308,63 @@ describe('changement demandé dans l’onglet', () => {
     await w.get(`[data-label="${ORGS.find((o) => o.id === id)!.name}"]`).trigger('click')
     await settle(10)
     expect(toasts()).toEqual([message])
+    expect(useToast().toasts.value[0]?.color).toBe('error')
+    // Seule la résiliation est retenue comme définitive (#442).
+    expect(useConsole().closedOrganizations.value).toEqual(id === 'résiliée' ? ['résiliée'] : [])
+  })
+})
+
+describe('refus d’une organisation résiliée retenu (#442)', () => {
+  it('retenu une fois, et oublié quand l’organisation s’ouvre de nouveau', async () => {
+    await openShell({ user: 'u1', org: 'A' })
+    const { switchOrganization, closedOrganizations } = useConsole()
+    h.terminated = ['B']
+    await switchOrganization('B')
+    await switchOrganization('B')
+    expect(closedOrganizations.value).toEqual(['B'])
+    h.terminated = []
+    expect(await switchOrganization('B')).toBeNull()
+    expect(closedOrganizations.value).toEqual([])
+  })
+
+  it('gardé à un changement d’organisation, pas transmis à la personne suivante de l’onglet', async () => {
+    await openShell({ user: 'u1', org: 'A' })
+    const { switchOrganization, closedOrganizations } = useConsole()
+    await switchOrganization('résiliée')
+    expect(await switchOrganization('B')).toBeNull()
+    await settle(10)
+    expect(closedOrganizations.value).toEqual(['résiliée'])
+    h.server = { user: 'u2', org: 'A' }
+    readSession()
+    await settle(10)
+    expect(closedOrganizations.value).toEqual([])
+  })
+})
+
+describe('fermeture du menu des organisations', () => {
+  it('laisse le focus là où un refus l’a placé, le rend au déclencheur sinon', async () => {
+    await openShell({ user: 'u1', org: 'A' })
+    let close: ((event: Event) => void) | undefined
+    const Menu = defineComponent({
+      props: { content: { type: Object, required: true } },
+      setup: (props) => () => {
+        close = (props.content as { onCloseAutoFocus?: (event: Event) => void }).onCloseAutoFocus
+        return vnode('div')
+      },
+    })
+    await mount(OrgSwitcher, { global: { stubs: { UDropdownMenu: Menu, DropdownMenu: Menu } } })
+    const closing = () => {
+      const event = new Event('closeAutoFocus', { cancelable: true })
+      close!(event)
+      return event.defaultPrevented
+    }
+    expect(closing()).toBe(false)
+    const box = document.body.appendChild(document.createElement('div'))
+    box.tabIndex = -1
+    box.setAttribute('data-keeps-focus', '')
+    box.focus()
+    expect(closing()).toBe(true)
+    box.remove()
   })
 })
 
