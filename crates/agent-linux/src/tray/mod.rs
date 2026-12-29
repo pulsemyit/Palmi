@@ -192,7 +192,7 @@ pub fn summary_notification(summary: &view::EndSummary) -> Vec<String> {
         body.push(format!("{name} : {value}"));
     }
     vec![
-        "--app-name=rmm-agent".to_owned(),
+        format!("--app-name={}", crate::DISPLAY_NAME),
         "--icon=dialog-information".to_owned(),
         "--".to_owned(),
         summary.title.clone(),
@@ -375,6 +375,7 @@ mod tests {
         let before = state(vec![session(ChannelKind::Desktop, "x\"; rm -rf ~", 0)]);
         let summaries = view::ended(&before, &state(vec![]), 125, Lang::Fr);
         let args = summary_notification(&summaries[0]);
+        assert_eq!(args[0], "--app-name=PALMI Agent");
         assert_eq!(args[2], "--");
         assert_eq!(args[3], "Session terminée");
         assert!(args[4].starts_with("x\"; rm -rf ~\n"));

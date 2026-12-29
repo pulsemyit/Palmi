@@ -12,7 +12,7 @@ vendor: Aidalinfo
 homepage: https://github.com/pulsemyit/Palmi
 license: AGPL-3.0-only
 description: |
-  Agent RMM : administration et prise en main à distance du parc.
+  PALMI Agent : administration et prise en main à distance du parc.
   Connexion sortante TLS 1.3 épinglée vers le serveur, inventaire, exécution de scripts,
   terminal interactif et installation de paquets. Service systemd rmm-agent.service,
   configuré par « rmm-agent install ».

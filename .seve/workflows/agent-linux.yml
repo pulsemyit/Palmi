@@ -145,7 +145,7 @@ jobs:
           version: ${{ seve.ref_name }}
           public: true
           notes: |
-            Agent RMM pour Linux : paquets .deb et .rpm (x86_64, aarch64). Ce qui change et comment mettre à jour :
+            Agent PALMI pour Linux : paquets .deb et .rpm (x86_64, aarch64). Ce qui change et comment mettre à jour :
             docs/exploitation/notes-de-version.md du dépôt. Vérifier les fichiers reçus : sha256sum -c SHA256SUMS.
           files: |
             dist/packages/*.deb
@@ -162,7 +162,7 @@ jobs:
           version: ${{ seve.ref_name }}
           public: true
           notes: |
-            Agent RMM pour Linux x86_64 : binaire nu (auto-mise à jour). Ce qui change et comment mettre à jour :
+            Agent PALMI pour Linux x86_64 : binaire nu (auto-mise à jour). Ce qui change et comment mettre à jour :
             docs/exploitation/notes-de-version.md du dépôt. Vérifier les fichiers reçus : sha256sum -c SHA256SUMS.
           files: |
             dist/bin/x86_64-unknown-linux-gnu/rmm-agent
@@ -178,7 +178,7 @@ jobs:
           version: ${{ seve.ref_name }}
           public: true
           notes: |
-            Agent RMM pour Linux aarch64 : binaire nu (auto-mise à jour). Ce qui change et comment mettre à jour :
+            Agent PALMI pour Linux aarch64 : binaire nu (auto-mise à jour). Ce qui change et comment mettre à jour :
             docs/exploitation/notes-de-version.md du dépôt. Vérifier les fichiers reçus : sha256sum -c SHA256SUMS.
           files: |
             dist/bin/aarch64-unknown-linux-gnu/rmm-agent

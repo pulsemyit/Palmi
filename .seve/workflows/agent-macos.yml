@@ -141,7 +141,7 @@ jobs:
           version: ${{ seve.ref_name }}
           public: true
           notes: |
-            Agent RMM pour macOS : binaire universel signé par le certificat interne de l'éditeur, sans Developer ID ni notarisation Apple, et son archive d'installation. Ce qui change et comment mettre à jour :
+            Agent PALMI pour macOS : binaire universel signé par le certificat interne de l'éditeur, sans Developer ID ni notarisation Apple, et son archive d'installation. Ce qui change et comment mettre à jour :
             docs/exploitation/notes-de-version.md du dépôt. Vérifier les fichiers reçus : sha256sum -c SHA256SUMS.
           files: |
             dist/archives/*.tar.gz

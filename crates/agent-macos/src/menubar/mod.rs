@@ -56,8 +56,8 @@ impl Icon {
     /// Titre affiché si le symbole manque.
     pub fn fallback_title(self) -> &'static str {
         match self {
-            Self::Idle => "RMM",
-            Self::Active => "● RMM",
+            Self::Idle => "PALMI",
+            Self::Active => "● PALMI",
         }
     }
 }
@@ -322,6 +322,7 @@ mod tests {
     #[test]
     fn les_symboles_et_les_titres_de_repli_different() {
         assert_ne!(Icon::Idle.symbol(), Icon::Active.symbol());
-        assert_ne!(Icon::Idle.fallback_title(), Icon::Active.fallback_title());
+        assert_eq!(Icon::Idle.fallback_title(), "PALMI");
+        assert_eq!(Icon::Active.fallback_title(), "● PALMI");
     }
 }

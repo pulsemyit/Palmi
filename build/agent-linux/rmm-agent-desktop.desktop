@@ -4,8 +4,8 @@
 # (NoDisplay). Plasma 6.8 et suivants ne le lisent plus. ADR 0025.
 [Desktop Entry]
 Type=Application
-Name=RMM agent remote desktop helper
-Name[fr]=Assistant de prise en main de l'agent RMM
+Name=PALMI Agent remote desktop helper
+Name[fr]=Assistant de prise en main de PALMI Agent
 Exec=/usr/bin/rmm-agent desktop-helper
 NoDisplay=true
 Terminal=false

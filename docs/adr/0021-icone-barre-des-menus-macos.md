@@ -77,7 +77,7 @@ rien demander.
 
 - Application **accessoire** (`setActivationPolicy:` 1) : ni Dock ni menu d'application.
 - `NSStatusItem` à largeur variable ; image **SF Symbols** en mode modèle (`desktopcomputer` au
-  repos, `person.wave.2.fill` quand une session est ouverte), titre de repli (`RMM`, `● RMM`) si le
+  repos, `person.wave.2.fill` quand une session est ouverte), titre de repli (`PALMI`, `● PALMI`) si le
   symbole manque ; bulle d'aide qui résume l'état.
 - Menu reconstruit à chaque changement : « Assistance à distance », puis, sans session, le
   texte de la révision du 24/12/2026 ou, pour chaque session, « Terminal (ligne de commande) —

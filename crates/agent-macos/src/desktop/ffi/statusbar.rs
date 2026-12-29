@@ -542,7 +542,8 @@ impl Installed {
                 .as_ref()
                 .map(|(text, tint)| (text.as_str(), *tint));
             if image.is_null() && badge.is_none() {
-                kit.set_badge(button, Some(("RMM", crate::menubar::popover::Tint::Gray)))?;
+                let title = crate::menubar::Icon::Idle.fallback_title();
+                kit.set_badge(button, Some((title, crate::menubar::popover::Tint::Gray)))?;
             } else {
                 kit.set_badge(button, badge)?;
             }

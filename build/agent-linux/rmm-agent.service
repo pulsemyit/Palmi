@@ -1,11 +1,11 @@
-# Unité systemd de l'agent RMM (paquets .deb et .rpm). Doc : docs/exploitation/agent-linux.md, § 6.
+# Unité systemd de l'agent PALMI (paquets .deb et .rpm). Doc : docs/exploitation/agent-linux.md, § 6.
 #
 # L'agent EST l'outil d'administration du poste : il installe des paquets (apt-get, dnf), lance les
 # scripts des opérateurs et ouvre des terminaux root. Tout durcissement systemd s'applique aussi à
 # ces processus enfants : les options qui restreignent le système de fichiers, les privilèges ou les
 # appels système empêcheraient l'administration. Chaque choix est justifié dans la documentation.
 [Unit]
-Description=Agent RMM (administration et prise en main à distance)
+Description=PALMI Agent (administration et prise en main à distance)
 Documentation=https://github.com/pulsemyit/Palmi/blob/main/docs/exploitation/agent-linux.md
 Wants=network-online.target
 After=network-online.target

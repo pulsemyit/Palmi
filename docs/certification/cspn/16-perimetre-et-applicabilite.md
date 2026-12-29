@@ -295,7 +295,8 @@ l'humain du 25 décembre 2026 (`c_umrcl4`).
 2026 : l'agent Windows s'annonce « PALMI » et « PALMI Agent » (`crates/agent-windows-host/src/versioninfo.rs`,
 `crates/agent-windows/src/service/mod.rs`), l'application Android « PALMI Agent » (`android/res/values/strings.xml`).
 Les agents publiés gardent les anciens noms jusqu'à la prochaine version, et le résultat reste à constater sur un poste
-installé. Hors périmètre, les agents Linux et macOS s'annoncent encore « RMM ».
+installé. Hors périmètre, les agents Linux et macOS suivent, **dans le code**, le 29 décembre 2026 (réponse de l'humain,
+carte `c_woyymf`).
 
 Restent à fournir par l'éditeur, sans valeur proposée ici : personne morale
 conceptrice, titulaire du certificat, signataire et pouvoir, responsable produit, responsable sécurité,

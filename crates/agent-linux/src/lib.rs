@@ -34,6 +34,9 @@ pub mod package;
 pub mod session;
 pub mod tray;
 
+/// Nom affiché à l'utilisateur et à l'administrateur (notifications, unité systemd, paquets) ; les
+/// identifiants (paquet, unité, binaire, chemins) restent `rmm-agent`.
+pub const DISPLAY_NAME: &str = "PALMI Agent";
 /// Répertoire de la configuration (0700, root).
 pub const CONFIG_DIR: &str = "/etc/rmm-agent";
 /// Configuration écrite par `rmm-agent install` (0600, root). Même valeur que
@@ -49,3 +52,38 @@ pub const PACKAGE_CACHE_DIR: &str = "/var/cache/rmm-agent/packages";
 pub const UNIT_NAME: &str = "rmm-agent.service";
 /// Binaire livré par les paquets.
 pub const BINARY_PATH: &str = "/usr/bin/rmm-agent";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Fichier livré par les paquets (`build/agent-linux/`).
+    fn packaged(name: &str) -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../build/agent-linux")
+            .join(name);
+        std::fs::read_to_string(&path).expect("fichier d'empaquetage lisible")
+    }
+
+    #[test]
+    fn les_paquets_affichent_palmi_et_gardent_leurs_identifiants() {
+        let unit = packaged("rmm-agent.service");
+        assert!(unit.contains(&format!("\nDescription={DISPLAY_NAME} (")));
+        assert!(unit.contains(&format!("\nExecStart={BINARY_PATH} run")));
+
+        let desktop = packaged("rmm-agent-desktop.desktop");
+        assert!(desktop.contains(&format!("\nName={DISPLAY_NAME} ")));
+        assert!(desktop.contains(&format!(
+            "\nName[fr]=Assistant de prise en main de {DISPLAY_NAME}\n"
+        )));
+        assert!(desktop.contains(&format!("\nExec={BINARY_PATH} desktop-helper\n")));
+
+        let package = packaged("nfpm.yaml");
+        assert!(package.contains(&format!("\n  {DISPLAY_NAME} : ")));
+        assert!(package.contains("\nname: rmm-agent\n"));
+
+        for text in [unit, desktop, package] {
+            assert!(!text.contains("RMM"), "{text}");
+        }
+    }
+}
