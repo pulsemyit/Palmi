@@ -4,6 +4,7 @@
 import { authClient, isOAuthSignatureError, oauthRedirectUrl, oauthRequestExpired } from '~/utils/auth-client'
 import { authErrorKey, authExceptionKey } from '~/utils/auth-errors'
 import { codeProblem, focusFirstInvalid } from '~/utils/auth-validation'
+import { afterSignInPath } from '~/utils/return-path'
 
 definePageMeta({ layout: 'auth' })
 
@@ -57,8 +58,7 @@ async function submit() {
       await navigateTo(next, { external: true })
       return
     }
-    const r = route.query.redirect
-    await navigateTo(typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') ? r : '/')
+    await navigateTo(await afterSignInPath(route.query.redirect))
   } catch (e) {
     error.value = t(authExceptionKey(e))
   } finally {
