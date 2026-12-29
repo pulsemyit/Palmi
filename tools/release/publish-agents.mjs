@@ -37,6 +37,8 @@
 // certificat interne, ADR 0017 ; Linux non signé). Windows : tant que la signature Azure est active
 // (build/agent-windows/signature-azure.conf présent dans le dépôt, ADR 0032), un `rmm-agent.exe` ne se
 // publie que signé et vérifié par Azure Artifact Signing (manifeste `signed: true`, `signing: "azure"`).
+// macOS : un binaire universel ne se publie que signé par le certificat interne versionné (ADR 0017, issue #75) :
+// le manifeste doit l'annoncer, puis la signature est vérifiée dans le binaire lui-même (macos-signature.mjs).
 // Une version retirée (tools/release/versions-retirees.json, issue #75) est refusée avant tout envoi.
 // Signature des mises à jour (ADR 0044) : un binaire Windows, Linux ou macOS sans signature détachée valable
 // (`update_signatures` du manifeste) pour les clés de crates/agent/update-keys.txt est refusé avant tout envoi.
@@ -52,6 +54,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { PublishError } from './errors.mjs'
+import { checkMacosBinary, loadMacosCertificate } from './macos-signature.mjs'
 import { loadPublicConfig, stagePublicRelease } from './public-releases.mjs'
 import { checkUpdateSignatures, loadUpdateKeys } from './sign-update.mjs'
 import { assertNotRetired, loadRetired } from './versions-retirees.mjs'
@@ -79,6 +82,13 @@ function checkWindowsSigned (dir, manifest) {
   }
 }
 
+/** Refuse un artefact macOS dont le manifeste n'annonce pas la signature par le certificat interne. */
+function checkMacosSigned (dir, manifest, certSha1) {
+  if (manifest.signed !== true || manifest.signing !== 'internal' || String(manifest.signing_certificate_sha1).toLowerCase() !== certSha1) {
+    throw new PublishError(`${dir} : agent macOS non signé par le certificat interne (signed: ${manifest.signed}, signing: ${manifest.signing}, certificat: ${manifest.signing_certificate_sha1 || 'aucun'}) : prendre l'artefact d'un run qui a reçu les secrets RMM_MACOS_SIGNING_* (ADR 0017)`)
+  }
+}
+
 /** Refuse un artefact Android qui n'est pas signé par la clé de production. */
 function checkAndroidPublishable (dir, manifest) {
   if (manifest.product !== 'rmm-agent-android') throw new PublishError(`${dir} : manifeste qui n'est pas celui de l'agent Android (${manifest.product})`)
@@ -99,11 +109,12 @@ function checkSigning (dir, manifest, published) {
 /**
  * Plan de publication à partir des manifestes `{ windows?, linux?, macos?, android? }` (chacun `{ dir, manifest }`).
  * `windowsSigningRequired` : la signature Windows est active (ADR 0032), un exe non signé est refusé.
+ * `macosCertSha1` : empreinte du certificat interne (ADR 0017) ; fournie, le manifeste macOS doit l'annoncer.
  * `retired` : versions retirées (versions-retirees.mjs), refusées.
  * `updateKeys` : clés publiques de mise à jour (ADR 0044) ; fournies, elles sont exigées de chaque binaire.
  * Rend `{ version, items: [{ os_family, arch, kind, file_name, path, sha256, size, update_signature }] }`.
  */
-export function plan (sources, { windowsSigningRequired = false, retired = [], updateKeys } = {}) {
+export function plan (sources, { windowsSigningRequired = false, macosCertSha1, retired = [], updateKeys } = {}) {
   const items = []
   const versions = new Set()
   const add = (dir, entry, os_family, arch, kind) => {
@@ -117,6 +128,7 @@ export function plan (sources, { windowsSigningRequired = false, retired = [], u
     if (!manifest?.version || !Array.isArray(manifest.files)) throw new PublishError(`${dir} : manifeste sans version ni fichiers`)
     if (os === 'android') checkAndroidPublishable(dir, manifest)
     if (os === 'windows' && windowsSigningRequired) checkWindowsSigned(dir, manifest)
+    if (os === 'macos' && macosCertSha1) checkMacosSigned(dir, manifest, macosCertSha1)
     versions.add(manifest.version)
     const published = []
     for (const entry of manifest.files) {
@@ -169,12 +181,18 @@ const key = (r) => `${r.version}|${r.os_family}|${r.arch}|${r.kind ?? 'binary'}`
 
 const OLD_SERVER = 'ce serveur ne transmet pas la signature des mises à jour (ADR 0044) : le mettre à jour avant de publier les agents'
 
-/** Publie le plan ; `log` reçoit une ligne par fichier. Rend `{ published, skipped }`. */
-export async function publish ({ api, token, plan: { version, items }, dryRun = false, fetch: doFetch = fetch, log = console.log }) {
+/**
+ * Publie le plan ; `log` reçoit une ligne par fichier. Rend `{ published, skipped }`.
+ * La signature de chaque binaire macOS est vérifiée avant tout envoi, à blanc compris, contre
+ * `macosCertificate` (certificat interne versionné par défaut ; les tests passent un certificat jetable).
+ */
+export async function publish ({ api, token, plan: { version, items }, dryRun = false, macosCertificate, fetch: doFetch = fetch, log = console.log }) {
   for (const item of items) {
     const actual = await sha256File(item.path)
     if (actual !== item.sha256) throw new PublishError(`${item.path} : SHA-256 ${actual}, le manifeste annonce ${item.sha256}`)
   }
+  // Un même binaire universel sert les deux architectures : vérifié une fois.
+  for (const path of new Set(items.filter((item) => item.os_family === 'macos').map((item) => item.path))) checkMacosBinary(path, macosCertificate)
   const base = api.replace(/\/+$/, '')
   if (dryRun) {
     for (const item of items) log(`à publier : ${version} ${item.os_family}/${item.arch}/${item.kind} ${item.file_name} ${item.sha256}`)
@@ -261,7 +279,8 @@ async function main () {
     const retired = loadRetired()
     if (options.fromPublic) scratch = await mkdtemp(join(tmpdir(), 'rmm-public-release-'))
     const sources = await collectSources(options, scratch)
-    const result = await publish({ api: options.api, token: process.env.RMM_JWT, plan: plan(sources, { windowsSigningRequired: existsSync(WINDOWS_SIGNING_CONF), retired, updateKeys: loadUpdateKeys() }), dryRun: options.dryRun })
+    const macosCertificate = loadMacosCertificate()
+    const result = await publish({ api: options.api, token: process.env.RMM_JWT, macosCertificate, plan: plan(sources, { windowsSigningRequired: existsSync(WINDOWS_SIGNING_CONF), macosCertSha1: macosCertificate.sha1, retired, updateKeys: loadUpdateKeys() }), dryRun: options.dryRun })
     if (!options.dryRun) console.log(`${result.published} publié(s), ${result.skipped} déjà présent(s)`)
   } catch (error) {
     console.error(error instanceof PublishError ? error.message : error)

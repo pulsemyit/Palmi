@@ -53,6 +53,13 @@ publié), comme zig.
    construction et arrête le run avant tout artefact et toute release Sève si le binaire universel et son archive
    ne sont pas signés par le certificat versionné. À la demande, une construction sans les secrets reste verte et
    non signée ; la nuit ne change pas.
+   *Révision du 2026-12-29 (issue #75)* : **un agent macOS non signé ne se publie pas**, même construit à la
+   demande. Réponse de l'humain (carte `c_s8b0ka`) : « Le refuser, comme pour Windows ». Avant tout envoi,
+   `tools/release/publish-agents.mjs` exige un manifeste `signed: true`, `signing: "internal"`, au certificat
+   versionné, puis vérifie la signature **dans le binaire** (`tools/release/macos-signature.mjs`) : chaque tranche
+   signée par la clé de `signing-cert.crt`, code couvert et intact, identifiant, *hardened runtime*, exigence
+   désignée. Une signature illisible est un refus. Il n'y a pas d'option pour passer outre ; construire sans
+   signature pour un essai reste possible.
 3. **La signature** : `agent-macos.yml` passe le `.p12` et son mot de passe à `seve/docker-build`
    (montages BuildKit `RUN --mount=type=secret`, absents de l'image et de son historique) et
    l'empreinte comme argument de construction `SIGNING_CERT_SHA1` : BuildKit **ignore le contenu des
@@ -70,8 +77,8 @@ publié), comme zig.
    binaire porte les autorisations TCC, il ne doit pas charger de code étranger.
 4. **Le manifeste** garde `signed` (signature posée ou non) et `notarized` (toujours `false`), et
    gagne `signing` (`"internal"`, `"custom"` pour une `SIGN_COMMAND` explicite, `"none"`) et
-   `signing_certificate_sha1`. Pour publier un agent macOS signé, prendre l'artefact d'un dispatch
-   sur `main` et vérifier `"signing": "internal"` (`release.md`, étape 7).
+   `signing_certificate_sha1`. Pour publier un agent macOS signé, prendre l'artefact du run du tag ou d'un
+   dispatch sur `main` (`release.md`, étape 7) ; `publish-agents.mjs` refuse les autres (point 2).
 5. **Garde-fous inchangés** : `finalize.sh` refuse toujours un binaire qui lie un framework, une
    `SIGN_COMMAND` qui ne modifie pas le binaire, une notarisation sans signature.
 
@@ -87,6 +94,9 @@ publié), comme zig.
 - **Garde du tag (2026-12-27)** : `build/agent-macos/tests/ci.sh` la joue sur les manifestes du vrai `finalize.sh`
   (signé, non signé, autre outil, autre certificat, signature partielle) et `tools/origine-livraison.test.mjs`
   vérifie sa place dans le workflow. Elle ne tournera pour de bon qu'au prochain tag.
+- **Garde de la publication (2026-12-29)** : `tools/release/macos-signature.test.mjs` et `publish-agents.test.mjs`
+  la jouent sur des binaires d'essai signés par des certificats jetables (signé, non signé, ad hoc, autre
+  certificat, altéré, illisible).
 
 ## Conséquences
 

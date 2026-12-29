@@ -101,7 +101,7 @@ jobs:
         run: cat dist/manifest.json
       # Au tag, la signature par le certificat interne est exigée (choix de l'éditeur du 25 décembre 2026,
       # ADR 0017) : jamais d'artefact ni de release Sève d'un agent macOS non signé. À la demande, un binaire
-      # non signé reste vert ; la nuit passe par le job `nightly`, qui ne publie rien.
+      # non signé reste vert, mais publish-agents.mjs refuse de le publier ; la nuit passe par le job `nightly`, qui ne publie rien.
       - name: Garde de signature (tag)
         if: ${{ startsWith(seve.ref, 'refs/tags/') }}
         cache: false

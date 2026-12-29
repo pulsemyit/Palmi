@@ -5,11 +5,20 @@
 //   node --test tools/release/publish-agents.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { PublishError, WINDOWS_SIGNING_CONF, plan, publish } from './publish-agents.mjs'
+import { fileURLToPath } from 'node:url'
+import { disposableCertificate, universalBinary } from './essai-macho.mjs'
+import { loadMacosCertificate } from './macos-signature.mjs'
+import { PublishError, WINDOWS_SIGNING_CONF, plan, publish as publishPlan } from './publish-agents.mjs'
+
+// Binaire universel signé par un certificat jetable, que `publish` prend pour le certificat interne.
+const signer = disposableCertificate()
+const UNIVERSAL = universalBinary({ signer })
+const publish = (options) => publishPlan({ macosCertificate: signer.certificate, ...options })
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
 
@@ -41,7 +50,7 @@ function fixture (t, version = '0.2.0') {
     ]),
     macos: artifact(root, 'm', version, [
       { name: 'rmm-agent', path: 'bin/aarch64-apple-darwin/rmm-agent', kind: 'binary', arch: 'arm64', content: 'thin' },
-      { name: 'rmm-agent', path: 'bin/universal-apple-darwin/rmm-agent', kind: 'binary', arch: 'universal', content: 'universal' },
+      { name: 'rmm-agent', path: 'bin/universal-apple-darwin/rmm-agent', kind: 'binary', arch: 'universal', content: UNIVERSAL },
       { name: `rmm-agent-macos-${version}.tar.gz`, path: `archives/rmm-agent-macos-${version}.tar.gz`, kind: 'archive', arch: 'universal', content: 'tgz' },
     ]),
   }
@@ -59,7 +68,7 @@ test('plan : binaires Windows, binaire et paquets Linux, binaire universel macOS
     'macos/x86_64/binary/rmm-agent',
     'macos/aarch64/binary/rmm-agent',
   ])
-  assert.equal(items[5].sha256, sha('universal'))
+  assert.equal(items[5].sha256, sha(UNIVERSAL))
 })
 
 test('plan : signature cohérente par système, systèmes différents admis (macOS signé, Windows non)', (t) => {
@@ -93,6 +102,64 @@ test('plan : signature Windows active (ADR 0032), exe non signé refusé avant t
   // Signature active mais un seul exe signé : signature partielle refusée.
   sources.windows.manifest.files[1].signed = false
   assert.throws(() => plan(sources, { windowsSigningRequired: true }), /signature partielle/)
+})
+
+test('plan : agent macOS que son manifeste ne dit pas signé par le certificat interne refusé (issue #75)', (t) => {
+  const macosCertSha1 = signer.certificate.sha1
+  const { macos } = fixture(t)
+  const items = () => plan({ macos }, { macosCertSha1 }).items
+  assert.throws(items, /agent macOS non signé par le certificat interne \(signed: false, signing: undefined, certificat: aucun\)/)
+  Object.assign(macos.manifest, { signed: true, signing: 'custom', signing_certificate_sha1: macosCertSha1.toUpperCase() })
+  for (const entry of macos.manifest.files) entry.signed = entry.arch === 'universal'
+  assert.throws(items, /signing: custom/)
+  macos.manifest.signing = 'internal'
+  assert.deepEqual(items().map((i) => `${i.os_family}/${i.arch}`), ['macos/x86_64', 'macos/aarch64'])
+  macos.manifest.signing_certificate_sha1 = '0'.repeat(40)
+  assert.throws(items, /certificat: 0{40}/)
+  // Un manifeste signé dont le binaire universel ne l'est pas : signature partielle.
+  macos.manifest.signing_certificate_sha1 = macosCertSha1
+  macos.manifest.files[1].signed = false
+  assert.throws(items, /signature partielle/)
+})
+
+test('publication : la signature macOS se prouve dans le binaire, quoi que dise le manifeste (issue #75)', async (t) => {
+  const { macos } = fixture(t)
+  const run = async (content, options = {}) => {
+    const entry = macos.manifest.files[1]
+    writeFileSync(join(macos.dir, entry.path), content)
+    Object.assign(entry, { sha256: sha(content), size: content.length, signed: true })
+    Object.assign(macos.manifest, { signed: true, signing: 'internal', signing_certificate_sha1: signer.certificate.sha1 })
+    const { calls, doFetch } = fakeApi()
+    const p = plan({ macos }, { macosCertSha1: signer.certificate.sha1 })
+    return { calls, result: publish({ api: 'https://c.test/api/v1', token: 'jeton', plan: p, fetch: doFetch, log: () => {}, ...options }) }
+  }
+  const accepted = await run(UNIVERSAL)
+  assert.deepEqual(await accepted.result, { published: 2, skipped: 0 })
+  for (const [content, reason, options] of [
+    [universalBinary({}), /agent macOS refusé.*signature ad hoc/],
+    [universalBinary({ signature: false }), /agent macOS refusé.*non signée/],
+    [Buffer.from('illisible'), /agent macOS refusé.*pas un binaire universel/],
+    [universalBinary({}), /signature ad hoc/, { dryRun: true }],
+    // Sans certificat fourni : celui du dépôt, jamais aucun contrôle.
+    [UNIVERSAL, /autre certificat/, { macosCertificate: undefined }],
+  ]) {
+    const { calls, result } = await run(content, options)
+    await assert.rejects(result, reason)
+    assert.equal(calls.length, 0)
+  }
+})
+
+test('ligne de commande : un agent macOS construit sans signature est refusé', (t) => {
+  const { macos } = fixture(t)
+  const run = () => spawnSync(process.execPath, [fileURLToPath(new URL('./publish-agents.mjs', import.meta.url)), '--api', 'https://c.test/api/v1', '--macos', macos.dir, '--dry-run'], { encoding: 'utf8' })
+  const unsigned = run()
+  assert.equal(unsigned.status, 1)
+  assert.match(unsigned.stderr, /agent macOS non signé par le certificat interne/)
+  // Témoin : annoncé signé par le certificat du dépôt, le refus suivant est un autre (signature de mise à jour).
+  Object.assign(macos.manifest, { signed: true, signing: 'internal', signing_certificate_sha1: loadMacosCertificate().sha1 })
+  macos.manifest.files[1].signed = true
+  writeFileSync(join(macos.dir, 'manifest.json'), JSON.stringify(macos.manifest))
+  assert.match(run().stderr, /signature de mise à jour absente/)
 })
 
 test('plan : signature Windows inactive, exe non signé accepté', (t) => {

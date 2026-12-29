@@ -9,6 +9,7 @@ import { createHash, sign } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { disposableCertificate, universalBinary } from './essai-macho.mjs'
 import { PublishError, parseArgs, plan } from './publish-agents.mjs'
 import { loadPublicConfig, selectEntries, stagePublicRelease } from './public-releases.mjs'
 import { keygen, loadPrivateKey, updateMessage, updateTargets } from './sign-update.mjs'
@@ -16,6 +17,9 @@ import { keygen, loadPrivateKey, updateMessage, updateTargets } from './sign-upd
 const sha = (text) => createHash('sha256').update(text).digest('hex')
 const BASE = 'https://releases.test/public/r'
 const ID = (n) => String(n).repeat(32)
+// Certificat jetable, posé comme certificat interne dans le dépôt réduit de `checkout`.
+const signer = disposableCertificate()
+const UNIVERSAL = universalBinary({ signer })
 
 const CONFIG = {
   baseUrl: BASE,
@@ -39,9 +43,9 @@ function world (version = '0.16.0') {
     { name: 'rmm-agent-0-1.aarch64.rpm', path: 'packages/rmm-agent-0-1.aarch64.rpm', kind: 'rpm', arch: 'aarch64', sha256: sha('rpm'), signed: false },
     { name: 'rmm-agent', path: 'bin/x86_64-unknown-linux-gnu/rmm-agent', kind: 'binary', arch: 'x86_64', sha256: sha('lin-bin'), signed: false },
   ] }
-  const macos = { product: 'rmm-agent-macos', version, signed: true, signing: 'internal', files: [
+  const macos = { product: 'rmm-agent-macos', version, signed: true, signing: 'internal', signing_certificate_sha1: signer.certificate.sha1, files: [
     { name: 'rmm-agent', path: 'bin/aarch64-apple-darwin/rmm-agent', kind: 'binary', arch: 'aarch64', sha256: sha('thin'), signed: false },
-    { name: 'rmm-agent', path: 'bin/universal-apple-darwin/rmm-agent', kind: 'binary', arch: 'universal', sha256: sha('uni'), signed: true },
+    { name: 'rmm-agent', path: 'bin/universal-apple-darwin/rmm-agent', kind: 'binary', arch: 'universal', sha256: sha(UNIVERSAL), signed: true },
   ] }
   const android = { product: 'rmm-agent-android', version, signing: 'release', publishable: true, files: [
     { name: `rmm-agent-${version}.apk`, path: `apk/rmm-agent-${version}.apk`, kind: 'apk', arch: 'universal', sha256: sha('apk'), signing: 'release' },
@@ -51,7 +55,7 @@ function world (version = '0.16.0') {
     [ID(1)]: { manifest: win, files: { 'rmm-agent.exe': 'w-x64' } },
     [ID(2)]: { manifest: win, files: { 'rmm-agent.exe': 'w-arm' } },
     [ID(3)]: { manifest: linux, files: { 'rmm-agent_0-1_amd64.deb': 'deb', 'rmm-agent-0-1.aarch64.rpm': 'rpm' } },
-    [ID(4)]: { manifest: macos, files: { 'rmm-agent': 'uni' } },
+    [ID(4)]: { manifest: macos, files: { 'rmm-agent': UNIVERSAL } },
     [ID(5)]: { manifest: android, files: { [`rmm-agent-${version}.apk`]: 'apk' } },
   }
   for (const r of Object.values(releases)) r.files['manifest.json'] = JSON.stringify(r.manifest)
@@ -219,7 +223,7 @@ test('options : --from-public, jeton jamais en argument, combinaisons refusées'
 
 /** Signe les binaires de mise à jour de `w` (ADR 0044) avec une clé jetable. */
 function signWorld (w, privateKey) {
-  const contents = new Map(['w-x64', 'w-arm', 'lin-bin', 'uni'].map((text) => [sha(text), text]))
+  const contents = new Map(['w-x64', 'w-arm', 'lin-bin', w.releases[ID(4)].files['rmm-agent']].map((content) => [sha(content), content]))
   for (const [index, channel] of CONFIG.channels.entries()) {
     if (channel.os === 'android') continue
     const release = w.releases[ID(index + 1)]
@@ -242,11 +246,14 @@ function signWorld (w, privateKey) {
  */
 function checkout (t, keys) {
   const root = realpathSync(scratch(t))
-  const files = ['publish-agents.mjs', 'public-releases.mjs', 'public-releases.json', 'sign-update.mjs', 'versions-retirees.mjs', 'versions-retirees.json', 'errors.mjs'].map((f) => `tools/release/${f}`)
+  const files = ['publish-agents.mjs', 'public-releases.mjs', 'public-releases.json', 'sign-update.mjs', 'versions-retirees.mjs', 'versions-retirees.json', 'errors.mjs', 'macos-signature.mjs'].map((f) => `tools/release/${f}`)
   for (const file of [...files, 'build/agent-windows/signature-azure.conf']) {
     mkdirSync(dirname(join(root, file)), { recursive: true })
     copyFileSync(new URL(`../../${file}`, import.meta.url), join(root, file))
   }
+  mkdirSync(join(root, 'build/agent-macos'), { recursive: true })
+  writeFileSync(join(root, 'build/agent-macos/signing-cert.crt'), signer.cert)
+  writeFileSync(join(root, 'build/agent-macos/signing-cert.sha1'), `${signer.certificate.sha1.toUpperCase()}\n`)
   mkdirSync(join(root, 'crates/agent'), { recursive: true })
   writeFileSync(join(root, 'crates/agent/update-keys.txt'), keys)
   return join(root, 'tools/release/publish-agents.mjs')
@@ -292,6 +299,16 @@ test('CLI de bout en bout : --from-public --dry-run contre un serveur de release
   assert.equal(code, 0, out)
   assert.match(out, /à publier : 0\.16\.0 windows\/x86_64\/binary rmm-agent\.exe /)
   assert.match(out, /à publier : 0\.16\.0 android\/aarch64\/binary rmm-agent-0\.16\.0\.apk /)
+  assert.match(out, /à publier : 0\.16\.0 macos\/aarch64\/binary rmm-agent /)
+  // Agent macOS non signé que tout le reste déclare signé (manifeste, empreintes, mise à jour) : refusé (issue #75).
+  const setMacos = (binary) => {
+    w.releases[ID(4)].files['rmm-agent'] = binary
+    w.releases[ID(4)].manifest.files[1].sha256 = sha(binary)
+    signWorld(w, loadPrivateKey({ keyFile }))
+  }
+  setMacos(universalBinary({}))
+  await refused(script, /agent macOS refusé.*signature ad hoc/)
+  setMacos(UNIVERSAL)
   // Mêmes artefacts signés, fichier de clés vide : refusés.
   await refused(checkout(t, '# aucune clé\n'), /update-keys\.txt est vide/)
   // Mêmes artefacts signés, version retirée (issue #75) : une signature valable ne lève pas le retrait.
