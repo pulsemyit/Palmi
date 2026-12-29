@@ -3,7 +3,7 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-CM-001 |
-| Révision / date | 0.4 — 27 décembre 2026 : choix de l'éditeur du 25 décembre inscrits (§ 11), preuves à demander (§ 9.1) ; 0.3 — 25 décembre 2026 (DOS-10 / #75) |
+| Révision / date | 0.5 — 29 décembre 2026 : réponse du 27 décembre sur les failles `HIGH` déjà corrigées en amont (§ 2.4, § 11) ; 0.4 — 27 décembre 2026 : choix de l'éditeur du 25 décembre inscrits (§ 11), preuves à demander (§ 9.1) ; 0.3 — 25 décembre 2026 (DOS-10 / #75) |
 | État | Chaîne relevée sur une version publiée ; outil de paquet disponible ; cinq choix faits (§ 11) ; aucune preuve de l'exploitant de Sève obtenue (§ 9) ; aucun candidat gelé |
 | Révision examinée | `1b9b3d73` (après la 0.17.24) et les changements de #75 ; artefacts lus : 0.17.20, `ff711e80` |
 | Pilote proposé | Responsable livraison, validation sécurité |
@@ -116,9 +116,10 @@ refait hors de la CI (`paquet-livraison.mjs signatures`), sur un poste qui poss�
   ([`release.md` § 2](../../exploitation/release.md)).
 - Une analyse est reprise sans être rejouée si l'image et la base de vulnérabilités sont inchangées ; elle est refaite
   dès que la base change (lu, documentation de Sève).
-- **Une `HIGH` ne bloque pas la publication** : choix de l'éditeur (§ 11, choix 4). En contrepartie, un délai écrit et un
-  registre d'exceptions, définis et tenus par [#80](https://github.com/pulsemyit/Palmi/issues/80)
-  ([document 11](11-vulnerabilites-et-maintenance.md)). Rien n'en est fixé ici.
+- **Une `HIGH` ne bloque pas la publication, même si elle est déjà corrigée en amont** : choix de l'éditeur des 25 et
+  27 décembre 2026 (§ 11, choix 4). Elle est signalée avec un délai de correction, 15 jours calendaires, et suivie dans un
+  registre d'exceptions. Règle et suivi : [document 11](11-vulnerabilites-et-maintenance.md), § 6
+  ([#80](https://github.com/pulsemyit/Palmi/issues/80)).
 - Les dépendances Rust et npm ont, elles, un audit bloquant à chaque vérification et une veille chaque nuit sans nouveau
   commit (`audit-quotidien.yml`, #41).
 
@@ -290,7 +291,7 @@ d'une adresse. Procédure d'exploitation : [`release.md` § 6](../../exploitatio
 ## 11. Choix de l'éditeur
 
 **Les cinq choix ont été faits par l'humain le 25 décembre 2026**, en réponse à cinq cartes de Sève Desktop. Les réponses sont
-citées telles quelles ; la raison d'un choix n'y figure pas. Options écartées et décision :
+citées telles quelles ; la raison d'un choix n'y figure pas. Le choix 4 a été précisé le 27 décembre 2026 par une sixième carte. Options écartées et décision :
 [ADR 0047](../../adr/0047-origine-et-remise-d-une-livraison.md) pour les choix 1 à 4,
 [ADR 0017](../../adr/0017-signature-agent-macos.md) pour le choix 5. L'accord du laboratoire sur les choix 1 et 2 reste à obtenir.
 
@@ -299,7 +300,7 @@ citées telles quelles ; la raison d'un choix n'y figure pas. Options écartées
 | 1. Objet évalué pour les images (option A) | Carte `c_43w8fe`, « Quelle image du serveur faire évaluer : celle du registre, l'archive de la release, ou les deux ? » : **« Celle du registre »** | Sont évaluées rmm-server, rmm-console et rmm-caddy (linux/amd64) du registre public, désignées par leur empreinte. Le paquet les contient déjà et les exige d'un candidat. Les archives des releases Sève, d'une autre empreinte, et les images arm64 sont hors de l'objet évalué. `main.yml` et `images.yml` ne changent pas | Droits et immuabilité du registre à prouver (§ 9.2). L'image PostgreSQL, tierce, garde sa propre question ([06](06-installation-securisee.md) § 10) |
 | 2. Preuve d'origine (option A) | Carte `c_rdv0s5`, « Comment prouver que le paquet de livraison vient bien de vous ? » : **« Empreinte transmise par un autre canal »** | L'empreinte de `SHA256SUMS` part par un autre canal que le paquet. Ni paquet signé, ni attestation signée de la construction : le dossier ne revendique **aucune provenance signée**. La preuve vaut ce que vaut le second canal | Désigner l'expéditeur et convenir des deux canaux avec le laboratoire (#83) |
 | 3. Clés de signature (option A) | Carte `c_gm34zn`, « Comment protéger les clés qui signent les versions pendant la construction ? » : **« Garder le réglage actuel, prouvé par l'exploitant de Sève »** | Aucun développement. Ni approbation humaine avant chaque run qui signe, ni signature sur un poste distinct : qui peut livrer depuis `main` peut faire signer. La protection repose sur Sève, donc sur ses preuves | **Tout le § 9.1** : aucune pièce obtenue |
-| 4. Vulnérabilités `HIGH` des images (option A) | Carte `c_vs4s98`, « Une faille classée HIGH dans une image doit-elle bloquer la publication d'une version ? » : **« Non : délai écrit et registre d'exceptions »** | La chaîne ne change pas : `CRITICAL` bloque, `HIGH` est au rapport (§ 2.4) | Délai, registre et suivi : [#80](https://github.com/pulsemyit/Palmi/issues/80), [document 11](11-vulnerabilites-et-maintenance.md). Rien n'est fixé ici |
+| 4. Vulnérabilités `HIGH` des images (option A) | Carte `c_vs4s98`, « Une faille classée HIGH dans une image doit-elle bloquer la publication d'une version ? » : **« Non : délai écrit et registre d'exceptions »**. Le 27 décembre 2026, carte `c_gsbzda`, « Une faille haute déjà corrigée en amont doit-elle bloquer la publication d'une image ? » : **« Non, la signaler avec un délai de correction »** | La chaîne ne change pas : `CRITICAL` bloque, `HIGH` est au rapport, corrigée en amont ou non (§ 2.4). Délai de correction : 15 jours calendaires, objectif interne ([document 11](11-vulnerabilites-et-maintenance.md), § 6) | Registre d'exceptions à ouvrir, titulaire à nommer ([#80](https://github.com/pulsemyit/Palmi/issues/80)) |
 | 5. Signature macOS absente à l'étiquette (option B) | Carte `c_whlmkr`, « Si la signature macOS manque au moment du tag, la construction doit-elle échouer ? » : **« Oui, échec, comme pour Windows »** | Fait le 27 décembre 2026 : à l'étiquette, le run macOS s'arrête avant tout artefact et toute release (§ 2.3). À la demande, une construction sans secret reste verte et se déclare non signée ; la nuit ne reçoit aucun secret. L'agent macOS reste hors du périmètre évalué | À constater à la prochaine étiquette. `publish-agents.mjs` refuse un agent Windows non signé, pas un agent macOS non signé issu d'un lancement à la demande : la carte ne portait que sur l'étiquette, **non tranché** |
 
 Revenir sur un de ces choix demande une nouvelle décision de l'éditeur, inscrite ici et dans l'ADR.

@@ -4,6 +4,7 @@
 #   sh tools/audit-dependances.sh rust   # Cargo.lock contre la base RustSec (cargo-audit)
 #   sh tools/audit-dependances.sh npm    # dépendances de production, vulnérabilités high et critical
 #   sh tools/audit-dependances.sh graphe # crates des exceptions hors du graphe compilé (cargo requis)
+#   sh tools/audit-dependances.sh simulation # un avis FICTIF paraît, sans changement du dépôt : vu ou non ?
 #
 # Échoue sur toute vulnérabilité connue non couverte par une exception versionnée, et si la base
 # d'avis ou le registre est injoignable (jamais de vert par défaut). Exceptions : .cargo/audit.toml
@@ -82,29 +83,43 @@ audit_graph() {
   done
 }
 
-audit_rust() {
-  # Échéances des exceptions (« réexamen avant le … ») : passé ce jour, l'audit échoue.
-  node tools/exceptions.mjs audit .cargo/audit.toml pnpm-workspace.yaml
+# Pose cargo-audit dans un dossier jetable : son chemin est dans $bin, le dossier dans $tools.
+installer_cargo_audit() {
   tools=$(mktemp -d)
   trap 'rm -rf "$tools"' EXIT
   telecharger "$CARGO_AUDIT_URL" "$tools/cargo-audit.tgz" "$CARGO_AUDIT_SHA256"
   tar -xzf "$tools/cargo-audit.tgz" -C "$tools"
   bin="$tools/cargo-audit-x86_64-unknown-linux-musl-v$CARGO_AUDIT_VERSION/cargo-audit"
+}
+
+audit_rust() {
+  # Échéances des exceptions (« réexamen avant le … ») : passé ce jour, l'audit échoue.
+  node tools/exceptions.mjs audit .cargo/audit.toml pnpm-workspace.yaml
+  installer_cargo_audit
   "$bin" audit --version
   # Base RustSec clonée à neuf à chaque run (dépôt GitHub, port 443). Lit .cargo/audit.toml.
   # Les avis « unmaintained » et « yanked » restent des avertissements, non bloquants.
   "$bin" audit --file Cargo.lock --db "$tools/advisory-db"
 }
 
+# --prod : ce qui part dans l'image de la console. Code non nul aussi si le registre ne répond pas.
+AUDIT_NPM='audit --prod --audit-level high'
+
 audit_npm() {
   pnpm --version
-  # --prod : ce qui part dans l'image de la console. Code non nul aussi si le registre ne répond pas.
-  pnpm audit --prod --audit-level high
+  pnpm $AUDIT_NPM
+}
+
+# Simulation (issue #80, TEST-37) : mêmes outils et mêmes options que ci-dessus, bases d'avis fictives et locales.
+simulation() {
+  installer_cargo_audit
+  node tools/simulation-veille.mjs "$bin" $AUDIT_NPM
 }
 
 case "${1:-}" in
   rust) audit_rust ;;
   npm) audit_npm ;;
   graphe) audit_graph ;;
-  *) echo "usage : sh tools/audit-dependances.sh rust|npm|graphe" >&2; exit 2 ;;
+  simulation) simulation ;;
+  *) echo "usage : sh tools/audit-dependances.sh rust|npm|graphe|simulation" >&2; exit 2 ;;
 esac

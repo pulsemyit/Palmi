@@ -392,6 +392,11 @@ jobs:
       - name: Échéances des exceptions (tests)
         inputs: ['tools/exceptions.mjs', 'tools/exceptions.test.mjs', '.cargo/audit.toml', '.gitleaks.toml']
         run: node --test tools/exceptions.test.mjs
+      # Veille sans changement du dépôt (issue #80, TEST-37) : un avis fictif paraît sur un paquet déjà au verrou,
+      # une exception arrive à échéance. Bases d'avis locales : le résultat ne dépend que des fichiers ci-dessous.
+      - name: Veille des dépendances (simulation, avis fictifs)
+        inputs: ['tools/simulation-veille.mjs', 'tools/audit-dependances.sh', 'tools/telecharger.sh', 'tools/exceptions.mjs', '.cargo/audit.toml', 'Cargo.lock', 'package.json', 'apps/*/package.json', 'packages/*/package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
+        run: sh tools/audit-dependances.sh simulation
       # Mesure du coût des audits Mythos (docs/securite/audits-mythos.md) : tests sur des historiques témoins.
       - name: Coût des audits de sécurité (tests)
         inputs: ['tools/securite/**', 'docs/securite/audits-mythos.md', 'docs/securite/registre-couverture.md']

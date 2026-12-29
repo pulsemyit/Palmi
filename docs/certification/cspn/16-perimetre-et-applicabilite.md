@@ -348,7 +348,7 @@ foi.** Ce tableau dit seulement si chaque texte s'applique. Vérification des é
 | ANSSI-PG-083, mécanismes cryptographiques | 3.00, mars 2026 | Annexe B | **Oui** — 1 365 473 octets, SHA-256 `1baf13e8ae81bd476f09aed12885587850429a6925a182b6b8d5c76b31b288ec` | Applicable |
 | Guide de sélection d'algorithmes cryptographiques | 1.0 | Document 01 | **Oui** — 428 530 octets, SHA-256 `5b48eb227d57be08c7d0365b39e3168be7580222f8c0cf69e044fb9265950281` | Applicable en appui de PG-083 |
 | ANSSI-CSPN-MAI-P-01 / MAI-F-01 | 1.1 / 4.0 | Document 01 | Non | Applicable après certification |
-| ANSSI-CC-VUL-P-01, ANSSI-CC-NOTE-27 | 1.0 / 1.0 | Document 01 | Non | À confirmer par le laboratoire (référentiel CC cité pour la CSPN) |
+| ANSSI-CC-VUL-P-01, ANSSI-CC-NOTE-27 | 1.0 / 1.0 | Document 01 | Non | VUL-P-01 : applicable après certification, citée par des certificats CSPN de 2026 ([11](11-vulnerabilites-et-maintenance.md), § 8). NOTE-27 : à confirmer par le laboratoire |
 | ANSSI-CC-NOTE-20 | 1.0 | Document 01 | Non | À confirmer par le laboratoire |
 | ANSSI-CC-NOTE-21, gammes | 1.0 | Document 01 | Non | Non applicable avec D-01 = A (pas de gamme multi-OS) |
 | ANSSI-CSPN-NOTE-06, cloud | 1.2 | Document 01 | Non | Non applicable avec D-05 = auto-hébergement seul ; à confirmer par le laboratoire |

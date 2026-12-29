@@ -257,7 +257,7 @@ Avant envoi, vérifier la concordance avec le [README](../../../README.md) et le
 | Architecture ([03](03-architecture-et-flux.md)) | Appui | Révision 0.1, encore sur 0.9.0 | Mise à jour (RES-16) | #63 |
 | Menaces ([05](05-menaces-et-risques.md)), matrice ([09](09-matrice-exigences-preuves.md)) | Appui | Révisions 0.5 et 0.4, sur 0.17.20 | Résultats d'essais | #63, #78 |
 | Plan d'essais ([08](08-plan-evaluation-et-recette.md)) | Appui | 46 cas, **aucun déclaré exécuté** | Campagne sur le candidat | #78, #82 |
-| Vulnérabilités et maintenance ([11](11-vulnerabilites-et-maintenance.md)) | Appui | Révision 0.1, projet non approuvé | Responsables, durée de support, moyens | **#80, en cours** |
+| Vulnérabilités et maintenance ([11](11-vulnerabilites-et-maintenance.md)) | Appui | Révision 0.3, choix principaux décidés les 25 et 27 décembre 2026 | Trois personnes à nommer, trois choix de livraison pour la branche de sécurité, support après certification, moyens | **#80, en cours** |
 | Inventaire et SBOM ([19](19-inventaire-et-sbom.md)) | Appui | Relevé sur 0.17.20, pris comme échantillon ; SBOM automatiques aux versions suivantes | Relevé du candidat | #74 |
 | Périmètre ([16](16-perimetre-et-applicabilite.md)), référentiel ([01](01-referentiel-et-livrables.md)) | Appui | Révisions 0.3 et 0.2, sur 0.17.26 : une décision par composant et par interface | Décision écrite, revue contradictoire, avis de cadrage ; quatre des cinq textes principaux à obtenir | #62 |
 | Manifeste ([13](13-manifeste-evaluation.json)) | Appui | Empreintes des documents à jour ; candidat vide | Artefacts du candidat | #75, #83 |
@@ -269,7 +269,7 @@ Les vulnérabilités non corrigées, les secrets d'essai et les pièces à diffu
 | Engagement | Approbation attendue | Dépend de |
 | --- | --- | --- |
 | Suivre et traiter les vulnérabilités de la version certifiée | Direction, sur moyens identifiés | #80, texte de VUL-P-01 |
-| Durée de support de la version certifiée malgré la cadence `0.x` | Direction et produit | #80 |
+| Durée de support de la version certifiée malgré la cadence `0.x` ; avant la décision de certification, une branche de sécurité est décidée ([11](11-vulnerabilites-et-maintenance.md) § 8) | Direction et produit | #80 |
 | Accès du laboratoire aux sources, au banc et aux personnes | Direction et technique | #75, QA-05 |
 | Publier une cible expurgée et respecter les règles de la marque | Direction | MAR-P-01 |
 | Ne pas communiquer sur un certificat avant décision | Toute l'équipe | [15](15-suivi-evaluation.md) § 6 |
@@ -298,7 +298,7 @@ R = réalise ; A = assume la décision ; C = consulté ; I = informé. Inscrire 
 | ADM-02 | Nom commercial et version candidate | Produit | Nom PALMI : humain, 25 décembre 2026 (D-04). Version ouverte (#83) | Décision écrite, tag et manifeste |
 | ADM-03 | Configuration Windows et variantes | Produit, sécurité | Périmètre confirmé par l'humain le 25 décembre 2026, DS-04 le 24 ; profil non développé | Décision écrite, puis avis du CESTI et du CCN |
 | ADM-04 | IA, MCP et interfaces actives | Sécurité | Exclusion confirmée par l'humain le 25 décembre 2026, non prouvée | Décision écrite, preuves de #65, avis du CCN |
-| ADM-05 | Support de la version évaluée | Direction, produit | Ouverte (#80) | Politique approuvée, moyens et durée |
+| ADM-05 | Support de la version évaluée | Direction, produit | Ouverte en partie (#80). Du gel à la décision de certification, une branche de sécurité : humain, 25 décembre 2026 ([11](11-vulnerabilites-et-maintenance.md) § 8). Ensuite, rien n'est décidé | Politique approuvée, moyens et durée |
 | ADM-06 | Laboratoire, impartialité et devis | Direction | Ouverte ; personne n'est consulté | Déclarations du § 6.2, offre acceptée |
 | ADM-07 | Textes et guides applicables | Sécurité, CESTI | Ouverte. Éditions courantes repérées ; CER-P-02 obtenu, quatre textes principaux manquants ([01](01-referentiel-et-livrables.md) § 2.1) | Textes archivés avec empreinte, liste approuvée |
 | ADM-08 | Budget et financement | Direction | Ouverte | Budget disponible ; accord écrit s'il y a un financement |

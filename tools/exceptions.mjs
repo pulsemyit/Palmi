@@ -2,7 +2,9 @@
 //   - .cargo/audit.toml et pnpm-workspace.yaml : avis ignorés par l'audit des dépendances ;
 //   - .gitleaks.toml : valeurs factices admises par l'analyse de secrets.
 // Chaque exception porte « réexamen avant le AAAA-MM-JJ ». Le contrôle échoue si la date manque, est
-// passée, ou tombe à plus de MAX_DAYS jours : une exception est toujours bornée dans le temps.
+// passée, ou tombe trop loin : une exception est toujours bornée dans le temps. Un avis accepté se revoit
+// tous les AUDIT_MAX_DAYS jours (décision de l'éditeur du 25 décembre 2026, dossier CSPN, document 19 § 7) ;
+// une valeur factice, qui n'est pas une vulnérabilité, tous les MAX_DAYS jours. Un seul avis par ligne.
 // Les avis Rust nomment en plus le crate en cause (« crate <nom> ») : la garde du graphe résolu
 // (tools/audit-dependances.sh graphe) vérifie qu'il n'est pas compilé.
 //
@@ -13,7 +15,8 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 export const MAX_DAYS = 366
-const ADVISORY = /\b(RUSTSEC-\d{4}-\d{4}|GHSA(?:-[0-9a-z]{4}){3})\b/
+export const AUDIT_MAX_DAYS = 90
+const ADVISORY = /\b(?:RUSTSEC-\d{4}-\d{4}|GHSA(?:-[0-9a-z]{4}){3})\b/g
 const DUE = /réexamen avant le (\d{4}-\d{2}-\d{2})/
 const CRATE = /\bcrate ([A-Za-z0-9_-]+)/
 
@@ -25,8 +28,13 @@ export function auditExceptions(text, file = '') {
     const hash = line.indexOf('#')
     const code = hash < 0 ? line : line.slice(0, hash)
     const comment = hash < 0 ? '' : line.slice(hash + 1)
-    const id = ADVISORY.exec(code)?.[1]
-    if (!id) return
+    const ids = code.match(ADVISORY)
+    if (!ids) return
+    if (ids.length > 1) {
+      out.push({ file, line: i + 1, id: 'structure', due: null, crate: null, error: `${ids.join(', ')} : un seul avis par ligne, chacun avec sa date` })
+      return
+    }
+    const [id] = ids
     out.push({ file, line: i + 1, id, due: DUE.exec(comment)?.[1] ?? null, crate: CRATE.exec(comment)?.[1] ?? null })
   })
   return out
@@ -122,10 +130,10 @@ function isDate(s) {
 }
 
 // Messages d'erreur ; vide si tout est en règle. `today` : AAAA-MM-JJ.
-export function check(exceptions, today, { requireCrate = false } = {}) {
+export function check(exceptions, today, { requireCrate = false, maxDays = MAX_DAYS } = {}) {
   const errors = []
   const limit = new Date(`${today}T00:00:00Z`)
-  limit.setUTCDate(limit.getUTCDate() + MAX_DAYS)
+  limit.setUTCDate(limit.getUTCDate() + maxDays)
   for (const e of exceptions) {
     const where = `${e.file}:${e.line} (${e.id})`
     if (e.legacy) { errors.push(`${e.file} : table [allowlist] unique interdite, utiliser [[allowlists]] avec une date de réexamen`); continue }
@@ -133,7 +141,7 @@ export function check(exceptions, today, { requireCrate = false } = {}) {
     if (!e.due) errors.push(`${where} : « réexamen avant le AAAA-MM-JJ » absent`)
     else if (!isDate(e.due)) errors.push(`${where} : date de réexamen invalide (${e.due})`)
     else if (e.due < today) errors.push(`${where} : échéance dépassée (réexamen avant le ${e.due}) ; réexaminer l'exception`)
-    else if (new Date(`${e.due}T00:00:00Z`) > limit) errors.push(`${where} : échéance au-delà de ${MAX_DAYS} jours (${e.due})`)
+    else if (new Date(`${e.due}T00:00:00Z`) > limit) errors.push(`${where} : échéance au-delà de ${maxDays} jours (${e.due})`)
     if (requireCrate && e.id.startsWith('RUSTSEC-') && !e.crate) errors.push(`${where} : « crate <nom> » absent`)
   }
   return errors
@@ -151,7 +159,7 @@ function main([mode, ...files]) {
     for (const c of new Set(all.filter((e) => e.crate).map((e) => e.crate))) console.log(c)
     return
   }
-  const errors = check(all, today, { requireCrate: mode === 'audit' })
+  const errors = check(all, today, mode === 'audit' ? { requireCrate: true, maxDays: AUDIT_MAX_DAYS } : {})
   for (const e of all.filter((x) => !x.error)) console.log(`${e.file}:${e.line} ${e.id}${e.crate ? ` (crate ${e.crate})` : ''} : réexamen avant le ${e.due ?? '?'}`)
   if (errors.length) {
     for (const m of errors) console.error(m)

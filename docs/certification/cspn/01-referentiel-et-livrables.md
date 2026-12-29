@@ -202,7 +202,7 @@ Le banc utilise des organisations et postes fictifs, des rôles distincts et des
 
 La [FAQ officielle][FAQ] indique une validité CSPN maximale de trois ans, une portée attachée à une version et à des fonctions définies, et une certification non garantie. Une nouvelle release ne reçoit pas automatiquement le statut d'une précédente version. La procédure CSPN de continuité d'assurance doit être appliquée aux changements ; la procédure CC de même nom ne doit pas être substituée silencieusement.
 
-Le dispositif proposé pour le projet comprend un responsable de traitement, un canal privé de signalement, la surveillance des dépendances, un registre d'impact sur la version candidate ou certifiée, les décisions de correction et les notifications exigées. Les délais réglementaires ou de notification au CCN doivent être repris de VUL-P-01 et du dossier contractuel effectivement approuvés, sans inventer un délai ANSSI.
+Le dispositif proposé pour le projet comprend un responsable de traitement, un canal privé de signalement, la surveillance des dépendances, un registre d'impact sur la version candidate ou certifiée, les décisions de correction et les notifications exigées. Les délais réglementaires ou de notification au CCN doivent être repris de VUL-P-01 et du dossier contractuel effectivement approuvés, sans inventer un délai ANSSI. État de lecture de ces textes au 25 décembre 2026 : [document 11](11-vulnerabilites-et-maintenance.md), § 8.
 
 Les formulations autorisées à ce stade sont « préparation à une éventuelle évaluation CSPN » et « périmètre candidat ». « Certifié ANSSI », « agréé ANSSI », « qualifié » ou l'apposition du Visa ne correspondent pas à l'état de cette démarche.
 

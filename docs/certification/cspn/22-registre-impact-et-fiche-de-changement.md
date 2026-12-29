@@ -1,0 +1,151 @@
+# Registre d'impact par version et fiche de changement
+
+| Métadonnée | Valeur |
+| --- | --- |
+| Référence | RMM-CSPN-IMP-001 |
+| Révision / date | 0.2 — 29 décembre 2026 (versions 0.17.25 à 0.17.28) ; 0.1 — 25 décembre 2026 (DOS-11 / [#80](https://github.com/pulsemyit/Palmi/issues/80)) |
+| État | Prêt à l'emploi ; lignes préremplies par l'éditeur, **non validées** |
+| Référence de comparaison | 0.17.20, `ff711e80a800e60baa1b3e98e8475f042e26a7f0`, version décrite par la [cible 0.3](02-cible-de-securite.md) |
+| Tenu par | Titulaire, à nommer ([11](11-vulnerabilites-et-maintenance.md), § 2) |
+
+**Aucune version n'est gelée ni certifiée.** Le registre sert dès maintenant à deux choses : savoir ce qui a bougé depuis
+la version décrite par le dossier, et roder la méthode avant le gel. Au gel, la version candidate devient la référence et
+le tableau du § 2 repart de zéro. Il suit alors deux lignées : `main`, et la branche de sécurité de la candidate
+([11](11-vulnerabilites-et-maintenance.md), § 8).
+
+## 1. Mode d'emploi
+
+À chaque version publiée, avant de poser l'étiquette :
+
+1. Relever les changements depuis la version précédente :
+
+   ```bash
+   git log --oneline <précédente>..<nouvelle>
+   git diff --stat <précédente>..<nouvelle> -- crates apps/console deploy build Cargo.lock pnpm-lock.yaml
+   ```
+
+2. Repérer les fonctions de sécurité à examiner avec le tableau ci-dessous, puis lire le code modifié : le chemin donne une
+   piste, pas une conclusion.
+3. Ajouter une ligne au § 2 avec l'un des trois classements.
+4. Si le classement est **S**, remplir une fiche (§ 3).
+5. Mettre à jour les documents du dossier devenus faux et rejouer les essais cités.
+
+| Classement | Quand | Suite |
+| --- | --- | --- |
+| **N** — sans effet | Site public, Android, traductions, documentation hors guides, tests, CI sans effet sur l'artefact | Une ligne au registre |
+| **V** — à vérifier | Composant du périmètre modifié, sans changement de fonction de sécurité constaté ; montée d'une dépendance | Une ligne, avec l'argument |
+| **S** — touche la sécurité | Fonction de sécurité, hypothèse, interface, cryptographie, clé, droit, configuration sûre ou guide | Une ligne **et** une fiche |
+
+En cas de doute entre deux classements, prendre le plus élevé. Ces lettres sont internes : « mineur » et « majeur » sont les
+mots de la procédure de continuité de l'ANSSI, et c'est le centre de certification qui tranche.
+
+| Chemin modifié | Fonctions à examiner en premier |
+| --- | --- |
+| `apps/console/server/lib/`, `crates/server-auth` | FS-01, FS-02 |
+| `crates/server-api`, `crates/server-core` | FS-02, FS-03, FS-08 ; FS-12 pour l'IA et MCP |
+| `crates/protocol`, `crates/agent/src/{tls,handshake}.rs` | FS-04, FS-05, FS-11 |
+| `crates/server-gateway`, `crates/server-relay` | FS-04, FS-06, FS-11 |
+| `crates/agent`, `crates/agent-windows*`, `crates/desktop` | FS-06, FS-09, FS-11 |
+| `crates/agent/src/update`, `crates/recovery`, `build/agent-*`, `tools/release` | FS-07 |
+| `deploy/compose`, `deploy/install.sh` | FS-09 et [guide 06](06-installation-securisee.md) |
+| `deploy/backup` | FS-10 |
+| `crates/server-core/migrations`, schéma `auth` | FS-03, FS-08 ; retour arrière impossible sans restauration |
+| `Cargo.lock`, `pnpm-lock.yaml`, `build/*/Dockerfile` | [Inventaire 19](19-inventaire-et-sbom.md) ; FS-04 et [04](04-mecanismes-cryptographiques.md) si la cryptographie change |
+
+## 2. Registre
+
+Sources : historique Git et [notes de version](../../exploitation/notes-de-version.md), lus le 25 décembre 2026, puis le 29 à partir
+de la 0.17.25. Les essais
+cités sont ceux du [plan 08](08-plan-evaluation-et-recette.md) **à rejouer**, pas des essais réussis.
+
+| Version | Commit | Agent modifié | Changements qui touchent la cible | Fonctions | Essais à rejouer | Classement |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.17.21, 24 déc. 2026 | `6e40d955d258b9db64069a01e5d9574d7f9b79a6` | Oui | Jeton et binaire du déploiement scripté (#299) ; restauration sans session superutilisateur (#301) ; droits posés par `roles.sql` (#300) ; fin et droits d'un fichier transféré (#288, #159) ; taille d'une page de journal (#151) ; contrôle d'installation du profil (#71) | FS-05, FS-06, FS-09, FS-10, FS-11 | TEST-03, 19, 32, 35, 38, 39, 40 | **S** |
+| 0.17.22, 24 déc. 2026 | `5fc120679452a77d9f8d9a85d931ecf52fb66684` | Oui | Durée des jetons, âge du cache et rotation des clés de signature (#69) ; reprise d'envoi dans le seul fichier de l'agent (#11) ; restes d'installation (#339) ; restauration refusant du code dans les comptes (#368) | FS-01, FS-02, FS-06, FS-10 | TEST-13, 19, 34, 38, 39, 40, 41 | **S** |
+| 0.17.23, 24 déc. 2026 | `2de1d62dd621cd99f5666463abf04d21b0b5f40f` | Non | Limite des liens de réinitialisation et taille des requêtes (#381) ; session d'un agent IA séparée, plafond à la relance, export CSV (#382) | FS-01, FS-11, FS-12 | TEST-08, 25, 28, 32 | **S** |
+| 0.17.24, 25 déc. 2026 | `442640e354f3213ded7205e6b2e0d45e3be1eea4` | Oui | Délais de fin de transfert et de lecture du journal (#371) ; signature de l'agent Windows isolée de la compilation (#291) | FS-06, FS-07, FS-11 | TEST-02, 19, 32, 36 | **S** |
+| 0.17.25, 26 déc. 2026 | `5c9162660a41a55b437ccc9d59352bd330990750` | Oui | Signature détachée des mises à jour, vérifiée par l'agent (#401) ; console en lecture seule sous identité empruntée, connexion récente pour changer un rôle ; liste d'adresses IP pour la prise en main par un agent IA (#399) ; jeton d'API remis à zéro (#400) ; contenus signés de transition d'identité (#70) ; chemins hostiles (#73) ; CLI de secours après restauration (#79) | FS-01, FS-02, FS-04, FS-06, FS-07, FS-08, FS-10, FS-11, FS-12 | TEST-09, 10, 15, 19, 21, 22, 23, 28, 33, 40, 41 | **S** |
+| 0.17.26, 27 déc. 2026 | `15945904696cf55208bd49c33824b49ab0bfead3` | Non | Sessions fermées et liens annulés au changement de mot de passe (#67, première étape) ; traces de fin de session, d'annulation et de purge (#77) ; bornes de connexions et de gros messages (#73) ; délai d'arrêt et limites dans Docker Compose | FS-01, FS-08, FS-09, FS-11 | TEST-08, 13, 28, 29, 30, 32, 43 | **S** |
+| 0.17.27, 28 déc. 2026 | `06cccabd6f0d2071dbc7cf0bbfad664f9cb5011b` | Oui ; publication d'agents non demandée | Connexion malgré un ancien cookie ; règle du nom de compte ; trace des transferts à l'arrêt (#415) ; paquets de Caddy et image PostgreSQL corrigés ; étiquette refusée sans signature macOS (#75) ; `zbus` 6.9 dans l'agent Linux ; état du Verr. num dans le protocole du bureau (#379) | FS-01, FS-06, FS-07, FS-08, FS-09, FS-11 | TEST-08, 13, 19, 28, 36, 37, 44 | **S** |
+| 0.17.28, 28 déc. 2026 | `3e58693a9ae04e77f800b2e77bee8e4f4fc8160b` | Non | Filtre d'adresses IP sur le chemin réellement servi (#312) ; bornes par agent, reconnexions comprises (#284) ; enregistrement de terminal borné (#283) ; image trop grande refusée à un agent IA (#286) ; fin des suivis et des enregistrements à l'arrêt (#418) | FS-06, FS-08, FS-09, FS-11, FS-12 | TEST-15, 31, 32, 33 | **S** |
+| Prochaine version | À remplir | Non, au 29 décembre (`03c67087`) | Déjà intégré après la 0.17.28 : inscription libre limitée aux réseaux autorisés ; organisation résiliée refusée (#430, #439) ; jeton d'API lié à la personne et à l'organisation (#432) ; mémoire des sessions d'agent IA plafonnée (#434) ; sortie contenant un octet nul conservée (#429). **À compléter au moment de la version** | À remplir | À remplir | À remplir |
+
+De la 0.17.21 à la 0.17.28 :
+
+- **schéma** : une seule migration, `0034_signature_mises_a_jour` (0.17.25), qui ajoute une colonne facultative ;
+- **données** : la 0.17.22 donne une échéance aux clés de signature qui n'en avaient pas ;
+- **paquets tiers** : changés par la seule 0.17.27 (`zbus` et `ksni` de l'agent Linux, outillage npm, paquets Alpine et modules Go
+  de Caddy, image PostgreSQL). L'[inventaire 19](19-inventaire-et-sbom.md) porte sur la 0.17.20.
+
+**Ce que montre ce premier relevé.** Huit versions en cinq jours, et chacune touche une fonction de sécurité. Suivre
+« dernière 0.x » avec une version candidate demanderait une analyse complète presque à chaque version. L'éditeur a décidé le
+25 décembre 2026 d'ouvrir à la place une branche de sécurité, du gel jusqu'à la décision de certification (D-VUL-03).
+
+## 3. Fiche de changement
+
+À copier pour chaque version classée **S**. Référence : `IMP-<version>`.
+
+- Changement ordinaire : la fiche peut être publique, à côté du dossier.
+- Correction d'une vulnérabilité : elle reste dans l'**espace privé** jusqu'à l'avis public
+  ([11](11-vulnerabilites-et-maintenance.md), § 3).
+
+```markdown
+# Fiche de changement IMP-<version>
+
+## Identification
+- Version et commit :
+- Version de référence et commit (candidate ou certifiée) :
+- Type : évolution / correction / correction de sécurité (référence VUL-AAAA-NNN)
+- Rédigée par / relue par (deux personnes) / date :
+
+## Ce qui change
+- Résumé, en trois phrases au plus :
+- Issues et commits :
+- Fichiers et composants :
+- Dépendances ajoutées, montées ou retirées :
+- Migration de base ou modification de données :
+- Protocole, compatibilité avec les agents en place :
+
+## Effet sur la cible de sécurité (oui / non, et pourquoi)
+- Biens (B-01 à B-08) :
+- Fonctions de sécurité (FS-01 à FS-12) :
+- Menaces (T-01 à T-11), nouvelles ou modifiées :
+- Hypothèses (H-01 à H-12) :
+- Interfaces (I-xx), ports, points d'accès :
+- Cryptographie, clés, aléa (document 04) :
+- Configuration évaluée et guides (06, 07) :
+
+## Vulnérabilité (seulement pour une correction de sécurité)
+- La version de référence est-elle touchée ? Preuve :
+- Conditions d'exploitation, dans la configuration évaluée :
+- Mesure d'attente applicable sans changer de version :
+
+## Preuves
+- Essais du plan 08 rejoués, résultat et run :
+- Essai de non-régression, rouge avant et vert après :
+- Essais non rejoués, et raison :
+- Documents du dossier mis à jour :
+
+## Conclusion de l'éditeur
+- Classement interne : N / V / S
+- Proposition : sans effet / maintien par analyse d'impact / nouvelle évaluation
+- Risque restant :
+
+## Suites
+- Laboratoire consulté le / réponse :
+- Centre de certification informé le / canal / référence / décision :
+- Exploitants informés le :
+- Version retirée (tools/release/versions-retirees.json) : oui / non
+```
+
+Un exemple rempli, sur un cas fictif, figure dans l'[exercice 23](23-exercice-vulnerabilite-fictive.md), § 3.
+
+## 4. Limites
+
+- La procédure de continuité de l'ANSSI (MAI-P-01) et son formulaire (MAI-F-01) n'ont **pas pu être lus**
+  ([11](11-vulnerabilites-et-maintenance.md), § 8). Cette fiche est un modèle de l'éditeur : la comparer au formulaire officiel
+  avant tout envoi.
+- Le préremplissage vient des titres de commits, des notes de version et des chemins modifiés. Aucune relecture de code
+  ligne à ligne n'a été faite pour ces quatre versions.
+- Aucun contrôle automatique ne vérifie qu'une version a sa ligne. L'étape est inscrite dans la
+  [procédure de release](../../exploitation/release.md), § 2.

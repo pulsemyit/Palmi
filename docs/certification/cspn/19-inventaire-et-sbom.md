@@ -225,14 +225,15 @@ Le suivi des versions amont est tenu hors du dépôt, comme les résultats du §
 
 **Les résultats ne sont pas dans ce dépôt**, qui est public : [SECURITY.md](../../../SECURITY.md) et le
 [document 11](11-vulnerabilites-et-maintenance.md) s'appliquent. Ils sont remis à l'éditeur dans le bilan du chantier.
-Cette recherche vaut pour sa date et ne remplace pas la veille, suivie par
-[#1](https://github.com/pulsemyit/Palmi/issues/1) et [#41](https://github.com/pulsemyit/Palmi/issues/41).
+Cette recherche vaut pour sa date et ne remplace pas la veille ([document 11](11-vulnerabilites-et-maintenance.md), § 6,
+[#41](https://github.com/pulsemyit/Palmi/issues/41)).
 
 Les exceptions de l'audit Rust restent celles de `.cargo/audit.toml`, avec leur date de réexamen ; elles portent sur
 `rsa` et `libsqlite3-sys`, que ce relevé confirme absents des deux binaires.
 
 **Règle de suivi, choix de l'éditeur du 25 décembre 2026 :** toute exception acceptée provisoirement est suivie par une
-personne nommée et réexaminée tous les 90 jours. Responsable désigné, nom à compléter.
+personne nommée et réexaminée tous les 90 jours. Cette personne est le titulaire ([document 11](11-vulnerabilites-et-maintenance.md), § 2), à nommer. Pour les dépendances Rust et npm,
+l'audit refuse désormais une échéance à plus de 90 jours ([document 11](11-vulnerabilites-et-maintenance.md), § 6).
 
 ## 8. Ce qui reste à faire
 

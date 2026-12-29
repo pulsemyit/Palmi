@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { auditExceptions, gitleaksExceptions, check } from './exceptions.mjs'
+import { spawnSync } from 'node:child_process'
+import { auditExceptions, gitleaksExceptions, check, AUDIT_MAX_DAYS } from './exceptions.mjs'
 
 const TODAY = '2026-12-07'
 
@@ -35,6 +36,20 @@ test('audit : un avis RustSec sans crate est refusé, un GHSA npm non', () => {
   assert.match(check(rust, TODAY, { requireCrate: true })[0], /crate <nom>/)
   const npm = auditExceptions('    - GHSA-g3hv-75wg-m249 # réexamen avant le 2027-03-07\n', 'p')
   assert.deepEqual(check(npm, TODAY, { requireCrate: true }), [])
+})
+
+// Décision de l'éditeur du 25 décembre 2026 (document CSPN 19, § 7) : réexamen tous les 90 jours.
+test("audit : l'échéance d'un avis accepté est à 90 jours au plus", () => {
+  const audit = (due) => check(auditExceptions(`"RUSTSEC-2026-0459", # crate x ; réexamen avant le ${due}\n`, 'a'), TODAY, { requireCrate: true, maxDays: AUDIT_MAX_DAYS })
+  assert.equal(AUDIT_MAX_DAYS, 90)
+  assert.deepEqual(audit('2027-03-07'), [])
+  assert.match(audit('2027-03-08')[0], /au-delà de 90 jours/)
+})
+
+test('audit : deux avis sur une ligne sont refusés, le second échappait au contrôle', () => {
+  const errors = check(auditExceptions('ignore = ["RUSTSEC-2026-0459", "RUSTSEC-2023-0071"] # crate x ; réexamen avant le 2027-03-07\n', 'a'), TODAY)
+  assert.equal(errors.length, 1)
+  assert.match(errors[0], /un seul avis par ligne/)
 })
 
 const HEAD = '[extend]\nuseDefault = true\n'
@@ -103,6 +118,12 @@ test('fichiers du dépôt : exceptions lisibles, crates des avis Rust nommés', 
   const audit = auditExceptions(readFileSync('.cargo/audit.toml', 'utf8'), '.cargo/audit.toml')
   assert.deepEqual(audit.map((e) => e.crate).sort(), ['libsqlite3-sys', 'rsa'])
   assert.ok(audit.every((e) => e.due))
+  // Ligne de commande réelle : la limite de 90 jours vaut pour les avis, pas pour les valeurs factices de gitleaks.
+  const run = (today, ...args) => spawnSync(process.execPath, ['tools/exceptions.mjs', ...args], { encoding: 'utf8', env: { ...process.env, EXCEPTIONS_TODAY: today } })
+  const due = audit.map((e) => e.due).sort()[0]
+  assert.equal(run(due, 'audit', '.cargo/audit.toml').status, 0)
+  const early = new Date(Date.parse(due) - 91 * 86400000).toISOString().slice(0, 10)
+  assert.match(run(early, 'audit', '.cargo/audit.toml').stderr, /au-delà de 90 jours/)
   const leaks = gitleaksExceptions(readFileSync('.gitleaks.toml', 'utf8'), '.gitleaks.toml')
   assert.ok(leaks.length >= 1 && leaks.every((e) => e.due))
   assert.deepEqual(check(leaks, TODAY), [])

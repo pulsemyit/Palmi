@@ -60,8 +60,8 @@
     },
     {
       "path": "docs/certification/cspn/01-referentiel-et-livrables.md",
-      "sha256": "b732c8716ca2082361e02fd23e69ffc21af716e91a6a881d87d73f7e8893ec74",
-      "bytes": 24904,
+      "sha256": "8de662608feee110609f82dd7afa5374d7c12dd1d38d2a0e16c8a618356a859c",
+      "bytes": 25016,
       "status": "draft_not_approved"
     },
     {
@@ -114,38 +114,38 @@
     },
     {
       "path": "docs/certification/cspn/10-configuration-et-livraison.md",
-      "sha256": "2a4242145657298c3b8da2f70d57f397746c1c2691249b62f19b43f2615c8c96",
-      "bytes": 36104,
+      "sha256": "7a4f18ff0d7ab50e4d668c404c4aea1b92d46d28f53b5853b60836729542ad72",
+      "bytes": 36697,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/11-vulnerabilites-et-maintenance.md",
-      "sha256": "e23bb66b58cfd230936d5fba1930d56a25fee82254d320e3091b00c1cfa97002",
-      "bytes": 17279,
+      "sha256": "22ea808db8faff8810156d11ba021ad23f6c9c12dc38c3198f419b5213a34c7f",
+      "bytes": 34793,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/12-dossier-administratif.md",
-      "sha256": "c386bcd7fbacc844448c1d9645166452064b0d5299a03b9200a27c0da12d13ef",
-      "bytes": 47230,
+      "sha256": "c7e5728f8817ecf4656781b22acce0f1e89bd2e002e379fe3da5880d53631b03",
+      "bytes": 47657,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/14-registre-issues.md",
-      "sha256": "40b73db900cd23fc3add49509cb92d84a947b8dabc5c0711ab62e62089117fa9",
-      "bytes": 74507,
+      "sha256": "bca4028791813d095794038dd48e070566b2a9adb076a3d2e353b7488257e8b1",
+      "bytes": 75324,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/15-suivi-evaluation.md",
-      "sha256": "4938d0c35da75c9f364afed0a834aeab61c65624b67bcab8afc4d51fb4d5f869",
-      "bytes": 11839,
+      "sha256": "3895f02db6afcd03c68e50cdbcb2c032062c4aa68374c5756309d4a9b99551ad",
+      "bytes": 11958,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/16-perimetre-et-applicabilite.md",
-      "sha256": "ac4451d09d961d29f03b5226c6fccc6fa4976e22e7491492568adde79fcd0f5c",
-      "bytes": 43339,
+      "sha256": "bea671beb03350da66481577ad324b1583e72a19bd2827e1b2f24f187b1fdfb0",
+      "bytes": 43446,
       "status": "draft_not_approved"
     },
     {
@@ -156,8 +156,8 @@
     },
     {
       "path": "docs/certification/cspn/19-inventaire-et-sbom.md",
-      "sha256": "55c0634bc0b9b55d5a10ee95c6cf0ba0977f3d82d9c7a87e2e645eced9a8ca2d",
-      "bytes": 20669,
+      "sha256": "0d485c0e91b113bdcd2ade93fa157ad3635a7160bde7813775c60ebdbb7e3a24",
+      "bytes": 20881,
       "status": "draft_not_approved"
     },
     {
@@ -179,9 +179,21 @@
       "status": "draft_not_approved"
     },
     {
+      "path": "docs/certification/cspn/22-registre-impact-et-fiche-de-changement.md",
+      "sha256": "18991b438dab2d8947b09f57326238c2f7019a74db8fd2055ce20af7214a5bd2",
+      "bytes": 11244,
+      "status": "draft_not_approved"
+    },
+    {
+      "path": "docs/certification/cspn/23-exercice-vulnerabilite-fictive.md",
+      "sha256": "ca8db705cc92d1a3bf9ad838b1ad0c3fe77afd1215bcfbe247ba7f8500ad9233",
+      "bytes": 12015,
+      "status": "draft_not_approved"
+    },
+    {
       "path": "docs/certification/cspn/README.md",
-      "sha256": "42f262bb4012434defef2e69db9fc43b38d9d2b86aed839052708157e54fabc1",
-      "bytes": 12664,
+      "sha256": "9b871fa120a4141adf415a2873e8f6b2ff2a923a74d1bc897a7f4c3892545a5b",
+      "bytes": 13244,
       "status": "draft_not_approved"
     },
     {

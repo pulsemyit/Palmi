@@ -2,8 +2,8 @@
 # (tools/audit-dependances.sh, job `audit` de .seve/workflows/checks.yml).
 # Chaque exception est justifiée et datée ; doc : docs/exploitation/audit-dependances.md.
 # Format imposé (tools/exceptions.mjs, issue #41) : sur la ligne de l'avis, en commentaire, le crate en
-# cause (« crate <nom> ») et l'échéance (« réexamen avant le AAAA-MM-JJ », 366 jours au plus). Passé ce
-# jour, l'audit échoue. Le crate nommé doit rester hors du graphe compilé (garde « graphe » de
+# cause (« crate <nom> ») et l'échéance (« réexamen avant le AAAA-MM-JJ », 90 jours au plus). Passé ce
+# jour, l'audit échoue. Un seul avis par ligne. Le crate nommé doit rester hors du graphe compilé (garde « graphe » de
 # tools/audit-dependances.sh, job `rust-lint`) : sinon l'exception tombe d'elle-même.
 
 [advisories]
