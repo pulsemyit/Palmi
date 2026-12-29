@@ -22,7 +22,8 @@ export function useSessionScopeFollow() {
     if (!held && (!name || !from?.organizationId)) return
     toast.add({
       title: t('org.switched', { name: name ?? t('org.none') }),
-      description: held ? t('org.heldBack') : undefined,
+      // Ce qui est perdu, puis, si un appel a été retenu, l'action à vérifier (#433).
+      description: held ? `${t('org.switchedLost')} ${t('org.heldBack')}` : t('org.switchedLost'),
       // Assez longtemps pour être lue : une action est peut-être à refaire.
       ...(held ? { duration: 12_000 } : {}),
       icon: held ? 'i-material-symbols-warning-outline-rounded' : 'i-material-symbols-check-circle-outline-rounded',

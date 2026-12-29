@@ -83,7 +83,7 @@ export function createScopedToken(options: {
   scope: SessionScope
   cache: TokenCache
   refresh: () => Promise<unknown>
-  /** Un appel attend pendant que la session est relue ; rappelé avec `false` si rien n'avait changé. */
+  /** Un appel attend pendant que la session est relue ; rappelé avec `false` si rien n'avait changé ou si la session s'est terminée. */
   onMismatch?: (pending: boolean) => void
 }): (epoch: number) => Promise<string> {
   const { scope, cache, refresh, onMismatch } = options
@@ -102,6 +102,8 @@ export function createScopedToken(options: {
       if (!(error instanceof TokenIdentityError)) throw error
       onMismatch?.(true)
       await refresh()
+      // Session terminée entre-temps : rien à annoncer à la prochaine connexion (#433).
+      if (!scope.current) onMismatch?.(false)
       const confirmed = identityAt(epoch)
       onMismatch?.(false)
       token = await cache.get(confirmed, { withoutOrganization: true })

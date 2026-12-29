@@ -25,7 +25,8 @@ const items = computed(() => {
     onSelect: async () => {
       if (o.id === activeOrganizationId.value) return
       // Réussi, le changement est annoncé et la page remontée par la coque (useSessionScopeFollow).
-      if (!(await switchOrganization(o.id))) toast.add({ title: t('org.switchError'), icon: 'i-material-symbols-error-outline-rounded' })
+      const refusal = await switchOrganization(o.id)
+      if (refusal) toast.add({ title: t(refusal), icon: 'i-material-symbols-error-outline-rounded' })
     },
   }))
   const groups: { label: string; icon?: string; onSelect: () => void | Promise<void> }[][] = [list]

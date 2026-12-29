@@ -3,6 +3,7 @@
 import { can, isInstanceAdmin as hasInstanceAdminRole, type Action, type Resource } from '#shared/access'
 
 import { authClient } from '~/utils/auth-client'
+import { authErrorKey } from '~/utils/auth-errors'
 
 export interface OrganizationSummary {
   id: string
@@ -62,12 +63,17 @@ export function useConsole() {
     })
   }
 
-  /** Change l'organisation active ; faux si le serveur refuse. L'écran est ensuite remonté pour elle. */
-  async function switchOrganization(organizationId: string): Promise<boolean> {
+  /**
+   * Change l'organisation active. Rend `null`, ou la clé du message à afficher si le changement n'a pas eu
+   * lieu : le motif du serveur s'il est connu (utils/auth-errors.ts), sinon « réessayez ». L'écran est ensuite
+   * remonté pour l'organisation choisie.
+   */
+  async function switchOrganization(organizationId: string): Promise<string | null> {
     const { error } = await authClient.organization.setActive({ organizationId })
-    if (error || !(await shellFollows(organizationId))) return false
+    if (error) return error.code && authErrorKey(error) === `errors.${error.code}` ? `errors.${error.code}` : 'org.switchError'
+    if (!(await shellFollows(organizationId))) return 'org.switchError'
     await refreshRole()
-    return true
+    return null
   }
 
   async function signOut() {

@@ -8,6 +8,7 @@ import { defineComponent, h as vnode } from 'vue'
 
 import { useConsole, useState, useToast } from '#imports'
 import * as rmmApi from '~/composables/useRmmApi'
+import OrgSwitcher from '~/components/OrgSwitcher.vue'
 import DefaultLayout from '~/layouts/default.vue'
 import LoginPage from '~/pages/login/index.vue'
 import TwoFactorPage from '~/pages/login/two-factor.vue'
@@ -22,6 +23,8 @@ const h = await vi.hoisted(async () => {
     server: null as { user: string; org: string | null } | null,
     /** Jeton sans organisation, comme pour une appartenance désactivée. */
     tokenWithoutOrganization: false,
+    /** La session du serveur se termine avant la prochaine relecture. */
+    endsAtRefetch: false,
     shell: ref<{ data: unknown; error: unknown; isPending: boolean }>({ data: null, error: null, isPending: true }),
     organization: ref<{ data: { id: string; name: string } | null }>({ data: null }),
     refetches: 0,
@@ -31,7 +34,10 @@ const h = await vi.hoisted(async () => {
     none: ref(0),
   }
 })
-const ORGS = [{ id: 'A', name: 'Cabinet Morel' }, { id: 'B', name: 'Clinique du Parc' }]
+const ORGS = [{ id: 'A', name: 'Cabinet Morel' }, { id: 'B', name: 'Clinique du Parc' }, { id: 'résiliée', name: 'Atelier Nadar' }, { id: 'refusée', name: 'Refusée' }]
+/** Ce que dit toute annonce d'un changement d'organisation (#433). */
+const LOST = 'Dans tous vos onglets, une saisie en cours est perdue et un terminal ouvert est fermé.'
+const SWITCHED = `Organisation active : Clinique du Parc ${LOST}`
 const session = (of: Identity | null) => of && { user: { id: of.user, name: of.user, email: `${of.user}@exemple.test` }, session: { activeOrganizationId: of.org } }
 /** L'onglet relit la session du serveur (retour sur l'onglet, signal du client Better Auth). */
 function readSession() {
@@ -52,12 +58,13 @@ vi.mock('~/utils/auth-client', async () => {
       useSession: () => h.shell,
       useListOrganizations: () => ref({ data: ORGS }),
       useActiveOrganization: () => h.organization,
-      $store: { atoms: { session: { get: () => ({ ...h.shell.value, refetch: async () => { h.refetches++; await Promise.resolve(); readSession() } }) } } },
+      $store: { atoms: { session: { get: () => ({ ...h.shell.value, refetch: async () => { h.refetches++; await Promise.resolve(); if (h.endsAtRefetch) h.server = null; readSession() } }) } } },
       signIn: { email: async () => { h.server = { user: 'u2', org: 'A' }; return { data: {}, error: null } } },
       twoFactor: { verifyTotp: async () => { h.server = { user: 'u2', org: 'A' }; return { data: {}, error: null } } },
       organization: {
         getActiveMemberRole: async () => ({ data: { role: 'owner' }, error: null }),
         setActive: async ({ organizationId }: { organizationId: string }) => {
+          if (organizationId === 'résiliée') return { data: null, error: { status: 403, code: 'ORGANIZATION_CLOSED' } }
           if (organizationId === 'refusée') return { data: null, error: { status: 403 } }
           h.server = { ...h.server!, org: organizationId }
           setTimeout(readSession, 10)
@@ -135,6 +142,7 @@ beforeEach(async () => {
   await resetApp()
   h.server = null
   h.tokenWithoutOrganization = false
+  h.endsAtRefetch = false
   h.shell.value = { data: null, error: null, isPending: true }
   h.navigations = []
   sent = []
@@ -193,7 +201,7 @@ describe('organisation changée hors de l’onglet', () => {
     expect(sent).toEqual(['u1:A'])
     expect(refused).toBe(1)
     expect(mounts).toBe(1)
-    expect(toasts()).toEqual(['Organisation active : Clinique du Parc L’organisation active a changé hors de cette page. Vérifiez votre dernière action : elle n’a peut-être pas été envoyée.'])
+    expect(toasts()).toEqual([`${SWITCHED} L’organisation active a changé hors de cette page. Vérifiez votre dernière action : elle n’a peut-être pas été envoyée.`])
     // Le geste suivant est fait devant l'écran de B.
     await click()
     expect(sent).toEqual(['u1:A', 'u1:B'])
@@ -208,7 +216,7 @@ describe('organisation changée hors de l’onglet', () => {
     readSession()
     await settle(10)
     expect(mounts).toBe(1)
-    expect(toasts()).toEqual(['Organisation active : Clinique du Parc'])
+    expect(toasts()).toEqual([SWITCHED])
     await click()
     expect(sent).toEqual(['u1:A', 'u1:B'])
     expect(h.refetches).toBe(0)
@@ -265,10 +273,10 @@ describe('changement demandé dans l’onglet', () => {
   it('écran remonté une fois, annoncé, sans relecture de la session en plus', async () => {
     const { click } = await openShell({ user: 'u1', org: 'A' })
     await click()
-    expect(await useConsole().switchOrganization('B')).toBe(true)
+    expect(await useConsole().switchOrganization('B')).toBeNull()
     await settle(10)
     expect(mounts).toBe(1)
-    expect(toasts()).toEqual(['Organisation active : Clinique du Parc'])
+    expect(toasts()).toEqual([SWITCHED])
     expect(h.refetches).toBe(0)
     await click()
     expect(sent).toEqual(['u1:A', 'u1:B'])
@@ -276,10 +284,50 @@ describe('changement demandé dans l’onglet', () => {
 
   it('refusé par le serveur : dit, et rien ne change à l’écran', async () => {
     await openShell({ user: 'u1', org: 'A' })
-    expect(await useConsole().switchOrganization('refusée')).toBe(false)
+    expect(await useConsole().switchOrganization('refusée')).toBe('org.switchError')
     await settle()
     expect(mounts).toBe(0)
     expect(toasts()).toEqual([])
+  })
+
+  it.each([
+    ['résiliée', 'Cette organisation est résiliée : elle n’accepte plus de membres et ne s’ouvre plus.'],
+    ['refusée', 'Impossible de changer d’organisation. Réessayez.'],
+  ])('refus au sélecteur d’organisation (%s) : le motif est dit', async (id, message) => {
+    await openShell({ user: 'u1', org: 'A' })
+    // Menu déroulant remplacé par ses entrées : le geste est le même, sans la mécanique d'ouverture.
+    const Menu = defineComponent({
+      props: { items: { type: Array, required: true } },
+      setup: (props) => () => vnode('div', (props.items as { label: string; onSelect: () => void }[][]).flat().map((i) => vnode('button', { 'data-label': i.label, onClick: i.onSelect }))),
+    })
+    const w = await mount(OrgSwitcher, { global: { stubs: { UDropdownMenu: Menu, DropdownMenu: Menu } } })
+    await w.get(`[data-label="${ORGS.find((o) => o.id === id)!.name}"]`).trigger('click')
+    await settle(10)
+    expect(toasts()).toEqual([message])
+  })
+})
+
+describe('session terminée pendant qu’un appel était retenu', () => {
+  it('la même personne reconnectée sans recharger : le changement suivant ne parle plus de sa dernière action', async () => {
+    const { click } = await openShell({ user: 'u1', org: 'A' })
+    await click()
+    h.server = { user: 'u1', org: 'B' }
+    rmmApi.resetRmmApiToken()
+    h.endsAtRefetch = true
+    await click()
+    expect(sent).toEqual(['u1:A'])
+    expect(refused).toBe(1)
+    h.endsAtRefetch = false
+    h.server = { user: 'u1', org: 'A' }
+    readSession()
+    await settle()
+    useToast().clear()
+    h.server = { user: 'u1', org: 'B' }
+    readSession()
+    await settle(10)
+    expect(toasts()).toHaveLength(1)
+    expect(toasts()[0]).toContain('Organisation active : Clinique du Parc')
+    expect(toasts()[0]).not.toContain('Vérifiez votre dernière action')
   })
 })
 
