@@ -180,8 +180,8 @@
     },
     {
       "path": "docs/certification/cspn/22-registre-impact-et-fiche-de-changement.md",
-      "sha256": "60f04b861f3865213257ef08f891a1cba6c03401a06c628a5bbb8f9125f8e5b4",
-      "bytes": 12467,
+      "sha256": "524d8ca4e08d62ef36a4cb1b7d7a907152b0810f8f1fb6f915c168417f27ed14",
+      "bytes": 13457,
       "status": "draft_not_approved"
     },
     {
@@ -197,9 +197,15 @@
       "status": "draft_not_approved"
     },
     {
+      "path": "docs/certification/cspn/IMP-0.17.30.md",
+      "sha256": "ddf8e3617e657b521b0941eec3e603a733b7f7178da8995e016a59668d1d6f54",
+      "bytes": 5118,
+      "status": "draft_not_approved"
+    },
+    {
       "path": "docs/certification/cspn/README.md",
-      "sha256": "b1214de3585619344e7a4c73b72aecadc68f3394edddf6e76afe70c840e249e7",
-      "bytes": 13542,
+      "sha256": "edf6a1d8ff52a198e4f46e0d0ba4430441257e8e3a9857713a48d57096a675b2",
+      "bytes": 13646,
       "status": "draft_not_approved"
     },
     {
