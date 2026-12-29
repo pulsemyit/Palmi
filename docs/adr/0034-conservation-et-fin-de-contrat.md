@@ -41,6 +41,9 @@ Option 3. Les rôles de l'ADR 0031 restent inchangés.
   résiliation est annulée (#307). Le motif `ORGANIZATION_CLOSED` n'est donné, au changement d'organisation et à
   l'acceptation d'une invitation, qu'à une personne connectée et membre de l'organisation ou destinataire de
   l'invitation (suite de #430 et #437).
+  À la connexion, la session prend la première organisation ni résiliée ni
+  désactivée pour la personne, sinon aucune : un membre qui n'a plus que des organisations résiliées peut rejoindre
+  celle qui l'invite. L'amorçage signale une organisation résiliée et la passe (#431).
 - **rmm-server** (`server-tasks/src/conservation.rs`), au démarrage puis toutes les heures : purge de
   l'historique (sept règles), puis des organisations échues, une transaction par organisation
   (`SELECT … FOR UPDATE` : deux passages simultanés n'en suppriment qu'un), puis des fichiers de paquets

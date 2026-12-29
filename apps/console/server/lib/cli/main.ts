@@ -35,6 +35,7 @@ import {
   ensureUser,
   findActiveToken,
   findUser,
+  isClosedOrganization,
   listEnrollmentTokens,
   listIpEntries,
   removeIpEntry,
@@ -494,6 +495,11 @@ async function bootstrap(ctx: CliContext, spec: ReturnType<typeof loadBootstrapS
   const ordered = [...spec.organizations].sort((a, b) => Number(b.internal) - Number(a.internal))
   for (const orgSpec of ordered) {
     const { org } = await ensureOrganization(ctxB, orgSpec, admin.id)
+    // Avant tout compte, groupe ou jeton (issue #431) ; les organisations suivantes sont traitées.
+    if (await isClosedOrganization(ctxB, org)) {
+      ctxB.report('warning', `organisation ${org.slug} résiliée : passée, rien n'y est créé (org cancel-end-contract pour la rouvrir)`)
+      continue
+    }
     for (const member of orgSpec.members) {
       const user = member.email === spec.admin.email ? { id: admin.id, outcome: 'existing' as Outcome } : await ensureUser(ctxB, member, 'user')
       await ensureMember(ctxB, org, { id: user.id, email: member.email }, member.role)

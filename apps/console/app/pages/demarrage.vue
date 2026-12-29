@@ -21,24 +21,36 @@ useBreadcrumbs(['start.crumb'])
 useHead({ title: () => t('start.crumb') })
 
 /**
- * Aucune organisation active. Un compte qui en a une n'est pas dans ce cas : elle est activée, et la page
- * continue avec elle. Sinon, le serveur dit si la personne peut créer la sienne ; à défaut, elle attend une
- * invitation.
+ * Aucune organisation active. Un membre n'est pas dans ce cas si l'une des siennes s'ouvre : la première qui
+ * n'est ni résiliée ni refusée est activée, et la page continue avec elle. Sans appartenance, le serveur dit si la
+ * personne peut créer son organisation ; à défaut, elle attend une invitation.
  */
-const activationFailed = ref(false)
+const activationFailure = ref<string | null>(null)
+/** Refus propres à une organisation : la suivante peut s'ouvrir, et l'écran en donne la raison. */
+const UNAVAILABLE = ['errors.ORGANIZATION_CLOSED', 'errors.MEMBERSHIP_DISABLED']
+let activating = false
 const memberships = computed(() => (organizations.value.data ?? []).map(({ id }) => ({ id })))
-const noOrganization = computed(() => !activeOrganizationId.value && !organizations.value.isPending && (memberships.value.length === 0 || activationFailed.value))
+const noOrganization = computed(() => !activeOrganizationId.value && !organizations.value.isPending && (memberships.value.length === 0 || activationFailure.value !== null))
 watch([activeOrganizationId, memberships], async ([active, list]) => {
-  const first = list[0]
-  if (active || !first || activationFailed.value) return
+  if (active || list.length === 0 || activating || activationFailure.value) return
+  activating = true
+  let unexpected: string | null = null
   try {
-    await switchOrganization(first.id)
-    // Le client rend un refus sans lever d'erreur : sans organisation active après l'appel, la page le dit.
-    const { data } = await authClient.getSession({ query: { disableCookieCache: true } })
-    if (!(data?.session as { activeOrganizationId?: string | null } | undefined)?.activeOrganizationId) activationFailed.value = true
+    for (const { id } of list) {
+      const refusal = await switchOrganization(id)
+      if (!refusal) return
+      if (UNAVAILABLE.includes(refusal)) continue
+      unexpected ??= refusal
+      // Changement peut-être fait sans que la coque l'ait vu : il n'est pas remplacé par la suivante.
+      const { data } = await authClient.getSession({ query: { disableCookieCache: true } })
+      if ((data?.session as { activeOrganizationId?: string | null } | undefined)?.activeOrganizationId) break
+    }
+    activationFailure.value = unexpected ?? 'start.noOrganization.closed'
   } catch (e) {
-    activationFailed.value = true
+    activationFailure.value = unexpected ?? 'org.switchError'
     console.error('[démarrage] organisation non activée', e)
+  } finally {
+    activating = false
   }
 }, { immediate: true })
 /** Documents à accepter si la personne peut créer son organisation, `null` sinon ; `undefined` : pas encore lu. */
@@ -114,7 +126,7 @@ onBeforeUnmount(() => {
   </div>
   <div v-else-if="noOrganization" class="rmm-card px-6 py-12 flex flex-col items-center gap-4 text-center" data-test="start-no-organization">
     <h1 class="rmm-h1">{{ $t('start.noOrganization.title') }}</h1>
-    <p class="m-0 max-w-[520px] text-(--text-2)">{{ $t('start.noOrganization.text') }}</p>
+    <p class="m-0 max-w-[520px] text-(--text-2)">{{ $t(activationFailure ?? 'start.noOrganization.text') }}</p>
     <FormError :message="creationError" />
     <button type="button" class="rmm-btn rmm-btn--primary" data-test="start-sign-in-again" @click="signOut">{{ $t('start.noOrganization.action') }}</button>
   </div>

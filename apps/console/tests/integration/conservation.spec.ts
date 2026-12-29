@@ -7,6 +7,7 @@
 // table Better Auth a un sort de conservation déclaré (AUTH_TABLE_FATES).
 import { randomBytes, randomUUID } from 'node:crypto'
 
+import { createApp, defineEventHandler, toWebHandler, toWebRequest } from 'h3'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -14,9 +15,11 @@ import { createMemoryAuditSink } from '../../server/lib/audit'
 import { createAuth, type Auth } from '../../server/lib/auth'
 import { AUTH_TABLE_FATES, cancelContractEnd, ContractError, createClosedOrganizationReader, endContract, findContract, runConsoleRetention, type RetentionConfig } from '../../server/lib/conservation'
 import { AUTH_SCHEMA, createPool } from '../../server/lib/db'
+import { loadIpFilterConfig } from '../../server/lib/ip-filter'
+import { createIpFilterHandler } from '../../server/lib/ip-filter-handler'
 import { createMemoryMailer } from '../../server/lib/mailer'
 import { migrate } from '../../server/scripts/migrate'
-import { BASE_URL, Client } from './helpers'
+import { BASE_URL, Client, type WebHandler } from './helpers'
 import { applyRmmMigrations } from './rmm-migrations'
 
 const RUN = randomBytes(4).toString('hex')
@@ -341,6 +344,21 @@ describe('le motif « organisation résiliée » n’est donné qu’à qui est 
     expect(await count(`"member" where "organizationId" = $1 and "userId" = $2`, [orgs.closed, users.recipient])).toBe(0)
   })
 
+  it('accept-invitation, adresses égales pour Better Auth seulement (casse hors ASCII) : l’entrée reste refusée', async () => {
+    const address = `\u0130-${RUN}@conservation.example`
+    const setEmails = async (invited: string, account: string) => {
+      await pool.query(`update "invitation" set "email" = $2 where "id" = $1`, [links.closed.invitationId, invited])
+      await pool.query(`update "user" set "email" = $2 where "id" = $1`, [users.recipient, account])
+    }
+    await setEmails(address, address.toLowerCase())
+    try {
+      expect(await accept(clients.recipient, { invitationId: links.closed.invitationId })).toMatchObject([403, { code: 'ORGANIZATION_CLOSED' }])
+      expect(await count(`"member" where "organizationId" = $1 and "userId" = $2`, [orgs.closed, users.recipient])).toBe(0)
+    } finally {
+      await setEmails(email('recipient'), email('recipient'))
+    }
+  })
+
   it('appel interne sans session : refusé comme pour une organisation active ou inexistante', async () => {
     const active = await internal(auth.api.setActiveOrganization({ body: { organizationId: orgs.open } }))
     expect(active[0]).not.toBe('accepté')
@@ -358,6 +376,101 @@ describe('le motif « organisation résiliée » n’est donné qu’à qui est 
       expect(expected).toMatchObject([403, { code: 'SIGN_UP_REQUIRES_INVITATION' }])
       expect(await signUp({ ...links.closed, ...link }, address)).toEqual(expected)
     }
+  })
+})
+
+describe('connexion d’un membre d’une organisation résiliée (#431)', () => {
+  /** Better Auth derrière le filtre de la console, qui refuse les requêtes d'une session dont l'organisation active est résiliée. */
+  let filtered: WebHandler
+  /** Clés de signature laissées par d'autres fichiers, chiffrées par un autre secret : la lecture de session échouerait. */
+  let savedJwks: unknown[] = []
+  const activeOf = async (key: string) => (await pool.query<{ a: string | null }>(`select "activeOrganizationId" as a from "session" where "userId" = $1 order by "createdAt" desc limit 1`, [users[key]])).rows[0]?.a
+  const send = (client: Client, method: 'GET' | 'POST', path: string, body?: unknown) => client.send(filtered, method, `/api/auth${path}`, body)
+  const signIn = async (key: string) => {
+    const client = new Client(auth)
+    await client.signIn(email(key), PASSWORD)
+    return client
+  }
+  const end = (key: string) => endContract(deps(), { organizationId: orgs[key] as string, actor: cli, purgeDays: 30 })
+  const reopen = (key: string) => cancelContractEnd(deps(), { organizationId: orgs[key] as string, actor: cli })
+  const disable = (key: string, disabled: boolean) => pool.query(`update "member" set "disabledAt" = $3 where "userId" = $1 and "organizationId" = $2`, [users.multi, orgs[key], disabled ? new Date() : null])
+
+  beforeAll(async () => {
+    savedJwks = (await pool.query(`select * from "jwks"`)).rows
+    await pool.query(`delete from "jwks"`)
+    const closedOrganizations = createClosedOrganizationReader(dataPool)
+    const app = createApp()
+    app.use(createIpFilterHandler({
+      config: loadIpFilterConfig({}),
+      orgAllowlist: { enabled: true, allowedCidrs: async () => null },
+      closedOrganization: (id) => closedOrganizations.isClosed(id),
+      activeOrganization: async (event) => ((await auth.api.getSession({ headers: event.headers }))?.session as { activeOrganizationId?: string | null } | undefined)?.activeOrganizationId ?? null,
+    }))
+    app.use(defineEventHandler((event) => auth.handler(toWebRequest(event))))
+    const web = toWebHandler(app)
+    filtered = (request) => web(request)
+
+    for (const key of ['lonely', 'multi']) users[key] = await ensureUser(key)
+    for (const [key, members] of [['f', ['lonely', 'multi']], ['g', ['multi']]] as const) {
+      const org = await auth.api.createOrganization({ body: { name: key, slug: `connexion-${key}-${RUN}`, userId: users.other as string, metadata: { rmm: { kind: 'client' } } } })
+      orgs[key] = org?.id as string
+      for (const member of members) await auth.api.addMember({ body: { userId: users[member] as string, role: 'viewer', organizationId: orgs[key] as string } })
+    }
+    await pool.query(`update "member" set "createdAt" = now() - interval '1 day' where "organizationId" = $1`, [orgs.f])
+    await end('f')
+  })
+
+  afterAll(async () => {
+    await pool.query(`delete from "jwks"`)
+    await pool.query(`insert into "jwks" select * from json_populate_recordset(null::"jwks", $1::json)`, [JSON.stringify(savedJwks)])
+  })
+
+  it('la première organisation non résiliée est choisie, et ses pages s’ouvrent', async () => {
+    const multi = await signIn('multi')
+    expect(await activeOf('multi')).toBe(orgs.g)
+    expect((await send(multi, 'GET', '/organization/get-full-organization')).json?.id).toBe(orgs.g)
+  })
+
+  it('résiliée et désactivée se cumulent : aucune organisation ; toutes désactivées : connexion refusée (#315)', async () => {
+    await disable('g', true)
+    await signIn('multi')
+    expect(await activeOf('multi')).toBeNull()
+    await disable('f', true)
+    const refused = await new Client(auth).post('/sign-in/email', { email: email('multi'), password: PASSWORD })
+    expect([refused.status, refused.json?.code]).toEqual([403, 'ACCOUNT_DISABLED'])
+    for (const key of ['f', 'g']) await disable(key, false)
+  })
+
+  it('seule organisation résiliée : connexion sans organisation active, invitation d’une autre acceptée', async () => {
+    const owner = await signIn('other')
+    expect((await owner.post('/organization/set-active', { organizationId: orgs.g })).status).toBe(200)
+    expect((await owner.post('/organization/invite-member', { email: email('lonely'), role: 'viewer', organizationId: orgs.g })).status).toBe(200)
+    const invitationId = mailer.sent.findLast((m) => m.to === email('lonely'))?.text.match(/\/invitation\/([^?\s]+)\?k=/)?.[1]
+
+    const lonely = await signIn('lonely')
+    // Ce que lit l'accueil : aucune organisation active n'est pas une erreur, et l'appartenance reste listée.
+    const home = await send(lonely, 'GET', '/organization/get-full-organization')
+    const list = await send(lonely, 'GET', '/organization/list')
+    expect([home.status, home.json, list.json?.map((o: { id: string }) => o.id)]).toEqual([200, null, [orgs.f]])
+    const accepted = await send(lonely, 'POST', '/organization/accept-invitation', { invitationId })
+    expect([accepted.status, accepted.json?.data?.code ?? null]).toEqual([200, null])
+    expect(await activeOf('lonely')).toBe(orgs.g)
+    // L'organisation résiliée, elle, ne s'ouvre toujours pas.
+    const refused = await send(lonely, 'POST', '/organization/set-active', { organizationId: orgs.f })
+    expect([refused.status, refused.json?.code]).toEqual([403, 'ORGANIZATION_CLOSED'])
+  })
+
+  it('résiliation annulée : la connexion suivante rend l’organisation', async () => {
+    await reopen('f')
+    await signIn('lonely')
+    expect(await activeOf('lonely')).toBe(orgs.f)
+  })
+
+  it('fin de contrat illisible : la connexion aboutit, sans changer l’organisation choisie', async () => {
+    const config = { baseUrl: BASE_URL, secret: randomBytes(32).toString('base64url'), jwtIssuer: BASE_URL, jwtAudience: 'rmm-server', production: false }
+    const broken = createAuth({ config, pool, dataPool, mailer, audit: createMemoryAuditSink(), closedOrganizations: { isClosed: async () => { throw new Error('base coupée') } } })
+    await new Client(broken).signIn(email('multi'), PASSWORD)
+    expect(await activeOf('multi')).toBe(orgs.f)
   })
 })
 

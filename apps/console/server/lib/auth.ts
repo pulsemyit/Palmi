@@ -184,10 +184,14 @@ async function invitationOrganization(pool: Pool, invitationId: string): Promise
   return res.rows[0]?.organizationId ?? null
 }
 
-/** Organisation de l'invitation, seulement si elle est adressée à `email` (comparaison de Better Auth). */
+/**
+ * Organisation de l'invitation, seulement si elle est adressée à `email`. Adresses comparées ici et non par
+ * `lower()` de PostgreSQL, qui dépend de la locale de la base : même comparaison que Better Auth.
+ */
 async function invitationOrganizationFor(pool: Pool, invitationId: string, email: string): Promise<string | null> {
-  const res = await pool.query<{ organizationId: string }>(`select "organizationId" from "invitation" where "id" = $1 and lower("email") = lower($2) limit 1`, [invitationId, email])
-  return res.rows[0]?.organizationId ?? null
+  const res = await pool.query<{ organizationId: string; email: string }>(`select "organizationId", "email" from "invitation" where "id" = $1 limit 1`, [invitationId])
+  const invitation = res.rows[0]
+  return invitation && invitation.email.toLowerCase() === email.toLowerCase() ? invitation.organizationId : null
 }
 
 /** Organisations dont `userId` est membre (journal de chaque organisation d'un membre usurpé). */
@@ -215,17 +219,27 @@ async function isMembershipDisabled(pool: Pool, userId: string, organizationId: 
 }
 
 /**
- * Organisation active d'une nouvelle session : la première appartenance NON désactivée. Toutes les
- * appartenances désactivées : `disabled` (connexion refusée) ; aucune appartenance : `null` (administrateur
- * de l'instance sans organisation, compte tout juste invité).
+ * Organisation active d'une nouvelle session : la première appartenance NON désactivée dont l'organisation
+ * n'est pas résiliée (issue #431). Toutes les appartenances désactivées : `disabled` (connexion refusée) ;
+ * aucune appartenance, ou plus que des organisations résiliées : `null`.
  */
-async function firstOrganization(pool: Pool, userId: string): Promise<{ organizationId: string | null; disabled: boolean }> {
+async function firstOrganization(pool: Pool, closedOrganizations: ClosedOrganizationReader, userId: string): Promise<{ organizationId: string | null; disabled: boolean }> {
   const res = await pool.query<{ organizationId: string; disabled: boolean }>(
     `select "organizationId", ("disabledAt" is not null) as "disabled" from "member" where "userId" = $1 order by "createdAt" asc`,
     [userId],
   )
-  const active = res.rows.find((r) => !r.disabled)
-  return { organizationId: active?.organizationId ?? null, disabled: res.rows.length > 0 && !active }
+  const enabled = res.rows.filter((r) => !r.disabled)
+  for (const { organizationId } of enabled) {
+    try {
+      if (await closedOrganizations.isClosed(organizationId)) continue
+    } catch (error) {
+      // État illisible : la connexion aboutit quand même. Rien ne s'ouvre pour autant, le filtre de la console
+      // relit l'état à chaque requête et refuse tant qu'il est illisible.
+      console.error('[auth] fin de contrat illisible', organizationId, error)
+    }
+    return { organizationId, disabled: false }
+  }
+  return { organizationId: null, disabled: res.rows.length > 0 && enabled.length === 0 }
 }
 
 /** Rôle d'instance du compte (`admin` = administrateur de l'instance). */
@@ -1193,7 +1207,7 @@ export function buildAuthOptions(deps: AuthDeps) {
       session: {
         create: {
           // Toute session porte une organisation active dès la connexion (le jeton de la couture en
-          // dépend, C1) : la première organisation dont l'utilisateur est membre.
+          // dépend, C1) : la première organisation non résiliée dont l'utilisateur est membre, s'il en a une.
           // Une appartenance désactivée n'est jamais choisie ; si toutes le sont, la connexion est refusée
           // (issue #315). La session neuve d'un changement de mot de passe garde celle de la session qu'elle remplace,
           // si la personne en est toujours membre.
@@ -1202,7 +1216,7 @@ export function buildAuthOptions(deps: AuthDeps) {
             const kept = replaced && (await memberRole(pool, session.userId, replaced)) ? replaced : null
             const current = (session as { activeOrganizationId?: string | null }).activeOrganizationId ?? kept
             if (current && !(await isMembershipDisabled(pool, session.userId, current))) return { data: { ...session, activeOrganizationId: current } }
-            const first = await firstOrganization(pool, session.userId)
+            const first = await firstOrganization(pool, closedOrganizations, session.userId)
             if (first.disabled) {
               // L'administrateur de l'instance garde son accès à l'instance : un propriétaire d'organisation ne
               // le verrouille pas dehors. Sa session n'a alors aucune organisation active.
