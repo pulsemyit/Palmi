@@ -3078,10 +3078,12 @@ async fn une_capture_abandonnee_garde_le_tour_jusqu_a_la_fin_du_calcul() {
     agent.send(jpeg_keyframe(2560, 1440, [10, 120, 200]));
     assert!(viewer.wait_frame_after(0, STEP).await, "image reçue");
 
-    // Délai nul : l'appel est lancé, puis abandonné aussitôt.
+    // Délai nul : l'appel est lancé, puis abandonné aussitôt. Le calcul retenu ne peut pas finir avant.
+    let held = viewer.hold_captures().await;
     let abandoned = tokio::time::timeout(Duration::ZERO, viewer.screenshot(1568, STEP)).await;
     assert!(abandoned.is_err(), "capture abandonnée en cours de calcul");
     assert!(viewer.capturing(), "le calcul en cours tient le tour");
+    drop(held);
     viewer
         .screenshot(1568, STEP)
         .await
@@ -3305,8 +3307,13 @@ async fn la_place_des_images_est_rendue_apres_une_erreur_un_abandon_ou_une_paniq
         .await;
     fx.images_used_is(IMAGE, "image illisible").await;
 
+    // Le calcul abandonné continue seul : attendre sa fin, sinon il prendrait la panique demandée
+    // plus bas pour la capture suivante.
+    let held = viewer.hold_captures().await;
     let abandoned = tokio::time::timeout(Duration::ZERO, viewer.screenshot(1568, STEP)).await;
     assert!(abandoned.is_err(), "capture abandonnée");
+    drop(held);
+    viewer.capture_finished().await;
     fx.images_used_is(IMAGE, "capture abandonnée").await;
 
     viewer.faults().capture.store(true, Ordering::Release);

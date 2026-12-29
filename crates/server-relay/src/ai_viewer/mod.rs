@@ -241,12 +241,14 @@ struct Shared {
     faults: Faults,
 }
 
-/// Paniques demandées par les essais.
+/// Paniques et retenues demandées par les essais.
 #[cfg(test)]
 #[derive(Default)]
 pub(crate) struct Faults {
     pub(crate) decode: std::sync::atomic::AtomicBool,
     pub(crate) capture: std::sync::atomic::AtomicBool,
+    /// Pris par l'essai, il retient les calculs de capture avant leur début.
+    capture_gate: tokio::sync::Mutex<()>,
 }
 
 #[cfg(test)]
@@ -640,7 +642,10 @@ impl AiViewer {
         let shared = Arc::clone(&self.shared);
         tokio::task::spawn_blocking(move || {
             #[cfg(test)]
-            fail_if(&shared.faults.capture);
+            {
+                drop(shared.faults.capture_gate.blocking_lock());
+                fail_if(&shared.faults.capture);
+            }
             let shot = frame::snapshot_of(image, geometry, max_side, &memory);
             drop(turn);
             shot
@@ -694,6 +699,18 @@ impl AiViewer {
     #[cfg(test)]
     pub(crate) fn capturing(&self) -> bool {
         self.capture.try_lock().is_err()
+    }
+
+    /// Retient les calculs de capture avant leur début, jusqu'à ce que la garde rendue soit lâchée.
+    #[cfg(test)]
+    pub(crate) async fn hold_captures(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.shared.faults.capture_gate.lock().await
+    }
+
+    /// Attend la fin du calcul de capture en cours, même si son appelant l'a abandonné.
+    #[cfg(test)]
+    pub(crate) async fn capture_finished(&self) {
+        drop(self.capture.lock().await);
     }
 
     /// Tient le verrou du décodage pendant `held`, depuis un fil à part, comme un décodage lent
