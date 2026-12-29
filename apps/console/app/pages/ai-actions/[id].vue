@@ -99,7 +99,8 @@ async function switchToLinked() {
   switching.value = true
   switchError.value = null
   try {
-    if (!(await switchOrganization(target.id))) switchError.value = t('org.switchError')
+    const refusal = await switchOrganization(target.id)
+    if (refusal) switchError.value = t(refusal)
     else if (!left) await load()
   } catch {
     switchError.value = t('org.switchError')

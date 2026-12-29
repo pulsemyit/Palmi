@@ -383,6 +383,7 @@
     "switch": "Changer d’organisation",
     "switched": "Organisation active : {name}",
     "switchError": "Impossible de changer d’organisation. Réessayez.",
+    "switchedLost": "Dans tous vos onglets, une saisie en cours est perdue et un terminal ouvert est fermé.",
     "heldBack": "L’organisation active a changé hors de cette page. Vérifiez votre dernière action : elle n’a peut-être pas été envoyée.",
     "none": "Aucune organisation",
     "noRole": "Aucun rôle",
@@ -3290,7 +3291,7 @@
       "notMember": "Cette demande appartient à une organisation dont vous n’êtes pas membre : elle ne peut pas être affichée.",
       "otherOrganization": {
         "title": "Cette demande appartient à l’organisation {name}",
-        "text": "Ce n’est pas votre organisation active. En changer vaut pour tous vos onglets de la console.",
+        "text": "Ce n’est pas votre organisation active. En changer vaut pour tous vos onglets de la console : une saisie en cours y est perdue et un terminal ouvert s’y ferme.",
         "action": "Passer à l’organisation {name}"
       },
       "orgError": "Impossible de vérifier vos organisations.",

@@ -38,7 +38,8 @@ const h = await vi.hoisted(async () => {
     /** Organisation active de la session côté serveur (lue avant que la coque ne la connaisse). */
     sessionOrg: 'org00000000000000000000000000001' as string | null,
     events: [] as string[],
-    switchRefused: false,
+    /** Clé du motif rendu par `switchOrganization`, `null` s'il réussit. */
+    switchRefused: null as string | null,
     navigations: [] as { to: unknown; options: unknown }[],
     signOuts: 0,
   }
@@ -52,9 +53,9 @@ mockNuxtImport('useConsole', () => () => ({
   allowed: () => true,
   switchOrganization: async (id: string) => {
     h.events.push(`switch:${id}`)
-    if (h.switchRefused) return false
+    if (h.switchRefused) return h.switchRefused
     h.org.value = id
-    return true
+    return null
   },
 }))
 mockNuxtImport('navigateTo', () => (to: unknown, options?: unknown) => {
@@ -149,7 +150,7 @@ beforeEach(async () => {
   ]
   h.sessionOrg = ORG
   h.events.length = 0
-  h.switchRefused = false
+  h.switchRefused = null
   h.navigations.length = 0
   h.signOuts = 0
   h.totpCodes.length = 0
@@ -444,6 +445,7 @@ describe('organisation du lien (?org=)', () => {
     // Un vrai bouton : atteint et actionné au clavier sans rien ajouter.
     expect(button.element.tagName).toBe('BUTTON')
     expect(button.text()).toBe('Passer à l’organisation Clinique du Parc')
+    expect(w.get('[data-test="other-organization"]').text()).toContain('une saisie en cours y est perdue et un terminal ouvert s’y ferme')
 
     await button.trigger('click')
     await waitFor(() => w.find('[data-test="script-viewer"]').exists())
@@ -451,14 +453,17 @@ describe('organisation du lien (?org=)', () => {
     expect(w.find('[data-test="other-organization"]').exists()).toBe(false)
   })
 
-  it('changement refusé par le serveur : message, la demande n’est pas lue, un nouvel essai est possible', async () => {
-    h.switchRefused = true
+  it.each([
+    ['org.switchError', 'Impossible de changer d’organisation. Réessayez.'],
+    ['errors.ORGANIZATION_CLOSED', 'Cette organisation est résiliée : elle n’accepte plus de membres et ne s’ouvre plus.'],
+  ])('changement refusé par le serveur (%s) : motif dit, la demande n’est pas lue, le bouton reste actif', async (key, message) => {
+    h.switchRefused = key
     const fake = api(action())
     h.client = fake.client
     const w = await mount(AiActionPage, { route: at(OTHER_ORG) })
     await waitFor(() => w.find('[data-test="switch-organization"]').exists())
     await w.get('[data-test="switch-organization"]').trigger('click')
-    await waitFor(() => w.text().includes('Impossible de changer d’organisation. Réessayez.'))
+    await waitFor(() => w.text().includes(message))
     expect(fake.calls).toHaveLength(0)
     expect(w.get('[data-test="switch-organization"]').attributes('disabled')).toBeUndefined()
   })

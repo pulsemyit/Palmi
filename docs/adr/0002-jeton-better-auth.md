@@ -295,6 +295,10 @@ désignait encore la personne et l'organisation à l'écran.
 - un jeton de la même personne **sans** organisation (appartenance désactivée, compte à sécuriser) reste
   présenté : il n'ouvre aucune organisation, et l'administration de l'instance en dépend.
 
+La personne est prévenue de ce qu'un changement d'organisation fait perdre (saisie en cours, terminal ouvert),
+avant de le demander depuis un lien d'agent IA et dans l'annonce du changement (issue #433). Un refus du serveur
+est dit avec son motif (organisation résiliée, par exemple).
+
 L'usage courant ne change pas : un jeton par échéance, aucune relecture de session en plus. Le client Better
 Auth ne diffuse pas `set-active` entre onglets : un onglet resté visible suit au renouvellement de son jeton
 ou au prochain retour sur lui, et ses appels visent jusque-là l'organisation qu'il affiche. Un lien
