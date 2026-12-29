@@ -15,7 +15,11 @@ overrides:
   # Seul consommateur : @mapbox/node-pre-gyp 2.0.3 (déclare ^7.4.0), via @vercel/nft de nitropack. tar 8
   # garde l'entrée CommonJS et `extract`/`create` ; node-pre-gyp ne charge tar que dans ses commandes
   # install/package, que @vercel/nft n'appelle pas. À retirer quand node-pre-gyp déclarera tar ^8.
-  tar: ^8.0.2
+  # 8.1.6 : tar 8.0.0 à 8.1.4 porte GHSA-q6pp-gp3x-fc7h et GHSA-qxp6-2fh7-hvwj (hauts), 8.1.5 encore
+  # GHSA-2h56-6pjq-xv8m (faible), tous publiés le 2026-12-29. Plus petite version sans avis connu, imposée
+  # exactement. Usage recontrôlé le même jour : de node-pre-gyp, @vercel/nft ne charge que `find`,
+  # `util/napi` et `util/versioning`, aucune des commandes qui chargent tar.
+  tar: 8.1.6
   # node-forge < 1.5.0 : GHSA-9qhm-wq3j-j774 (>= 1.4.3, corrigé en 1.5.0) et GHSA-q5xr-2c22-5qfr (<= 1.4.5,
   # corrigé en 1.4.6), publiés le 2026-12-28. Seul consommateur : listhen 1.10.1 (déclare ^1.4.0, qui admet
   # 1.5.0), via nitropack et @nuxt/devtools-kit. listhen ne s'en sert que pour les certificats du serveur de
