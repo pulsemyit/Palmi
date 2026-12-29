@@ -43,7 +43,7 @@ const route = useRoute()
 const api = useRmmClient()
 const getToken = useRmmToken()
 const toast = useToast()
-const { user, activeOrganizationId, switchOrganization } = useConsole()
+const { user, activeOrganizationId, closedOrganizations, switchOrganization } = useConsole()
 const { can, status: meStatus } = useRmmMe()
 const labels = useAiActionLabels()
 const pendingCounter = usePendingAiActions()
@@ -59,6 +59,19 @@ const scriptName = ref<string | null>(null)
 const linkedOrganization = ref<{ id: string; name: string } | null>(null)
 const switching = ref(false)
 const switchError = ref<string | null>(null)
+/** Organisation du lien résiliée (refus du serveur, ici ou au sélecteur) : plus rien à proposer (#442). */
+const linkedClosed = computed(() => !!linkedOrganization.value && closedOrganizations.value.includes(linkedOrganization.value.id))
+const refusalMessage = computed(() => (linkedClosed.value ? t('errors.ORGANIZATION_CLOSED') : switchError.value))
+const refusalBox = ref<HTMLElement | null>(null)
+// Le bouton disparaît : le focus du clavier va sur l'encadré d'erreur. Sous 960 px, un refus au sélecteur
+// arrive tiroir de navigation ouvert, devant l'encadré : il est refermé.
+const drawerOpen = useState('rmm-drawer-open', () => false)
+watch(() => linkedClosed.value && state.value === 'otherOrganization', async (refused) => {
+  if (!refused) return
+  drawerOpen.value = false
+  await nextTick()
+  refusalBox.value?.focus()
+}, { immediate: true })
 
 /**
  * Organisation de la demande (`?org=`) : si ce n'est pas l'active, la page propose d'y passer quand la
@@ -100,7 +113,8 @@ async function switchToLinked() {
   switchError.value = null
   try {
     const refusal = await switchOrganization(target.id)
-    if (refusal) switchError.value = t(refusal)
+    // Résiliation : dite par `refusalMessage`, qui suit l'organisation de la page.
+    if (refusal) switchError.value = linkedClosed.value ? null : t(refusal)
     else if (!left) await load()
   } catch {
     switchError.value = t('org.switchError')
@@ -376,11 +390,13 @@ const STATUS_TONE: Record<AiAction['status'], string> = {
     <div v-else-if="state === 'otherOrganization' && linkedOrganization" class="rmm-card px-5 py-14 flex flex-col items-center gap-4 text-center" data-test="other-organization">
       <div class="flex flex-col gap-1 max-w-[480px] min-w-0">
         <h1 class="rmm-h2 break-words">{{ $t('aiActions.detail.otherOrganization.title', { name: linkedOrganization.name }) }}</h1>
-        <p class="m-0 text-(--text-2)">{{ $t('aiActions.detail.otherOrganization.text') }}</p>
+        <p v-if="!linkedClosed" class="m-0 text-(--text-2)">{{ $t('aiActions.detail.otherOrganization.text') }}</p>
       </div>
-      <FormError :message="switchError" />
+      <div v-if="refusalMessage" ref="refusalBox" tabindex="-1" class="max-w-[480px] text-left rounded-(--radius-sm) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus)" data-keeps-focus data-test="switch-refusal">
+        <FormError :message="refusalMessage" />
+      </div>
       <!-- Nom d'organisation long : le bouton passe à la ligne au lieu de déborder au téléphone. -->
-      <button type="button" class="rmm-btn rmm-btn--primary max-w-full h-auto! min-[960px]:min-h-[38px] py-2 whitespace-normal!" :disabled="switching" data-test="switch-organization" @click="switchToLinked">
+      <button v-if="!linkedClosed" type="button" class="rmm-btn rmm-btn--primary max-w-full h-auto! min-[960px]:min-h-[38px] py-2 whitespace-normal!" :disabled="switching" data-test="switch-organization" @click="switchToLinked">
         {{ $t('aiActions.detail.otherOrganization.action', { name: linkedOrganization.name }) }}
       </button>
     </div>

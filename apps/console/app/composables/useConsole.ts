@@ -21,6 +21,12 @@ export function useConsole() {
   const role = useState<string | null>('rmm-active-role', () => null)
 
   const user = computed(() => session.value.data?.user ?? null)
+  // Organisations que le serveur a refusé d'ouvrir parce qu'elles sont résiliées : refus définitif (#442).
+  // Retenues avec la personne refusée : une autre, dans le même onglet, n'en hérite pas, quelle que soit la
+  // façon dont la session a changé.
+  const refusals = useState<{ user: string | null; ids: string[] }>('rmm-closed-organizations', () => ({ user: null, ids: [] }))
+  const closedOrganizations = computed(() => refusals.value.user === (user.value?.id ?? null) ? refusals.value.ids : [])
+
   const isInstanceAdmin = computed(() => hasInstanceAdminRole(user.value as { role?: string | null } | null))
   const activeOrganizationId = computed(() => (session.value.data?.session as { activeOrganizationId?: string | null } | undefined)?.activeOrganizationId ?? null)
 
@@ -63,6 +69,11 @@ export function useConsole() {
     })
   }
 
+  function rememberClosed(organizationId: string, closed: boolean) {
+    const others = closedOrganizations.value.filter((id) => id !== organizationId)
+    refusals.value = { user: user.value?.id ?? null, ids: closed ? [...others, organizationId] : others }
+  }
+
   /**
    * Change l'organisation active. Rend `null`, ou la clé du message à afficher si le changement n'a pas eu
    * lieu : le motif du serveur s'il est connu (utils/auth-errors.ts), sinon « réessayez ». L'écran est ensuite
@@ -70,7 +81,12 @@ export function useConsole() {
    */
   async function switchOrganization(organizationId: string): Promise<string | null> {
     const { error } = await authClient.organization.setActive({ organizationId })
-    if (error) return error.code && authErrorKey(error) === `errors.${error.code}` ? `errors.${error.code}` : 'org.switchError'
+    if (error) {
+      if (error.code === 'ORGANIZATION_CLOSED') rememberClosed(organizationId, true)
+      return error.code && authErrorKey(error) === `errors.${error.code}` ? `errors.${error.code}` : 'org.switchError'
+    }
+    // Ouverte par le serveur : une résiliation annulée n'est plus annoncée.
+    rememberClosed(organizationId, false)
     if (!(await shellFollows(organizationId))) return 'org.switchError'
     await refreshRole()
     return null
@@ -83,5 +99,5 @@ export function useConsole() {
     await navigateTo('/login')
   }
 
-  return { session, user, isInstanceAdmin, organizations, activeOrganization, activeOrganizationId, role, refreshRole, allowed, switchOrganization, signOut }
+  return { session, user, isInstanceAdmin, organizations, activeOrganization, activeOrganizationId, role, refreshRole, allowed, closedOrganizations, switchOrganization, signOut }
 }

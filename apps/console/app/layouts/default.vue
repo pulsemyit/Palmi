@@ -98,7 +98,8 @@ const navEntries = computed<SidebarNavEntry[]>(() =>
 const headerCrumbs = computed<HeaderCrumb[]>(() => buildCrumbs(crumbs.value, route.path, activeOrganization.value.data?.name, t))
 
 // Tiroir de la version téléphone, refermé à chaque changement de page.
-const menuOpen = ref(false)
+// Partagé : une page qui place le focus derrière le tiroir le referme (#442).
+const menuOpen = useState('rmm-drawer-open', () => false)
 watch(() => route.fullPath, () => { menuOpen.value = false })
 
 const isDark = computed(() => colorMode.value === 'dark')

@@ -5,7 +5,9 @@
 // session de dépannage visuel (prise en main exigée, consentement du poste, arrêt par la personne).
 import { mockNuxtImport, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h as hyper, nextTick } from 'vue'
+import { defineComponent, h as hyper, nextTick, ref } from 'vue'
+
+import { useState } from '#imports'
 
 import ExecutionAiOrigin from '~/components/ExecutionAiOrigin.vue'
 import AiActionPage from '~/pages/ai-actions/[id].vue'
@@ -40,6 +42,8 @@ const h = await vi.hoisted(async () => {
     events: [] as string[],
     /** Clé du motif rendu par `switchOrganization`, `null` s'il réussit. */
     switchRefused: null as string | null,
+    /** Organisations refusées comme résiliées (posées par `useConsole`). */
+    closedOrgs: null as unknown as { value: string[] },
     navigations: [] as { to: unknown; options: unknown }[],
     signOuts: 0,
   }
@@ -51,8 +55,10 @@ mockNuxtImport('useConsole', () => () => ({
   user: h.user,
   activeOrganizationId: h.org,
   allowed: () => true,
+  closedOrganizations: h.closedOrgs,
   switchOrganization: async (id: string) => {
     h.events.push(`switch:${id}`)
+    if (h.switchRefused === 'errors.ORGANIZATION_CLOSED') h.closedOrgs.value = [id]
     if (h.switchRefused) return h.switchRefused
     h.org.value = id
     return null
@@ -151,6 +157,7 @@ beforeEach(async () => {
   h.sessionOrg = ORG
   h.events.length = 0
   h.switchRefused = null
+  h.closedOrgs = ref([])
   h.navigations.length = 0
   h.signOuts = 0
   h.totpCodes.length = 0
@@ -453,19 +460,49 @@ describe('organisation du lien (?org=)', () => {
     expect(w.find('[data-test="other-organization"]').exists()).toBe(false)
   })
 
-  it.each([
-    ['org.switchError', 'Impossible de changer d’organisation. Réessayez.'],
-    ['errors.ORGANIZATION_CLOSED', 'Cette organisation est résiliée : elle n’accepte plus de membres et ne s’ouvre plus.'],
-  ])('changement refusé par le serveur (%s) : motif dit, la demande n’est pas lue, le bouton reste actif', async (key, message) => {
-    h.switchRefused = key
+  it('échec passager : motif dit, la demande n’est pas lue, le bouton et son avertissement restent', async () => {
+    h.switchRefused = 'org.switchError'
     const fake = api(action())
     h.client = fake.client
     const w = await mount(AiActionPage, { route: at(OTHER_ORG) })
     await waitFor(() => w.find('[data-test="switch-organization"]').exists())
     await w.get('[data-test="switch-organization"]').trigger('click')
-    await waitFor(() => w.text().includes(message))
+    await waitFor(() => w.text().includes('Impossible de changer d’organisation. Réessayez.'))
     expect(fake.calls).toHaveLength(0)
     expect(w.get('[data-test="switch-organization"]').attributes('disabled')).toBeUndefined()
+    expect(w.text()).toContain('Ce n’est pas votre organisation active')
+  })
+
+  it.each([
+    ['au bouton de la page', async (w: Awaited<ReturnType<typeof mount>>) => void (await w.get('[data-test="switch-organization"]').trigger('click'))],
+    ['au sélecteur d’organisation', async () => void (h.closedOrgs.value = [OTHER_ORG])],
+  ])('organisation résiliée, refus %s : ni bouton ni avertissement, focus sur l’erreur', async (_, refuse) => {
+    h.switchRefused = 'errors.ORGANIZATION_CLOSED'
+    const fake = api(action())
+    h.client = fake.client
+    const w = await mount(AiActionPage, { route: at(OTHER_ORG), attachTo: document.body })
+    await waitFor(() => w.find('[data-test="switch-organization"]').exists())
+    // Tiroir de navigation de la version téléphone, ouvert quand le refus vient de son sélecteur.
+    useState('rmm-drawer-open').value = true
+    await refuse(w)
+    await waitFor(() => !w.find('[data-test="switch-organization"]').exists())
+    await settle()
+    const card = w.get('[data-test="other-organization"]')
+    expect(card.text()).toContain('Cette demande appartient à l’organisation Clinique du Parc')
+    expect(card.text()).toContain('Cette organisation est résiliée')
+    expect(card.text()).not.toContain('Ce n’est pas votre organisation active')
+    expect(document.activeElement).toBe(w.get('[data-test="switch-refusal"]').element)
+    expect(useState('rmm-drawer-open').value).toBe(false)
+    expect(fake.calls).toHaveLength(0)
+  })
+
+  it('une autre organisation résiliée que celle de la page : le bouton reste', async () => {
+    h.client = api(action()).client
+    const w = await mount(AiActionPage, { route: at(OTHER_ORG) })
+    await waitFor(() => w.find('[data-test="switch-organization"]').exists())
+    h.closedOrgs.value = ['org99999999999999999999999999999']
+    await settle()
+    expect(w.find('[data-test="switch-organization"]').exists()).toBe(true)
   })
 
   it('organisation active déjà la bonne : aucune bascule', async () => {
