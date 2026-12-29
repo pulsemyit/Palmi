@@ -43,7 +43,7 @@ use rmm_server_core::repo::retention::PurgeMode;
 use rmm_server_core::store::PackageStore;
 use rmm_server_gateway::{Gateway, ServerIdentity, bind_listener};
 use rmm_server_relay::{Relay, RelayConfig, SHUTDOWN_DRAIN};
-use rmm_server_tasks::{ArtifactService, Scheduler, SystemClock, Throttle};
+use rmm_server_tasks::{ArtifactService, AuditExporter, Scheduler, SystemClock, Throttle};
 use tokio_util::sync::CancellationToken;
 
 use crate::config::AppConfig;
@@ -89,6 +89,10 @@ pub enum RunError {
         #[source]
         source: std::io::Error,
     },
+    #[error("envoi du journal d'audit : {0}")]
+    AuditExport(#[from] rmm_server_tasks::ExportError),
+    #[error("tâche de l'envoi du journal d'audit interrompue")]
+    AuditExportTask,
     #[error("tâche du planificateur interrompue")]
     TasksTask,
     #[error("tâche d'écoute de SIGHUP interrompue")]
@@ -288,6 +292,24 @@ pub async fn run_with_listeners(
         }
     };
 
+    // Envoi continu du journal d'audit (ADR 0045), désactivé sans collecteur. Avant le planificateur, dont la
+    // première purge est immédiate : une entrée en attente d'envoi lui échappe. Un échec ici ne retarde pas
+    // le démarrage : la tâche reprend.
+    let exporter = AuditExporter::new(db.clone(), config.audit_export.clone())?;
+    match &config.audit_export {
+        Some(collector) => tracing::info!(
+            host = collector.host,
+            port = collector.port,
+            client_certificate = collector.client.is_some(),
+            "envoi du journal d'audit actif"
+        ),
+        None => tracing::info!("RMM_AUDIT_EXPORT_ADDRESS absent : journal d'audit non envoyé"),
+    }
+    if let Err(error) = exporter.apply().await {
+        tracing::warn!(%error, "envoi du journal d'audit : réglage repris en tâche de fond");
+    }
+    let export_task = tokio::spawn(exporter.run(shutdown.clone()));
+
     // Planificateur des déploiements et dépôt des binaires (lot 5).
     let clock = Arc::new(SystemClock);
     let scheduler = Arc::new(
@@ -375,6 +397,9 @@ pub async fn run_with_listeners(
     let background = async {
         if scheduler_task.await.is_err() {
             return Err(RunError::TasksTask);
+        }
+        if export_task.await.is_err() {
+            return Err(RunError::AuditExportTask);
         }
         if hangup_task.await.is_err() {
             return Err(RunError::HangupTask);

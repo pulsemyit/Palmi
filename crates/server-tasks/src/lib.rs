@@ -25,6 +25,7 @@
 // (et non par un `clippy.toml`, que les chaînes de construction des binaires ne copient pas).
 #![cfg_attr(test, allow(clippy::expect_used))]
 
+pub mod audit_export;
 pub mod campaigns;
 pub mod conservation;
 pub mod download;
@@ -37,6 +38,7 @@ use std::sync::{Mutex, PoisonError};
 
 use time::OffsetDateTime;
 
+pub use audit_export::{AuditExportConfig, AuditExporter, ClientIdentity, ExportError};
 pub use conservation::{Conservation, ConservationReport};
 pub use download::{ArtifactService, artifact_router};
 pub use scheduler::{

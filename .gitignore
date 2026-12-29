@@ -9,3 +9,5 @@ node_modules/
 dist/
 .nuxt/
 .output/
+# Certificats et clé de l’envoi du journal d’audit (docs/exploitation/envoi-du-journal-d-audit.md).
+deploy/compose/audit-export/

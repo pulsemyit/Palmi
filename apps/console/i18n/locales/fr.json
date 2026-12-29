@@ -1904,6 +1904,11 @@
         "retention": {
           "purge": "Purge de conservation des données"
         },
+        "audit_export": {
+          "enabled": "Envoi du journal d’audit activé",
+          "disabled": "Envoi du journal d’audit désactivé",
+          "new_stream": "Envoi du journal d’audit : nouvelle suite de numéros après restauration"
+        },
         "signup": {
           "configured": "Inscription libre ouverte, fermée ou modifiée",
           "notified": "Courriel d’ouverture de l’inscription libre",
@@ -1925,7 +1930,8 @@
       "terminalSessions": "Sessions terminal"
     },
     "replay": "Revoir la session",
-    "targetIdLabel": "Identifiant de la cible"
+    "targetIdLabel": "Identifiant de la cible",
+    "eventIdLabel": "Identifiant de l’événement"
   },
   "terminal": {
     "forbidden": "Votre rôle ne permet pas d’ouvrir un terminal sur cet appareil.",

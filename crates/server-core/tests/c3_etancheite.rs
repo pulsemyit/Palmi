@@ -112,7 +112,17 @@ const C3_TABLES: [&str; 32] = [
 /// `InstanceAuditor` et ne rend que des agrégats ; `GET /instance/status` est réservé à
 /// l'administrateur de l'instance (mêmes tests de droits, et `crates/server-api/tests/instance.rs`
 /// pour l'absence de nom ou d'identifiant dans la réponse).
-const INSTANCE_TABLES: [&str; 2] = ["agent_releases", "instance_audit_log"];
+///
+/// Envoi du journal d'audit au collecteur de l'instance (ADR 0045) : `audit_export_state`,
+/// `audit_export_queue` et `audit_export_ranges` ne portent que des numéros et des identifiants
+/// d'entrées ; aucune fonction qui les lit ne prend de portée d'organisation, aucune route n'y mène.
+const INSTANCE_TABLES: [&str; 5] = [
+    "agent_releases",
+    "audit_export_queue",
+    "audit_export_ranges",
+    "audit_export_state",
+    "instance_audit_log",
+];
 
 fn page() -> PageRequest {
     PageRequest::first(200)

@@ -1904,6 +1904,11 @@
         "retention": {
           "purge": "Data retention purge"
         },
+        "audit_export": {
+          "enabled": "Audit log forwarding enabled",
+          "disabled": "Audit log forwarding disabled",
+          "new_stream": "Audit log forwarding: new number sequence after a restore"
+        },
         "signup": {
           "configured": "Open sign-up opened, closed or changed",
           "notified": "Email about opening sign-up",
@@ -1925,7 +1930,8 @@
       "terminalSessions": "Terminal sessions"
     },
     "replay": "Replay the session",
-    "targetIdLabel": "Target identifier"
+    "targetIdLabel": "Target identifier",
+    "eventIdLabel": "Event identifier"
   },
   "terminal": {
     "forbidden": "Your role does not allow opening a terminal on this device.",

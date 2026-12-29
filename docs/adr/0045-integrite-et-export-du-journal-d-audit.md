@@ -1,8 +1,8 @@
 # ADR 0045 — Intégrité du journal d'audit et export indépendant
 
 - **Statut :** acceptée le 26 décembre 2026 (choix de l'humain, carte c_z6x9vv) : l'état actuel d'abord, puis un
-  envoi continu vers un collecteur externe, désactivé par défaut. **Cet envoi est prévu, pas développé** ; il sera
-  suivi à part.
+  envoi continu vers un collecteur externe, désactivé par défaut. Cet envoi est **développé depuis le 29 décembre
+  2026** (§ « Mise en œuvre de B ») ; il n'est pas revendiqué dans la cible CSPN.
 - **Date :** rédigée le 25 décembre 2026, décision le 26
 - **Issue :** #77 (CSPN **DOS-15**, épopée #61). Voisines : #22 (rôles PostgreSQL), #76 (garanties annoncées),
   #72 (acteur réel).
@@ -33,7 +33,7 @@ produit ira, et ce qu'il faudra construire pour le tenir.
 | Rétention | 365 jours, de 1 à 3 650, purge horaire inscrite au journal de l'instance | `crates/server-core/src/config.rs:123`, `crates/server-tasks/src/conservation.rs` |
 | Fin de contrat | À J+30, le journal de l'organisation est supprimé avec ses données, même récent | `crates/server-core/src/repo/retention.rs:178`, ADR 0034 |
 | Horloge | Celle de la base pour `rmm-server`, celle du processus pour la console | `0004_ip_audit.up.sql:20`, `apps/console/server/lib/rmm-schema.ts:103` |
-| Export | Aucun. L'API rend des pages ; la sauvegarde de la base contient le journal | `crates/server-api/src/routes/audit.rs:20` |
+| Export | Aucun à cette date (depuis : § « Mise en œuvre de B »). L'API rend des pages ; la sauvegarde de la base contient le journal | `crates/server-api/src/routes/audit.rs:20` |
 
 ### Actions sans trace, ou tracées ailleurs
 
@@ -70,7 +70,7 @@ Ces défauts ne demandaient aucun choix d'architecture. Chacun a son essai de no
 
 ## Adversaires
 
-| Adversaire | Aujourd'hui | Avec l'envoi continu (prévu, pas développé) |
+| Adversaire | Aujourd'hui | Avec l'envoi continu activé |
 | --- | --- | --- |
 | Utilisateur de l'application, administrateur d'organisation ou d'instance compris | **Couvert** : aucune route ne modifie ni ne supprime une entrée, et la durée de rétention ne se règle pas depuis l'application | Couvert |
 | Agent ou poste compromis | **Couvert** pour le journal des autres organisations. Ce qu'il rapporte sur lui-même n'est pas une preuve | Idem |
@@ -80,12 +80,12 @@ Ces défauts ne demandaient aucun choix d'architecture. Chacun a son essai de no
 
 Conséquence pour les textes : « non répudiable » n'est tenable dans aucun cas. La formule retenue, « journal
 attribué, sans réécriture », décrit l'état actuel et reste vraie ensuite. « Altération détectable après export » ne
-pourra s'y ajouter qu'une fois l'envoi continu développé, éprouvé et activé. Le CDC et le site relèvent de #76, pas de cette ADR.
+pourra s'y ajouter que pour une installation où l'envoi continu est éprouvé et activé. Le CDC et le site relèvent de #76, pas de cette ADR.
 
 ## Modèle visé
 
 La décision du 26 décembre porte sur le modèle de confiance et le mode d'export. Le schéma et les règles ci-dessous
-sont le point de départ du développement, pas une description de l'existant.
+sont le point de départ du développement ; ce qui a été construit est au § « Mise en œuvre de B ».
 
 ### Événement
 
@@ -149,12 +149,56 @@ collecteur externe, désactivé par défaut. » Soit **A maintenant, puis B**. C
   installation où l'envoi est activé.
 - **C** ajouterait de la cryptographie et de la contention pour une preuve plus faible que B.
 
-## À préciser avant de développer B
+## Précisé avant de développer B
 
-- Qui tient le collecteur : une personne qui n'administre ni le serveur ni la base.
-- Portée : toute l'instance, ou un collecteur possible par organisation.
+Réponses de l'humain :
 
-## Essais à prévoir pour B
+- **Qui tient le collecteur** (carte c_20lhs9) : l'exploitant de chaque instance, par une personne distincte de celle
+  qui administre le serveur et la base.
+- **Portée** (carte c_rp2dbe) : un seul collecteur pour toute l'instance.
+
+## Mise en œuvre de B
+
+Guide : [envoi du journal d'audit](../exploitation/envoi-du-journal-d-audit.md). Code :
+`crates/server-core/src/audit_export.rs` (file, contenu, comparaison), `crates/server-tasks/src/audit_export.rs`
+(transport), migration `0036_export_audit`.
+
+- **File écrite avec l'entrée.** Un déclencheur, inactif par défaut, met chaque entrée en file dans sa propre
+  transaction. Il remplace la lecture par `pg_snapshot_xmin` prévue plus haut : même garantie pour les
+  validations dans le désordre, et la file ne dépend pas des numéros de transaction, qui ne survivent pas à la
+  restauration d'un vidage. Les écritures de la console y passent aussi, sans changement de son code.
+- **Numéro posé après la validation**, enregistré avant l'envoi : la suite est continue, et une répétition porte le même
+  numéro et le même contenu. Une entrée disparue avant son envoi garde son numéro, avec `kind: missing`.
+- **Base restaurée : nouvelle suite de numéros.** Sans elle, un même numéro désignerait deux entrées. Un disque
+  ramené en arrière sans reprise PostgreSQL ne se reconnaît pas : la comparaison le montre.
+- **Confirmation par la fermeture TLS.** Syslog n'a pas d'accusé. Un lot tient dans une connexion et ne quitte la
+  file qu'après le `close_notify` du collecteur, que la RFC 5425 (§ 4.4) lui impose. Cela prouve la réception, pas
+  l'écriture sur disque. Un collecteur non conforme sur ce point reçoit les mêmes lots sans fin, et le
+  retard se voit. Écarté : tenir une écriture TCP réussie pour une réception, ce qui perd des entrées en silence.
+- **Première activation : tout l'historique présent part.** Après une désactivation, l'envoi reprend où il s'était
+  arrêté.
+- **Activation sans blocage.** Poser le déclencheur demande un verrou bref sur les deux journaux. L'activation
+  y renonce après 500 ms et réessaie : c'est elle qui attend, jamais une action.
+- **Purge.** Une entrée en attente est gardée, fin de contrat comprise ; elle est supprimée au passage qui suit son
+  envoi. Une panne prolongée du collecteur retient donc des entrées d'audit après J+30.
+- **Alertes.** Le produit expose les métriques ; les règles sont proposées dans le guide (non-objectif : pas de
+  supervision). Le trou de numérotation ne se constate que chez le collecteur, ou par la comparaison.
+- **Comparaison** : `rmm-server compare-audit`.
+
+## Essais de B
+
+Avec un collecteur TLS de test. Références : `T` = `crates/server-tasks/tests/audit_export.rs`, `S` =
+`crates/server/tests/audit_export_e2e.rs` (vrai serveur, vrai agent).
+
+| Essai | Où |
+| --- | --- |
+| 1 | `T` : `essai_1_meme_echantillon_malgre_des_validations_dans_le_desordre` |
+| 2 | `T` : `essai_2_une_panne_du_collecteur_ne_perd_rien_et_se_voit`, `essai_2_un_lot_non_confirme_repart_a_l_identique`, `la_fin_de_contrat_attend_l_envoi_des_seules_entrees_d_audit` |
+| 3 | `T` : `essai_3_une_entree_modifiee_ou_supprimee_en_base_est_signalee` |
+| 4 | `T` : `essai_4_les_traces_attendues_sont_des_deux_cotes` ; `S` : `essai_4_ce_que_l_arret_du_serveur_inscrit_arrive_au_collecteur` |
+| 5 | `T` : `essai_5_aucun_secret_temoin_n_arrive_chez_le_collecteur` |
+
+Énoncé :
 
 1. Même échantillon dans l'interface et chez le collecteur, sans doublon ni trou, avec des transactions
    simultanées validées dans le désordre.

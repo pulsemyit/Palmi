@@ -202,10 +202,6 @@ function otherDetails(e: Entry): Record<string, unknown> | null {
   const rest = Object.fromEntries(Object.entries(detailsOf(e)).filter(([k]) => !(k === 'script' && scriptOf(e) !== null)))
   return Object.keys(rest).length > 0 ? rest : null
 }
-
-function hasDetails(e: Entry): boolean {
-  return Object.keys(detailsOf(e)).length > 0 || !!e.target_id
-}
 </script>
 
 <template>
@@ -312,9 +308,11 @@ function hasDetails(e: Entry): boolean {
               >
                 {{ $t('audit.replay') }}
               </NuxtLink>
-              <details v-if="hasDetails(e)" class="text-small text-(--text-2)">
+              <details class="text-small text-(--text-2)">
                 <summary class="cursor-pointer">{{ $t('audit.details') }}</summary>
                 <span v-if="e.target_id" class="flex gap-1.5 flex-wrap mt-1.5" data-test="audit-target-id"><span class="text-(--text-3)">{{ $t('audit.targetIdLabel') }}</span><span class="font-mono">{{ e.target_id }}</span></span>
+                <!-- Le même identifiant chez le collecteur externe (ADR 0045) : c'est lui qui rapproche les deux. -->
+                <span class="flex gap-1.5 flex-wrap mt-1.5" data-test="audit-event-id"><span class="text-(--text-3)">{{ $t('audit.eventIdLabel') }}</span><span class="font-mono">{{ e.event_id }}</span></span>
                 <template v-if="scriptOf(e) !== null">
                   <span class="block mt-1.5 rmm-label">{{ $t('audit.script') }}</span>
                   <pre class="m-0 mt-1 max-h-[360px] overflow-auto px-3 py-2.5 rounded-(--radius-sm) bg-(--term-bg) text-(--term-text) font-mono text-small leading-[1.6] whitespace-pre" data-test="audit-script">{{ scriptOf(e) }}</pre>

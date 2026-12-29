@@ -20,6 +20,7 @@
 //! Les arguments ne portent que des identifiants, jamais de secret (S11) : la base est désignée par
 //! `DATABASE_URL`, comme pour le serveur.
 
+use rmm_server_core::audit_export::{Collected, Comparison};
 use rmm_server_core::repo::instance::BackupRecord;
 use rmm_server_core::repo::retention::PurgeMode;
 use rmm_server_core::{Database, GroupId, MachineId, OrgId, OrgScope, ServerConfig};
@@ -239,6 +240,90 @@ pub async fn purge_retention_dry_run(
     Ok(summary(&report))
 }
 
+/// Aide de `compare-audit`.
+pub const COMPARE_USAGE: &str = "usage : rmm-server compare-audit <fichier | ->
+
+  Compare le journal d'audit de cette base à ce que le collecteur externe a gardé (ADR 0045). Le fichier
+  (`-` : entrée standard) porte un message par ligne, avec ou sans en-tête syslog. Rien n'est modifié.
+  Code de sortie 0 : aucun écart ; 1 : au moins un écart, ou comparaison impossible.
+";
+
+/// Compare un fichier du collecteur au journal d'audit.
+pub async fn compare_audit(
+    db: &Database,
+    core: &ServerConfig,
+    text: &str,
+) -> Result<Comparison, AdminError> {
+    Ok(db
+        .compare_audit_export(&Collected::parse(text), core.audit_retention_days)
+        .await?)
+}
+
+/// Écarts cités un à un, au plus par nature : au-delà, seul le nombre compte.
+const LISTED: usize = 50;
+
+/// Résultat d'une comparaison pour la sortie standard : compteurs et identifiants, aucun contenu.
+pub fn comparison_summary(comparison: &Comparison) -> String {
+    fn list<T: std::fmt::Display>(lines: &mut Vec<String>, title: &str, items: &[T]) {
+        if items.is_empty() {
+            return;
+        }
+        lines.push(format!("ÉCART  {title} : {}", items.len()));
+        lines.extend(items.iter().take(LISTED).map(|item| format!("  {item}")));
+        if items.len() > LISTED {
+            lines.push(format!("  … et {} autres", items.len() - LISTED));
+        }
+    }
+    let mut lines = vec![
+        format!("entrées lues chez le collecteur : {}", comparison.entries),
+        format!("identiques des deux côtés : {}", comparison.matching),
+        format!("répétitions sans conséquence : {}", comparison.repeated),
+        format!("purgées de la base à leur échéance : {}", comparison.purged),
+    ];
+    for (stream, first) in comparison.first_seqs.iter().filter(|(_, seq)| *seq > 1) {
+        lines.push(format!(
+            "à savoir : la suite {stream} commence au numéro {first} dans ce fichier"
+        ));
+    }
+    if comparison.confirmed_after_file > 0 {
+        lines.push(format!(
+            "à savoir : {} messages confirmés après le dernier du fichier ; normal s'il a été extrait avant",
+            comparison.confirmed_after_file
+        ));
+    }
+    list(&mut lines, "trous de numérotation", &comparison.gaps);
+    list(
+        &mut lines,
+        "contenus contradictoires",
+        &comparison.conflicts,
+    );
+    list(&mut lines, "lignes illisibles", &comparison.unreadable);
+    list(
+        &mut lines,
+        "entrées disparues avant leur envoi",
+        &comparison.missing,
+    );
+    list(
+        &mut lines,
+        "entrées modifiées dans la base",
+        &comparison.modified,
+    );
+    list(
+        &mut lines,
+        "entrées absentes de la base",
+        &comparison.not_in_database,
+    );
+    list(
+        &mut lines,
+        "entrées absentes du collecteur",
+        &comparison.not_collected,
+    );
+    if comparison.is_clean() {
+        lines.push("aucun écart".to_owned());
+    }
+    lines.join("\n")
+}
+
 /// Résumé d'un passage pour la sortie standard.
 pub fn summary(report: &ConservationReport) -> String {
     let verb = if report.mode.is_dry_run() {
@@ -291,6 +376,32 @@ mod tests {
         assert!(text.contains("mode test"), "{text}");
         assert!(text.contains("audit_entries"), "{text}");
         assert!(text.contains("org-x"), "{text}");
+    }
+
+    #[test]
+    fn la_comparaison_nomme_chaque_ecart_et_borne_les_listes() {
+        let clean = Comparison {
+            entries: 3,
+            matching: 3,
+            confirmed_after_file: 2,
+            ..Comparison::default()
+        };
+        let text = comparison_summary(&clean);
+        assert!(text.ends_with("aucun écart"), "{text}");
+        assert!(!text.contains("ÉCART"), "{text}");
+        let altered = Comparison {
+            modified: vec![Uuid::from_u128(1)],
+            not_in_database: (0..60).map(Uuid::from_u128).collect(),
+            ..clean
+        };
+        let text = comparison_summary(&altered);
+        assert!(
+            text.contains("ÉCART  entrées modifiées dans la base : 1"),
+            "{text}"
+        );
+        assert!(text.contains("absentes de la base : 60"), "{text}");
+        assert!(text.contains("… et 10 autres"), "{text}");
+        assert!(!text.contains("aucun écart"), "{text}");
     }
 
     #[test]

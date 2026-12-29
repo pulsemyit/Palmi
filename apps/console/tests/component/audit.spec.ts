@@ -21,8 +21,8 @@ vi.mock('~/utils/auth-client', () => ({ authClient: { getSession: async () => ({
 registerEndpoint('/api/console/members', () => [{ userId: 'user0000000000000000000000000001', name: 'Claire Morel', email: 'claire@exemple.fr' }])
 
 const ENTRIES = [
-  { id: 2, occurred_at: '2026-11-27T10:15:00Z', actor_kind: 'user', actor_id: 'user0000000000000000000000000001', action: 'machine.disable', outcome: 'success', details: {}, source_ip: '203.0.113.7', target_kind: 'machine', target_id: '0b6f2a52-6a0e-4c43-9a83-1f1a4d0c0002' },
-  { id: 1, occurred_at: '2026-11-27T09:00:00Z', actor_kind: 'user', actor_id: 'user0000000000000000000000000002', action: 'ip_allowlist.add', outcome: 'denied', details: { cidr: '0.0.0.0/0' }, source_ip: null, target_kind: 'ip_entry', target_id: null },
+  { id: 2, event_id: '5d1f7a10-3c1b-4a57-9f0e-0000000000a2', occurred_at: '2026-11-27T10:15:00Z', actor_kind: 'user', actor_id: 'user0000000000000000000000000001', action: 'machine.disable', outcome: 'success', details: {}, source_ip: '203.0.113.7', target_kind: 'machine', target_id: '0b6f2a52-6a0e-4c43-9a83-1f1a4d0c0002' },
+  { id: 1, event_id: '5d1f7a10-3c1b-4a57-9f0e-0000000000a1', occurred_at: '2026-11-27T09:00:00Z', actor_kind: 'user', actor_id: 'user0000000000000000000000000002', action: 'ip_allowlist.add', outcome: 'denied', details: { cidr: '0.0.0.0/0' }, source_ip: null, target_kind: 'ip_entry', target_id: null },
 ]
 
 beforeEach(async () => {
@@ -51,6 +51,8 @@ describe('Journal d’audit', () => {
     expect(first!.get('[data-test="audit-meta"]').text()).not.toContain('0b6f2a52')
     expect(first!.get('[data-test="audit-target-id"]').text()).toContain('0b6f2a52-6a0e-4c43-9a83-1f1a4d0c0002')
     expect(first!.get('[data-test="audit-target-id"]').element.closest('details')).not.toBeNull()
+    // Identifiant commun avec le collecteur externe (ADR 0045), même sans autre détail.
+    expect(second!.get('[data-test="audit-event-id"]').text()).toContain('5d1f7a10-3c1b-4a57-9f0e-0000000000a1')
     // Le « · » termine l'élément précédent : aucun élément de la ligne ne commence par « · ».
     const parts = first!.get('[data-test="audit-meta"]').findAll(':scope > span').map((p) => p.text())
     expect(parts.length).toBe(3)
@@ -140,6 +142,7 @@ describe('Journal d’audit', () => {
     const script = 'Restart-Service Spooler -Force\nGet-Service Spooler'
     const entry = {
       id: 3,
+      event_id: '5d1f7a10-3c1b-4a57-9f0e-0000000000a3',
       occurred_at: '2026-11-30T10:00:00Z',
       actor_kind: 'user',
       actor_id: 'user0000000000000000000000000001',

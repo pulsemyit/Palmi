@@ -1473,6 +1473,8 @@ impl From<OutcomeDto> for Outcome {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AuditEntryDto {
     pub id: i64,
+    /// Identifiant unique et stable de l'entrée, le même chez le collecteur externe (ADR 0045).
+    pub event_id: Uuid,
     #[serde(with = "time::serde::rfc3339")]
     pub occurred_at: OffsetDateTime,
     /// `user`, `system` ou `agent`.
@@ -1491,6 +1493,7 @@ impl From<AuditEntry> for AuditEntryDto {
     fn from(e: AuditEntry) -> Self {
         Self {
             id: e.id,
+            event_id: e.event_id,
             occurred_at: e.occurred_at,
             actor_kind: e.actor_kind,
             actor_id: e.actor_id,
@@ -1512,6 +1515,7 @@ impl From<InstanceAuditEntry> for AuditEntryDto {
     fn from(e: InstanceAuditEntry) -> Self {
         Self {
             id: e.id,
+            event_id: e.event_id,
             occurred_at: e.occurred_at,
             actor_kind: e.actor_kind,
             actor_id: e.actor_id,

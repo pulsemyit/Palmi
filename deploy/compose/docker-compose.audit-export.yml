@@ -1,0 +1,22 @@
+# Envoi continu du journal d'audit vers un collecteur externe (ADR 0045). DÉSACTIVÉ sans ce fichier.
+# Guide : docs/exploitation/envoi-du-journal-d-audit.md.
+#
+# Activation, dans .env :
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.audit-export.yml
+#   RMM_AUDIT_EXPORT_ADDRESS=journal.exemple.fr:6514
+# puis `docker compose up -d rmm-server`. Avec une autre surcharge, l'ajouter à la liste (séparée par « : »).
+#
+# Certificats (PEM) dans RMM_AUDIT_EXPORT_DIR, ./audit-export par défaut : ca.pem, et, si le collecteur
+# exige un certificat client, client.pem et client.key. Lisibles par l'utilisateur du conteneur (UID 65532).
+
+services:
+  rmm-server:
+    environment:
+      RMM_AUDIT_EXPORT_ADDRESS: ${RMM_AUDIT_EXPORT_ADDRESS:?RMM_AUDIT_EXPORT_ADDRESS manquant}
+      RMM_AUDIT_EXPORT_SERVER_NAME: ${RMM_AUDIT_EXPORT_SERVER_NAME:-}
+      RMM_AUDIT_EXPORT_CA_FILE: /etc/rmm-audit-export/ca.pem
+      # Sans certificat client : vider les deux variables dans .env (`RMM_AUDIT_EXPORT_CERT_FILE=`).
+      RMM_AUDIT_EXPORT_CERT_FILE: ${RMM_AUDIT_EXPORT_CERT_FILE-/etc/rmm-audit-export/client.pem}
+      RMM_AUDIT_EXPORT_KEY_FILE: ${RMM_AUDIT_EXPORT_KEY_FILE-/etc/rmm-audit-export/client.key}
+    volumes:
+      - ${RMM_AUDIT_EXPORT_DIR:-./audit-export}:/etc/rmm-audit-export:ro

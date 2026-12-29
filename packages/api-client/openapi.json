@@ -7311,6 +7311,7 @@
         "description": "Entrée du journal d'audit.",
         "required": [
           "id",
+          "event_id",
           "occurred_at",
           "actor_kind",
           "actor_id",
@@ -7331,6 +7332,11 @@
           },
           "details": {
             "type": "object"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identifiant unique et stable de l'entrée, le même chez le collecteur externe (ADR 0045)."
           },
           "id": {
             "type": "integer",

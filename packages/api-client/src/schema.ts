@@ -1860,6 +1860,11 @@ export interface components {
             /** @description `user`, `system` ou `agent`. */
             actor_kind: string;
             details: Record<string, never>;
+            /**
+             * Format: uuid
+             * @description Identifiant unique et stable de l'entrée, le même chez le collecteur externe (ADR 0045).
+             */
+            event_id: string;
             /** Format: int64 */
             id: number;
             /** Format: date-time */

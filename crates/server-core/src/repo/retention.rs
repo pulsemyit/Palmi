@@ -24,7 +24,8 @@ use rmm_protocol::ids::AgentId;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 
-use crate::audit::AuditEvent;
+use crate::audit::{AuditEvent, insert_instance};
+use crate::audit_export::{ORGANIZATION_PENDING, pending_sql};
 use crate::db::Database;
 use crate::error::Result;
 use crate::scope::{Actor, OrgId};
@@ -96,18 +97,38 @@ pub const DEPLOYMENTS: HistoryRule = HistoryRule {
           AND d.status = 'running')",
 };
 
-/// Journaux d'audit des organisations.
+/// Journaux d'audit des organisations. Une entrée qui attend son envoi au collecteur externe est gardée
+/// jusqu'à sa confirmation (ADR 0045) ; envoi désactivé, seul l'âge compte.
 pub const AUDIT_LOG: HistoryRule = HistoryRule {
     kind: "audit_entries",
     table: "rmm.audit_log",
-    predicate: "t.occurred_at < now() - make_interval(days => $1)",
+    predicate: concat!(
+        "t.occurred_at < now() - make_interval(days => $1) AND NOT ",
+        pending_sql!("organization")
+    ),
+};
+
+/// Entrées d'une organisation résiliée que la suppression de ses données a laissées parce qu'elles
+/// attendaient leur envoi (ADR 0045) : supprimées dès leur envoi confirmé, sans attendre la rétention.
+pub const ENDED_ORGANIZATION_AUDIT_LOG: HistoryRule = HistoryRule {
+    kind: "ended_organization_audit_entries",
+    table: "rmm.audit_log",
+    predicate: concat!(
+        "$1::int IS NOT NULL AND EXISTS (SELECT 1 FROM rmm.organization_contracts c \
+           WHERE c.organization_id = t.organization_id AND c.data_purged_at IS NOT NULL \
+           AND t.occurred_at <= c.data_purged_at) AND NOT ",
+        pending_sql!("organization")
+    ),
 };
 
 /// Journal de l'instance (ADR 0011).
 pub const INSTANCE_AUDIT_LOG: HistoryRule = HistoryRule {
     kind: "instance_audit_entries",
     table: "rmm.instance_audit_log",
-    predicate: "t.occurred_at < now() - make_interval(days => $1)",
+    predicate: concat!(
+        "t.occurred_at < now() - make_interval(days => $1) AND NOT ",
+        pending_sql!("instance")
+    ),
 };
 
 /// Demandes d'action des agents IA **closes** proposées avant la rétention (issue #89) ; une demande
@@ -128,11 +149,12 @@ pub const DOWNLOAD_LINKS: HistoryRule = HistoryRule {
 };
 
 /// Toutes les règles de l'historique, dans l'ordre d'un passage.
-pub const HISTORY_RULES: [HistoryRule; 7] = [
+pub const HISTORY_RULES: [HistoryRule; 8] = [
     TERMINAL_RECORDINGS,
     COMMAND_JOBS,
     DEPLOYMENTS,
     AUDIT_LOG,
+    ENDED_ORGANIZATION_AUDIT_LOG,
     INSTANCE_AUDIT_LOG,
     AI_ACTION_REQUESTS,
     DOWNLOAD_LINKS,
@@ -251,6 +273,16 @@ pub fn counts_json(counts: &BTreeMap<&'static str, u64>) -> Value {
             .map(|(k, n)| ((*k).to_owned(), json!(n)))
             .collect(),
     )
+}
+
+/// Lignes de `table` que la fin de contrat laisse : les entrées d'audit pas encore envoyées au collecteur
+/// externe, supprimées ensuite par [`ENDED_ORGANIZATION_AUDIT_LOG`].
+fn kept_entries(table: &str) -> String {
+    if table == "audit_log" {
+        format!(" AND NOT {ORGANIZATION_PENDING}")
+    } else {
+        String::new()
+    }
 }
 
 impl Database {
@@ -448,7 +480,8 @@ impl Database {
 
         for (table, column, _) in &ORGANIZATION_TABLES {
             let count: i64 = sqlx::query_scalar(&format!(
-                "SELECT count(*) FROM rmm.{table} WHERE {column} = $1"
+                "SELECT count(*) FROM rmm.{table} t WHERE {column} = $1{}",
+                kept_entries(table)
             ))
             .bind(org.as_str())
             .fetch_one(&mut *tx)
@@ -484,12 +517,20 @@ impl Database {
         .collect();
         for (table, column, direct) in &ORGANIZATION_TABLES {
             if *direct {
-                sqlx::query(&format!("DELETE FROM rmm.{table} WHERE {column} = $1"))
-                    .bind(org.as_str())
-                    .execute(&mut *tx)
-                    .await?;
+                sqlx::query(&format!(
+                    "DELETE FROM rmm.{table} t WHERE {column} = $1{}",
+                    kept_entries(table)
+                ))
+                .bind(org.as_str())
+                .execute(&mut *tx)
+                .await?;
             }
         }
+        let awaiting_export: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM rmm.audit_log WHERE organization_id = $1")
+                .bind(org.as_str())
+                .fetch_one(&mut *tx)
+                .await?;
         sqlx::query(
             "UPDATE rmm.organization_contracts SET data_purged_at = now() \
              WHERE organization_id = $1",
@@ -499,21 +540,15 @@ impl Database {
         .await?;
         let event = AuditEvent::new(ORGANIZATION_DATA_PURGED_ACTION)
             .target("organization", org.as_str())
-            .details(json!({ "counts": counts_json(&purge.counts) }));
-        sqlx::query(
-            "INSERT INTO rmm.instance_audit_log \
-             (actor_kind, actor_id, action, target_kind, target_id, outcome, details) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
-        )
-        .bind(Actor::System(RETENTION_ACTOR).kind())
-        .bind(Actor::System(RETENTION_ACTOR).id())
-        .bind(event.action)
-        .bind(event.target_kind)
-        .bind(event.target_id.as_deref())
-        .bind(event.outcome.as_str())
-        .bind(&event.details)
-        .execute(&mut *tx)
-        .await?;
+            .details(if awaiting_export > 0 {
+                json!({
+                    "counts": counts_json(&purge.counts),
+                    "audit_entries_awaiting_export": awaiting_export,
+                })
+            } else {
+                json!({ "counts": counts_json(&purge.counts) })
+            });
+        insert_instance(&mut tx, &Actor::System(RETENTION_ACTOR), None, &event).await?;
         tx.commit().await?;
         tracing::info!(
             organization = org.as_str(),

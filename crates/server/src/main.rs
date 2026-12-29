@@ -6,6 +6,7 @@
 //! rmm-server transfer-machine change une machine d'organisation (C4), voir `rmm_server::admin`
 //! rmm-server record-backup    déclare une sauvegarde réussie (écran « Serveur » de la console)
 //! rmm-server purge-retention  mode test des purges de conservation (`--dry-run`, rien n'est supprimé)
+//! rmm-server compare-audit    compare le journal d'audit à ce que le collecteur externe a gardé (ADR 0045)
 //! ```
 
 // Les tests peuvent `expect` (lint `expect_used` du workspace). Dispense portée par chaque crate
@@ -22,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 use tracing_subscriber::util::SubscriberInitExt;
 
 const USAGE: &str =
-    "usage : rmm-server [serve | cert-fingerprint | transfer-machine … | record-backup … | purge-retention …]
+    "usage : rmm-server [serve | cert-fingerprint | transfer-machine … | record-backup … | purge-retention … | compare-audit …]
 
   serve             démarre le serveur (défaut) ; configuration par variables d'environnement
   cert-fingerprint  affiche l'empreinte SHA-256 du certificat de l'écouteur agents, à donner aux
@@ -32,6 +33,8 @@ const USAGE: &str =
                     `rmm-server record-backup --help`
   purge-retention   `--dry-run` : ce que les purges de conservation supprimeraient (historique,
                     organisations résiliées), sans rien supprimer ; `rmm-server purge-retention --help`
+  compare-audit     compare le journal d'audit à un fichier du collecteur externe ;
+                    `rmm-server compare-audit --help`
 ";
 
 fn main() -> ExitCode {
@@ -42,6 +45,7 @@ fn main() -> ExitCode {
         Some("transfer-machine") => transfer_machine(&args[1..]),
         Some("record-backup") => record_backup(&args[1..]),
         Some("purge-retention") => purge_retention(&args[1..]),
+        Some("compare-audit") => compare_audit(&args[1..]),
         Some("-h" | "--help" | "help") => {
             print!("{USAGE}");
             ExitCode::SUCCESS
@@ -220,6 +224,69 @@ fn purge_retention(args: &[String]) -> ExitCode {
         }
         Err(error) => {
             eprintln!("purge de conservation impossible : {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `compare-audit` : écarts entre le journal d'audit et ce que le collecteur externe a gardé (ADR 0045).
+/// Code 0 : aucun écart ; 1 : écart ou erreur ; 2 : arguments.
+fn compare_audit(args: &[String]) -> ExitCode {
+    if args
+        .iter()
+        .any(|arg| matches!(arg.as_str(), "-h" | "--help"))
+    {
+        print!("{}", admin::COMPARE_USAGE);
+        return ExitCode::SUCCESS;
+    }
+    let [source] = args else {
+        eprintln!("un fichier attendu\n\n{}", admin::COMPARE_USAGE);
+        return ExitCode::from(2);
+    };
+    let read = if source == "-" {
+        std::io::read_to_string(std::io::stdin())
+    } else {
+        std::fs::read_to_string(source)
+    };
+    let text = match read {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("lecture de {source} impossible : {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let core = match ServerConfig::from_env() {
+        Ok(core) => core,
+        Err(error) => {
+            eprintln!("configuration invalide : {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("démarrage du moteur asynchrone impossible : {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let outcome = runtime.block_on(async {
+        let db = Database::connect(&core.database).await?;
+        admin::compare_audit(&db, &core, &text).await
+    });
+    match outcome {
+        Ok(comparison) => {
+            println!("{}", admin::comparison_summary(&comparison));
+            if comparison.is_clean() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        Err(error) => {
+            eprintln!("comparaison impossible : {error}");
             ExitCode::FAILURE
         }
     }

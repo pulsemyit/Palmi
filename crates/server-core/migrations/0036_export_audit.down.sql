@@ -1,0 +1,10 @@
+DROP TRIGGER instance_audit_log_export ON rmm.instance_audit_log;
+DROP TRIGGER audit_log_export ON rmm.audit_log;
+DROP FUNCTION rmm.audit_export_enqueue();
+DROP TABLE rmm.audit_export_ranges;
+DROP TABLE rmm.audit_export_queue;
+DROP TABLE rmm.audit_export_state;
+ALTER TABLE rmm.instance_audit_log DROP COLUMN recorded_at;
+ALTER TABLE rmm.audit_log DROP COLUMN recorded_at;
+ALTER TABLE rmm.instance_audit_log DROP COLUMN event_id;
+ALTER TABLE rmm.audit_log DROP COLUMN event_id;

@@ -16,9 +16,11 @@ use std::str::FromStr;
 use serde_json::Value;
 use sqlx::PgConnection;
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::db::Database;
 use crate::error::{Result, unexpected};
+use crate::metrics;
 use crate::page::{Page, PageRequest};
 use crate::scope::{Actor, Channel, GlobalRole, OrgId, OrgScope};
 
@@ -110,6 +112,8 @@ pub struct AuditFilter {
 #[derive(Debug, Clone, PartialEq)]
 pub struct AuditEntry {
     pub id: i64,
+    /// Identifiant unique et stable, le même chez le collecteur externe (ADR 0045).
+    pub event_id: Uuid,
     pub organization_id: OrgId,
     pub occurred_at: OffsetDateTime,
     /// `user`, `system` ou `agent`.
@@ -126,6 +130,7 @@ pub struct AuditEntry {
 #[derive(sqlx::FromRow)]
 struct AuditRow {
     id: i64,
+    event_id: Uuid,
     organization_id: String,
     occurred_at: OffsetDateTime,
     actor_kind: String,
@@ -148,6 +153,7 @@ impl TryFrom<AuditRow> for AuditEntry {
             .transpose()?;
         Ok(Self {
             id: row.id,
+            event_id: row.event_id,
             organization_id: OrgId::new(row.organization_id)?,
             occurred_at: row.occurred_at,
             actor_kind: row.actor_kind,
@@ -195,7 +201,7 @@ pub(crate) async fn insert(
     event: &AuditEvent,
 ) -> Result<()> {
     let details = details_with_channel(scope.channel(), &event.details);
-    sqlx::query(
+    let written = sqlx::query(
         "INSERT INTO rmm.audit_log \
          (organization_id, actor_kind, actor_id, action, target_kind, target_id, outcome, \
           source_ip, details) \
@@ -211,7 +217,53 @@ pub(crate) async fn insert(
     .bind(scope.source_ip().map(|ip| ip.to_string()))
     .bind(&details)
     .execute(conn)
-    .await?;
+    .await;
+    observe(event, written)
+}
+
+/// Écrit une entrée du journal de l'instance.
+pub(crate) async fn insert_instance(
+    conn: &mut PgConnection,
+    actor: &Actor,
+    source_ip: Option<IpAddr>,
+    event: &AuditEvent,
+) -> Result<()> {
+    let written = sqlx::query(
+        "INSERT INTO rmm.instance_audit_log \
+         (actor_kind, actor_id, action, target_kind, target_id, outcome, source_ip, details) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7::inet, $8)",
+    )
+    .bind(actor.kind())
+    .bind(actor.id())
+    .bind(event.action)
+    .bind(event.target_kind)
+    .bind(event.target_id.as_deref())
+    .bind(event.outcome.as_str())
+    .bind(source_ip.map(|ip| ip.to_string()))
+    .bind(&event.details)
+    .execute(conn)
+    .await;
+    observe(event, written)
+}
+
+/// Compte ce que l'exploitant doit surveiller (ADR 0045, « Alertes ») : une écriture d'audit en échec, et
+/// les entrées qui signalent elles-mêmes une dégradation.
+fn observe(
+    event: &AuditEvent,
+    written: std::result::Result<sqlx::postgres::PgQueryResult, sqlx::Error>,
+) -> Result<()> {
+    if let Err(error) = written {
+        metrics::AUDIT_WRITE_FAILURES.inc(&[]);
+        return Err(error.into());
+    }
+    let notable = match event.action {
+        "terminal.recording.degraded" | "audit.denials_throttled" => true,
+        crate::repo::retention::RETENTION_PURGE_ACTION => event.outcome == Outcome::Failure,
+        _ => false,
+    };
+    if notable {
+        metrics::AUDIT_WARNINGS.inc(&[event.action]);
+    }
     Ok(())
 }
 
@@ -246,7 +298,7 @@ impl Database {
             .map(|a| format!("{}%", crate::repo::machines::like_escape(a)));
         let action_exact = filter.action.as_deref().filter(|a| !a.ends_with('.'));
         let rows: Vec<AuditRow> = sqlx::query_as(
-            "SELECT id, organization_id, occurred_at, actor_kind, actor_id, action, target_kind, \
+            "SELECT id, event_id, organization_id, occurred_at, actor_kind, actor_id, action, target_kind, \
              target_id, outcome, host(source_ip) AS source_ip, details \
              FROM rmm.audit_log WHERE organization_id = $1 \
              AND ($2::text IS NULL OR action = $2) \
@@ -304,22 +356,8 @@ impl Database {
         source_ip: Option<IpAddr>,
         event: AuditEvent,
     ) -> Result<()> {
-        sqlx::query(
-            "INSERT INTO rmm.instance_audit_log \
-             (actor_kind, actor_id, action, target_kind, target_id, outcome, source_ip, details) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7::inet, $8)",
-        )
-        .bind(actor.kind())
-        .bind(actor.id())
-        .bind(event.action)
-        .bind(event.target_kind)
-        .bind(event.target_id.as_deref())
-        .bind(event.outcome.as_str())
-        .bind(source_ip.map(|ip| ip.to_string()))
-        .bind(&event.details)
-        .execute(self.pool())
-        .await?;
-        Ok(())
+        let mut conn = self.pool().acquire().await?;
+        insert_instance(&mut conn, actor, source_ip, &event).await
     }
 
     /// Journal de l'instance, filtré, du plus récent au plus ancien. Réservé à l'[`InstanceAuditor`]
@@ -337,7 +375,7 @@ impl Database {
             .map(|a| format!("{}%", crate::repo::machines::like_escape(a)));
         let action_exact = filter.action.as_deref().filter(|a| !a.ends_with('.'));
         let rows: Vec<InstanceAuditRow> = sqlx::query_as(
-            "SELECT id, occurred_at, actor_kind, actor_id, action, target_kind, target_id, \
+            "SELECT id, event_id, occurred_at, actor_kind, actor_id, action, target_kind, target_id, \
              outcome, host(source_ip) AS source_ip, details \
              FROM rmm.instance_audit_log WHERE true \
              AND ($1::text IS NULL OR action = $1) \
@@ -392,6 +430,8 @@ impl InstanceAuditor {
 #[derive(Debug, Clone, PartialEq)]
 pub struct InstanceAuditEntry {
     pub id: i64,
+    /// Identifiant unique et stable, le même chez le collecteur externe (ADR 0045).
+    pub event_id: Uuid,
     pub occurred_at: OffsetDateTime,
     /// `user`, `system` ou `agent`.
     pub actor_kind: String,
@@ -407,6 +447,7 @@ pub struct InstanceAuditEntry {
 #[derive(sqlx::FromRow)]
 struct InstanceAuditRow {
     id: i64,
+    event_id: Uuid,
     occurred_at: OffsetDateTime,
     actor_kind: String,
     actor_id: String,
@@ -430,6 +471,7 @@ impl TryFrom<InstanceAuditRow> for InstanceAuditEntry {
             .transpose()?;
         Ok(Self {
             id: row.id,
+            event_id: row.event_id,
             occurred_at: row.occurred_at,
             actor_kind: row.actor_kind,
             actor_id: row.actor_id,

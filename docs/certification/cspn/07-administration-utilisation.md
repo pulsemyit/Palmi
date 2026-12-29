@@ -312,7 +312,8 @@ Une action de compte (console) est inscrite **après** avoir été faite. Si l'�
 
 - **Journaux d'événements d'un poste** : export CSV ou JSON, audité.
 - **Enregistrement de terminal** : une ligne JSON par événement, par l'API.
-- **Journal d'audit : aucune fonction d'export.** La sauvegarde de la base contient le journal. Pour un dossier, faire un relevé à la main :
+- **Journal d'audit, envoi continu** : vers un collecteur externe, **désactivé par défaut** et hors de la configuration évaluée. Activation, contenu et comparaison : [envoi du journal d'audit](../../exploitation/envoi-du-journal-d-audit.md).
+- **Journal d'audit, sans envoi continu** : la sauvegarde de la base contient le journal. Pour un dossier, faire un relevé à la main :
   1. choisir une période **terminée** depuis au moins une heure, une action en cours pouvant encore écrire ;
   2. lire toutes les pages de l'API (200 entrées au plus par page), sans filtre d'action ni de résultat ;
   3. noter la période, la date et l'auteur du relevé, et la version du serveur ;
@@ -325,7 +326,7 @@ Conservation par défaut : 365 jours pour l'audit et les enregistrements ([conse
 
 ### 7.3 Limites et alertes
 
-Le journal est **attribué, sans réécriture** : aucune route de l'application ne modifie ni ne supprime une entrée. Cela ne le rend pas inviolable face à la personne qui administre la base ou l'hôte, ni face à un service compromis : le guide la suppose de confiance (H-01). Aujourd'hui, seul un relevé remis à une autre personne et gardé hors du serveur (§ 7.2) échappe à sa portée. Un envoi continu vers un collecteur externe, désactivé par défaut, est **prévu mais pas développé** ([ADR 0045](../../adr/0045-integrite-et-export-du-journal-d-audit.md), décision du 26 décembre 2026).
+Le journal est **attribué, sans réécriture** : aucune route de l'application ne modifie ni ne supprime une entrée. Cela ne le rend pas inviolable face à la personne qui administre la base ou l'hôte, ni face à un service compromis : le guide la suppose de confiance (H-01). Par défaut, seul un relevé remis à une autre personne et gardé hors du serveur (§ 7.2) échappe à sa portée. L'envoi continu vers un collecteur externe, s'il est activé et si ce collecteur est tenu par une **autre personne**, rend détectable l'altération d'une entrée déjà envoyée ; il ne protège pas d'un service compromis qui ment avant l'envoi ([ADR 0045](../../adr/0045-integrite-et-export-du-journal-d-audit.md)).
 
 Le produit n'envoie aucune alerte sur son journal. À surveiller par l'exploitant :
 
@@ -336,7 +337,8 @@ Le produit n'envoie aucune alerte sur son journal. À surveiller par l'exploitan
 | `audit.denials_throttled` | Audit de l'organisation | Refus trop nombreux pour être tous inscrits : chercher leur origine |
 | `instance.retention.purge` avec l'issue `failure`, ou une valeur `retention_days` inattendue | Audit de l'instance | Lire le journal de `rmm-server` ; confirmer le changement de réglage |
 | « des fins de session n'ont pas pu être inscrites » | Sortie de `rmm-server`, à l'arrêt | Relever les sessions ouvertes sans entrée de fin |
-| `rmm_db_errors_total` en hausse | Métriques | Vérifier la base |
+| `rmm_db_errors_total` ou `rmm_audit_write_failures_total` en hausse | Métriques | Vérifier la base |
+| Envoi continu activé : `rmm_audit_export_oldest_pending_timestamp_seconds` ancien, `rmm_audit_export_missing_total` en hausse | Métriques | Vérifier le collecteur, puis comparer ([guide](../../exploitation/envoi-du-journal-d-audit.md)) |
 
 Ajouter des seuils pour les reconnexions anormales, les changements de privilège et les exécutions de masse. Garder l'hôte synchronisé (H-07) : `rmm-server` date ses entrées avec l'horloge de la base, la console avec la sienne.
 

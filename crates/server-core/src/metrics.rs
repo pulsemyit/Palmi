@@ -492,6 +492,54 @@ pub static OPERATOR_CONNECTIONS_REFUSED: Counter = Counter::new(
     &[],
 );
 
+// Journal d'audit et son envoi vers un collecteur externe (ADR 0045).
+
+pub static AUDIT_WRITE_FAILURES: Counter = Counter::new(
+    "rmm_audit_write_failures_total",
+    "Entrees d'audit que rmm-server n'a pas pu ecrire.",
+    &[],
+);
+pub static AUDIT_WARNINGS: Counter = Counter::new(
+    "rmm_audit_warnings_total",
+    "Entrees d'audit qui signalent une degradation (enregistrement degrade, purge en echec, refus non tous inscrits).",
+    &["action"],
+);
+pub static AUDIT_EXPORT_ENABLED: Gauge = Gauge::new(
+    "rmm_audit_export_enabled",
+    "Envoi du journal d'audit vers un collecteur externe : 1 actif, 0 desactive.",
+    &[],
+);
+pub static AUDIT_EXPORT_PENDING: Gauge = Gauge::new(
+    "rmm_audit_export_pending",
+    "Entrees d'audit en attente d'envoi.",
+    &[],
+);
+pub static AUDIT_EXPORT_OLDEST_PENDING: Gauge = Gauge::new(
+    "rmm_audit_export_oldest_pending_timestamp_seconds",
+    "Mise en attente de la plus ancienne entree d'audit non envoyee (epoch), 0 si aucune.",
+    &[],
+);
+pub static AUDIT_EXPORT_LAST_SUCCESS: Gauge = Gauge::new(
+    "rmm_audit_export_last_success_timestamp_seconds",
+    "Dernier lot confirme par le collecteur (epoch), 0 si aucun depuis le demarrage.",
+    &[],
+);
+pub static AUDIT_EXPORT_CONFIRMED: Counter = Counter::new(
+    "rmm_audit_export_confirmed_total",
+    "Entrees d'audit dont le collecteur a confirme la reception.",
+    &[],
+);
+pub static AUDIT_EXPORT_FAILURES: Counter = Counter::new(
+    "rmm_audit_export_failures_total",
+    "Passages de l'envoi en echec, par etape (activation, database, config, connect, tls, write, confirm).",
+    &["stage"],
+);
+pub static AUDIT_EXPORT_MISSING: Counter = Counter::new(
+    "rmm_audit_export_missing_total",
+    "Entrees disparues de la base avant leur envoi, signalees comme telles au collecteur.",
+    &[],
+);
+
 // Base de données.
 
 pub static DB_ERRORS: Counter = Counter::new(
@@ -518,7 +566,7 @@ enum Metric {
 }
 
 /// Toutes les familles, dans l'ordre du rendu.
-static ALL: [Metric; 23] = [
+static ALL: [Metric; 32] = [
     Metric::Gauge(&BUILD_INFO),
     Metric::Gauge(&AGENTS_CONNECTED),
     Metric::Counter(&AGENT_HANDSHAKES),
@@ -539,6 +587,15 @@ static ALL: [Metric; 23] = [
     Metric::Counter(&PACKAGE_DOWNLOAD_BYTES),
     Metric::Histogram(&API_REQUEST_DURATION),
     Metric::Counter(&OPERATOR_CONNECTIONS_REFUSED),
+    Metric::Counter(&AUDIT_WRITE_FAILURES),
+    Metric::Counter(&AUDIT_WARNINGS),
+    Metric::Gauge(&AUDIT_EXPORT_ENABLED),
+    Metric::Gauge(&AUDIT_EXPORT_PENDING),
+    Metric::Gauge(&AUDIT_EXPORT_OLDEST_PENDING),
+    Metric::Gauge(&AUDIT_EXPORT_LAST_SUCCESS),
+    Metric::Counter(&AUDIT_EXPORT_CONFIRMED),
+    Metric::Counter(&AUDIT_EXPORT_FAILURES),
+    Metric::Counter(&AUDIT_EXPORT_MISSING),
     Metric::Counter(&DB_ERRORS),
     Metric::Gauge(&DB_POOL_CONNECTIONS),
     Metric::Gauge(&DB_POOL_MAX_CONNECTIONS),

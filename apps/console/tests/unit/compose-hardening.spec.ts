@@ -161,6 +161,19 @@ describe('docker-compose.yml : réseau en double pile, adresse réelle des clien
     expect(added).toBe(`${V4}.30/32 ${V6}::30/128`)
   })
 
+  it('envoi du journal d’audit (ADR 0045) : absent de la composition livrée, certificats en lecture seule', () => {
+    expect(Object.keys(doc.services['rmm-server']?.environment ?? {}).filter((name) => name.startsWith('RMM_AUDIT_EXPORT'))).toEqual([])
+    const overlay = parse(readFileSync(file('deploy/compose/docker-compose.audit-export.yml'), 'utf8')) as {
+      services: Record<string, { environment: Record<string, string>; volumes: string[] }>
+    }
+    expect(Object.keys(overlay.services)).toEqual(['rmm-server'])
+    const { environment, volumes } = overlay.services['rmm-server']!
+    expect(environment.RMM_AUDIT_EXPORT_ADDRESS).toMatch(/^\$\{RMM_AUDIT_EXPORT_ADDRESS:\?/)
+    expect(environment.RMM_AUDIT_EXPORT_CA_FILE).toBe('/etc/rmm-audit-export/ca.pem')
+    expect(volumes).toHaveLength(1)
+    expect(volumes[0]).toMatch(/:\/etc\/rmm-audit-export:ro$/)
+  })
+
   it('repli réseau IPv4 seul (docker-compose.ipv4.yml) : plus aucune adresse IPv6, publication sur 0.0.0.0', () => {
     // `!reset` et `!override` sont des étiquettes de Docker Compose : lues ici comme leur valeur brute.
     const ipv4 = parse(readFileSync(file('deploy/compose/docker-compose.ipv4.yml'), 'utf8'), { logLevel: 'error' }) as {

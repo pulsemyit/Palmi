@@ -47,6 +47,8 @@ ed25519-dalek = "3"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 getrandom = "0.3"
 hex = "0.4"
+# Certificats du collecteur de test (`crates/server-tasks/tests/common/collector.rs`).
+rcgen = { version = "0.13", default-features = false, features = ["crypto", "pem", "ring"] }
 rmm-agent = { path = "../agent" }
 # Bureau : le `pong` vient de la vraie chaîne de capture de l'assistant (`Pipeline::handle`).
 rmm-desktop = { path = "../desktop" }

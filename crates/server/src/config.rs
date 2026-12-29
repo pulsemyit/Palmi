@@ -15,6 +15,10 @@
 //! | `RMM_AGENT_MAX_CONCURRENT_HANDSHAKES` | `32` | poignées de main menées en parallèle |
 //! | `RMM_AGENT_MAX_CONCURRENT_LARGE_MESSAGES` | `2` | gros messages d'agents (plus de 64 Kio) analysés en même temps (1 à 64) ; les suivants attendent leur tour |
 //! | `RMM_HOSTING_MODE` | `self-hosted` | mode d'exploitation : `hosted` active le relevé quotidien des appareils facturables et sa route de lecture ; la console lit la même variable (ADR 0035) |
+//! | `RMM_AUDIT_EXPORT_ADDRESS` | vide (désactivé) | collecteur externe du journal d'audit, `hôte` ou `hôte:port` (6514 par défaut), en syslog sur TLS (ADR 0045) |
+//! | `RMM_AUDIT_EXPORT_CA_FILE` | obligatoire avec l'adresse | autorités admises pour le certificat du collecteur (PEM) |
+//! | `RMM_AUDIT_EXPORT_CERT_FILE`, `RMM_AUDIT_EXPORT_KEY_FILE` | vides | certificat et clé présentés au collecteur (PEM), les deux ensemble |
+//! | `RMM_AUDIT_EXPORT_SERVER_NAME` | l'hôte de l'adresse | nom attendu dans le certificat du collecteur |
 //! | `RMM_LOG` | `info` | niveau des journaux (syntaxe `EnvFilter`) |
 //! | `RMM_CONSOLE_JWKS_URL` | **obligatoire** sauf API désactivée | JWKS de la console (`https://<console>/api/auth/jwks`) ; absent : démarrage refusé. `http://` admis seulement vers une adresse de bouclage, privée ou un nom sans point (réseau compose : `http://console:3000/api/auth/jwks`) |
 //! | `RMM_CONSOLE_JWKS_ALLOW_HTTP` | `false` | `true` : admet un JWKS en `http://` vers une adresse publique (déconseillé : un JWKS falsifié en chemin fait accepter de faux jetons) |
@@ -53,7 +57,8 @@ use rmm_server_core::hosting::HOSTING_MODE_ENV;
 use rmm_server_core::ip::{IpNet, parse_cidr};
 use rmm_server_core::{HostingMode, ServerConfig};
 use rmm_server_gateway::{GatewayConfig, IdentityFiles};
-use rmm_server_tasks::SchedulerConfig;
+use rmm_server_tasks::audit_export::{DEFAULT_PORT, PERIOD};
+use rmm_server_tasks::{AuditExportConfig, ClientIdentity, SchedulerConfig};
 
 use crate::operator::DEFAULT_MAX_CONNECTIONS;
 
@@ -100,6 +105,8 @@ pub struct AppConfig {
     pub scheduler: SchedulerConfig,
     /// Mode d'exploitation (`RMM_HOSTING_MODE`), auto-hébergé par défaut.
     pub hosting: HostingMode,
+    /// Collecteur externe du journal d'audit (ADR 0045) ; absent : envoi désactivé.
+    pub audit_export: Option<AuditExportConfig>,
 }
 
 /// Dépôt de paquets (lot 5).
@@ -369,6 +376,7 @@ impl AppConfig {
         };
         gateway.validate()?;
         let api = api_from_lookup(&lookup)?;
+        let audit_export = audit_export_from_lookup(&lookup, api.as_ref())?;
         let identity = identity_from_lookup(&lookup)?;
         let packages = packages_from_lookup(&lookup, &identity)?;
         let scheduler = scheduler_from_lookup(&lookup, Some(packages.public_url.clone()))?;
@@ -460,6 +468,7 @@ impl AppConfig {
             packages,
             scheduler,
             hosting: hosting_from_lookup(&lookup)?,
+            audit_export,
         })
     }
 }
@@ -560,6 +569,84 @@ fn hosting_from_lookup(
             reason: "self-hosted ou hosted attendu".into(),
         }),
     }
+}
+
+/// Collecteur externe du journal d'audit. Sans `RMM_AUDIT_EXPORT_ADDRESS`, l'envoi est désactivé ; un autre
+/// réglage de l'envoi posé seul est refusé : l'exploitant le croirait actif.
+fn audit_export_from_lookup(
+    lookup: &impl Fn(&str) -> Option<String>,
+    api: Option<&ApiSettings>,
+) -> Result<Option<AuditExportConfig>, AppConfigError> {
+    const ADDRESS: &str = "RMM_AUDIT_EXPORT_ADDRESS";
+    const CA: &str = "RMM_AUDIT_EXPORT_CA_FILE";
+    const CERT: &str = "RMM_AUDIT_EXPORT_CERT_FILE";
+    const KEY: &str = "RMM_AUDIT_EXPORT_KEY_FILE";
+    const NAME: &str = "RMM_AUDIT_EXPORT_SERVER_NAME";
+    let invalid = |name: &'static str, reason: String| AppConfigError::Invalid { name, reason };
+    let Some(address) = value(lookup, ADDRESS) else {
+        return match [CA, CERT, KEY, NAME]
+            .into_iter()
+            .find(|name| value(lookup, name).is_some())
+        {
+            Some(name) => Err(invalid(ADDRESS, format!("obligatoire avec {name}"))),
+            None => Ok(None),
+        };
+    };
+    let malformed = || {
+        invalid(
+            ADDRESS,
+            "hôte ou hôte:port attendu (IPv6 entre crochets)".into(),
+        )
+    };
+    let bracketed = authority_host(&address);
+    let port = match address.strip_prefix(bracketed) {
+        Some("") => DEFAULT_PORT,
+        Some(rest) => rest
+            .strip_prefix(':')
+            .and_then(|port| port.parse().ok())
+            .filter(|port| *port != 0)
+            .ok_or_else(malformed)?,
+        None => return Err(malformed()),
+    };
+    let host = bracketed.trim_matches(['[', ']']);
+    let valid = !host.is_empty()
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':'));
+    if !valid {
+        return Err(malformed());
+    }
+    let ca_file = value(lookup, CA)
+        .map(PathBuf::from)
+        .ok_or_else(|| invalid(CA, format!("obligatoire avec {ADDRESS}")))?;
+    let client = match (value(lookup, CERT), value(lookup, KEY)) {
+        (None, None) => None,
+        (Some(cert), Some(key)) => Some(ClientIdentity {
+            cert_file: cert.into(),
+            key_file: key.into(),
+        }),
+        (Some(_), None) => return Err(invalid(KEY, format!("obligatoire avec {CERT}"))),
+        (None, Some(_)) => return Err(invalid(CERT, format!("obligatoire avec {KEY}"))),
+    };
+    // Nom de l'instance dans les messages : l'hôte de la console, sinon « non renseigné » (RFC 5424).
+    let sender = api
+        .and_then(|api| api.issuer.split_once("://"))
+        .map(|(_, rest)| rest.split('/').next().unwrap_or(rest))
+        .map(authority_host)
+        .filter(|host| {
+            (1..=255).contains(&host.len()) && host.chars().all(|c| c.is_ascii_graphic())
+        })
+        .unwrap_or("-")
+        .to_owned();
+    Ok(Some(AuditExportConfig {
+        server_name: value(lookup, NAME).unwrap_or_else(|| host.to_owned()),
+        host: host.to_owned(),
+        port,
+        ca_file,
+        client,
+        sender,
+        period: PERIOD,
+    }))
 }
 
 fn scheduler_from_lookup(
@@ -712,6 +799,59 @@ mod tests {
             ("RMM_JWT_ISSUER", "https://console.example"),
         ]);
         assert!(both.is_err(), "configuration contradictoire refusée");
+    }
+
+    #[test]
+    fn l_envoi_du_journal_est_desactive_sans_adresse_et_ses_reglages_vont_ensemble() {
+        const ADDRESS: &str = "RMM_AUDIT_EXPORT_ADDRESS";
+        const CA: (&str, &str) = ("RMM_AUDIT_EXPORT_CA_FILE", "/etc/rmm/ca.pem");
+        let with = |vars: &[(&'static str, &'static str)]| {
+            config(&[&[("DATABASE_URL", URL)], vars].concat()).map(|cfg| cfg.audit_export)
+        };
+        assert_eq!(with(&[]).expect("défaut"), None);
+        assert_eq!(with(&[(ADDRESS, " ")]).expect("vide"), None);
+
+        let simple = with(&[(ADDRESS, "journal.exemple.fr"), CA])
+            .expect("config")
+            .expect("actif");
+        assert_eq!(
+            (simple.host.as_str(), simple.port),
+            ("journal.exemple.fr", 6514)
+        );
+        assert_eq!(simple.server_name, "journal.exemple.fr");
+        assert_eq!((simple.client, simple.sender.as_str()), (None, "-"));
+
+        let full = with(&[
+            (ADDRESS, "[2001:db8::5]:7000"),
+            CA,
+            ("RMM_AUDIT_EXPORT_SERVER_NAME", "journal.exemple.fr"),
+            ("RMM_AUDIT_EXPORT_CERT_FILE", "/etc/rmm/client.pem"),
+            ("RMM_AUDIT_EXPORT_KEY_FILE", "/etc/rmm/client.key"),
+            (
+                "RMM_CONSOLE_JWKS_URL",
+                "https://console.example/api/auth/jwks",
+            ),
+            ("RMM_JWT_ISSUER", "https://console.example:8443/x"),
+        ])
+        .expect("config")
+        .expect("actif");
+        assert_eq!((full.host.as_str(), full.port), ("2001:db8::5", 7000));
+        assert_eq!(full.server_name, "journal.exemple.fr");
+        assert_eq!(full.sender, "console.example");
+        assert!(full.client.is_some());
+
+        for bad in [
+            &[CA][..],
+            &[(ADDRESS, "journal.exemple.fr")],
+            &[(ADDRESS, "journal.exemple.fr:0"), CA],
+            &[(ADDRESS, "journal.exemple.fr:port"), CA],
+            &[(ADDRESS, "https://journal.exemple.fr"), CA],
+            &[(ADDRESS, "2001:db8::5"), CA],
+            &[(ADDRESS, "j.fr"), CA, ("RMM_AUDIT_EXPORT_CERT_FILE", "/c")],
+            &[(ADDRESS, "j.fr"), CA, ("RMM_AUDIT_EXPORT_KEY_FILE", "/k")],
+        ] {
+            assert!(with(bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

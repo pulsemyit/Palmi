@@ -15,6 +15,7 @@
 #![cfg_attr(test, allow(clippy::expect_used))]
 
 pub mod audit;
+pub mod audit_export;
 pub mod authz;
 pub mod config;
 pub mod cron;
