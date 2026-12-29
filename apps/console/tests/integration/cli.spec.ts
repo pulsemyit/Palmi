@@ -316,6 +316,17 @@ describe('bootstrap : organisation résiliée (#431)', () => {
       following: following.rows,
     }).toEqual({ code: 0, err: [], account: false, password: false, groups: 1, tokens: 1, following: [{ members: '2' }] })
   })
+
+  it('supprimée à l’échéance et restée dans le fichier : l’amorçage la recrée (conservation.md)', async () => {
+    const before = await orgId(closed)
+    await pool.query(`update rmm.organization_contracts set purge_due_at = now(), data_purged_at = now() where organization_id = $1`, [before])
+    const purge = await cli(['retention', 'run'])
+    expect(purge.code, purge.err.join('\n')).toBe(0)
+    await expect(orgId(closed)).rejects.toThrow('introuvable')
+    const run = await bootstrap(spec('membres', []))
+    expect(run.code, run.err.join('\n')).toBe(0)
+    expect(await orgId(closed)).not.toBe(before)
+  })
 })
 
 describe('secrets (critère 3, S11)', () => {

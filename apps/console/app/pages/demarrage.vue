@@ -8,12 +8,17 @@ import { isSignupOrganization, type SignupInfo } from '#shared/signup'
 import { apiErrorKey } from '~/utils/api-errors'
 import { authClient } from '~/utils/auth-client'
 import { authErrorKey } from '~/utils/auth-errors'
+import { explainsItself, internalPath } from '~/utils/return-path'
 import { signupApiError } from '~/utils/signup-api'
 
 const POLL_MS = 5000
 
 const { t } = useI18n()
 const api = useRmmClient()
+// Retour demandé à la connexion (#440), suivi une fois une organisation ouverte. L'accueil et cette page
+// elle-même n'en sont pas un.
+const requested = internalPath(useRoute().query.redirect)
+const back = explainsItself(requested) ? null : requested
 const { organizations, activeOrganization, activeOrganizationId, switchOrganization, signOut } = useConsole()
 const { can, status: meStatus } = useRmmMe()
 
@@ -53,6 +58,10 @@ watch([activeOrganizationId, memberships], async ([active, list]) => {
     activating = false
   }
 }, { immediate: true })
+/** « Réessayer » : la page est relue, adresse comprise. */
+function retry() {
+  reloadNuxtApp({ force: true })
+}
 /** Documents à accepter si la personne peut créer son organisation, `null` sinon ; `undefined` : pas encore lu. */
 const creation = ref<SignupInfo | null | undefined>(undefined)
 const creationError = ref<string | null>(null)
@@ -106,7 +115,8 @@ async function look() {
 
 watch(organization, (org) => {
   if (!org || waiting.value) return
-  if (isSignupOrganization(org.metadata)) void look()
+  if (back) void navigateTo(back, { replace: true })
+  else if (isSignupOrganization(org.metadata)) void look()
   else void navigateTo('/devices', { replace: true })
 }, { immediate: true })
 onBeforeUnmount(() => {
@@ -126,9 +136,11 @@ onBeforeUnmount(() => {
   </div>
   <div v-else-if="noOrganization" class="rmm-card px-6 py-12 flex flex-col items-center gap-4 text-center" data-test="start-no-organization">
     <h1 class="rmm-h1">{{ $t('start.noOrganization.title') }}</h1>
-    <p class="m-0 max-w-[520px] text-(--text-2)">{{ $t(activationFailure ?? 'start.noOrganization.text') }}</p>
+    <!-- Motif inconnu : un nouvel essai peut ouvrir l'organisation (#440). -->
+    <ErrorState v-if="activationFailure === 'org.switchError'" compact :title="$t('org.switchError')" data-test="start-retry" @retry="retry" />
+    <p v-else class="m-0 max-w-[520px] text-(--text-2)">{{ $t(activationFailure ?? 'start.noOrganization.text') }}</p>
     <FormError :message="creationError" />
-    <button type="button" class="rmm-btn rmm-btn--primary" data-test="start-sign-in-again" @click="signOut">{{ $t('start.noOrganization.action') }}</button>
+    <button type="button" class="rmm-btn" :class="activationFailure === 'org.switchError' ? 'rmm-btn--ghost' : 'rmm-btn--primary'" data-test="start-sign-in-again" @click="signOut">{{ $t('start.noOrganization.action') }}</button>
   </div>
   <div v-else-if="waiting" class="flex flex-col gap-6" data-test="start">
     <div class="flex flex-col gap-1.5">

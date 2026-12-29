@@ -43,7 +43,9 @@ Option 3. Les rôles de l'ADR 0031 restent inchangés.
   l'invitation (suite de #430 et #437).
   À la connexion, la session prend la première organisation ni résiliée ni
   désactivée pour la personne, sinon aucune : un membre qui n'a plus que des organisations résiliées peut rejoindre
-  celle qui l'invite. L'amorçage signale une organisation résiliée et la passe (#431).
+  celle qui l'invite. L'amorçage signale une organisation résiliée et la passe (#431). Si
+  la connexion demandait le retour vers une page, ce membre passe par l'écran de démarrage, et le retour n'est
+  suivi qu'une fois une organisation ouverte (#440).
 - **rmm-server** (`server-tasks/src/conservation.rs`), au démarrage puis toutes les heures : purge de
   l'historique (sept règles), puis des organisations échues, une transaction par organisation
   (`SELECT … FOR UPDATE` : deux passages simultanés n'en suppriment qu'un), puis des fichiers de paquets

@@ -336,6 +336,69 @@ describe('écran de démarrage', () => {
     expect(h.switched).toEqual(['org2', 'org3'])
     expect(w.text()).toContain('résiliée')
   })
+  it('retour demandé : suivi seulement une fois une organisation ouverte', async () => {
+    h.orgId.value = null
+    h.closed = ['org2']
+    h.organizations.value = { isPending: false, data: [{ id: 'org2' }] }
+    h.client = machines(0)
+    const route = `/demarrage?redirect=${encodeURIComponent('/settings/profile')}`
+    const w = await mount(StartPage, { route })
+    await waitFor(() => w.find('[data-test="start-no-organization"]').exists())
+    await settle()
+    expect(h.navigations).toEqual([])
+    // Organisation ouverte (inscrite librement, sans appareil) : le retour passe avant le premier appareil.
+    h.orgId.value = 'org1'
+    h.org.value = selfService
+    await waitFor(() => h.navigations.length > 0)
+    expect(h.navigations).toEqual(['/settings/profile'])
+  })
+  it('retour externe ou vers cette page : ignoré', async () => {
+    for (const redirect of ['//evil.example.test/x', 'https://evil.example.test', '/demarrage', '/']) {
+      h.navigations.length = 0
+      h.client = machines(0)
+      h.org.value = { data: { id: 'org1', metadata: { rmm: { kind: 'client' } } } }
+      await mount(StartPage, { route: `/demarrage?redirect=${encodeURIComponent(redirect)}` })
+      await waitFor(() => h.navigations.length > 0)
+      expect(h.navigations).toEqual(['/devices'])
+      await resetApp()
+    }
+  })
+  it.each([
+    ['barre oblique inverse', '/\\evil.example.test'],
+    ['tabulation', '/\t/evil.example.test'],
+    ['saut de ligne', '/\n/evil.example.test'],
+    ['cette page, barre finale', '/demarrage/'],
+    ['cette page, autre casse', '/Demarrage'],
+  ])('retour ignoré (%s) : les appareils, pas d’écran vide', async (_, redirect) => {
+    h.client = machines(0)
+    h.org.value = { data: { id: 'org1', metadata: { rmm: { kind: 'client' } } } }
+    await mount(StartPage, { route: `/demarrage?redirect=${encodeURIComponent(redirect)}` })
+    await waitFor(() => h.navigations.length > 0)
+    expect(h.navigations).toEqual(['/devices'])
+  })
+  it('motif inconnu : « Réessayer » recharge la page', async () => {
+    h.orgId.value = null
+    h.switchRefused = true
+    h.organizations.value = { isPending: false, data: [{ id: 'org2' }] }
+    h.client = machines(0)
+    const w = await mount(StartPage, { route: '/demarrage' })
+    await waitFor(() => w.find('[data-test="start-no-organization"]').exists())
+    const retry = w.find('[data-test="start-retry"] [data-test="error-retry"]')
+    expect(retry.text()).toBe('Réessayer')
+    await retry.trigger('click')
+    expect(h.reloads).toEqual([{ force: true }])
+  })
+  it('motif connu (résiliée, désactivée) : pas de « Réessayer », chacun son interlocuteur', async () => {
+    h.orgId.value = null
+    h.closed = ['org2']
+    h.organizations.value = { isPending: false, data: [{ id: 'org2' }] }
+    h.client = machines(0)
+    const w = await mount(StartPage, { route: '/demarrage' })
+    await waitFor(() => w.find('[data-test="start-no-organization"]').exists())
+    expect(w.find('[data-test="start-retry"]').exists()).toBe(false)
+    expect(w.text()).toContain('contactez un administrateur de l’organisation')
+    expect(w.text()).toContain('contactez l’opérateur de l’instance')
+  })
   it('compte sans organisation : la crée avec ses accords, jamais pré-cochés et exigés', async () => {
     h.orgId.value = null
     h.eligible = true

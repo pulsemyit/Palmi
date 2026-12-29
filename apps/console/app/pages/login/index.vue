@@ -5,6 +5,7 @@
 import { authClient, isOAuthSignatureError, oauthRedirectUrl, oauthRequestExpired, oauthSearch } from '~/utils/auth-client'
 import { authErrorKey, authExceptionKey } from '~/utils/auth-errors'
 import { emailProblem, focusFirstInvalid, passwordProblem } from '~/utils/auth-validation'
+import { afterSignInPath, internalPath } from '~/utils/return-path'
 
 definePageMeta({ layout: 'auth' })
 
@@ -19,11 +20,6 @@ const error = ref<string | null>(null)
 const oauthExpired = ref(oauthRequestExpired())
 
 useHead({ title: () => t('auth.login.title') })
-
-function redirectTarget(): string {
-  const r = route.query.redirect
-  return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') ? r : '/'
-}
 
 // Erreurs de champ dans la charte (#125) : le formulaire est en `novalidate`, la bulle de validation du
 // navigateur (dans sa langue à lui) n'apparaît plus. Vérifiées à l'envoi, puis à chaque saisie une fois
@@ -57,13 +53,13 @@ async function submit() {
     if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) {
       // La demande OAuth signée suit telle quelle (sa signature porte sur la chaîne brute).
       const search = oauthSearch()
-      await navigateTo(search ? `/login/two-factor${search}` : { path: '/login/two-factor', query: { redirect: redirectTarget() } })
+      await navigateTo(search ? `/login/two-factor${search}` : { path: '/login/two-factor', query: { redirect: internalPath(route.query.redirect) } })
       return
     }
     // Session neuve : le jeton d'API gardé en mémoire peut être celui de la personne précédente (#290).
     resetRmmApiToken()
     const next = oauthRedirectUrl(data)
-    await navigateTo(next ?? redirectTarget(), next ? { external: true } : undefined)
+    await navigateTo(next ?? await afterSignInPath(route.query.redirect), next ? { external: true } : undefined)
   } catch (e) {
     error.value = t(authExceptionKey(e))
   } finally {

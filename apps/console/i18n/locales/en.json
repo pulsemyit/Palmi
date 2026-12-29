@@ -3903,7 +3903,7 @@
     "noOrganization": {
       "title": "No active organization",
       "text": "Your account has no active organization. Ask an administrator of your organization for an invitation, then sign in again.",
-      "closed": "None of your organizations can be opened: it has been closed, or your access to it is disabled. Contact the instance operator. If another organization has invited you, open the link you received by email.",
+      "closed": "None of your organizations can be opened. If your access is disabled, contact an administrator of the organization. If it has been closed, contact the instance operator. If another organization has invited you, open the link you received by email.",
       "action": "Sign in again"
     },
     "crumb": "Get started"
