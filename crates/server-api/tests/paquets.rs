@@ -8,6 +8,10 @@
 
 mod common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
 use axum::http::{Method, StatusCode};
 use common::*;
 use rmm_protocol::handshake::AgentCapability;
@@ -825,28 +829,69 @@ async fn une_version_se_corrige_sauf_pendant_un_deploiement_actif() {
 
 // ---------------------------------------------------------------- #281 : dépôts en cours bornés
 
-/// Dépôt dont le corps part par morceaux envoyés à la main : rend l'émetteur, tenu par le test, et
-/// la réponse attendue en tâche de fond.
-fn held_upload(
-    app: &TestApp,
-    token: &str,
-    version: &str,
-    announced: Option<u64>,
-) -> (
-    tokio::sync::mpsc::Sender<Vec<u8>>,
-    tokio::task::JoinHandle<axum::http::StatusCode>,
-    tokio::task::JoinHandle<String>,
-) {
+/// Attente au plus d'un fait observable : large, elle ne borne que l'échec.
+const FACT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Dépôt en cours tenu par le test : son corps part par morceaux envoyés à la main.
+struct HeldUpload {
+    /// Morceaux du corps ; le détruire termine le corps.
+    chunks: tokio::sync::mpsc::Sender<Vec<u8>>,
+    keep_alive: Arc<AtomicBool>,
+    status: tokio::task::JoinHandle<StatusCode>,
+    code: tokio::task::JoinHandle<String>,
+}
+
+impl HeldUpload {
+    /// Le client se tait : plus aucun morceau, même vide, et le corps reste ouvert.
+    fn go_silent(&self) {
+        self.keep_alive.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Attend que `count` temporaires soient dans le dépôt de paquets. Le serveur crée celui d'un dépôt
+/// après avoir réservé sa place au quota : sa présence prouve la réservation.
+async fn wait_for_temporaries(app: &TestApp, count: usize) {
+    let tmp = app.store.root().join("tmp");
+    let present = || std::fs::read_dir(&tmp).expect("tmp").count();
+    let reached = tokio::time::timeout(FACT_TIMEOUT, async {
+        while present() != count {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await;
+    assert!(
+        reached.is_ok(),
+        "{count} temporaire(s) attendu(s), {} présent(s)",
+        present()
+    );
+}
+
+/// Ouvre un dépôt dont le test tient le corps ; la réponse est attendue en tâche de fond.
+///
+/// Entre deux morceaux, le corps envoie des morceaux vides jusqu'à [`HeldUpload::go_silent`] : le
+/// délai d'inactivité du serveur ne court qu'à partir du silence voulu par le test, quelle que soit
+/// la charge de la machine. Leur pause est attendue dans la même tâche que ce délai, qui lit le corps
+/// avant de regarder l'heure : même réveillée en retard, elle trouve un morceau prêt.
+fn held_upload(app: &TestApp, token: &str, version: &str, announced: Option<u64>) -> HeldUpload {
     use axum::body::Body;
     use axum::extract::ConnectInfo;
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
     let (tx, rx) = tokio::sync::mpsc::channel::<Vec<u8>>(4);
-    let chunks = futures_util::stream::unfold(rx, |mut rx| async move {
-        rx.recv()
-            .await
-            .map(|chunk| (Ok::<_, std::io::Error>(axum::body::Bytes::from(chunk)), rx))
+    let keep_alive = Arc::new(AtomicBool::new(true));
+    let body_keep_alive = Arc::clone(&keep_alive);
+    let chunks = futures_util::stream::unfold(rx, move |mut rx| {
+        let keep_alive = Arc::clone(&body_keep_alive);
+        async move {
+            let chunk = tokio::select! {
+                biased;
+                chunk = rx.recv() => chunk?,
+                () = tokio::time::sleep(Duration::from_millis(20)),
+                    if keep_alive.load(Ordering::SeqCst) => Vec::new(),
+            };
+            Some((Ok::<_, std::io::Error>(axum::body::Bytes::from(chunk)), rx))
+        }
     });
     let mut builder = axum::http::Request::builder();
     if let Some(size) = announced {
@@ -866,7 +911,7 @@ fn held_upload(
         .insert(ConnectInfo(std::net::SocketAddr::new(ip(PEER), 40_001)));
     let router = app.router.clone();
     let (status_tx, status_rx) = tokio::sync::oneshot::channel();
-    let response = tokio::spawn(async move {
+    let code = tokio::spawn(async move {
         let response = router.oneshot(request).await.expect("réponse");
         // Le statut d'abord : le test le lit sans attendre le corps.
         let status = response.status();
@@ -883,7 +928,12 @@ fn held_upload(
         json["code"].as_str().unwrap_or_default().to_owned()
     });
     let status = tokio::spawn(async move { status_rx.await.expect("statut") });
-    (tx, status, response)
+    HeldUpload {
+        chunks: tx,
+        keep_alive,
+        status,
+        code,
+    }
 }
 
 /// #281 : un dépôt en cours réserve sa taille au quota de l'organisation ; un second dépôt sur la
@@ -898,16 +948,12 @@ async fn un_depot_en_cours_compte_au_quota_et_s_abandonne_s_il_se_tait() {
     let (_, held) = msi_version(&app, &token, "Envoi lent").await;
     let (_, other) = msi_version(&app, &token, "Autre paquet").await;
 
-    let (tx, status, code) = held_upload(&app, &token, &held, None);
-    tx.send(vec![1; 10_000]).await.expect("premier morceau");
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(
-        std::fs::read_dir(app.store.root().join("tmp"))
-            .expect("tmp")
-            .count(),
-        1,
-        "un temporaire pour le dépôt en cours"
-    );
+    let slow = held_upload(&app, &token, &held, None);
+    slow.chunks
+        .send(vec![1; 10_000])
+        .await
+        .expect("premier morceau");
+    wait_for_temporaries(&app, 1).await;
 
     // Même version : refusé avant lecture du corps.
     let twice = app
@@ -934,13 +980,14 @@ async fn un_depot_en_cours_compte_au_quota_et_s_abandonne_s_il_se_tait() {
     assert_eq!(over.code(), "quota_exceeded");
 
     // Plus rien ne vient : abandon au délai d'inactivité, temporaire supprimé.
-    let status = tokio::time::timeout(std::time::Duration::from_secs(5), status)
+    assert!(!slow.status.is_finished(), "dépôt encore en cours");
+    slow.go_silent();
+    let status = tokio::time::timeout(FACT_TIMEOUT, slow.status)
         .await
         .expect("abandon dans le délai")
         .expect("statut");
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    drop(tx);
-    assert_eq!(code.await.expect("code"), "upload_timeout");
+    assert_eq!(slow.code.await.expect("code"), "upload_timeout");
     assert_eq!(
         std::fs::read_dir(app.store.root().join("tmp"))
             .expect("tmp")
@@ -972,31 +1019,36 @@ async fn un_depot_reserve_sa_taille_annoncee_et_pas_davantage() {
     let (_, other) = msi_version(&app, &token, "Autre paquet").await;
     let (_, third) = msi_version(&app, &token, "Troisième paquet").await;
 
-    let (slow, slow_status, _) = held_upload(&app, &token, &held, Some(60_000));
-    slow.send(vec![1; 1_000]).await.expect("premier morceau");
-    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    let slow = held_upload(&app, &token, &held, Some(60_000));
+    slow.chunks
+        .send(vec![1; 1_000])
+        .await
+        .expect("premier morceau");
+    wait_for_temporaries(&app, 1).await;
 
     // 60 000 retenus sur 100 Kio : 50 000 de plus ne tiennent pas.
-    let (tx, status, code) = held_upload(&app, &token, &other, Some(50_000));
-    assert_eq!(status.await.expect("statut"), StatusCode::CONFLICT);
-    assert_eq!(code.await.expect("code"), "quota_exceeded");
-    drop(tx);
+    let upload = held_upload(&app, &token, &other, Some(50_000));
+    assert_eq!(upload.status.await.expect("statut"), StatusCode::CONFLICT);
+    assert_eq!(upload.code.await.expect("code"), "quota_exceeded");
+    drop(upload.chunks);
 
     // 40 000 tiennent à côté (la taille au plus d'un fichier, 64 Kio, ne l'aurait pas permis).
-    let (tx, status, _) = held_upload(&app, &token, &other, Some(40_000));
-    tx.send(vec![2; 40_000]).await.expect("corps");
-    drop(tx);
-    assert_eq!(status.await.expect("statut"), StatusCode::OK);
+    let upload = held_upload(&app, &token, &other, Some(40_000));
+    upload.chunks.send(vec![2; 40_000]).await.expect("corps");
+    drop(upload.chunks);
+    assert_eq!(upload.status.await.expect("statut"), StatusCode::OK);
 
     // Annonce fausse : refusé dès que le corps la dépasse.
-    let (tx, status, code) = held_upload(&app, &token, &third, Some(10));
-    tx.send(vec![3; 5_000]).await.expect("corps");
-    drop(tx);
-    assert_eq!(status.await.expect("statut"), StatusCode::BAD_REQUEST);
-    assert_eq!(code.await.expect("code"), "invalid");
+    let upload = held_upload(&app, &token, &third, Some(10));
+    upload.chunks.send(vec![3; 5_000]).await.expect("corps");
+    drop(upload.chunks);
+    assert_eq!(
+        upload.status.await.expect("statut"),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(upload.code.await.expect("code"), "invalid");
 
-    drop(slow);
-    slow_status.abort();
+    assert!(!slow.status.is_finished(), "dépôt lent toujours en cours");
 }
 
 /// #339 : « Annuler » pendant une installation demande tout de suite son arrêt à l'agent, pour ce

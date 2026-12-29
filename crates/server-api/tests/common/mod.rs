@@ -374,12 +374,13 @@ pub const EXPORT_TIMEOUT: Duration = Duration::from_secs(2);
 pub const EXPORT_MAX_PER_ORG: usize = 2;
 pub const EXPORT_MAX_CONCURRENT: usize = 3;
 
-/// Bornes des dépôts de fichiers de paquets en cours de l'API de test (#281).
+/// Bornes des dépôts de fichiers de paquets en cours de l'API de test (#281). La durée au plus est
+/// loin au-delà de ce qu'un test attend : un dépôt abandonné l'est par le délai d'inactivité.
 pub const UPLOAD_LIMITS: rmm_server_api::UploadLimits = rmm_server_api::UploadLimits {
     per_org: 2,
     total: 3,
     idle_timeout: Duration::from_millis(500),
-    max_duration: Duration::from_secs(5),
+    max_duration: Duration::from_secs(300),
 };
 
 /// Agent simulé qui ne joue pas le jeu à la lecture d'un journal (#114). Chaque page porte
