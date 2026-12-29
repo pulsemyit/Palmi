@@ -266,9 +266,13 @@ export async function ensureOrganization(
   return { org: { id: created.id, slug: spec.slug, name: spec.name, internal: spec.internal }, outcome: 'created' }
 }
 
+export function isClosedOrganization(ctx: CliContext, org: OrgRow): Promise<boolean> {
+  return createClosedOrganizationReader(ctx.dataPool).isClosed(org.id)
+}
+
 /** Aucun membre n'entre dans une organisation résiliée (issue #307) : annuler d'abord la résiliation. */
 export async function refuseClosedOrganization(ctx: CliContext, org: OrgRow): Promise<void> {
-  if (await createClosedOrganizationReader(ctx.dataPool).isClosed(org.id)) {
+  if (await isClosedOrganization(ctx, org)) {
     throw new CliError(`organisation ${org.slug} résiliée : aucun membre ajouté (org cancel-end-contract pour la rouvrir)`)
   }
 }

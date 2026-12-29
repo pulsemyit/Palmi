@@ -5,7 +5,7 @@
 // aucun mot de passe en argument ni dans un fichier lisible par d'autres (3, S11), reprise d'une
 // organisation verrouillée par sa liste d'IP, auditée (E8), jeton d'enrôlement réellement utilisable.
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -257,6 +257,64 @@ describe('bootstrap', () => {
     expect(run.code).toBe(1)
     expect(run.err.join('\n')).toContain('ne s\'écrit jamais dans ce fichier')
     expect(await userExists(`clair-${RUN}@amorcage.test`)).toBe(false)
+  })
+})
+
+describe('bootstrap : organisation résiliée (#431)', () => {
+  const closed = `resiliee-b-${RUN}`
+  const open = `suivante-${RUN}`
+  const newcomer = `arrivant-${RUN}@amorcage.test`
+  const [tokenFile, passwordFile] = [`jeton-${closed}`, 'mdp-arrivant']
+
+  /** L'organisation résiliée d'abord : la suivante n'est traitée que si le passage ne s'arrête pas sur elle. */
+  function spec(name: string, members: unknown[], next: unknown[] = []): string {
+    const file = join(dir, `${name}.json`)
+    const organization = {
+      slug: closed,
+      name: 'Résiliée',
+      members,
+      groups: [{ name: 'Postes' }, ...(next.length ? [{ name: 'Ajouté après coup' }] : [])],
+      enrollmentTokens: [{ group: 'Postes', label: 'Déploiement', output: join(dir, tokenFile) }],
+    }
+    writeFileSync(file, JSON.stringify({ admin: { email: ADMIN_EMAIL, name: 'Alice Exploitante', password: { from: 'stdin' } }, organizations: [organization, ...next] }))
+    return file
+  }
+  const bootstrap = (file: string) => cli(['bootstrap', '--config', file], `${ADMIN_PASSWORD}\n`)
+  const rows = async (table: string, id: string) => Number((await pool.query<{ n: string }>(`select count(*) as n from ${table} where organization_id = $1`, [id])).rows[0]?.n)
+
+  /** Jeton expiré et fichier rangé par l'exploitant : un nouveau passage le recréerait. */
+  beforeAll(async () => {
+    const first = await bootstrap(spec('avant', []))
+    expect(first.code, first.err.join('\n')).toBe(0)
+    const id = await orgId(closed)
+    await pool.query(`update rmm.enrollment_tokens set created_at = now() - interval '8 days', expires_at = now() - interval '1 day' where organization_id = $1`, [id])
+    rmSync(join(dir, tokenFile))
+    await pool.query(`insert into rmm.organization_contracts (organization_id, ended_at, ended_by, purge_due_at) values ($1, now(), 'system:test', now() + interval '30 days')`, [id])
+  })
+
+  it('toutes les personnes déjà membres : aucun jeton recréé, organisation signalée', async () => {
+    const run = await bootstrap(spec('membres', []))
+    const id = await orgId(closed)
+    expect({ code: run.code, tokens: await rows('rmm.enrollment_tokens', id), file: existsSync(join(dir, tokenFile)) }).toEqual({ code: 0, tokens: 1, file: false })
+    expect(run.out.filter((l) => l.startsWith('attention') && l.includes(closed) && l.includes('résiliée'))).toHaveLength(1)
+    expect(run.out.at(-1)).toContain('1 avertissement(s)')
+  })
+
+  it('personne pas encore membre : ni compte, ni groupe, ni jeton ; l’organisation suivante est traitée', async () => {
+    const member = { email: newcomer, name: 'Arrivant', role: 'viewer', password: { from: 'generate', path: join(dir, passwordFile) } }
+    const next = { slug: open, name: 'Suivante', members: [{ email: TECH_EMAIL, name: 'Thomas Technicien', role: 'viewer', password: { from: 'generate', path: join(dir, 'mdp-inutile') } }], groups: [{ name: 'Postes' }] }
+    const run = await bootstrap(spec('arrivant', [member], [next]))
+    const id = await orgId(closed)
+    const following = await pool.query<{ members: string }>(`select (select count(*) from "member" m where m."organizationId" = o."id") as members from "organization" o where o."slug" = $1`, [open])
+    expect({
+      code: run.code,
+      err: run.err,
+      account: await userExists(newcomer),
+      password: existsSync(join(dir, passwordFile)),
+      groups: await rows('rmm.machine_groups', id),
+      tokens: await rows('rmm.enrollment_tokens', id),
+      following: following.rows,
+    }).toEqual({ code: 0, err: [], account: false, password: false, groups: 1, tokens: 1, following: [{ members: '2' }] })
   })
 })
 

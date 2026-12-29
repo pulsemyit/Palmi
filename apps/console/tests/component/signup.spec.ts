@@ -9,9 +9,10 @@ import { useBreadcrumbs, useRuntimeConfig } from '#imports'
 
 import LegalLinks from '~/components/LegalLinks.vue'
 import StartPage from '~/pages/demarrage.vue'
+import HomePage from '~/pages/index.vue'
 import SignupPage from '~/pages/inscription.vue'
 
-import { createFakeClient, mount, ok, resetApp, waitFor } from './helpers'
+import { createFakeClient, mount, ok, resetApp, settle, waitFor } from './helpers'
 
 const h = await vi.hoisted(async () => {
   const { ref } = await import('vue')
@@ -36,6 +37,12 @@ const h = await vi.hoisted(async () => {
     organizations: ref<{ isPending: boolean; data: unknown }>({ isPending: false, data: [] }),
     switched: [] as string[],
     switchRefused: false,
+    /** Relecture de la session en échec après un changement réussi. */
+    sessionUnreadable: false,
+    /** Organisations qui ne s'ouvrent pas (résiliées). */
+    closed: [] as string[],
+    /** Réponse de l'organisation active à l'accueil, et appartenances de la personne. */
+    home: { active: { data: null, error: null } as { data: unknown; error: unknown }, memberships: [] as { id: string }[] },
     signedOut: 0,
   }
 })
@@ -47,11 +54,15 @@ mockNuxtImport('navigateTo', () => (to: unknown) => {
 mockNuxtImport('reloadNuxtApp', () => (options: unknown) => void h.reloads.push(options))
 mockNuxtImport('useRmmClient', () => () => h.client)
 mockNuxtImport('useRmmMe', () => () => ({ status: h.meStatus, can: (c: string) => h.capabilities.value.includes(c) }))
-mockNuxtImport('useConsole', () => () => ({ organizations: h.organizations, activeOrganizationId: h.orgId, activeOrganization: h.org, switchOrganization: async (id: string) => { h.switched.push(id); if (h.switchRefused) return; h.orgId.value = id; h.session = { user: { id: 'u1' }, session: { activeOrganizationId: id } } }, signOut: async () => void h.signedOut++ }))
+mockNuxtImport('useConsole', () => () => ({ organizations: h.organizations, activeOrganizationId: h.orgId, activeOrganization: h.org, switchOrganization: async (id: string) => { h.switched.push(id); if (h.switchRefused) return 'org.switchError'; if (h.closed.includes(id)) return 'errors.ORGANIZATION_CLOSED'; h.orgId.value = id; if (!h.sessionUnreadable) h.session = { user: { id: 'u1' }, session: { activeOrganizationId: id } }; return null }, signOut: async () => void h.signedOut++ }))
 vi.mock('~/utils/altcha-solver', () => ({ solveAltcha: async () => 'solution' }))
 vi.mock('~/utils/auth-client', () => ({
   authClient: {
     getSession: async () => ({ data: h.session }),
+    organization: {
+      getFullOrganization: async () => h.home.active,
+      list: async () => ({ data: h.home.memberships, error: null }),
+    },
     signIn: {
       email: async (body: Record<string, unknown>) => {
         h.signIns.push(body)
@@ -86,7 +97,7 @@ registerEndpoint('/api/console/signup', accept('organization', { organizationId:
 registerEndpoint('/api/public/signup/challenge', () => ({ algorithm: 'SHA-256', challenge: 'c', maxnumber: 1, salt: 's', signature: 'x' }))
 
 beforeEach(async () => {
-  Object.assign(h, { session: null, open: true, newsletter: false, documents: null, refusal: null, eligible: false, signedOut: 0, switchRefused: false })
+  Object.assign(h, { session: null, open: true, newsletter: false, documents: null, refusal: null, eligible: false, signedOut: 0, switchRefused: false, sessionUnreadable: false, closed: [], home: { active: { data: null, error: null }, memberships: [] } })
   h.navigations.length = 0
   h.posts.length = 0
   h.signIns.length = 0
@@ -194,6 +205,29 @@ describe('menu latéral', () => {
   })
 })
 
+describe('accueil', () => {
+  beforeEach(() => {
+    h.session = { user: { id: 'u1' }, session: {} }
+  })
+  const destination = async () => {
+    await mount(HomePage, { route: '/' })
+    await waitFor(() => h.navigations.length > 0)
+    return h.navigations
+  }
+
+  it('membre sans organisation active (toutes résiliées) : écran de démarrage, qui le dit', async () => {
+    h.home.memberships = [{ id: 'org2' }]
+    expect(await destination()).toEqual(['/demarrage'])
+  })
+  it('aucune appartenance : parcours inchangé', async () => {
+    expect(await destination()).toEqual(['/devices'])
+  })
+  it('organisation active refusée (résiliée en cours de session) : pas d’écran de démarrage, il resterait vide', async () => {
+    h.home = { active: { data: null, error: { status: 403 } }, memberships: [{ id: 'org2' }] }
+    expect(await destination()).toEqual(['/devices'])
+  })
+})
+
 describe('écran de démarrage', () => {
   // Page réservée aux personnes connectées : sans session, la garde de navigation mène à la connexion.
   beforeEach(() => {
@@ -265,6 +299,42 @@ describe('écran de démarrage', () => {
     const w = await mount(StartPage, { route: '/demarrage' })
     await waitFor(() => w.find('[data-test="start-no-organization"]').exists())
     expect(h.switched).toEqual(['org2'])
+    // Motif inconnu (réseau coupé, par exemple) : rien ne dit que l'organisation est résiliée.
+    expect(w.text()).toContain('Réessayez')
+    expect(w.text()).not.toContain('résiliée')
+  })
+  it('organisation activée mais session illisible ensuite : aucune autre n’est essayée', async () => {
+    h.orgId.value = null
+    h.sessionUnreadable = true
+    h.organizations.value = { isPending: false, data: [{ id: 'org2' }, { id: 'org3' }] }
+    h.client = machines(0)
+    await mount(StartPage, { route: '/demarrage' })
+    await waitFor(() => h.switched.length > 0)
+    await settle()
+    expect(h.switched).toEqual(['org2'])
+  })
+  it('première organisation résiliée : la suivante est activée', async () => {
+    h.orgId.value = null
+    h.closed = ['org2']
+    h.organizations.value = { isPending: false, data: [{ id: 'org2' }, { id: 'org3' }] }
+    h.client = machines(0)
+    const w = await mount(StartPage, { route: '/demarrage' })
+    await waitFor(() => h.orgId.value === 'org3')
+    expect(h.switched).toEqual(['org2', 'org3'])
+    expect(w.find('[data-test="start-no-organization"]').exists()).toBe(false)
+  })
+  it('toutes résiliées : chacune essayée une fois, puis l’écran en donne la raison', async () => {
+    h.orgId.value = null
+    h.closed = ['org2', 'org3']
+    h.organizations.value = { isPending: false, data: [{ id: 'org2' }, { id: 'org3' }] }
+    h.client = machines(0)
+    const w = await mount(StartPage, { route: '/demarrage' })
+    await waitFor(() => w.find('[data-test="start-no-organization"]').exists())
+    // Liste relue : aucun nouvel essai.
+    h.organizations.value = { isPending: false, data: [{ id: 'org2' }, { id: 'org3' }] }
+    await settle()
+    expect(h.switched).toEqual(['org2', 'org3'])
+    expect(w.text()).toContain('résiliée')
   })
   it('compte sans organisation : la crée avec ses accords, jamais pré-cochés et exigés', async () => {
     h.orgId.value = null
