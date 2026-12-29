@@ -5,7 +5,7 @@
 | Référence | RMM-CSPN-ADM-001 |
 | Révision / date | 0.5 — 29 décembre 2026 (#62 : statut de Caddy et de PostgreSQL ouvert, question au laboratoire détaillée au § 12.2) ; 0.4 le 27 décembre 2026 (#62 : décisions du 25 décembre datées, ADM-11 et ADM-12, demande d'avis de cadrage) ; 0.3 le 27 décembre 2026 (réponses de l'humain sur le nom, la société et le périmètre) ; 0.2 le 25 décembre 2026 (DOS-12 / #81) ; 0.1 le 4 décembre 2026 |
 | État | Préparation non signée. **Aucune demande envoyée, aucun laboratoire contacté, aucun devis reçu, aucun engagement pris** |
-| Cible de référence | [02](02-cible-de-securite.md), RMM-CSPN-ST-001 révision 0.4 du 29 décembre 2026, qui décrit la version 0.17.20 ; projet non approuvé |
+| Cible de référence | [02](02-cible-de-securite.md), RMM-CSPN-ST-001 révision 0.5 du 29 décembre 2026, qui décrit la version 0.17.20 ; projet non approuvé |
 | Dépend de | [#62](https://github.com/pulsemyit/Palmi/issues/62) périmètre, [#63](https://github.com/pulsemyit/Palmi/issues/63) cible, [#75](https://github.com/pulsemyit/Palmi/issues/75) paquet de livraison, [#80](https://github.com/pulsemyit/Palmi/issues/80) vulnérabilités et maintenance. **#75 et #80 ne sont pas terminées** |
 
 Ce document prépare trois démarches distinctes : la demande de certification au Centre de certification national (CCN) de l'ANSSI, la consultation des laboratoires (CESTI) et la piste de financement open source. Il ne remplace pas le formulaire officiel.
@@ -51,7 +51,7 @@ Ce document prépare trois démarches distinctes : la demande de certification a
 | Seuls agents Windows x86_64 admis, fonctions de l'offre hébergée exclues, mécanisme `RMM_PROFILE=cspn` (DS-04) | Réponses de l'humain, 24 décembre 2026 | **Profil non développé** : aucune exclusion n'est prouvée ([#65](https://github.com/pulsemyit/Palmi/issues/65)) |
 | Second facteur imposé (DS-05) | Réponse de l'humain, 24 décembre 2026 | Non développé ([#68](https://github.com/pulsemyit/Palmi/issues/68)) |
 | Versions de l'agent Windows : téléchargement et publication gardés, versions certifiées distinguées (DS-07) | Réponses de l'humain, transmises le 27 décembre 2026 | Non développé (#65) |
-| Inscription libre incluse, adaptée à l'auto-hébergement sans Stripe (DS-08) | Réponses de l'humain, transmises le 27 décembre 2026 | **Non développé** : elle reste refusée hors mode hébergé (RES-15) |
+| Inscription libre incluse, adaptée à l'auto-hébergement sans Stripe (DS-08) | Réponses de l'humain, transmises le 27 décembre 2026 | **En partie** : réseaux autorisés livrés dans `main` ; tous les réseaux, écart permis et signalé, à développer (RES-15) |
 | Accès du laboratoire au « dépôt privé » : nominatif, temporaire, en lecture seule, limité à la version évaluée, à ne pas créer maintenant (D-06) | **Délégation du 17 décembre 2026**, non confirmée par l'humain | **Prémisse dépassée** : le dépôt est public. L'accès à organiser ne porte plus que sur les pièces à diffusion restreinte. À reprendre dans la décision écrite |
 
 **Produits déjà certifiés dans la même catégorie.** Le [catalogue officiel][VISAS] en compte au moins deux qui associent un serveur et des agents sur un parc, dans « Administration et supervision de la sécurité » :
@@ -249,7 +249,7 @@ Avant envoi, vérifier la concordance avec le [README](../../../README.md) et le
 | Pièce | Nature | État réel | Ce qui manque | Suivi |
 | --- | --- | --- | --- | --- |
 | Formulaire CER-F-01 | Formelle | Non obtenu, non rempli, non signé | V14.8, identités, signatures | #81 |
-| Cible de sécurité ([02](02-cible-de-securite.md)) | Formelle | Projet, révision 0.4, sur 0.17.20 | Lever ou faire accepter RES-01 à RES-17 ; revue signée | #63 |
+| Cible de sécurité ([02](02-cible-de-securite.md)) | Formelle | Projet, révision 0.5, sur 0.17.20 | Lever ou faire accepter RES-01 à RES-17 ; revue signée | #63 |
 | Fourniture cryptographique ([04](04-mecanismes-cryptographiques.md)) | Formelle | Préparation relue le 25 décembre ; binaires de la 0.17.20 | Relecture par une personne compétente ; relevés sur le candidat | #64 |
 | Guide d'installation ([06](06-installation-securisee.md)) | Formelle | Projet, révision 0.5 ; étapes serveur jouées par l'éditeur | Relecture par un tiers ; procédure du profil ; agent Windows | #71, #79 |
 | Guide d'administration ([07](07-administration-utilisation.md)) | Formelle | Projet, révision 0.2, sur 0.17.24 et correctifs à livrer | Points à compléter ; parcours joués par un tiers | #72, #79 |

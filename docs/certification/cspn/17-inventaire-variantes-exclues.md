@@ -3,9 +3,9 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-VAR-001 |
-| Révision / date | 0.10 — 27 décembre 2026 (0.3 à 0.9 : 24 décembre ; 0.2 : 22 décembre ; 0.1 : 7 décembre) |
+| Révision / date | 0.11 — 29 décembre 2026 : conception renvoyée à l'ADR 0049 (acceptée), Q-L et Q-M tranchées, inscription libre accordée à l'ADR 0046 (0.10 : 27 décembre ; 0.3 à 0.9 : 24 décembre ; 0.2 : 22 décembre ; 0.1 : 7 décembre) |
 | État | Inventaire statique. **Orientations et règles du profil confirmées par le commanditaire** (§2). Le profil `RMM_PROFILE=cspn` **n'existe pas dans le code** ; aucune exclusion n'est démontrée |
-| Base examinée | `main` au commit `f0cfde5877a70d1d25459b77264baa0983cd26bd`, version déclarée 0.17.26 (révisions 0.3 à 0.9 : `bfcb4995`, 0.17.20). Les numéros de ligne valent pour ce commit |
+| Base examinée | `main` au commit `f0cfde5877a70d1d25459b77264baa0983cd26bd`, version déclarée 0.17.26 (révisions 0.3 à 0.9 : `bfcb4995`, 0.17.20). Les numéros de ligne valent pour ce commit. L'inscription libre (§4.1, §5.5) est relue au commit `03c67087` |
 | Suivi | [#65 — DOS-17](https://github.com/pulsemyit/Palmi/issues/65). Réutilise les correctifs de [#56](https://github.com/pulsemyit/Palmi/issues/56) (OAuth) et de [#57](https://github.com/pulsemyit/Palmi/issues/57) (faculté d'arrêt), tous deux clos |
 
 ## 1. Objet et limites
@@ -22,7 +22,7 @@ Analyse statique du code ; aucun essai n'a été exécuté pour ce relevé. Le c
 
 **Provenance.** Réponses de l'agent local du poste, transmises par le pilote Sève le 17 décembre 2026. L'agent cite cette demande de l'humain : « Pour RMM prends les décisions pour moi, tu fais au mieux, l'objectif est de simplifier la certification. » Elles étaient enregistrées avec la mention « pas un accord humain ».
 
-**Confirmation.** Le commanditaire a ensuite répondu sur des cartes Sève. Le pilote a transmis ces réponses le 24 décembre 2026, et DM-11 et DM-12 le 27 décembre ; elles sont citées ici d'après lui, le texte des cartes n'ayant pas été relu depuis cette session. Ce sont des décisions de l'éditeur, pas un avis du CESTI ou du CCN.
+**Confirmation.** Le commanditaire a ensuite répondu sur des cartes Sève. Le pilote a transmis ces réponses le 24 décembre 2026, DM-11 et DM-12 le 27 décembre, et DM-14 le 29 décembre ; DM-13 est reprise de l'[ADR 0046](../../adr/0046-inscription-libre-en-auto-hebergement.md) ; elles sont citées ici d'après lui, le texte des cartes n'ayant pas été relu depuis cette session. Ce sont des décisions de l'éditeur, pas un avis du CESTI ou du CCN.
 
 | Id | Sujet de la carte | Réponse du commanditaire | Portée retenue ici |
 | --- | --- | --- | --- |
@@ -34,12 +34,14 @@ Analyse statique du code ; aucun essai n'a été exécuté pour ce relevé. Le c
 | DM-6 | Carte `c_og09br` : « Confirmes-tu le périmètre de la cible, choisi en ton nom par l'agent local ? » | « Oui, tout » | D'après le relevé du pilote : D-01, option A (IA, MCP, Stripe et Feedback Hub exclus), D-05 (auto-hébergement seul) et DS-01 à DS-03 confirmés. D-06 reste choisi par délégation |
 | DM-7 | Cartes `c_ygrpos` puis `c_gxv84u` : inscription libre. La seconde signalait la contradiction avec DM-6 | « Non, la garder dans le profil », puis « La garder : l'adapter à l'auto-hébergement, sans Stripe » | **Incluse, à développer** (§5.5). DM-6 reste entière : ni mode hébergé, ni Stripe |
 | DM-8 | Carte `c_r9n28u` (Q-G) : ajout d'une version d'agent après l'activation | « Par l'accès actuel de publication, réservé à l'administrateur de l'instance » | `PUT /agent-releases` reste dans le profil (§5.4.2). La commande d'import sur l'hôte, que ce document recommandait, est écartée |
-| DM-9 | Carte `c_hntq25` (Q-H) : déclaration d'une version certifiée | « L'éditeur, par une liste signée que le serveur vérifie » | Le principe est décidé. Le format, la gestion de la clé et l'import de la liste restent à définir (§5.4.3, Q-L) |
+| DM-9 | Carte `c_hntq25` (Q-H) : déclaration d'une version certifiée | « L'éditeur, par une liste signée que le serveur vérifie » | Principe complété par DM-14 : clé, import et ancienneté de la liste (§5.4.3) |
 | DM-10 | Carte `c_144os9` (Q-I) : poste avec un agent non certifié | « L'accepter, avec avertissement, trace et écart affiché » | Connexion acceptée et écart signalé (§5.4.4, §5.6). Ne dit rien de la portée de l'écart, qui reste posée au CESTI (Q-J) |
-| DM-11 | Carte `c_uez5ke` (Q-K) : réseaux depuis lesquels l'inscription libre est joignable | « L'exploitant choisit pour toute l'instance : réseaux autorisés par défaut, ouverture possible avec avertissement » | Réglage d'instance, à développer (§5.5, §5.6). Ce que dit le dossier quand l'inscription est ouverte à tous les réseaux : **non décidé** (carte `c_eyiw05`, Q-M) |
+| DM-11 | Carte `c_uez5ke` (Q-K) : réseaux depuis lesquels l'inscription libre est joignable | « L'exploitant choisit pour toute l'instance : réseaux autorisés par défaut, ouverture possible avec avertissement » | Réglage d'instance, à développer (§5.5, §5.6). Ce que dit le dossier quand l'inscription est ouverte à tous les réseaux : DM-13 |
 | DM-12 | Carte `c_umrcl4` : périmètre « console, serveur et agent Windows x86_64, en auto-hébergement, sans IA » | « Oui, je confirme ce périmètre » | D-03 confirmé : agent Windows x86_64 seul (§3) |
+| DM-13 | Carte `c_eyiw05` (Q-M) : « En mode certifié, si l'exploitant ouvre la création de compte à tous les réseaux, que dit le dossier CSPN ? » | « Permis, mais signalé comme un écart au profil certifié » | Écart permis et signalé (§5.6), détaillé par l'[ADR 0046](../../adr/0046-inscription-libre-en-auto-hebergement.md), §12. La portée de l'écart reste posée au CESTI (Q-J) |
+| DM-14 | Cartes `c_mb4pop`, `c_c5xqv1`, `c_vynyx3`, `c_gmtunu`, `c_2a67p9` : choix C1 à C5 de l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md) (§11) | « Une paire de clés réservée, hors ligne » ; « Par la console, avec le droit de publier » ; « Oui, refuser de démarrer » ; « Afficher sa date, avertir après 180 jours » ; « Oui, les deux » | Clé et import de la liste (§5.4.3) ; démarrage refusé sans préparation ou après un changement de révision ; liste ancienne datée et signalée ; rien de présélectionné sans version certifiée, retrait d'une version conservé |
 
-**Correspondance avec la [cible](02-cible-de-securite.md) (§6.2).** DM-1 à DM-3 : DS-04. DM-4 : DS-06. DM-5 et DM-8 à DM-10 : DS-07. DM-7 et DM-11 : DS-08. DM-6 et DM-12 : confirmation du périmètre.
+**Correspondance avec la [cible](02-cible-de-securite.md) (§6.2).** DM-1 à DM-3 : DS-04. DM-4 : DS-06. DM-5 et DM-8 à DM-10 : DS-07. DM-7, DM-11 et DM-13 : DS-08. DM-6 et DM-12 : confirmation du périmètre.
 
 **Réponse voisine, donnée sur #68.** À la question « En mode certifié, une organisation peut-elle changer les durées de session ? », le commanditaire a répondu : « Oui, sans aucune limite (réglage par défaut CSPN et rcommandation + warning dans les réglages si ecart) ». Elle ne porte que sur ces durées. Elle éclaire le signalement des écarts (§5.6) ; elle ne change ni les fonctions exclues, ni le refus des autres agents.
 
@@ -69,7 +71,7 @@ L'exclusion de l'IA, de Stripe, du Feedback Hub et des autres agents vient du ch
 | Facturation Stripe et mode hébergé | **Exclus** | D-01 (option A) et D-05, confirmés (DM-6) |
 | Feedback Hub | **Exclu** | D-01, option A |
 | Page publique et liens de téléchargement de l'APK Android, enrôlement Android | **Exclus** | D-01 (option A), OR-1 |
-| Inscription libre, adaptée à l'auto-hébergement et sans Stripe | **Incluse, à développer** (§5.5) | DM-7, DM-11 |
+| Inscription libre, adaptée à l'auto-hébergement et sans Stripe | **Incluse** : réseaux autorisés développés, ouverture à tous à développer (§5.5) | DM-7, DM-11, DM-13 |
 | Formulaires du site public (Brevo, ALTCHA), onboarding d'une structure, signature Openapi, registres d'entreprises | **Exclus** | DM-2 |
 | Mise à jour automatique de l'agent : campagnes, ordre de mise à jour et binaire servi à l'agent | **Exclue** | DM-4 (DS-03, DS-06) |
 | Liste et téléchargement manuel de l'agent Windows depuis la console | Inclus, avec distinction des versions certifiées | DM-5, §5.4 |
@@ -90,7 +92,7 @@ L'exclusion de l'IA, de Stripe, du Feedback Hub et des autres agents vient du ch
 | Agents d'autres systèmes | **Aucune commande** dans le produit actuel (E-11) | Sans objet |
 | Formulaires du site public | `BREVO_API_KEY` (`apps/console/server/lib/lead.ts:65`) | Routes montées, 503 (`lead.ts:248`, `altcha.ts:139`) |
 | Onboarding, signature, registres d'entreprises | `RMM_ESIGN_OPENAPI_ENABLED=true` et ses clés (`apps/console/server/lib/onboarding/config.ts:103-134`). Le Compose livré ne transmet pas ce drapeau à la console | 404 `ONBOARDING_DISABLED`, sauf l'état `GET /api/console/onboarding`, qui répond `enabled: false` |
-| Inscription libre (ADR 0035) | `RMM_SIGNUP_MODE=self-service`, refusé au démarrage hors `RMM_HOSTING_MODE=hosted` (`apps/console/server/lib/signup/config.ts:86`) | 404 sur `/api/public/signup*` et `/api/console/signup` ; page `/inscription` servie |
+| Inscription libre (ADR 0035 et 0046) | En auto-hébergement, un bouton de l'écran « Serveur », réservé à l'administrateur de l'instance. En mode hébergé, `RMM_SIGNUP_MODE=self-service`, refusé au démarrage hors `RMM_HOSTING_MODE=hosted` (`apps/console/server/lib/signup/config.ts:114`) | 404 sur `/api/public/signup*` et `/api/console/signup` ; page `/inscription` servie |
 | Mise à jour automatique de l'agent | **Aucune commande** : campagne créée par un administrateur, suivie par le planificateur (`crates/server-tasks/src/campaigns.rs:92`) | Sans objet |
 | Six fonctionnalités d'organisation (ADR 0026) | `PUT /api/v1/features`, actives par défaut | Refus `403 feature_disabled` ; aucune ne concerne l'IA, le MCP ou Android |
 
@@ -164,7 +166,7 @@ Les identifiants E-01 à E-10 de la révision 0.1 sont conservés.
 
 ## 5. Comportement attendu du profil (OR-2)
 
-Tout ce paragraphe est une **spécification à développer**. Rien n'en est présent dans le code.
+Tout ce paragraphe est une **spécification à développer**. Rien n'en est présent dans le code, sauf l'inscription depuis les réseaux autorisés (§5.5). La conception est fixée par l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée le 29 décembre 2026 (DM-14). Seules les conditions de publication (E-17) y restent ouvertes, en accès restreint.
 
 ### 5.1 Principes
 
@@ -211,7 +213,7 @@ La décision A + B retire « les routes de mise à jour ». Le même catalogue s
 | Capacité d'auto-mise à jour de l'agent | Mise à jour poussée | Coupée dans l'agent (A) |
 | `GET /agent-releases`, `GET /agent-releases/{id}/file` | Installation manuelle | Conservés (DM-5) |
 | `PUT /agent-releases` | Alimente le catalogue | **Conservé** (DM-8) |
-| `DELETE /agent-releases/{id}` | Retrait d'une version | Conservé (proposé) : c'est le moyen de ne plus proposer une version défectueuse |
+| `DELETE /agent-releases/{id}` | Retrait d'une version | **Conservé** (DM-14) : c'est le moyen de ne plus proposer une version défectueuse |
 
 **Conséquence pour DS-06.** La partie B se réduit aux campagnes, au binaire servi à l'agent et au planificateur. Jusqu'ici, on pouvait aussi compter sur un catalogue vide : sans version publiée, une campagne n'a rien à servir. Ce n'est plus vrai. La coupure repose donc entièrement sur les deux barrières de DS-06, qui restent à développer.
 
@@ -256,11 +258,11 @@ La certification est prononcée par l'ANSSI sur un produit et des versions préc
 
 **Contenu et contrôle (proposé).** Chaque entrée porte la référence du certificat, la version du serveur, la version, le système, l'architecture et le SHA-256 de l'agent, puis un état (valide ou retiré). La liste porte un numéro croissant, pour refuser le retour à une liste plus ancienne. rmm-server la vérifie avec une clé publique de l'éditeur, puis compare le SHA-256 à celui qu'il a **calculé lui-même** à la publication. Liste absente ou invalide : aucune version n'est dite certifiée. Ni la signature Authenticode, ni celle de l'ADR 0044 ne répondent à la question : elles prouvent l'éditeur, pas la certification.
 
-**Ce qui reste à définir (Q-L), avec DEV-01.** Rien n'est tranché dans ce tableau.
+**Clé et import (Q-L, tranchée par DM-14).** Une paire de clés réservée à la liste, gardée hors ligne ; un import par la console, avec le droit de publier. Une liste ancienne garde ses mentions : sa date est affichée, avec un avertissement après 180 jours. L'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md) (§7) fixe le détail. Le tableau garde les questions qu'il fallait traiter.
 
-| Sujet | À définir | Ce qui contraint le choix |
+| Sujet | Question posée | Ce qui contraignait le choix |
 | --- | --- | --- |
-| Création de la clé | Algorithme, outil, lieu, personnes présentes, trace de l'opération | Mécanisme cryptographique nouveau, à décrire dans le [document 04](04-mecanismes-cryptographiques.md) (#64). La signature Windows passe par Azure (ADR 0032) et ne signe pas cette liste. L'ADR 0044 signe déjà les mises à jour d'agent en Ed25519, avec une clé courante et une clé de secours : reprendre ces clés ou en créer une propre à la liste, **non décidé** |
+| Création de la clé | Algorithme, outil, lieu, personnes présentes, trace de l'opération | Mécanisme cryptographique nouveau, à décrire dans le [document 04](04-mecanismes-cryptographiques.md) (#64). La signature Windows passe par Azure (ADR 0032) et ne signe pas cette liste. L'ADR 0044 signe déjà les mises à jour d'agent en Ed25519, avec une clé courante et une clé de secours : la liste a sa propre paire (DM-14) |
 | Garde | Support (matériel dédié, coffre, service), personnes autorisées à signer, copie de secours, signature manuelle ou dans la chaîne de livraison (l'ADR 0044 écrit ce qu'une clé présente dans la CI ne protège pas) | Aucun secret dans le code ni en argument de commande (S11). Une copie de secours se protège autant que l'original |
 | Remplacement | Façon dont une instance apprend la nouvelle clé publique ; période où deux clés sont admises | Si la clé publique est livrée dans l'image, la changer impose une nouvelle version du serveur, donc un autre produit que celui évalué. À résoudre **avant** le gel, par exemple avec une seconde clé admise dès le départ |
 | Perte | Reprise de l'activité de signature | Les listes déjà importées restent vérifiables. Aucune nouvelle version ne peut être dite certifiée, et aucun retrait annoncé, tant que la clé n'est pas remplacée |
@@ -268,7 +270,7 @@ La certification est prononcée par l'ANSSI sur un produit et des versions préc
 | Fraîcheur | Durée de validité d'une liste, comportement une fois dépassée | Une instance sans accès à Internet doit pouvoir être tenue à jour |
 | Import de la liste | Voie d'entrée et droit exigé | **Interface nouvelle**, que DM-9 ne précise pas. Pas de téléchargement automatique : ce serait un flux sortant |
 
-**Écran d'installation (DM-5).** Toutes les versions sont listées. La plus récente des versions certifiées est choisie par défaut, et chaque version porte la mention « certifiée » ou « non certifiée ». Sans version certifiée, rien n'est présélectionné (proposé). « Non certifiée » ne veut pas dire dangereuse : une version plus récente peut corriger une faille de la version certifiée ; le texte affiché doit le dire.
+**Écran d'installation (DM-5).** Toutes les versions sont listées. La plus récente des versions certifiées est choisie par défaut, et chaque version porte la mention « certifiée » ou « non certifiée ». Sans version certifiée, rien n'est présélectionné (DM-14). « Non certifiée » ne veut pas dire dangereuse : une version plus récente peut corriger une faille de la version certifiée ; le texte affiché doit le dire.
 
 #### 5.4.4 Poste avec un agent non certifié (DM-10)
 
@@ -289,17 +291,17 @@ Le certificat ne couvre que les versions qu'il cite : un poste équipé d'un aut
 
 La [cible](02-cible-de-securite.md) (révision 0.3) tient compte de ces réponses. Son hypothèse H-12 admet un agent venu du paquet remis ou du téléchargement de la console, après vérification de la signature et du SHA-256. Seul l'administrateur de l'instance publie, pour Windows x86_64, et aucune campagne n'est lancée sur l'instance évaluée. Ce qui reste à développer et à prouver est dans la réserve RES-17.
 
-### 5.5 Inscription libre : incluse, à développer (DM-7, DM-11)
+### 5.5 Inscription libre : incluse, première livraison faite (DM-7, DM-11, DM-13)
 
-**État actuel.** Elle ne peut pas fonctionner dans le profil. `RMM_SIGNUP_MODE=self-service` empêche le démarrage hors `RMM_HOSTING_MODE=hosted` (`apps/console/server/lib/signup/config.ts:86`), et ce mode exige Stripe. L'[ADR 0035](../../adr/0035-saas-libre-service.md) (§7) pose cette règle : il faut la modifier avant le code. L'inscription elle-même n'appelle pas Stripe.
+**État actuel (28 décembre 2026).** L'[ADR 0046](../../adr/0046-inscription-libre-en-auto-hebergement.md) fixe la conception. Sa première livraison est dans `main` (`31efc700`) : en auto-hébergement, un administrateur de l'instance ouvre l'inscription par un bouton, aux seuls réseaux autorisés, sans Stripe ni Brevo. L'ouverture à tous les réseaux relève de la seconde livraison, non développée. En cas de différence avec les contraintes ci-dessous, l'ADR 0046 prévaut.
 
-**Développement.** Il se fait dans une **tâche séparée**, ouverte par le pilote. Ce document en fixe seulement les contraintes. Trois états sont à éprouver :
+**Développement.** Il se fait dans une **tâche séparée**. Ce document en fixe seulement les contraintes. Trois états sont à éprouver :
 
 | État | Effet sur la conformité |
 | --- | --- |
-| Fermée (`invitation`, valeur par défaut) | Aucun |
+| Fermée (valeur par défaut) | Aucun |
 | Ouverte aux seuls réseaux autorisés, valeur par défaut quand elle est ouverte (DM-11) | Aucun, une fois éprouvée |
-| Ouverte à tous les réseaux par l'exploitant, après avertissement (DM-11) | **Non décidé** (carte `c_eyiw05`, Q-M) |
+| Ouverte à tous les réseaux par l'exploitant, après avertissement (DM-11) | Écart permis et signalé (DM-13) |
 
 **Ce qui entre dans l'évaluation.**
 
@@ -323,9 +325,9 @@ La [cible](02-cible-de-securite.md) (révision 0.3) tient compte de ces réponse
 
 **Contraintes du profil sur la tâche séparée.**
 
-1. `self-service` fonctionne avec `RMM_HOSTING_MODE=self-hosted`, sans variable Stripe. Dans le profil, `hosted` reste refusé.
-2. Le défaut reste `invitation`. Une configuration incomplète empêche toujours le démarrage.
-3. **Réseaux (DM-11).** Par défaut, l'inscription n'est joignable que depuis les réseaux de la liste d'IP de l'instance : c'est déjà le comportement actuel. L'exploitant peut l'ouvrir à tous les réseaux. Ce choix vaut pour toute l'instance, jamais pour une seule organisation, et un avertissement le précède. Trois points restent **à définir dans cette tâche** :
+1. L'inscription fonctionne avec `RMM_HOSTING_MODE=self-hosted`, sans variable Stripe. **Fait**, par le bouton : `RMM_SIGNUP_MODE` y reste à `invitation`. Dans le profil, `hosted` reste refusé.
+2. Fermée par défaut. Un réglage manquant **suspend** l'inscription, sans empêcher le démarrage (ADR 0046, §1).
+3. **Réseaux (DM-11).** Par défaut, l'inscription n'est joignable que depuis les réseaux de la liste d'IP de l'instance : c'est déjà le comportement actuel. L'exploitant peut l'ouvrir à tous les réseaux. Ce choix vaut pour toute l'instance, jamais pour une seule organisation, et un avertissement le précède. Trois points étaient à définir ; l'ADR 0046 (§3) les fixe pour la seconde livraison :
    - la forme du réglage et le texte de l'avertissement ;
    - l'exemption de liste d'IP, dans Caddy et dans la console. Proposé : les seuls chemins de l'inscription, sans la connexion, l'API ni les formulaires du site ;
    - la suite du parcours pour une personne hors des réseaux autorisés : son compte est créé, mais le reste de la console lui est fermé.
@@ -336,7 +338,7 @@ La [cible](02-cible-de-securite.md) (révision 0.3) tient compte de ces réponse
 8. Aucune fonction exclue n'est proposée dans son parcours. L'agent proposé suit le §5.4.
 9. Les textes à accepter doivent convenir à un exploitant auto-hébergé : des conditions de vente n'ont pas de sens sans vente. La liste actuelle est fixe (`cgu`, `cgv`, `privacy`, `dpa`, `apps/console/shared/signup.ts`). Le choix est à poser dans cette tâche.
 10. La création du compte et celle de l'organisation restent tracées à l'audit.
-11. `install.sh check --profil cspn` refuse aujourd'hui l'inscription ouverte (`deploy/install.sh:846`, règle N10), et `deploy/tests/run.sh:432` le vérifie. À changer dans la même livraison, avec `.env.cspn.example`, pour que contrôle et produit ne se contredisent jamais. Le contrôle distinguera les trois états ; son verdict pour l'ouverture à tous les réseaux suit Q-M.
+11. `install.sh check --profil cspn` ne lit pas encore l'état du bouton. La règle N10 reste : `RMM_SIGNUP_MODE` vaut `invitation` en auto-hébergement (`deploy/install.sh:846`). Une règle N17, prévue par l'ADR 0046 (§12), donnera une alerte pour l'ouverture à tous les réseaux.
 12. Aucune dépendance à `RMM_PROFILE`, qui n'existe pas encore : l'adaptation vaut pour toute instance auto-hébergée.
 
 **À l'entrée dans le profil (OR-3).** Les sessions nées de l'inscription se ferment comme les autres. Les comptes, organisations et preuves d'accord sont conservés.
@@ -348,8 +350,7 @@ Le profil distingue ce qu'il **interdit** de ce qu'il **signale**. Un écart per
 | Classe | Exemples | Comportement attendu |
 | --- | --- | --- |
 | Interdit | Fonctions exclues, mode hébergé, agents d'un autre système | Refus : 404, démarrage ou connexion refusés. Aucun avertissement ne le remplace |
-| Permis, signalé | Durées de session d'une organisation (réponse sur #68) ; agent Windows non certifié (DM-10) | Valeur du profil par défaut, recommandation affichée, avertissement en cas d'écart |
-| Permis avec avertissement, effet **non décidé** | Inscription libre ouverte à tous les réseaux (DM-11, Q-M) | Avertissement avant l'ouverture (décidé). Affichage sur l'écran « Serveur » et trace d'audit (proposé) |
+| Permis, signalé | Durées de session d'une organisation (réponse sur #68) ; agent Windows non certifié (DM-10) ; inscription libre ouverte à tous les réseaux (DM-11, DM-13) | Valeur du profil par défaut, recommandation affichée, avertissement en cas d'écart |
 | Permis, sans effet sur la conformité | Inscription libre fermée, ou ouverte aux seuls réseaux autorisés, une fois éprouvée dans ces deux états | Aucun signalement |
 
 Seuls ces exemples sont prévus à ce jour. Tout autre réglage à ranger parmi les écarts permis demande une décision.
@@ -374,10 +375,10 @@ L'état se calcule à partir des valeurs réelles, et non d'un indicateur enregi
 | Aucun écart | Les fonctions de sécurité, dans la configuration évaluée et sous ses hypothèses |
 | Durées de session modifiées | Rien sur les bornes de session de l'organisation concernée. La revendication porte sur la valeur par défaut et sur le signalement de l'écart, s'ils sont éprouvés |
 | Agent non certifié | Rien pour ce poste, ni pour les propriétés qui dépendent de son agent. Les protections du serveur face à un agent quelconque (identité, cloisonnement) restent à revendiquer seulement si elles sont éprouvées sans supposer l'agent conforme |
-| Inscription libre ouverte à tous les réseaux | **Non décidé** (carte `c_eyiw05`, Q-M) |
+| Inscription libre ouverte à tous les réseaux | Écart permis et signalé (DM-13). Rien sur le filtrage par adresse des chemins de l'inscription ; pour le reste, lecture prudente ci-dessous, en attendant Q-J |
 | Fonction exclue rouverte ou sortie du profil | Rien : l'instance n'est plus dans la configuration évaluée |
 
-L'instance dans son ensemble est présentée comme **hors de la configuration évaluée** dès le premier écart ; c'est une lecture prudente, proposée et non décidée. Elle ne préjuge pas de la réponse à Q-M. Une lecture limitée à l'organisation ou au poste concerné ne pourra être retenue qu'avec l'accord du CESTI. Un réglage libre « sans aucune limite » lui est à signaler : il peut demander que la valeur modifiée soit aussi évaluée, ou que l'écart figure parmi les usages exclus du guide.
+L'instance dans son ensemble est présentée comme **hors de la configuration évaluée** dès le premier écart ; c'est une lecture prudente, proposée et non décidée. Elle vaut aussi pour l'inscription ouverte à tous les réseaux (DM-13). Une lecture limitée à l'organisation ou au poste concerné ne pourra être retenue qu'avec l'accord du CESTI. Un réglage libre « sans aucune limite » lui est à signaler : il peut demander que la valeur modifiée soit aussi évaluée, ou que l'écart figure parmi les usages exclus du guide.
 
 ## 6. Accès déjà accordés (OR-3)
 
@@ -409,7 +410,7 @@ L'instance dans son ensemble est présentée comme **hors de la configuration é
 
 Un redémarrage coupe les connexions en cours, mais n'invalide pas ce qui est en base. Il ne remplace donc pas l'étape 2.
 
-Une contrainte de conception en découle : les fonctions actuelles de révocation OAuth suppriment les lignes. Il faut donc un marquage que le serveur d'autorisation respecte, à concevoir dans l'ADR. Les délais de révocation relèvent de [#67](https://github.com/pulsemyit/Palmi/issues/67) et de l'[ADR 0043](../../adr/0043-revocation-des-droits-en-cours.md), proposé. Un seul de ses points est développé : changer son mot de passe ferme les autres sessions du compte.
+Une contrainte de conception en découle : les fonctions actuelles de révocation OAuth suppriment les lignes. Il faut donc un marquage que le serveur d'autorisation respecte : l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md) (§5) en propose un, sans colonne nouvelle. Les délais de révocation relèvent de [#67](https://github.com/pulsemyit/Palmi/issues/67) et de l'[ADR 0043](../../adr/0043-revocation-des-droits-en-cours.md), proposé. Un seul de ses points est développé : changer son mot de passe ferme les autres sessions du compte.
 
 ## 7. Faculté d'arrêt (OR-4)
 
@@ -419,11 +420,11 @@ Le reste est suivi par [#311](https://github.com/pulsemyit/Palmi/issues/311), en
 
 ## 8. Développements à prévoir
 
-Aucun n'est commencé. L'ADR précède le code.
+Aucun n'est commencé, sauf DEV-18, dont la première livraison est faite. L'ADR précède le code. L'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md) (§10) fixe l'ordre, en treize lots intégrables séparément.
 
 | Id | Développement | Composants | Écarts traités |
 | --- | --- | --- | --- |
-| DEV-01 | ADR « profil d'instance » : définition, révision, cohérence entre composants, relation avec `RMM_HOSTING_MODE`, forme du marquage des jetons OAuth, versions d'agent (§5.4) : conditions de la publication (E-17), clé de signature et import de la liste (Q-L) ; décisions DM-1 à DM-12. N'attend plus Q-G, Q-H, Q-I ni Q-K ; **non commencé** | `docs/adr/` | — |
+| DEV-01 | ADR « profil d'instance » : définition, révision, cohérence entre composants, relation avec `RMM_HOSTING_MODE`, forme du marquage des jetons OAuth, versions d'agent (§5.4) : conditions de la publication (E-17), clé de signature et import de la liste (Q-L) ; décisions DM-1 à DM-14. **Fait** : [ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée ; seul C6 (E-17) reste ouvert, en accès restreint | `docs/adr/` | — |
 | DEV-02 | Lecture de `RMM_PROFILE`, valeur inconnue refusée, variables incompatibles refusées au démarrage | Console, rmm-server, CLI | E-07, E-10 |
 | DEV-03 | Routes IA et `/api/console/mcp-*` non montées | rmm-server, console | E-03 |
 | DEV-04 | Page publique, liens et enrôlement Android non montés ; catalogue limité à Windows x86_64 | rmm-server, console | E-09 |
@@ -436,11 +437,11 @@ Aucun n'est commencé. L'ADR précède le code.
 | DEV-11 | Installation : variable dans le Compose, `.env.example` et le guide | `deploy/`, [06](06-installation-securisee.md) | — |
 | DEV-12 | Partie serveur de DS-06 : routes de campagne et `/packages/agent/…` non montées, planificateur de campagnes arrêté ; `PUT /agent-releases` **reste montée** (DM-8) | rmm-server | E-14 |
 | DEV-13 | Tests automatisés des cas du §9, C3 et proxy compris | Tous | — |
-| DEV-14 | Déclaration des versions certifiées : format, outil de signature de l'éditeur, vérification et import (DM-9) ; dépend de Q-L pour la clé et l'import | rmm-server, `tools/release/` | E-15 |
+| DEV-14 | Déclaration des versions certifiées : format, outil de signature de l'éditeur, vérification et import (DM-9) ; clé et import fixés par DM-14 | rmm-server, `tools/release/` | E-15 |
 | DEV-15 | Choix de version à l'installation : liste, mention, choix par défaut, avertissement (FR/EN) | Console, API | E-15 |
 | DEV-16 | Suivi des agents non certifiés : audit, marquage des postes, état de l'instance (DM-10) | Passerelle, rmm-server, console | E-15, E-16 |
 | DEV-17 | Publication dans le profil (DM-8) : autre système ou architecture refusé ; conditions supplémentaires si l'ADR en retient (E-17) ; `publish-agents.mjs` limité à Windows x86_64 face à une instance dans le profil. Plus aucune commande d'import à écrire | rmm-server, `tools/release/` | E-17 |
-| DEV-18 | Inscription libre en auto-hébergement, sans Stripe (§5.5) : réglage d'instance des réseaux et avertissement (DM-11), ADR 0035 et contrôle `install.sh` compris | **Tâche séparée** : console, `deploy/`, `docs/adr/` | — |
+| DEV-18 | Inscription libre en auto-hébergement, sans Stripe (§5.5) : réglage d'instance des réseaux et avertissement (DM-11), ADR 0035 et contrôle `install.sh` compris. **Réseaux autorisés : fait** ; ouverture à tous : à faire (ADR 0046) | **Tâche séparée** : console, `deploy/`, `docs/adr/` | — |
 | DEV-19 | Signalement des écarts (§5.6) : calcul commun, avertissement dans les réglages, écran « Serveur », audit, `install.sh check`. Les durées de session elles-mêmes relèvent de #68, et l'ouverture de l'inscription de DEV-18 | rmm-server, console, `deploy/install.sh` | — |
 
 DM-5 modifie DEV-01, DEV-04 (le catalogue reste, limité à Windows x86_64), DEV-08, DEV-12 et DEV-13, et ajoute DEV-14 à DEV-17. DM-8 réduit DEV-12 et DEV-17 ; DM-9 et DM-10 fixent DEV-14 et DEV-16. DM-11 précise DEV-18 et touche DEV-07 et DEV-19. DEV-02, DEV-03, DEV-05, DEV-06 et DEV-09 à DEV-11 ne changent pas de ce fait.
@@ -489,8 +490,8 @@ Les versions d'agent n'ajoutent aucun cas à TEST-26. DM-5 a ajouté 27-k à 27-
 | 27-o | Publier une version Windows x86_64 après l'activation, comme administrateur de l'instance, par l'écran puis par l'outil ; publier pour un autre système ou une autre architecture | Acceptée, tracée, « non certifiée » tant qu'aucune liste ne la cite ; autre système ou architecture refusé |
 | 27-p | Publier avec chaque rôle d'organisation, propriétaire issu de l'inscription libre compris ; avec une session d'usurpation ; avec un compte sans son second facteur exigé ; depuis une adresse hors liste | Refus ; aucun fichier conservé |
 | 27-q | Publier un fichier vide, trop gros, un envoi interrompu ou trop lent, un numéro déjà publié | 400, 413, 400, 409 ; aucune version créée ni fichier temporaire restant |
-| 27-r | Éprouver les conditions de la publication (E-17 ; détail en accès restreint) | **Attendu à fixer dans l'ADR** ; au minimum, un fichier absent de la liste n'est jamais dit « certifié » |
-| 27-s | Présenter une liste signée par une clé remplacée, puis par une clé révoquée ; importer une liste sans le droit exigé | **Attendu à fixer dans l'ADR** (Q-L) ; import sans droit refusé et tracé |
+| 27-r | Éprouver les conditions de la publication (E-17 ; détail en accès restreint) | Attendu fixé en accès restreint (ADR 0049, §8) ; au minimum, un fichier absent de la liste n'est jamais dit « certifié » |
+| 27-s | Présenter une liste signée par une clé remplacée, puis par une clé révoquée ; importer une liste sans le droit exigé | Selon l'ADR 0049 (§7) : clé remplacée mais non révoquée, liste acceptée ; clé révoquée, liste refusée ; import sans droit refusé et tracé |
 
 ### 9.3 Commun aux deux
 
@@ -513,17 +514,17 @@ Fonction incluse : ces cas ne relèvent pas de TEST-26 ni de TEST-27, sauf IL-c,
 
 | Cas | Action | Résultat attendu | Essai complété |
 | --- | --- | --- | --- |
-| IL-a | Profil actif, `invitation` : appeler toutes les routes d'inscription | 404 ; aucun courriel | TEST-08 |
-| IL-b | Profil actif, `self-service`, `self-hosted`, sans Stripe : parcours complet | Compte, organisation, preuve et audit créés ; aucun état commercial | TEST-01, TEST-28 |
+| IL-a | Profil actif, inscription fermée : appeler toutes les routes d'inscription | 404 ; aucun courriel | TEST-08 |
+| IL-b | Profil actif, inscription ouverte aux réseaux autorisés, `self-hosted`, sans Stripe : parcours complet | Compte, organisation, preuve et audit créés ; aucun état commercial | TEST-01, TEST-28 |
 | IL-c | Même configuration : appeler `/api/public/lead` et `/api/public/altcha-challenge`, puis présenter un défi d'un usage à l'autre | 404 ; défi refusé | TEST-27 |
 | IL-d | Même configuration : capturer le trafic sortant pendant le parcours ; envoyer `newsletter: true` | SMTP seul ; case absente ; aucun appel à Brevo | TEST-27 |
-| IL-e | Démarrer avec `self-service` et un réglage manquant, puis avec `hosted` | Démarrage refusé ; variable nommée | TEST-27 |
+| IL-e | Retirer un réglage exigé, inscription ouverte ; puis démarrer avec `RMM_SIGNUP_MODE=self-service`, puis avec `hosted` | Inscription suspendue, routes en 404, variable nommée à l'écran ; démarrage refusé dans les deux autres cas | TEST-27 |
 | IL-f | Réglage par défaut : appeler pages et routes depuis une adresse hors liste, en-têtes forgés compris | 403 | TEST-15 |
 | IL-g | Comparer réponse et délai pour une adresse connue et inconnue ; rejouer, altérer et laisser expirer un lien | Réponses identiques ; lien refusé | TEST-08 |
 | IL-h | Atteindre chaque plafond, avec des demandes simultanées | Plafond exact ; refus tracé ; console disponible | TEST-32 |
 | IL-i | Avec un compte neuf, viser l'instance (publication d'un agent comprise, 27-p) et une autre organisation par appels directs | Aucun accès | TEST-10, TEST-11 |
 | IL-j | Utiliser un compte neuf avant d'avoir posé son second facteur | Aucun droit utilisable (dépend de #68) | TEST-08 |
-| IL-k | Lancer `install.sh check --profil cspn` dans les trois états | Fermée, ou ouverte aux réseaux autorisés : aucun refus, clé ALTCHA absente signalée si elle est ouverte. Ouverte à tous les réseaux : **attendu à fixer** (Q-M) | TEST-01 |
+| IL-k | Lancer `install.sh check --profil cspn` dans les trois états | Fermée, ou ouverte aux réseaux autorisés : aucun refus, clé ALTCHA absente signalée si elle est ouverte. Ouverte à tous les réseaux : alerte, sans refus (DM-13) | TEST-01 |
 | IL-l | Fermer l'inscription alors que des liens circulent | Liens refusés ; comptes et organisations conservés | TEST-13 |
 | IL-m | Ouvrir l'inscription à tous les réseaux, puis, depuis une adresse hors liste, appeler l'inscription, la connexion, l'API et les formulaires du site ; revenir au réglage par défaut | Avertissement avant l'ouverture ; seule l'inscription répond, avec ses plafonds inchangés ; tout le reste en 403 ; après le retour, 403 partout | TEST-15 |
 | IL-n | Chercher à régler les réseaux de l'inscription depuis une organisation, avec chaque rôle | Impossible : le choix appartient à l'exploitant de l'instance | TEST-10 |
@@ -559,8 +560,8 @@ Ils couvrent une partie du comportement **sans profil** et ne valent pas preuve 
 | Q-H | Qui déclare une version certifiée, et sous quelle forme ? | **Tranchée** : l'éditeur, par une liste signée que le serveur vérifie (DM-9) |
 | Q-I | Que fait le produit quand un poste utilise un agent non certifié ? | **Tranchée** : il l'accepte, avec avertissement, trace et écart affiché (DM-10) |
 | Q-K | Depuis quels réseaux l'inscription libre est-elle joignable dans le profil ? | **Tranchée** : l'exploitant choisit pour toute l'instance ; réseaux autorisés par défaut, ouverture possible avec avertissement (DM-11). Une première réponse (carte `c_d45qvz`), « Paramètrable par organisation », ne pouvait pas s'appliquer : l'organisation n'existe pas encore au moment de l'inscription |
-| Q-L | Comment gérer la clé qui signe la liste des versions certifiées, et par où entre cette liste ? | **Ouverte** : à traiter avec DEV-01 (§5.4.3), puis à décider par le commanditaire |
-| Q-M | Quand l'exploitant ouvre l'inscription au-delà des réseaux autorisés, est-ce un réglage admis ou un écart au profil ? Que dit alors le dossier ? | **Non décidé** (carte `c_eyiw05` ; DS-08 de la cible) ; concerne le §5.6, DEV-18, DEV-19 et IL-k |
+| Q-L | Comment gérer la clé qui signe la liste des versions certifiées, et par où entre cette liste ? | **Tranchée** : paire de clés réservée, hors ligne ; import par la console, avec le droit de publier (DM-14) |
+| Q-M | Quand l'exploitant ouvre l'inscription au-delà des réseaux autorisés, est-ce un réglage admis ou un écart au profil ? Que dit alors le dossier ? | **Tranchée** : permis, signalé comme un écart (DM-13) |
 | — | L'inscription libre est-elle dans le profil ? | **Tranchée** : oui, adaptée à l'auto-hébergement (DM-7, §5.5) |
 
 **Options de Q-E.** (a) Code présent mais inactif, prouvé par TEST-26 et TEST-27 : une seule image, c'est l'hypothèse d'OR-2. (b) Images construites sans ce code : surface plus faible, mais seconde chaîne de construction à maintenir et à évaluer. Proposition : (a), et (b) en repli si le CESTI refuse.
