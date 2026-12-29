@@ -97,9 +97,16 @@ CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile
 FROM runtime AS check-caddy
 # Racine mise à jour hors de l'image : ses programmes tournent, ses liens et dossiers tiennent toujours, et
 # les fichiers des paquets sont ceux de la base (`apk audit` ne sort que les écarts), certificats compris.
+# Écarts `x` (attributs étendus seuls) écartés : sur un hôte SELinux (runner Fedora), le noyau étiquette
+# chaque fichier (`security.selinux`), image officielle comprise. Contenu modifié (`U`) et fichier supprimé
+# (`X`) restent signalés, étiquette ou non. L'attribut qui donne des droits, `security.capability`, serait
+# caché lui aussi : `getcap` le cherche à part, et aucun programme de l'image ne doit en porter.
 RUN set -eu; \
-    apk audit --system > /tmp/ecarts; \
+    apk audit --system > /tmp/audit; \
+    sed '/^x /d' /tmp/audit > /tmp/ecarts; \
     if [ -s /tmp/ecarts ]; then echo "fichiers différents de leur paquet :" >&2; cat /tmp/ecarts >&2; exit 1; fi; \
+    getcap -r /bin /lib /sbin /usr > /tmp/capacites; \
+    if [ -s /tmp/capacites ]; then echo "capacités inattendues :" >&2; cat /tmp/capacites >&2; exit 1; fi; \
     for lien in $(busybox --list-full); do \
       [ -e "/$lien" ] || { echo "commande busybox sans lien : /$lien" >&2; exit 1; }; \
     done; \
