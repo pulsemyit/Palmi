@@ -30,6 +30,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use axum::Router;
+use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::{Request, State};
 use axum::http::header::WWW_AUTHENTICATE;
 use axum::http::request::Parts;
@@ -51,6 +52,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler};
 use rmm_server_auth::McpClaims;
 use rmm_server_core::Channel;
 use rmm_server_core::ip::IpNet;
+use rmm_server_relay::ai_viewer::budget::Reservation;
 use serde_json::{Value, json};
 
 use self::skills::SkillCatalog;
@@ -119,6 +121,50 @@ impl McpCaller {
             client_id: self.claims.client_id.clone(),
             client_name: None,
         }
+    }
+}
+
+/// Place, dans le plafond de mémoire du relais, de la capture que porte la réponse. Posée dans les
+/// extensions de la requête par [`authenticate`], remplie par l'outil.
+#[derive(Debug, Clone, Default)]
+struct Delivery(Arc<Mutex<Option<Reservation>>>);
+
+/// Corps d'une réponse et la place qu'il tient : rendue quand le serveur HTTP a fini de l'écrire.
+struct Delivered {
+    body: Bytes,
+    _held: Reservation,
+}
+
+impl AsRef<[u8]> for Delivered {
+    fn as_ref(&self) -> &[u8] {
+        &self.body
+    }
+}
+
+impl Delivery {
+    fn hold(&self, place: Reservation) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(place);
+    }
+
+    /// Attache au corps de la réponse la place de la capture, s'il y en a une.
+    async fn attach(self, response: Response) -> Response {
+        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+        let Some(mut held) = held else {
+            return response;
+        };
+        let (parts, body) = response.into_parts();
+        // Réponse JSON d'un seul tenant, déjà en mémoire.
+        let body = match to_bytes(body, usize::MAX).await {
+            Ok(body) => body,
+            Err(error) => {
+                tracing::error!(target: "mcp", %error, "réponse d'une capture illisible");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        };
+        // Le PNG et sa copie en base64 sont lâchés ; le tampon du JSON a pu doubler en grandissant.
+        held.shrink_to(body.len().saturating_mul(2));
+        let body = Bytes::from_owner(Delivered { body, _held: held });
+        Response::from_parts(parts, Body::from(body))
     }
 }
 
@@ -207,7 +253,10 @@ async fn authenticate(
         }
     };
     request.extensions_mut().insert(McpCaller { claims, ip });
-    next.run(request).await
+    let delivery = Delivery::default();
+    request.extensions_mut().insert(delivery.clone());
+    let response = next.run(request).await;
+    delivery.attach(response).await
 }
 
 /// Limite de débit en mémoire, à fenêtre fixe, par clé (utilisateur). Propre à l'instance : une
@@ -380,10 +429,19 @@ impl ServerHandler for RmmMcp {
             Ok(reply) => {
                 let mut result = tool_result(reply.value, false);
                 if let Some(png) = reply.image {
-                    // Capture d'écran : contenu MCP `image` (PNG en base64), à côté du JSON.
+                    // Capture d'écran : contenu MCP `image` (PNG en base64), à côté du JSON. Sa
+                    // place suit la réponse jusqu'à son écriture.
+                    let (png, place) = png.into_parts();
                     result
                         .content
                         .push(ContentBlock::image(BASE64.encode(png), "image/png"));
+                    if let Some(delivery) = context
+                        .extensions
+                        .get::<Parts>()
+                        .and_then(|parts| parts.extensions.get::<Delivery>())
+                    {
+                        delivery.hold(place);
+                    }
                 }
                 Ok(result.into())
             }

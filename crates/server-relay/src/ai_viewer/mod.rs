@@ -12,21 +12,28 @@
 //! décodage tourne sur un fil bloquant (`spawn_blocking`), hors des fils de l'exécuteur.
 //!
 //! Aucun fil de l'exécuteur n'attend le verrou que le décodage tient pendant tout son travail
-//! (#286) : la géométrie, le compte des images et l'image courante (`Arc`) sont recopiés après
-//! chaque image dans un état à part ([`View`]), dont le verrou n'est tenu que le temps d'une copie.
-//! Une capture travaille sur sa copie de l'image, sur un fil bloquant, une à la fois par session.
+//! (#286) : la géométrie, le compte des images et une référence à l'image courante sont recopiés
+//! après chaque image dans un état à part ([`View`]), dont le verrou n'est tenu que le temps d'une
+//! copie. Une capture garde l'image qu'elle lit, sur un fil bloquant, une à la fois par session.
+//!
+//! La mémoire d'images de toutes les sessions tient sous un plafond commun ([`budget`]) : place
+//! réservée avant chaque allocation, sans attente. Faute de place, l'agent IA reçoit
+//! [`AiViewerError::MemoryFull`] ; la session et la prise en main du technicien continuent.
 
+pub mod budget;
 pub mod frame;
+mod h264;
 pub mod input;
 
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::task::{Context, Poll, ready};
 use std::time::Duration;
 
 use bytes::Bytes;
+use futures_util::task::AtomicWaker;
 use futures_util::{Sink, Stream};
-use image::RgbImage;
 use rmm_protocol::desktop::{ConsentState, DesktopControl, ScreenInfo, VideoFrame};
 use rmm_protocol::ids::SessionId;
 use rmm_protocol::relay::{LegRole, RELAY_PROTOCOL_VERSION, RelayFrame, RelayHello};
@@ -34,17 +41,77 @@ use rmm_server_core::OrgScope;
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::{CancellationToken, PollSender};
 
-use self::frame::{FrameError, FrameStore, Geometry, Snapshot};
-use crate::{Incoming, Outgoing, Relay, RelayError, lock};
+use self::budget::{MemoryFull, OrgImages, Reservation};
+use self::frame::{FrameError, FrameStore, Geometry, HeldImage, Snapshot};
+use crate::{DATA_TAG, Incoming, Outgoing, Relay, RelayError, lock};
 
 /// Trames en attente entre le relais et le spectateur interne, dans chaque sens. Au-delà, le relais
 /// attend (et, si le retard dure, saute des images puis redemande une image clé).
 const QUEUE: usize = 64;
 
+/// Octets en attente vers le spectateur interne, trame en décodage comprise : même attente au-delà,
+/// une trame de plus au plus. Seule la jambe de l'agent IA attend : chaque technicien a la sienne.
+const QUEUE_BYTES: usize = rmm_protocol::MAX_RELAY_FRAME_BYTES;
+
+/// Copies d'une trame vidéo pendant son décodage : la charge utile, le corps, puis les tuiles.
+const FRAME_COPIES: usize = 3;
+
 /// Jambe en mémoire : ce que le spectateur interne envoie au relais, ce que le relais lui renvoie.
 pub(crate) struct InternalSocket {
     from_viewer: mpsc::Receiver<Incoming>,
-    to_viewer: PollSender<Outgoing>,
+    to_viewer: PollSender<Queued>,
+    waiting: Arc<Waiting>,
+    memory: OrgImages,
+}
+
+/// Octets en attente vers le spectateur interne.
+#[derive(Default)]
+struct Waiting {
+    bytes: AtomicUsize,
+    /// Le relais, qui attend de la place.
+    relay: AtomicWaker,
+}
+
+impl Waiting {
+    fn full(&self) -> bool {
+        self.bytes.load(Ordering::Acquire) >= QUEUE_BYTES
+    }
+}
+
+/// Part d'une trame dans [`Waiting`], rendue une fois la trame traitée ou jetée.
+struct WaitingBytes {
+    waiting: Arc<Waiting>,
+    len: usize,
+}
+
+impl WaitingBytes {
+    fn new(waiting: &Arc<Waiting>, len: usize) -> Self {
+        waiting.bytes.fetch_add(len, Ordering::AcqRel);
+        Self {
+            waiting: Arc::clone(waiting),
+            len,
+        }
+    }
+}
+
+impl Drop for WaitingBytes {
+    fn drop(&mut self) {
+        self.waiting.bytes.fetch_sub(self.len, Ordering::AcqRel);
+        self.waiting.relay.wake();
+    }
+}
+
+/// Ce que le relais met en file pour le fil de décodage.
+enum Queued {
+    Frame {
+        bytes: Bytes,
+        /// Place d'une image dans le plafond commun.
+        held: Option<Reservation>,
+        _waiting: WaitingBytes,
+    },
+    /// Image jetée faute de place, à son rang dans le flux.
+    Refused(MemoryFull),
+    Close(String),
 }
 
 impl Stream for InternalSocket {
@@ -61,14 +128,35 @@ impl Sink<Outgoing> for InternalSocket {
     type Error = String;
 
     fn poll_ready(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), String>> {
-        self.to_viewer
-            .poll_reserve(cx)
-            .map_err(|_| "spectateur interne parti".to_owned())
+        ready!(self.to_viewer.poll_reserve(cx))
+            .map_err(|_| "spectateur interne parti".to_owned())?;
+        if self.waiting.full() {
+            self.waiting.relay.register(cx.waker());
+            // Relu une fois inscrit : la place a pu se libérer entre les deux.
+            if self.waiting.full() {
+                return Poll::Pending;
+            }
+        }
+        Poll::Ready(Ok(()))
     }
 
     fn start_send(mut self: Pin<&mut Self>, item: Outgoing) -> Result<(), String> {
+        let queued = match item {
+            Outgoing::Close { reason, .. } => Queued::Close(reason),
+            Outgoing::Binary(bytes) => {
+                let image = bytes.first() == Some(&DATA_TAG);
+                match image.then(|| self.memory.reserve(bytes.len())).transpose() {
+                    Ok(held) => Queued::Frame {
+                        _waiting: WaitingBytes::new(&self.waiting, bytes.len()),
+                        bytes,
+                        held,
+                    },
+                    Err(full) => Queued::Refused(full),
+                }
+            }
+        };
         self.to_viewer
-            .send_item(item)
+            .send_item(queued)
             .map_err(|_| "spectateur interne parti".to_owned())
     }
 
@@ -97,19 +185,41 @@ pub enum AiViewerError {
     /// L'écran du poste dépasse la taille d'image admise ([`frame::MAX_PIXELS`]).
     #[error("image du poste trop grande : {0}×{1} pixels")]
     TooLarge(u32, u32),
+    /// Le plafond de mémoire d'images commun aux sessions est atteint ([`budget`]) : réessayable.
+    #[error("le serveur traite trop d'images de sessions d'agent IA pour l'instant")]
+    MemoryFull,
     #[error("capture : {0}")]
     Capture(String),
+}
+
+impl From<FrameError> for AiViewerError {
+    fn from(error: FrameError) -> Self {
+        match error {
+            FrameError::TooLarge(width, height) => Self::TooLarge(width, height),
+            FrameError::MemoryFull(_) => Self::MemoryFull,
+            other => Self::Capture(other.to_string()),
+        }
+    }
+}
+
+/// Pourquoi la dernière image du poste n'est pas rendue.
+#[derive(Debug, Clone, Copy)]
+enum Refusal {
+    TooLarge(u32, u32),
+    MemoryFull,
 }
 
 /// Ce que le code asynchrone lit de l'image courante, recopié par le fil de décodage après chaque
 /// image (#286).
 #[derive(Default)]
 struct View {
-    current: Option<(Arc<RgbImage>, Geometry)>,
+    /// L'image appartient au seul [`FrameStore`] (et à la capture qui la lit) : la référence est
+    /// vide le temps que l'image H.264 suivante la remplace.
+    current: Option<(Weak<HeldImage>, Geometry)>,
     applied: u64,
-    /// Dimensions de la dernière image, refusée pour sa taille ; `None` dès qu'une image passe.
-    too_large: Option<(u32, u32)>,
-    /// Images refusées pour leur taille depuis l'ouverture.
+    /// Refus de la dernière image (taille, mémoire) ; `None` dès qu'une image passe.
+    refusal: Option<Refusal>,
+    /// Images refusées depuis l'ouverture.
     refused: u64,
 }
 
@@ -127,6 +237,36 @@ struct Shared {
     updated: Notify,
     close_reason: Mutex<Option<String>>,
     closed: CancellationToken,
+    #[cfg(test)]
+    faults: Faults,
+}
+
+/// Paniques demandées par les essais.
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct Faults {
+    pub(crate) decode: std::sync::atomic::AtomicBool,
+    pub(crate) capture: std::sync::atomic::AtomicBool,
+}
+
+#[cfg(test)]
+fn fail_if(asked: &std::sync::atomic::AtomicBool) {
+    assert!(
+        !asked.swap(false, std::sync::atomic::Ordering::AcqRel),
+        "panique voulue par l'essai"
+    );
+}
+
+/// Fil de décodage d'une session : à sa fin, panique comprise, la session est close et la place de
+/// ses images rendue, même si l'[`AiViewer`] reste ouvert.
+struct Pump(Arc<Shared>);
+
+impl Drop for Pump {
+    fn drop(&mut self) {
+        self.0.close("session de bureau terminée");
+        lock(&self.0.store).discard();
+        lock(&self.0.view).current = None;
+    }
 }
 
 impl Shared {
@@ -157,6 +297,8 @@ pub struct AiViewer {
     shared: Arc<Shared>,
     /// Une capture à la fois par session (#286) : attendue sans tenir de fil.
     capture: Arc<tokio::sync::Mutex<()>>,
+    /// Plafond commun des images, vu de l'organisation de la session.
+    memory: OrgImages,
 }
 
 impl std::fmt::Debug for AiViewer {
@@ -180,9 +322,12 @@ impl Relay {
         let grant = self.grant_viewer(&scope, session_id)?;
         let (to_relay, from_viewer) = mpsc::channel(QUEUE);
         let (to_viewer, mut from_relay) = mpsc::channel(QUEUE);
+        let memory = self.inner.images.share(scope.org_id().clone());
         let socket = InternalSocket {
             from_viewer,
             to_viewer: PollSender::new(to_viewer),
+            waiting: Arc::default(),
+            memory: memory.clone(),
         };
         let hello = RelayHello {
             relay_protocol_version: RELAY_PROTOCOL_VERSION,
@@ -200,43 +345,60 @@ impl Relay {
         tokio::spawn(async move { relay.serve_viewer_leg(scope, session_id, socket).await });
 
         let shared = Arc::new(Shared {
-            store: Mutex::new(FrameStore::new()),
+            store: Mutex::new(FrameStore::new(memory.clone())),
             view: Mutex::new(View::default()),
             screens: Mutex::new(None),
             consent: Mutex::new(None),
             updated: Notify::new(),
             close_reason: Mutex::new(None),
             closed: CancellationToken::new(),
+            #[cfg(test)]
+            faults: Faults::default(),
         });
-        let pump = Arc::clone(&shared);
+        let pump = Pump(Arc::clone(&shared));
         let keyframes = to_relay.clone();
         // Décodage hors des fils de l'exécuteur : chaque image H.264 doit être décodée, dans l'ordre.
         tokio::task::spawn_blocking(move || {
             while let Some(message) = from_relay.blocking_recv() {
-                if !receive(&pump, &keyframes, message) {
+                // Session quittée : les trames encore en file ne sont pas décodées.
+                if pump.0.closed.is_cancelled() || !receive(&pump.0, &keyframes, message) {
                     break;
                 }
             }
-            pump.close("session de bureau terminée");
         });
         Ok(AiViewer {
             session_id,
             to_relay,
             shared,
             capture: Arc::new(tokio::sync::Mutex::new(())),
+            memory,
         })
     }
 }
 
 /// Une trame du relais pour le spectateur interne ; `false` : la session est finie.
-fn receive(shared: &Shared, to_relay: &mpsc::Sender<Incoming>, message: Outgoing) -> bool {
-    let bytes = match message {
-        Outgoing::Binary(bytes) => bytes,
-        Outgoing::Close { reason, .. } => {
+fn receive(shared: &Shared, to_relay: &mpsc::Sender<Incoming>, message: Queued) -> bool {
+    let (bytes, mut held, _waiting) = match message {
+        Queued::Frame {
+            bytes,
+            held,
+            _waiting,
+        } => (bytes, held, _waiting),
+        Queued::Refused(full) => {
+            refuse(shared, full);
+            return true;
+        }
+        Queued::Close(reason) => {
             shared.close(reason);
             return false;
         }
     };
+    if let Some(held) = &mut held
+        && let Err(full) = held.grow_to(bytes.len().saturating_mul(1 + FRAME_COPIES))
+    {
+        refuse(shared, full);
+        return true;
+    }
     match RelayFrame::decode(&bytes) {
         Ok(RelayFrame::Data(payload)) => {
             let Ok(frame) = VideoFrame::decode(&payload) else {
@@ -245,37 +407,18 @@ fn receive(shared: &Shared, to_relay: &mpsc::Sender<Incoming>, message: Outgoing
             // Un spectateur en retard saute des images : le relais ne lui rend la suite qu'à partir
             // d'une image clé, qui repart sans référence. Rien à resynchroniser ici.
             let mut store = lock(&shared.store);
-            match store.push(&frame) {
-                Ok(true) => {
-                    let (mut current, applied) = (store.current(), store.applied());
-                    drop(store);
-                    {
-                        let mut view = lock(&shared.view);
-                        std::mem::swap(&mut view.current, &mut current);
-                        view.applied = applied;
-                        view.too_large = None;
-                    }
-                    shared.updated.notify_waiters();
-                    // L'image remplacée est libérée hors du verrou.
-                    drop(current);
-                }
-                Ok(false) => {}
-                Err(FrameError::TooLarge(width, height)) => {
-                    // La session continue, pour les techniciens aussi. Pas d'image clé redemandée :
-                    // elle aurait la même taille ; la prochaine capture en demandera une.
-                    drop(store);
-                    let replaced = {
-                        let mut view = lock(&shared.view);
-                        view.too_large = Some((width, height));
-                        view.refused += 1;
-                        view.current.take()
-                    };
-                    shared.updated.notify_waiters();
-                    drop(replaced);
-                    tracing::debug!(width, height, "image du bureau au-delà de la taille admise");
+            #[cfg(test)]
+            fail_if(&shared.faults.decode);
+            let outcome = store.push(&frame);
+            publish(shared, store, &outcome);
+            match outcome {
+                Ok(_) => {}
+                // La session continue, pour les techniciens aussi. Pas d'image clé redemandée : elle
+                // serait refusée de même ; la prochaine capture en demandera une.
+                Err(error @ (FrameError::TooLarge(..) | FrameError::MemoryFull(_))) => {
+                    tracing::debug!(%error, "image du bureau refusée");
                 }
                 Err(error) => {
-                    drop(store);
                     tracing::debug!(%error, "image du bureau non décodée : image clé redemandée");
                     request_keyframe(to_relay);
                 }
@@ -299,6 +442,40 @@ fn receive(shared: &Shared, to_relay: &mpsc::Sender<Incoming>, message: Outgoing
             false
         }
         Err(_) => true,
+    }
+}
+
+/// Image refusée faute de place : la session rend la sienne et attend une image clé.
+fn refuse(shared: &Shared, full: MemoryFull) {
+    let mut store = lock(&shared.store);
+    store.discard();
+    publish(shared, store, &Err(full.into()));
+}
+
+/// Recopie l'état du décodage pour le code asynchrone, verrou du décodage lâché d'abord.
+fn publish(shared: &Shared, store: MutexGuard<'_, FrameStore>, outcome: &Result<bool, FrameError>) {
+    let current = store
+        .current()
+        .map(|(image, geometry)| (Arc::downgrade(&image), geometry));
+    let applied = store.applied();
+    drop(store);
+    let refusal = match outcome {
+        Err(FrameError::TooLarge(width, height)) => Some(Refusal::TooLarge(*width, *height)),
+        Err(FrameError::MemoryFull(_)) => Some(Refusal::MemoryFull),
+        _ => None,
+    };
+    let changed = refusal.is_some() || matches!(outcome, Ok(true));
+    {
+        let mut view = lock(&shared.view);
+        view.current = current;
+        view.applied = applied;
+        if changed {
+            view.refusal = refusal;
+            view.refused += u64::from(refusal.is_some());
+        }
+    }
+    if changed {
+        shared.updated.notify_waiters();
     }
 }
 
@@ -368,9 +545,14 @@ impl AiViewer {
         lock(&self.shared.view).applied
     }
 
-    /// Dimensions de la dernière image du poste, si elle a été refusée pour sa taille.
-    pub fn too_large(&self) -> Option<(u32, u32)> {
-        lock(&self.shared.view).too_large
+    /// Pourquoi la dernière image du poste a été refusée (taille, mémoire), si elle l'a été.
+    pub fn refusal(&self) -> Option<AiViewerError> {
+        lock(&self.shared.view)
+            .refusal
+            .map(|refusal| match refusal {
+                Refusal::TooLarge(width, height) => AiViewerError::TooLarge(width, height),
+                Refusal::MemoryFull => AiViewerError::MemoryFull,
+            })
     }
 
     /// Envoie des entrées (déjà traduites et numérotées) au poste, dans l'ordre. `sent` compte les
@@ -417,7 +599,7 @@ impl AiViewer {
     }
 
     /// Attend une image appliquée **après** `after` images (au plus `timeout`) ; rend vrai si elle
-    /// est arrivée, faux sans attendre davantage si l'image reçue est refusée pour sa taille.
+    /// est arrivée, faux sans attendre davantage si l'image reçue est refusée.
     pub async fn wait_frame_after(&self, after: u64, timeout: Duration) -> bool {
         let refused = lock(&self.shared.view).refused;
         self.wait_frame(after, refused, timeout).await
@@ -440,7 +622,8 @@ impl AiViewer {
     }
 
     /// Capture de l'image courante, réduite à `max_side` pixels de grand côté. Sans image encore,
-    /// attend la première au plus `wait` (une image clé est demandée).
+    /// attend la première au plus `wait` (une image clé est demandée). Le PNG rendu garde sa place
+    /// dans le plafond commun ([`frame::HeldPng`]).
     pub async fn screenshot(
         &self,
         max_side: u32,
@@ -448,35 +631,63 @@ impl AiViewer {
     ) -> Result<Snapshot, AiViewerError> {
         self.check_open()?;
         let turn = Arc::clone(&self.capture).lock_owned().await;
-        let (missing, applied, refused) = {
-            let view = lock(&self.shared.view);
-            (view.current.is_none(), view.applied, view.refused)
-        };
-        if missing {
-            self.request_keyframe();
-            self.wait_frame(applied, refused, wait).await;
-            self.check_open()?;
-        }
-        let (current, too_large) = {
-            let view = lock(&self.shared.view);
-            (view.current.clone(), view.too_large)
-        };
-        let Some((image, geometry)) = current else {
-            return Err(match too_large {
-                Some((width, height)) => AiViewerError::TooLarge(width, height),
-                None => AiViewerError::NoImage,
-            });
-        };
+        let (image, geometry) = self.current_image(wait).await?;
         // Hors du verrou du décodage, qui continue pendant la réduction et l'encodage. Le tour de
-        // capture suit le travail : un appel abandonné ne le rend qu'une fois le calcul fini.
+        // capture suit le travail : un appel abandonné ne le rend qu'une fois le calcul fini. La
+        // place de la capture la suit jusqu'ici.
+        let memory = self.memory.clone();
+        #[cfg(test)]
+        let shared = Arc::clone(&self.shared);
         tokio::task::spawn_blocking(move || {
-            let shot = frame::snapshot_of(&image, geometry, max_side);
+            #[cfg(test)]
+            fail_if(&shared.faults.capture);
+            let shot = frame::snapshot_of(image, geometry, max_side, &memory);
             drop(turn);
             shot
         })
         .await
         .map_err(|error| AiViewerError::Capture(error.to_string()))?
-        .map_err(|error| AiViewerError::Capture(error.to_string()))
+        .map_err(AiViewerError::from)
+    }
+
+    /// Image à capturer. Sans image, en demande une et l'attend ; pendant qu'une image H.264
+    /// remplace la précédente, attend la suivante. Au plus `wait` en tout.
+    async fn current_image(
+        &self,
+        wait: Duration,
+    ) -> Result<(Arc<HeldImage>, Geometry), AiViewerError> {
+        let deadline = tokio::time::Instant::now() + wait;
+        let mut asked = false;
+        loop {
+            let (current, applied, refused) = {
+                let view = lock(&self.shared.view);
+                (view.current.clone(), view.applied, view.refused)
+            };
+            match current {
+                Some((image, geometry)) => {
+                    if let Some(image) = image.upgrade() {
+                        return Ok((image, geometry));
+                    }
+                }
+                None if !asked => {
+                    self.request_keyframe();
+                    asked = true;
+                }
+                None => {}
+            }
+            let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+            let arrived = self.wait_frame(applied, refused, left).await;
+            self.check_open()?;
+            if !arrived {
+                return Err(self.refusal().unwrap_or(AiViewerError::NoImage));
+            }
+        }
+    }
+
+    /// Paniques à déclencher dans cette session.
+    #[cfg(test)]
+    pub(crate) fn faults(&self) -> &Faults {
+        &self.shared.faults
     }
 
     /// Une capture est-elle en cours (tour pris) ?

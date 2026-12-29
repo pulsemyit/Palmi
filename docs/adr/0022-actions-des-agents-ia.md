@@ -235,6 +235,28 @@ modèle d'une prise en main par un technicien.
   en envoient de 64 × 64). Chaque tuile JPEG est vérifiée sur son en-tête **avant** décodage (dimensions
   égales au rectangle annoncé), puis décodée avec des `Limits` de `image` bornées à ces dimensions
   (#54). Le décodage tourne sur un fil bloquant (`spawn_blocking`).
+- **Plafond de mémoire commun** (`ai_viewer/budget.rs`) : 672 Mio d'images pour toutes les sessions d'agent
+  IA du serveur, constante interne, soit 352 Mio laissés au reste sur une machine de 1 Gio. Trames en file et
+  leurs copies, décodeur H.264, image courante, image en composition, capture et réduction sont réservés
+  avant d'être alloués, et rendus avec l'objet qui les tient (fin, coupure, erreur, abandon, panique).
+  OpenH264 dimensionne ses tampons sur le SPS du flux : il est lu avant le décodage
+  (`ai_viewer/h264.rs`) ; images de référence et tampons de l'image en cours sont comptés à part, car un
+  changement de séquence ne les réalloue pas ensemble.
+  - **File vers l'agent IA** : 8 Mio en attente, une trame de plus au plus. Au-delà, seule sa jambe
+    attend ; comme pour tout spectateur en retard, elle repart d'une image clé. Celle du technicien est à
+    part.
+  - **Remise** : la capture garde sa place jusqu'à ce que la réponse MCP soit écrite.
+  - **Au plafond** : refus immédiat, sans attente. L'agent IA reçoit `capture_busy`, réessayable ; la
+    session refusée rend sa place, la capture suivante redemande une image clé. Le technicien ne voit rien.
+  - **Équité** : une organisation prend au plus les trois quarts (504 Mio) ; le reste demeure aux autres.
+    Écartés : une file d'attente (elle ne rend pas ce qu'une session retient toute sa durée, et fait
+    attendre des calculs) ; un simple nombre de calculs simultanés (il ne borne ni les images ni les
+    décodeurs retenus, qui font l'essentiel).
+  - **Usage normal**, au pic, H.264 à deux images de référence : 168 Mio par session 4K (décodeur 111,
+    image, réduction et encodage 51, trames et tables 6), 71 Mio en 1080p. Tiennent ensemble : trois
+    sessions 4K d'une organisation et une d'une autre (671,5 Mio), ou neuf sessions 1080p (635 Mio).
+  - La capture est réduite ligne par ligne, sans l'image intermédiaire de `image` (98 Mio à la taille
+    maximale), aux mêmes pixels ; une image H.264 remplace la précédente au lieu de s'y ajouter.
 - Placé dans `rmm-server-relay` (module `ai_viewer`) plutôt que dans un crate à part : seul le serveur
   en dépend, et le spectateur interne a besoin des internes du relais.
 - Construction : `openh264-sys2` compile du C++ ; l'image `build/server/Dockerfile` installe `g++` (et

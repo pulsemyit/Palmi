@@ -43,6 +43,7 @@ use rmm_server_core::repo::commands::ParameterInput;
 use rmm_server_core::{
     AuditEvent, Capability, GlobalRole, GroupId, MachineId, OrgRole, OrgScope, Outcome,
 };
+use rmm_server_relay::ai_viewer::frame::HeldPng;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -318,7 +319,7 @@ const SCOPED_TOOLS: [&str; 3] = ["execution_propose", "action_cancel", "executio
 #[derive(Debug)]
 pub(crate) struct Reply {
     pub value: Value,
-    pub image: Option<Vec<u8>>,
+    pub image: Option<HeldPng>,
 }
 
 impl Reply {

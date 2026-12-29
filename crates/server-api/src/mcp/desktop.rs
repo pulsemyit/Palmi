@@ -278,6 +278,12 @@ fn viewer_failure(error: AiViewerError) -> ToolFailure {
                  la résolution. La prise en main du technicien continue"
             ),
         ),
+        AiViewerError::MemoryFull => refused(
+            "capture_busy",
+            "le serveur traite déjà trop d'images de sessions d'agent IA : réessayez \
+             desktop_screenshot dans quelques secondes. La session et la prise en main du \
+             technicien continuent",
+        ),
         other => {
             tracing::warn!(error = %other, "dépannage visuel : échec du spectateur interne");
             refused("capture_failed", other.to_string())
@@ -579,8 +585,8 @@ fn button(value: Option<&str>) -> Result<MouseButton, ToolFailure> {
 /// Base des coordonnées : la dernière capture remise, si l'image n'a pas changé de géométrie
 /// depuis (autre écran, autre résolution).
 fn current_basis(session: &AiDesktopSession) -> Result<ShotBasis, ToolFailure> {
-    if let Some((width, height)) = session.viewer.too_large() {
-        return Err(viewer_failure(AiViewerError::TooLarge(width, height)));
+    if let Some(refusal) = session.viewer.refusal() {
+        return Err(viewer_failure(refusal));
     }
     let basis = ai_desktop::lock(&session.basis).clone().ok_or_else(|| {
         refused(
@@ -793,12 +799,38 @@ async fn act(
         Ok(reply) => Ok(reply),
         // L'action est partie : on le dit même sans capture.
         Err(ToolFailure::Refused {
-            code: "no_image" | "image_too_large",
+            code: "no_image" | "image_too_large" | "capture_busy",
             message,
             ..
         }) => Ok(Reply::json(
             json!({ "action": action, "screenshot": null, "message": message }),
         )),
         Err(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Une image refusée par le relais donne à l'agent IA un code propre et quoi faire, sans parler
+    /// de session terminée.
+    #[test]
+    fn une_image_refusee_donne_un_code_et_la_marche_a_suivre() {
+        for (error, expected, advice) in [
+            (
+                AiViewerError::TooLarge(5000, 4000),
+                "image_too_large",
+                "desktop_select_screen",
+            ),
+            (AiViewerError::MemoryFull, "capture_busy", "réessayez"),
+        ] {
+            let ToolFailure::Refused { code, message, .. } = viewer_failure(error) else {
+                panic!("refus attendu");
+            };
+            assert_eq!(code, expected);
+            assert!(message.contains(advice), "{message}");
+            assert!(message.contains("technicien continue"), "{message}");
+        }
     }
 }

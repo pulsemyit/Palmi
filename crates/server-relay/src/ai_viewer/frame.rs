@@ -12,17 +12,23 @@
 //! La capture ([`FrameStore::snapshot`]) est réduite à `max_side` pixels de grand côté (ratio
 //! gardé), encodée en PNG, avec son empreinte SHA-256 : l'image elle-même n'est jamais conservée
 //! au-delà de la session.
+//!
+//! Chaque image, chaque décodeur et chaque capture réserve sa place dans le plafond commun aux
+//! sessions du serveur ([`super::budget`]) avant d'être alloué.
 
 use std::io::Cursor;
+use std::ops::Deref;
 use std::sync::Arc;
 
-use image::imageops::FilterType;
 use image::{ImageFormat, RgbImage};
-use openh264::decoder::{DecodedYUV, Decoder};
+use openh264::decoder::DecodedYUV;
 use openh264::formats::YUVSource;
 use openh264::nal_units;
 use rmm_protocol::desktop::{VideoCodec, VideoFrame, decode_tiles};
 use sha2::{Digest, Sha256};
+
+use super::budget::{MemoryFull, OrgImages, Reservation};
+use super::h264::Decoding;
 
 /// Pixels au plus d'une image reconstituée : 4096 × 4096, la plus grande image que les agents savent
 /// envoyer en tuiles (`MAX_TILES` tuiles de 64 × 64). Au-delà de 4096 × 2304, ils réduisent l'image
@@ -45,6 +51,28 @@ pub enum FrameError {
     Tiles(String),
     #[error("capture PNG : {0}")]
     Png(String),
+    /// Plus de place dans le plafond commun aux sessions ; réessayable.
+    #[error(transparent)]
+    MemoryFull(#[from] MemoryFull),
+}
+
+/// Image RVB et la place qu'elle tient dans le plafond commun, rendue avec elle.
+pub struct HeldImage {
+    pixels: RgbImage,
+    _held: Reservation,
+}
+
+impl Deref for HeldImage {
+    type Target = RgbImage;
+
+    fn deref(&self) -> &RgbImage {
+        &self.pixels
+    }
+}
+
+/// Octets d'une image RVB. Dimensions déjà bornées ([`check_size`]).
+fn rgb_bytes(width: u32, height: u32) -> usize {
+    width as usize * height as usize * 3
 }
 
 /// Géométrie de l'image courante : ce qu'un agent IA voit, et ce que l'agent du poste attend en
@@ -57,11 +85,33 @@ pub struct Geometry {
     pub screen: u8,
 }
 
+/// PNG d'une capture et la place qu'il tient dans le plafond commun, jusqu'à sa remise.
+#[derive(Debug)]
+pub struct HeldPng {
+    bytes: Vec<u8>,
+    held: Reservation,
+}
+
+impl HeldPng {
+    /// L'image, et sa place : à garder tant qu'il en reste une copie en mémoire.
+    pub fn into_parts(self) -> (Vec<u8>, Reservation) {
+        (self.bytes, self.held)
+    }
+}
+
+impl Deref for HeldPng {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
 /// Capture rendue à un agent IA.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Snapshot {
     /// Image PNG, réduite.
-    pub png: Vec<u8>,
+    pub png: HeldPng,
     /// Dimensions de la capture.
     pub width: u32,
     pub height: u32,
@@ -134,15 +184,25 @@ const MAX_TILE_COVERAGE: u64 = 2;
 /// Marge d'allocation accordée au décodage d'une tuile, au-delà de son image RVB.
 const TILE_ALLOC_MARGIN: u64 = 1024 * 1024;
 
+/// Décodage d'une tuile, au plus : la tuile, sa conversion en RVB, et la marge du décodeur.
+const TILE_WORK_BYTES: usize =
+    2 * 3 * MAX_TILE_SIDE as usize * MAX_TILE_SIDE as usize + TILE_ALLOC_MARGIN as usize;
+
+/// Encodage PNG, au plus, en multiple de l'image à encoder : données compressées (douze bits par
+/// octet au pire), reprise sans compression, fichier rendu, et tampons qui doublent en grandissant.
+const PNG_WORK_FACTOR: usize = 6;
+/// Tables et lignes de travail de la réduction et de l'encodeur PNG.
+const CAPTURE_WORK_BYTES: usize = 512 * 1024;
+
 /// Image courante d'une session de bureau.
-#[derive(Default)]
 pub struct FrameStore {
-    decoder: Option<Decoder>,
+    memory: OrgImages,
+    decoder: Option<Decoding>,
     /// Codec et dimensions (en-tête) de la dernière image clé acceptée.
     stream: Option<(VideoCodec, u16, u16)>,
     /// Partagée avec les captures en cours (`Arc`) : une capture travaille sur sa copie, hors du
     /// verrou du décodage (#286).
-    image: Option<Arc<RgbImage>>,
+    image: Option<Arc<HeldImage>>,
     screen: u8,
     awaiting_keyframe: bool,
     /// Images appliquées depuis l'ouverture.
@@ -161,10 +221,15 @@ impl std::fmt::Debug for FrameStore {
 }
 
 impl FrameStore {
-    pub fn new() -> Self {
+    pub fn new(memory: OrgImages) -> Self {
         Self {
+            memory,
+            decoder: None,
+            stream: None,
+            image: None,
+            screen: 0,
             awaiting_keyframe: true,
-            ..Self::default()
+            applied: 0,
         }
     }
 
@@ -178,7 +243,7 @@ impl FrameStore {
     }
 
     /// Image courante et sa géométrie, s'il y en a une : à capturer hors du verrou du décodage.
-    pub fn current(&self) -> Option<(Arc<RgbImage>, Geometry)> {
+    pub fn current(&self) -> Option<(Arc<HeldImage>, Geometry)> {
         let image = self.image.as_ref()?;
         let geometry = Geometry {
             width: image.width(),
@@ -203,6 +268,12 @@ impl FrameStore {
     pub fn reset(&mut self) {
         self.decoder = None;
         self.awaiting_keyframe = true;
+    }
+
+    /// Rend toute la place tenue (décodeur, image courante) ; la prochaine image clé repart de zéro.
+    pub fn discard(&mut self) {
+        self.reset();
+        self.image = None;
     }
 
     /// Applique une trame vidéo. `Ok(true)` : l'image courante a changé ; `Ok(false)` : trame
@@ -237,10 +308,12 @@ impl FrameStore {
                 Ok(updated)
             }
             Err(error) => {
-                self.reset();
-                if matches!(error, FrameError::TooLarge(..)) {
-                    // Plus l'écran du poste : l'image d'avant n'est pas gardée.
-                    self.image = None;
+                if matches!(error, FrameError::TooLarge(..) | FrameError::MemoryFull(_)) {
+                    // Plus l'écran du poste : l'image d'avant n'est pas gardée. Faute de place, la
+                    // session rend aussi la sienne : aucune n'attend en retenant de la mémoire.
+                    self.discard();
+                } else {
+                    self.reset();
                 }
                 Err(error)
             }
@@ -250,28 +323,26 @@ impl FrameStore {
     fn push_h264(&mut self, body: &[u8]) -> Result<bool, FrameError> {
         let decoder = match &mut self.decoder {
             Some(decoder) => decoder,
-            None => self
-                .decoder
-                .insert(Decoder::new().map_err(|error| FrameError::H264(error.to_string()))?),
+            None => self.decoder.insert(Decoding::open(&self.memory)?),
         };
         // Unité par unité (SPS, PPS, tranches) : la dernière image produite est l'image courante.
-        let mut latest = None;
+        let mut updated = false;
         for unit in nal_units(body) {
-            let Some(yuv) = decoder
-                .decode(unit)
-                .map_err(|error| FrameError::H264(error.to_string()))?
-            else {
+            let Some(yuv) = decoder.decode(unit)? else {
                 continue;
             };
-            latest = Some(to_rgb(&yuv)?);
+            let (width, height) = dimensions(&yuv)?;
+            // L'image décodée est complète : celle d'avant est lâchée avant d'allouer la suivante
+            // (une capture en cours garde la sienne).
+            self.image = None;
+            let held = self.memory.reserve(rgb_bytes(width, height))?;
+            self.image = Some(Arc::new(HeldImage {
+                pixels: to_rgb(&yuv, width, height)?,
+                _held: held,
+            }));
+            updated = true;
         }
-        match latest {
-            Some(image) => {
-                self.image = Some(Arc::new(image));
-                Ok(true)
-            }
-            None => Ok(false),
-        }
+        Ok(updated)
     }
 
     fn push_tiles(
@@ -297,22 +368,28 @@ impl FrameStore {
         if covered > (u64::from(w) * u64::from(h)).saturating_mul(MAX_TILE_COVERAGE) {
             return Err(FrameError::Tiles("tuiles qui se recouvrent".into()));
         }
-        let mut canvas = match self.image.take() {
-            // Copie sur écriture : l'image d'avant reste entière pour qui la lit (capture, état lu
-            // par le code asynchrone) pendant que la suivante se compose.
-            Some(image) if !keyframe && image.dimensions() == (w, h) => Arc::unwrap_or_clone(image),
-            Some(_) | None if !keyframe => {
-                return Err(FrameError::Tiles(
-                    "image delta sans image courante de mêmes dimensions".into(),
-                ));
-            }
-            _ => RgbImage::new(w, h),
-        };
+        // L'image d'avant reste entière pendant que la suivante se compose : une capture peut la
+        // lire, et elle reste servie si une tuile est illisible.
+        let previous = self
+            .image
+            .as_ref()
+            .filter(|image| !keyframe && image.dimensions() == (w, h));
+        if previous.is_none() && !keyframe {
+            return Err(FrameError::Tiles(
+                "image delta sans image courante de mêmes dimensions".into(),
+            ));
+        }
+        let _work = self.memory.reserve(TILE_WORK_BYTES)?;
+        let held = self.memory.reserve(rgb_bytes(w, h))?;
+        let mut canvas = previous.map_or_else(|| RgbImage::new(w, h), |image| image.pixels.clone());
         for tile in &tiles {
             let decoded = decode_tile(&tile.jpeg, tile.width, tile.height)?;
             image::imageops::replace(&mut canvas, &decoded, i64::from(tile.x), i64::from(tile.y));
         }
-        self.image = Some(Arc::new(canvas));
+        self.image = Some(Arc::new(HeldImage {
+            pixels: canvas,
+            _held: held,
+        }));
         Ok(true)
     }
 
@@ -320,33 +397,43 @@ impl FrameStore {
     /// première image.
     pub fn snapshot(&self, max_side: u32) -> Result<Option<Snapshot>, FrameError> {
         match self.current() {
-            Some((image, frame)) => snapshot_of(&image, frame, max_side).map(Some),
+            Some((image, frame)) => snapshot_of(image, frame, max_side, &self.memory).map(Some),
             None => Ok(None),
         }
     }
 }
 
-/// Capture d'une image, réduite à `max_side` pixels de grand côté.
+/// Capture d'une image, réduite à `max_side` pixels de grand côté. La place du calcul reste tenue par
+/// le PNG rendu, et couvre ses copies jusqu'à la réponse. L'image d'origine est lâchée dès la
+/// réduction faite.
 pub fn snapshot_of(
-    image: &RgbImage,
+    image: Arc<HeldImage>,
     frame: Geometry,
     max_side: u32,
+    memory: &OrgImages,
 ) -> Result<Snapshot, FrameError> {
     let (width, height) = scaled(frame.width, frame.height, max_side);
-    let resized;
+    let shown_bytes = rgb_bytes(width, height);
+    let mut bytes = CAPTURE_WORK_BYTES;
+    let mut held = memory.reserve(bytes)?;
+    let reduced;
     let shown = if (width, height) == image.dimensions() {
-        image
+        &image.pixels
     } else {
-        resized = image::imageops::resize(image, width, height, FilterType::Triangle);
-        &resized
+        bytes += shown_bytes;
+        held.grow_to(bytes)?;
+        reduced = reduce(&image, width, height);
+        drop(image);
+        &reduced
     };
+    held.grow_to(bytes + PNG_WORK_FACTOR * shown_bytes)?;
     let mut png = Vec::new();
     shown
         .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
         .map_err(|error| FrameError::Png(error.to_string()))?;
     let sha256 = hex(&Sha256::digest(&png));
     Ok(Snapshot {
-        png,
+        png: HeldPng { bytes: png, held },
         width,
         height,
         frame,
@@ -354,17 +441,86 @@ pub fn snapshot_of(
     })
 }
 
-/// Image YUV décodée → RVB, aux dimensions du décodeur (et non de l'en-tête).
-fn to_rgb(yuv: &DecodedYUV<'_>) -> Result<RgbImage, FrameError> {
+/// Pixels d'origine qui comptent pour un pixel réduit, et leur poids (filtre triangle).
+struct Window {
+    start: usize,
+    weights: Vec<f32>,
+}
+
+impl Window {
+    fn new(at: u32, from: u32, to: u32) -> Self {
+        let ratio = from as f32 / to as f32;
+        let support = ratio.max(1.0);
+        let center = (at as f32 + 0.5) * ratio;
+        let start = ((center - support).floor() as i64).clamp(0, i64::from(from) - 1);
+        let end = ((center + support).ceil() as i64).clamp(start + 1, i64::from(from));
+        let mut weights: Vec<f32> = (start..end)
+            .map(|pixel| (1.0 - ((pixel as f32 - (center - 0.5)) / support).abs()).max(0.0))
+            .collect();
+        let sum: f32 = weights.iter().sum();
+        for weight in &mut weights {
+            *weight /= sum;
+        }
+        Self {
+            start: start as usize,
+            weights,
+        }
+    }
+}
+
+/// Réduit une image par le filtre triangle, ligne par ligne. Même résultat que
+/// `image::imageops::resize`, sans son image intermédiaire en virgule flottante (seize octets par
+/// pixel, 98 Mio pour une image de 4096 × 4096).
+fn reduce(image: &RgbImage, width: u32, height: u32) -> RgbImage {
+    let columns: Vec<Window> = (0..width)
+        .map(|x| Window::new(x, image.width(), width))
+        .collect();
+    let source_row = image.width() as usize * 3;
+    let mut sums = vec![0f32; source_row];
+    let mut out = RgbImage::new(width, height);
+    for (y, line) in (0..height).zip(out.chunks_exact_mut(width as usize * 3)) {
+        let rows = Window::new(y, image.height(), height);
+        sums.fill(0.0);
+        for (row, weight) in image
+            .as_raw()
+            .chunks_exact(source_row)
+            .skip(rows.start)
+            .zip(&rows.weights)
+        {
+            for (sum, value) in sums.iter_mut().zip(row) {
+                *sum += f32::from(*value) * weight;
+            }
+        }
+        let sums = sums.as_chunks::<3>().0;
+        for (pixel, column) in line.as_chunks_mut::<3>().0.iter_mut().zip(&columns) {
+            let mut color = [0f32; 3];
+            for (sum, weight) in sums[column.start..].iter().zip(&column.weights) {
+                for (channel, value) in color.iter_mut().zip(sum) {
+                    *channel += value * weight;
+                }
+            }
+            *pixel = color.map(|channel| channel.clamp(0.0, 255.0).round() as u8);
+        }
+    }
+    out
+}
+
+/// Dimensions d'une image décodée (celles du décodeur, et non de l'en-tête), si elles sont admises.
+fn dimensions(yuv: &DecodedYUV<'_>) -> Result<(u32, u32), FrameError> {
     let (width, height) = yuv.dimensions();
     let (w, h) = (
         u32::try_from(width).map_err(|_| FrameError::TooLarge(u32::MAX, 0))?,
         u32::try_from(height).map_err(|_| FrameError::TooLarge(0, u32::MAX))?,
     );
     check_size(w, h)?;
-    let mut rgb = vec![0u8; width * height * 3];
+    Ok((w, h))
+}
+
+/// Image YUV décodée → RVB.
+fn to_rgb(yuv: &DecodedYUV<'_>, width: u32, height: u32) -> Result<RgbImage, FrameError> {
+    let mut rgb = vec![0u8; rgb_bytes(width, height)];
     yuv.write_rgb8(&mut rgb);
-    RgbImage::from_raw(w, h, rgb)
+    RgbImage::from_raw(width, height, rgb)
         .ok_or_else(|| FrameError::H264("image décodée incohérente".into()))
 }
 
@@ -381,7 +537,17 @@ mod tests {
     use rmm_desktop::pixels::Frame;
     use rmm_protocol::desktop::{ALL_SCREENS, VideoFrameHeader};
 
+    use super::super::budget::{ImageBudget, MAX_IMAGE_BYTES, MAX_ORG_IMAGE_BYTES};
+    use super::super::h264::decoder_bytes;
     use super::*;
+
+    fn images(budget: &Arc<ImageBudget>, org: &str) -> OrgImages {
+        budget.share(rmm_server_core::OrgId::new(org).expect("org"))
+    }
+
+    fn new_store() -> FrameStore {
+        FrameStore::new(images(&Arc::default(), "org_a"))
+    }
 
     const W: usize = 320;
     const H: usize = 240;
@@ -453,8 +619,8 @@ mod tests {
     #[test]
     fn rien_n_est_rendu_avant_la_premiere_image_cle() {
         let frames = h264_sequence();
-        let mut store = FrameStore::new();
-        assert_eq!(store.snapshot(1568).expect("capture"), None);
+        let mut store = new_store();
+        assert!(store.snapshot(1568).expect("capture").is_none());
         // Image delta seule : ignorée, toujours rien.
         assert!(!store.push(&frames[1]).expect("ignorée"));
         assert_eq!(store.geometry(), None);
@@ -465,7 +631,7 @@ mod tests {
     fn la_sequence_h264_de_reference_est_decodee_images_delta_comprises() {
         let frames = h264_sequence();
         assert!(frames[0].body.starts_with(&[0, 0, 0, 1]), "Annex B");
-        let mut store = FrameStore::new();
+        let mut store = new_store();
         assert!(store.push(&frames[0]).expect("image clé"));
         assert_eq!(
             store.geometry(),
@@ -490,7 +656,7 @@ mod tests {
     #[test]
     fn une_perte_fait_attendre_la_prochaine_image_cle() {
         let frames = h264_sequence();
-        let mut store = FrameStore::new();
+        let mut store = new_store();
         store.push(&frames[0]).expect("image clé");
         store.reset();
         assert!(!store.push(&frames[1]).expect("ignorée"));
@@ -501,7 +667,7 @@ mod tests {
             header: header(VideoCodec::H264, true, 320, 240),
             body: vec![0, 0, 0, 1, 0x65, 0xff, 0x00, 0x13],
         };
-        let mut fresh = FrameStore::new();
+        let mut fresh = new_store();
         if fresh.push(&garbage).is_err() {
             assert!(fresh.awaiting_keyframe());
         }
@@ -524,7 +690,7 @@ mod tests {
             .encode(&frame, true, 20_000, 30)
             .expect("encodage")
             .expect("image clé");
-        let mut store = FrameStore::new();
+        let mut store = new_store();
         // Delta avant toute image clé : ignorée.
         let early = VideoFrame {
             header: header(VideoCodec::JpegTiles, false, 200, 130),
@@ -568,7 +734,7 @@ mod tests {
         assert_eq!(scaled(1280, 720, 1568), (1280, 720));
         assert_eq!(scaled(1568, 10, 1568), (1568, 10));
 
-        let mut store = FrameStore::new();
+        let mut store = new_store();
         let mut encoder: Box<dyn FrameEncoder> = Box::new(JpegTiles::new());
         let key = encoder
             .encode(&bgra_frame(400, 100, [200, 10, 10]), true, 20_000, 30)
@@ -584,7 +750,7 @@ mod tests {
         assert_eq!((shot.width, shot.height), (200, 50));
         assert_eq!((shot.frame.width, shot.frame.height), (400, 100));
         assert!(shot.png.starts_with(&[0x89, b'P', b'N', b'G']));
-        assert_eq!(shot.sha256, hex(&Sha256::digest(&shot.png)));
+        assert_eq!(shot.sha256, hex(&Sha256::digest(&*shot.png)));
         assert_eq!(shot.sha256.len(), 64);
         let decoded = image::load_from_memory_with_format(&shot.png, ImageFormat::Png)
             .expect("png")
@@ -664,7 +830,7 @@ mod tests {
             "{error:?}"
         );
         assert!(started.elapsed() < std::time::Duration::from_secs(1));
-        let mut store = FrameStore::new();
+        let mut store = new_store();
         assert!(store.push(&tiles_frame(forged, 16, 16)).is_err());
         assert!(store.awaiting_keyframe());
         // Niveaux de gris aussi.
@@ -675,7 +841,7 @@ mod tests {
     /// Une tuile en niveaux de gris aux bonnes dimensions est décodée et convertie en RVB.
     #[test]
     fn une_tuile_en_niveaux_de_gris_est_rendue_en_rvb() {
-        let mut store = FrameStore::new();
+        let mut store = new_store();
         assert!(
             store
                 .push(&tiles_frame(jpeg(24, 16, true), 24, 16))
@@ -702,7 +868,7 @@ mod tests {
             body: rmm_protocol::desktop::encode_tiles(&(0..count).map(full).collect::<Vec<_>>())
                 .expect("tuiles"),
         };
-        let mut store = FrameStore::new();
+        let mut store = new_store();
         assert!(store.push(&frame(2)).expect("deux couvertures admises"));
         let error = store
             .push(&frame(3))
@@ -718,7 +884,7 @@ mod tests {
     /// la modifie pas.
     #[test]
     fn une_capture_garde_sa_copie_de_l_image() {
-        let mut store = FrameStore::new();
+        let mut store = new_store();
         assert!(
             store
                 .push(&tiles_frame(jpeg(24, 16, false), 24, 16))
@@ -732,7 +898,7 @@ mod tests {
         assert!(store.push(&delta).expect("delta"));
         near(pixel(&store, 10, 10), [200, 200, 200]);
         near(held.get_pixel(10, 10).0, [200, 10, 10]);
-        let shot = snapshot_of(&held, geometry, 1568).expect("capture");
+        let shot = snapshot_of(held, geometry, 1568, &store.memory).expect("capture");
         assert_eq!((shot.width, shot.height), (24, 16));
     }
 
@@ -826,7 +992,7 @@ mod tests {
             header: header(VideoCodec::JpegTiles, false, SIDE, SIDE),
             body: tiles_frame(jpeg(16, 16, false), 16, 16).body,
         };
-        let mut store = FrameStore::new();
+        let mut store = new_store();
         timed("push, tuiles de 64 × 64", &mut || {
             assert!(store.push(&agent).expect("image clé"));
         });
@@ -849,13 +1015,14 @@ mod tests {
         if let Err(error) = std::fs::write("/proc/self/clear_refs", "5") {
             println!("pic de mémoire non remis à zéro ({error}) : il compte les mesures de durée");
         }
-        let mut store = FrameStore::new();
+        let mut store = new_store();
         assert!(store.push(&large).expect("image clé"));
         let (held, geometry) = store.current().expect("image");
+        let memory = store.memory.clone();
         std::thread::scope(|scope| {
             let capture = scope.spawn(move || {
                 for _ in 0..ROUNDS {
-                    snapshot_of(&held, geometry, 1568).expect("capture");
+                    snapshot_of(Arc::clone(&held), geometry, 1568, &memory).expect("capture");
                 }
             });
             while !capture.is_finished() {
@@ -893,10 +1060,176 @@ mod tests {
                 body,
             };
             timed(&format!("push H.264 {width}×{height}"), &mut || {
-                let mut store = FrameStore::new();
+                let mut store = new_store();
                 assert!(store.push(&key).expect("image clé"));
             });
         }
+    }
+
+    /// Mesure de la mémoire de plusieurs sessions au pire cas, sous le plafond commun, et d'un
+    /// décodeur H.264 en 4K face à sa réservation. Hors de la CI :
+    /// `cargo test -p rmm-server-relay --locked --lib -- --ignored --nocapture mesure_memoire`.
+    #[test]
+    #[ignore = "mesure de mémoire, à lancer à la main"]
+    fn mesure_memoire_de_plusieurs_sessions_sous_le_plafond() {
+        const MIB: usize = 1024 * 1024;
+        let (width, height) = (3840usize, 2160usize);
+        let rgb: Vec<u8> = (0..width * height * 3).map(|at| (at / 97) as u8).collect();
+        let yuv = YUVBuffer::from_rgb8_source(RgbSliceU8::new(&rgb, (width, height)));
+        let key = VideoFrame {
+            header: header(VideoCodec::H264, true, width as u16, height as u16),
+            body: Encoder::new()
+                .expect("encodeur")
+                .encode(&yuv)
+                .expect("encodage")
+                .to_vec(),
+        };
+        drop((rgb, yuv));
+        let budget: Arc<ImageBudget> = Arc::default();
+        let before = status_mib("VmRSS");
+        let mut h264 = FrameStore::new(images(&budget, "org_a"));
+        assert!(h264.push(&key).expect("image clé"));
+        println!(
+            "H.264 4K : {} Mio retenus, {} Mio réservés",
+            status_mib("VmRSS").saturating_sub(before),
+            budget.used() / MIB
+        );
+        drop(h264);
+
+        let large = grid_frame(4096, MAX_TILE_SIDE, &mosaic_jpeg(512, 512));
+        let before = status_mib("VmRSS");
+        std::fs::write("/proc/self/clear_refs", "5").expect("pic remis à zéro");
+        let refused = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for session in 0..8 {
+                let memory = images(&budget, ["org_a", "org_b", "org_c"][session % 3]);
+                let (large, refused) = (&large, &refused);
+                scope.spawn(move || {
+                    let mut store = FrameStore::new(memory.clone());
+                    for _ in 0..3 {
+                        let held = store.current();
+                        std::thread::scope(|scope| {
+                            scope.spawn(|| {
+                                let Some((image, geometry)) = held else {
+                                    return;
+                                };
+                                if snapshot_of(image, geometry, 1568, &memory).is_err() {
+                                    refused.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                }
+                            });
+                            if store.push(large).is_err() {
+                                refused.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        println!(
+            "huit sessions au pire cas : {} Mio au-dessus de {before} Mio, plafond {} Mio, {} refus",
+            status_mib("VmHWM").saturating_sub(before),
+            MAX_IMAGE_BYTES / MIB,
+            refused.into_inner()
+        );
+        assert_eq!(budget.used(), 0);
+    }
+
+    /// Calcul du plafond : pic d'une session H.264 à deux images de référence, une trame de 1 Mio en
+    /// décodage (avec ses copies) et une en file.
+    #[test]
+    fn l_usage_normal_tient_sous_le_plafond() {
+        let peak = |width: u32, height: u32| {
+            let image = rgb_bytes(width, height);
+            let (w, h) = scaled(width, height, 1568);
+            let shown = rgb_bytes(w, h);
+            // Pendant la réduction : l'image capturée et la suivante. Pendant l'encodage : la
+            // suivante seule.
+            let reducing = 2 * image + shown;
+            let encoding = image + (1 + PNG_WORK_FACTOR) * shown;
+            decoder_bytes(width, height, 2)
+                + reducing.max(encoding)
+                + CAPTURE_WORK_BYTES
+                + (super::super::FRAME_COPIES + 2) * 1024 * 1024
+        };
+        let (uhd, hd) = (peak(3840, 2160), peak(1920, 1080));
+        println!("4K : {uhd} octets, 1080p : {hd} octets");
+        assert!(3 * uhd <= MAX_ORG_IMAGE_BYTES, "trois 4K : {uhd}");
+        assert!(uhd <= MAX_IMAGE_BYTES - MAX_ORG_IMAGE_BYTES);
+        assert!(4 * uhd <= MAX_IMAGE_BYTES);
+        assert!(7 * hd <= MAX_ORG_IMAGE_BYTES, "sept 1080p : {hd}");
+        assert!(9 * hd <= MAX_IMAGE_BYTES);
+    }
+
+    /// La réduction ligne par ligne rend les mêmes pixels que celle de `image`.
+    #[test]
+    fn la_reduction_rend_les_memes_pixels_que_image() {
+        for (from, to) in [
+            ((640, 361), (523, 295)),
+            ((301, 200), (100, 66)),
+            ((900, 7), (300, 2)),
+            ((5, 400), (1, 80)),
+        ] {
+            let source = RgbImage::from_fn(from.0, from.1, |x, y| {
+                let [r, g, b, _] = (x * 7919 + y * 104_729)
+                    .wrapping_mul(2_654_435_761)
+                    .to_le_bytes();
+                image::Rgb([r, g, b])
+            });
+            let expected =
+                image::imageops::resize(&source, to.0, to.1, image::imageops::FilterType::Triangle);
+            assert!(reduce(&source, to.0, to.1) == expected, "{from:?} → {to:?}");
+        }
+    }
+
+    /// Faute de place, l'image est refusée, la session rend ce qu'elle tenait, et la prochaine image
+    /// clé repart dès que la place revient.
+    #[test]
+    fn faute_de_place_la_session_rend_la_sienne_puis_reprend() {
+        const MAX: usize = 16 * 1024 * 1024;
+        let budget = Arc::new(ImageBudget::new(MAX, MAX));
+        let mut store = FrameStore::new(images(&budget, "org_a"));
+        for frame in [
+            h264_sequence().swap_remove(0),
+            tiles_frame(jpeg(24, 16, false), 24, 16),
+        ] {
+            assert!(store.push(&frame).expect("image clé"));
+            store.reset();
+            let kept = budget.used();
+            let other = images(&budget, "org_b").reserve(MAX - kept).expect("reste");
+            assert!(matches!(store.push(&frame), Err(FrameError::MemoryFull(_))));
+            assert!(store.current().is_none());
+            assert!(store.awaiting_keyframe());
+            assert_eq!(budget.used(), MAX - kept, "place rendue");
+            drop(other);
+            assert!(store.push(&frame).expect("reprise"));
+        }
+        drop(store);
+        assert_eq!(budget.used(), 0);
+    }
+
+    /// Une erreur de décodage rend le décodeur et l'image en composition ; seule la dernière bonne
+    /// image reste comptée.
+    #[test]
+    fn une_erreur_de_decodage_rend_la_place() {
+        let budget: Arc<ImageBudget> = Arc::default();
+        let mut store = FrameStore::new(images(&budget, "org_a"));
+        let healthy = tiles_frame(jpeg(24, 16, false), 24, 16);
+        assert!(store.push(&healthy).expect("image clé"));
+        let broken = tiles_frame(vec![0xFF, 0xD8, 0], 24, 16);
+        assert!(store.push(&broken).is_err());
+        assert_eq!(budget.used(), rgb_bytes(24, 16));
+
+        let mut store = FrameStore::new(images(&budget, "org_b"));
+        assert!(store.push(&h264_sequence()[0]).expect("image clé"));
+        let unreadable = VideoFrame {
+            header: header(VideoCodec::H264, true, W as u16, H as u16),
+            body: vec![0, 0, 0, 1, 0x67, 66],
+        };
+        assert!(store.push(&unreadable).is_err());
+        assert_eq!(
+            budget.used(),
+            rgb_bytes(24, 16) + rgb_bytes(W as u32, H as u32)
+        );
     }
 
     /// La limite couvre ce que les agents envoient (réduction de moitié au-delà de 4096 × 2304) ; un
@@ -923,7 +1256,7 @@ mod tests {
         }
         check_size(4096, 4096).expect("limite admise");
 
-        let mut store = FrameStore::new();
+        let mut store = new_store();
         let healthy = tiles_frame(jpeg(24, 16, false), 24, 16);
         assert!(store.push(&healthy).expect("image clé"));
         let large = VideoFrame {
@@ -942,7 +1275,7 @@ mod tests {
     fn une_tuile_trop_grande_est_refusee_avant_decodage() {
         let side = MAX_TILE_SIDE + 1;
         let frame = tiles_frame(jpeg(u32::from(side), 16, false), side, 16);
-        let error = FrameStore::new().push(&frame).expect_err("refusée");
+        let error = new_store().push(&frame).expect_err("refusée");
         assert!(
             matches!(&error, FrameError::Tiles(reason) if reason.contains("trop grande")),
             "{error:?}"
@@ -951,7 +1284,7 @@ mod tests {
 
     #[test]
     fn une_image_demesuree_est_refusee() {
-        let mut store = FrameStore::new();
+        let mut store = new_store();
         let huge = VideoFrame {
             header: header(VideoCodec::JpegTiles, true, u16::MAX, u16::MAX),
             body: rmm_protocol::desktop::encode_tiles(&[]).expect("vide"),

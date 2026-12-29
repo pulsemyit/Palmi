@@ -265,6 +265,8 @@ struct Inner {
     tasks: TaskTracker,
     /// Annulé à l'arrêt du serveur ([`Relay::close_all`], #415).
     stopping: CancellationToken,
+    /// Mémoire d'images des sessions d'agent IA, bornée pour tout le serveur.
+    images: Arc<ai_viewer::budget::ImageBudget>,
 }
 
 struct Session {
@@ -573,6 +575,7 @@ impl Relay {
                 sessions: Mutex::new(HashMap::new()),
                 tasks: TaskTracker::new(),
                 stopping: CancellationToken::new(),
+                images: Arc::default(),
             }),
         })
     }
@@ -593,6 +596,7 @@ impl Relay {
                 sessions: Mutex::new(HashMap::new()),
                 tasks: TaskTracker::new(),
                 stopping: CancellationToken::new(),
+                images: Arc::default(),
             }),
         }
     }
@@ -1013,6 +1017,11 @@ impl Relay {
     /// Nombre de sessions ouvertes.
     pub fn session_count(&self) -> usize {
         lock(&self.inner.sessions).len()
+    }
+
+    /// Mémoire d'images réservée par les sessions d'agent IA, en octets.
+    pub fn ai_image_bytes(&self) -> usize {
+        self.inner.images.used()
     }
 
     /// Ferme toutes les sessions (arrêt du serveur) : chaque jambe reçoit une fin propre. Signale

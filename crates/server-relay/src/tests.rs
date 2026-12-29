@@ -3019,7 +3019,7 @@ async fn une_image_trop_grande_est_signalee_sans_couper_le_technicien() {
     .encode();
     agent.send(RelayFrame::Data(large.clone()));
     let waited = tokio::time::timeout(STEP, async {
-        while viewer.too_large().is_none() {
+        while viewer.refusal().is_none() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     });
@@ -3052,7 +3052,7 @@ async fn une_image_trop_grande_est_signalee_sans_couper_le_technicien() {
 
     agent.send(jpeg_keyframe(64, 48, [10, 120, 200]));
     let shot = tokio::time::timeout(STEP, async {
-        while viewer.too_large().is_some() {
+        while viewer.refusal().is_some() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         viewer.screenshot(1568, STEP).await
@@ -3088,6 +3088,350 @@ async fn une_capture_abandonnee_garde_le_tour_jusqu_a_la_fin_du_calcul() {
         .expect("capture suivante");
     assert!(!viewer.capturing());
     viewer.leave(true, "fin du test").await;
+}
+
+impl Fixture {
+    /// Mémoire d'images réservée par les sessions d'agent IA.
+    fn images_used(&self) -> usize {
+        self.relay.inner.images.used()
+    }
+
+    async fn images_used_is(&self, bytes: usize, after: &str) {
+        let waited = tokio::time::timeout(STEP, async {
+            while self.images_used() != bytes {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        });
+        assert!(
+            waited.await.is_ok(),
+            "{after} : {} octets réservés, {bytes} attendus",
+            self.images_used()
+        );
+    }
+
+    /// Prend toute la place libre, au nom d'autres organisations.
+    fn fill_images(&self) -> Vec<crate::ai_viewer::budget::Reservation> {
+        let mut held = Vec::new();
+        for name in ["org_x", "org_y"] {
+            let images = self.relay.inner.images.share(org(name));
+            // Plafond sous 1 Gio : une tentative par puissance de deux prend tout le reste.
+            held.extend(
+                (0..30)
+                    .rev()
+                    .filter_map(|bit| images.reserve(1 << bit).ok()),
+            );
+        }
+        held
+    }
+
+    /// Session de bureau avec un spectateur interne qui tient une image de 640 × 360.
+    async fn watched(&self) -> (SessionId, ViewerGrant, Peer, AiViewer) {
+        let (id, grant, mut agent) = self.desktop_with_agent().await;
+        let viewer = self
+            .relay
+            .attach_ai_viewer(self.scope.clone(), id)
+            .expect("spectateur interne");
+        agent
+            .next_desktop_control(|c| *c == DesktopControl::RequestKeyframe)
+            .await;
+        agent.send(jpeg_keyframe(640, 360, [10, 120, 200]));
+        assert!(viewer.wait_frame_after(0, STEP).await, "image reçue");
+        self.images_used_is(IMAGE, "image reçue").await;
+        (id, grant, agent, viewer)
+    }
+}
+
+/// Octets de l'image de [`Fixture::watched`].
+const IMAGE: usize = 640 * 360 * 3;
+
+/// Plafond commun atteint : l'agent IA reçoit une erreur réessayable, le technicien garde sa prise en
+/// main et reçoit l'image, rien n'est redemandé au poste, et la capture reprend quand la place
+/// revient.
+#[tokio::test(flavor = "multi_thread")]
+async fn au_plafond_de_memoire_le_technicien_garde_la_main_et_la_capture_reprend() {
+    let fx = fixture();
+    let (id, grant, mut agent, viewer) = fx.watched().await;
+    let mut technician = fx.join(id, grant.token.expose());
+    fx.wait(id, |s| s.viewers == 2).await;
+    let others = fx.fill_images();
+
+    // La capture d'une image déjà là est refusée aussi, sans perdre l'image.
+    assert!(matches!(
+        viewer.screenshot(1568, STEP).await,
+        Err(AiViewerError::MemoryFull)
+    ));
+    assert!(viewer.geometry().is_some());
+
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    while agent.rx.try_recv().is_ok() {}
+    let next = jpeg_keyframe(640, 360, [200, 20, 20]);
+    agent.send(next.clone());
+    let waited = tokio::time::timeout(STEP, async {
+        while viewer.refusal().is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    });
+    waited.await.expect("image refusée");
+    assert!(matches!(viewer.refusal(), Some(AiViewerError::MemoryFull)));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(
+        agent.rx.try_recv().is_err(),
+        "rien n'est redemandé au poste"
+    );
+    let started = std::time::Instant::now();
+    assert!(matches!(
+        viewer.screenshot(1568, Duration::from_millis(50)).await,
+        Err(AiViewerError::MemoryFull)
+    ));
+    assert!(started.elapsed() < STEP, "pas d'attente sans borne");
+
+    // Le technicien : image reçue, session ouverte, entrée remise au poste.
+    let RelayFrame::Data(expected) = &next else {
+        panic!("trame vidéo");
+    };
+    loop {
+        if let RelayFrame::Data(payload) = technician.frame().await
+            && payload == *expected
+        {
+            break;
+        }
+    }
+    assert_eq!(viewer.closed(), None);
+    assert_eq!(
+        fx.relay
+            .status(fx.scope.org_id(), id)
+            .expect("ouverte")
+            .viewers,
+        2
+    );
+    technician.desktop(&DesktopControl::PointerMove {
+        x: 5,
+        y: 6,
+        input_seq: 1,
+    });
+    agent
+        .next_desktop_control(|c| matches!(c, DesktopControl::PointerMove { x: 5, y: 6, .. }))
+        .await;
+
+    // La place revient : la capture suivante redemande une image clé et la rend.
+    drop(others);
+    let (shot, ()) = tokio::join!(viewer.screenshot(1568, STEP), async {
+        agent
+            .next_desktop_control(|c| *c == DesktopControl::RequestKeyframe)
+            .await;
+        agent.send(next.clone());
+    });
+    assert_eq!(shot.expect("capture").width, 640);
+    assert!(viewer.refusal().is_none());
+    viewer.leave(true, "fin du test").await;
+}
+
+/// Une organisation qui prend toute sa part ne prive pas une autre de ses captures.
+#[tokio::test(flavor = "multi_thread")]
+async fn une_organisation_au_plafond_ne_prive_pas_les_autres_de_captures() {
+    let fx = fixture();
+    let images = fx.relay.inner.images.share(org("org_b"));
+    let held: Vec<_> = (0..1024)
+        .map_while(|_| images.reserve(1024 * 1024).ok())
+        .collect();
+    assert!(!held.is_empty());
+    let used = fx.images_used();
+    let (id, _grant, agent) = fx.desktop_with_agent().await;
+    let viewer = fx
+        .relay
+        .attach_ai_viewer(fx.scope.clone(), id)
+        .expect("spectateur interne");
+    fx.wait(id, |s| s.viewers == 1).await;
+    agent.send(jpeg_keyframe(1920, 1080, [10, 120, 200]));
+    viewer.screenshot(1568, STEP).await.expect("capture");
+    assert!(fx.images_used() > used);
+    viewer.leave(true, "fin du test").await;
+    fx.images_used_is(used, "session quittée").await;
+}
+
+/// La place est rendue à la fin de la session, même si l'[`AiViewer`] reste ouvert.
+#[tokio::test(flavor = "multi_thread")]
+async fn la_place_des_images_est_rendue_a_la_fin_de_la_session_et_a_la_coupure() {
+    let fx = fixture();
+    let (_id, _grant, _agent, viewer) = fx.watched().await;
+    viewer.leave(false, "départ de l'agent IA").await;
+    fx.images_used_is(0, "départ de l'agent IA").await;
+
+    let fx = fixture();
+    let (_id, _grant, agent, viewer) = fx.watched().await;
+    agent.send(RelayFrame::Close("fin".into()));
+    fx.images_used_is(0, "fin par le poste").await;
+    assert!(viewer.closed().is_some());
+
+    let fx = fixture();
+    let (_id, _grant, agent, viewer) = fx.watched().await;
+    drop(agent);
+    fx.images_used_is(0, "coupure du poste").await;
+    assert!(viewer.closed().is_some());
+}
+
+/// Image illisible, appel abandonné, panique du calcul ou du décodage : la place revient, et la
+/// session sert encore des captures tant que son décodage tourne.
+#[tokio::test(flavor = "multi_thread")]
+async fn la_place_des_images_est_rendue_apres_une_erreur_un_abandon_ou_une_panique() {
+    use rmm_protocol::desktop::{JpegTile, VideoCodec, VideoFrame, VideoFrameHeader};
+    use std::sync::atomic::Ordering;
+
+    let fx = fixture();
+    let (_id, _grant, mut agent, viewer) = fx.watched().await;
+    while agent.rx.try_recv().is_ok() {}
+    let unreadable = VideoFrame {
+        header: VideoFrameHeader {
+            codec: VideoCodec::JpegTiles,
+            keyframe: true,
+            screen: 0,
+            width: 640,
+            height: 360,
+            timestamp_us: 2,
+            input_seq: 0,
+        },
+        body: rmm_protocol::desktop::encode_tiles(&[JpegTile {
+            x: 0,
+            y: 0,
+            width: 64,
+            height: 64,
+            jpeg: vec![0xFF, 0xD8, 0],
+        }])
+        .expect("tuile"),
+    };
+    agent.send(RelayFrame::Data(unreadable.encode()));
+    agent
+        .next_desktop_control(|c| *c == DesktopControl::RequestKeyframe)
+        .await;
+    fx.images_used_is(IMAGE, "image illisible").await;
+
+    let abandoned = tokio::time::timeout(Duration::ZERO, viewer.screenshot(1568, STEP)).await;
+    assert!(abandoned.is_err(), "capture abandonnée");
+    fx.images_used_is(IMAGE, "capture abandonnée").await;
+
+    viewer.faults().capture.store(true, Ordering::Release);
+    assert!(matches!(
+        viewer.screenshot(1568, STEP).await,
+        Err(AiViewerError::Capture(_))
+    ));
+    fx.images_used_is(IMAGE, "panique d'une capture").await;
+    viewer.screenshot(1568, STEP).await.expect("capture");
+    fx.images_used_is(IMAGE, "capture rendue").await;
+
+    viewer.faults().decode.store(true, Ordering::Release);
+    agent.send(jpeg_keyframe(640, 360, [200, 20, 20]));
+    fx.images_used_is(0, "panique du décodage").await;
+    assert!(viewer.closed().is_some());
+}
+
+/// Le PNG d'une capture garde sa place tant que l'appelant ne l'a pas remis.
+#[tokio::test(flavor = "multi_thread")]
+async fn une_capture_garde_sa_place_jusqu_a_sa_remise() {
+    let fx = fixture();
+    let (_id, _grant, _agent, viewer) = fx.watched().await;
+    let shot = viewer.screenshot(1568, STEP).await.expect("capture");
+    assert!(
+        fx.images_used() >= IMAGE + shot.png.len(),
+        "{} octets réservés avec la capture",
+        fx.images_used()
+    );
+    drop(shot);
+    fx.images_used_is(IMAGE, "capture remise").await;
+    viewer.leave(true, "fin du test").await;
+}
+
+/// Décodage à l'arrêt : le relais ne garde pour l'agent IA qu'un nombre borné d'octets, comptés dans
+/// le plafond ; le technicien reçoit chaque image sans attendre, et l'agent IA repart d'une image clé.
+#[tokio::test(flavor = "multi_thread")]
+async fn la_file_de_l_agent_ia_est_bornee_en_octets_sans_ralentir_le_technicien() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    const FRAMES: usize = 40;
+    const FRAME_BYTES: usize = 1024 * 1024;
+    let fx = fixture_with(RelayConfig {
+        agent_bytes_per_sec: u32::MAX,
+        ..config()
+    });
+    let (id, grant, mut agent, viewer) = fx.watched().await;
+    let mut technician = fx.join(id, grant.token.expose());
+    fx.wait(id, |s| s.viewers == 2).await;
+
+    let holder = viewer.hold_decode_lock(Duration::from_secs(4));
+    let released = Arc::new(AtomicUsize::new(0));
+    for stamp in 0..FRAMES {
+        let frame = counted_keyframe(stamp as u64, FRAME_BYTES, &released);
+        agent.tx.send(Incoming::Binary(frame)).expect("jambe agent");
+        while !matches!(technician.frame().await, RelayFrame::Data(body) if body.len() > FRAME_BYTES)
+        {
+        }
+    }
+    // File de l'agent IA (8 Mio et une trame), trame en cours de remise, arriéré du relais (8 Mio).
+    let kept = FRAMES - released.load(Ordering::SeqCst);
+    assert!(kept <= 20, "{kept} trames retenues sur {FRAMES}");
+    let counted = tokio::time::timeout(STEP, async {
+        while fx.images_used() < IMAGE + 8 * FRAME_BYTES {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    });
+    counted.await.expect("trames en file comptées");
+    assert!(
+        !holder.is_finished(),
+        "le technicien n'a pas attendu le décodage"
+    );
+
+    while agent.rx.try_recv().is_ok() {}
+    tokio::task::spawn_blocking(move || holder.join().expect("fil du verrou"))
+        .await
+        .expect("fil");
+    agent
+        .next_desktop_control(|c| *c == DesktopControl::RequestKeyframe)
+        .await;
+    agent.send(jpeg_keyframe(320, 180, [200, 20, 20]));
+    let resumed = tokio::time::timeout(STEP, async {
+        while viewer.geometry().map(|g| g.width) != Some(320) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    });
+    resumed.await.expect("reprise par une image clé");
+    let shot = viewer.screenshot(1568, STEP).await.expect("capture");
+    assert_eq!((shot.width, shot.height), (320, 180));
+    drop(shot);
+    assert_eq!(
+        fx.relay.status(fx.scope.org_id(), id).map(|s| s.viewers),
+        Some(2)
+    );
+    fx.images_used_is(320 * 180 * 3, "file vidée").await;
+    viewer.leave(true, "fin du test").await;
+}
+
+/// Deux sessions ordinaires composent et capturent en même temps, sans refus.
+#[tokio::test(flavor = "multi_thread")]
+async fn deux_sessions_ordinaires_ne_se_genent_pas() {
+    let fx = fixture();
+    let (_, _grant_a, agent_a, viewer_a) = fx.watched().await;
+    let (id, _grant_b, agent_b) = fx.desktop_with_agent().await;
+    let viewer_b = fx
+        .relay
+        .attach_ai_viewer(fx.scope.clone(), id)
+        .expect("spectateur interne");
+    fx.wait(id, |s| s.viewers == 1).await;
+    for color in [[10, 120, 200], [200, 20, 20]] {
+        let (a, b) = (viewer_a.frames_applied(), viewer_b.frames_applied());
+        agent_a.send(jpeg_keyframe(1920, 1080, color));
+        agent_b.send(jpeg_keyframe(1920, 1080, color));
+        assert!(viewer_a.wait_frame_after(a, STEP).await);
+        assert!(viewer_b.wait_frame_after(b, STEP).await);
+        let (a, b) = tokio::join!(
+            viewer_a.screenshot(1568, STEP),
+            viewer_b.screenshot(1568, STEP)
+        );
+        let (a, b) = (a.expect("capture"), b.expect("capture"));
+        assert_eq!((a.width, a.height), (1568, 882));
+        assert_eq!(a.sha256, b.sha256);
+        assert!(viewer_a.refusal().is_none() && viewer_b.refusal().is_none());
+    }
+    viewer_a.leave(true, "fin du test").await;
+    viewer_b.leave(true, "fin du test").await;
+    fx.images_used_is(0, "sessions quittées").await;
 }
 
 /// Un refus de consentement (ou toute fin de session) est vu par le spectateur interne, avec son
