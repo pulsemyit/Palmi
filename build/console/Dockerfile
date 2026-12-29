@@ -61,7 +61,7 @@ FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b52
 
 ARG GIT_COMMIT=unknown
 LABEL org.opencontainers.image.title="rmm-console" \
-      org.opencontainers.image.description="Console de la plateforme RMM (Nuxt, Better Auth)" \
+      org.opencontainers.image.description="Console de la plateforme PALMI (Nuxt, Better Auth)" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.source="https://github.com/pulsemyit/Palmi" \
       org.opencontainers.image.revision="${GIT_COMMIT}"

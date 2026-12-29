@@ -1,6 +1,6 @@
 # Brancher un agent IA sur le parc (serveur MCP)
 
-Le RMM sert un **serveur MCP** : un agent IA (Claude Code, claude.ai, ChatGPT, tout client MCP) peut lire
+PALMI sert un **serveur MCP** : un agent IA (Claude Code, claude.ai, ChatGPT, tout client MCP) peut lire
 le parc des organisations où vous l'avez autorisé — machines, inventaire, logiciels, correctifs Windows,
 journaux d'événements, scripts, exécutions, déploiements, audit — et, si l'organisation l'autorise,
 **proposer** l'exécution d'un script (section 5) ou une session de dépannage visuel (section 5 bis), que

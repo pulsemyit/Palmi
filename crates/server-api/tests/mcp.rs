@@ -289,7 +289,9 @@ async fn decouverte_sans_etat_et_initialisation_des_clients_d_avant() {
     resp.expect(StatusCode::OK);
     let result = resp.json()["result"].clone();
     assert_eq!(result["protocolVersion"], "2025-06-18", "{result}");
+    // L'identifiant reste celui des clients déjà configurés ; seul le titre affiché porte le produit.
     assert_eq!(result["serverInfo"]["name"], "rmm");
+    assert_eq!(result["serverInfo"]["title"], "PALMI");
     assert!(resp.headers.get("mcp-session-id").is_none());
 }
 

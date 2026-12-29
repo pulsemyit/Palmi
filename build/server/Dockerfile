@@ -80,7 +80,7 @@ FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872
 
 ARG GIT_COMMIT=unknown
 LABEL org.opencontainers.image.title="rmm-server" \
-      org.opencontainers.image.description="Serveur de la plateforme RMM : écouteur agents et écouteur opérateur" \
+      org.opencontainers.image.description="Serveur de la plateforme PALMI : écouteur agents et écouteur opérateur" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.source="https://github.com/pulsemyit/Palmi" \
       org.opencontainers.image.revision="${GIT_COMMIT}"

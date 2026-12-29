@@ -53,7 +53,7 @@ pub use state::{
 #[derive(OpenApi)]
 #[openapi(
     info(
-        title = "RMM — API de la console",
+        title = "PALMI — API de la console",
         description = "Plan opérateur : chaque requête porte un jeton Better Auth (organisation \
                        active), passe la liste d'IP de l'organisation et le contrôle des capacités."
     ),

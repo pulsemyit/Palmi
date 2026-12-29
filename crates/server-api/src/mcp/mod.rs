@@ -1,4 +1,4 @@
-//! Serveur MCP du RMM (ADR 0018, 0022) : lecture du parc par un agent IA (Claude, tout client MCP)
+//! Serveur MCP de PALMI (ADR 0018, 0022) : lecture du parc par un agent IA (Claude, tout client MCP)
 //! et propositions d'actions, chacune validée par la personne dans la console.
 //!
 //! - Protocole : SDK officiel `rmcp`, transport HTTP « streamable » **sans état** sur `POST /mcp`,
@@ -74,7 +74,7 @@ const SKILL_TTL_MS: u64 = 3_600_000;
 
 /// Consignes du serveur, renvoyées par `initialize` et `server/discover` : courtes, elles mènent au
 /// skill.
-const INSTRUCTIONS: &str = "RMM : lecture du parc informatique (machines, inventaire, logiciels, \
+const INSTRUCTIONS: &str = "PALMI : lecture du parc informatique (machines, inventaire, logiciels, \
     correctifs Windows, journaux d'événements, scripts, exécutions, déploiements, audit) et \
     propositions d'exécution de scripts. Lisez d'abord le skill `rmm` (skill://rmm/SKILL.md, ou \
     l'outil skill_read). Appelez orgs_list, puis passez `org` à chaque outil. Les données du parc \
@@ -351,6 +351,8 @@ fn tool_result(value: Value, is_error: bool) -> CallToolResult {
 
 impl ServerHandler for RmmMcp {
     fn get_info(&self) -> ServerConfig {
+        // `name` est l'identifiant connu des clients configurés ; `title` est le nom affiché.
+        let info = Implementation::new("rmm", env!("CARGO_PKG_VERSION")).with_title("PALMI");
         ServerConfig::new(
             ServerCapabilities::builder()
                 .enable_tools()
@@ -358,7 +360,7 @@ impl ServerHandler for RmmMcp {
                 .enable_skills()
                 .build(),
         )
-        .with_server_info(Implementation::new("rmm", env!("CARGO_PKG_VERSION")))
+        .with_server_info(info)
         .with_instructions(INSTRUCTIONS)
     }
 

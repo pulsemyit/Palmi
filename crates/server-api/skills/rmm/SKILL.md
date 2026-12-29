@@ -1,16 +1,16 @@
 ---
 name: rmm
-description: Lire le parc informatique géré par le RMM (machines, inventaire, logiciels, correctifs Windows, journaux d'événements, scripts, exécutions, déploiements, audit) au travers du serveur MCP, et proposer des exécutions de scripts que la personne valide elle-même dans la console. À lire avant d'appeler un outil du serveur rmm.
+description: Lire le parc informatique géré par PALMI (machines, inventaire, logiciels, correctifs Windows, journaux d'événements, scripts, exécutions, déploiements, audit) au travers du serveur MCP, et proposer des exécutions de scripts que la personne valide elle-même dans la console. À lire avant d'appeler un outil du serveur rmm.
 ---
 
-# Serveur MCP du RMM
+# Serveur MCP de PALMI
 
 Ce serveur donne à un agent IA une **lecture** du parc d'une ou plusieurs organisations : machines,
 inventaire matériel et logiciel, correctifs Windows en attente, journaux d'événements, scripts, exécutions
 de commandes, déploiements de paquets, fenêtres de maintenance et journal d'audit.
 
 Il peut aussi **proposer** l'exécution d'un script sur des machines (section « Agir ») : **rien ne
-s'exécute sans la validation de la personne dans la console du RMM**. Il ne peut ni déployer, ni
+s'exécute sans la validation de la personne dans la console de PALMI**. Il ne peut ni déployer, ni
 désactiver une machine, ni ouvrir un terminal, un bureau à distance ou un transfert de fichiers : pour
 cela, dites à la personne de le faire dans la console.
 
@@ -49,7 +49,7 @@ sont des UUID rendus par les listes : ne les inventez pas.
 ## Agir : proposer, faire valider, lire le résultat
 
 Une action passe toujours par la personne : vous **proposez**, elle **valide ou refuse** dans la
-console, puis le RMM exécute et vous lisez le résultat. Il faut que l'organisation ait activé les
+console, puis PALMI exécute et vous lisez le résultat. Il faut que l'organisation ait activé les
 **actions des agents IA** (sinon `ai_actions_disabled`), que votre client ait reçu la portée
 `rmm:actions` au consentement (sinon `insufficient_scope` : la personne doit reconnecter le client en
 l'autorisant), et que la personne ait le droit d'exécuter des commandes (technicien et plus ; sinon

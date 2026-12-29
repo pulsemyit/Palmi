@@ -22,6 +22,8 @@ use std::time::Duration;
 use rmm_protocol::messages::ChannelRefusal;
 use rmm_protocol::relay::ConsentMode;
 
+use crate::DISPLAY_NAME;
+
 /// Délai de réponse au dialogue.
 pub const ASK_TIMEOUT: Duration = Duration::from_secs(20);
 /// Code de sortie de `zenity` quand le délai `--timeout` est écoulé.
@@ -156,6 +158,7 @@ pub fn commands(
             with(
                 Tool::NotifySend,
                 vec![
+                    format!("--app-name={DISPLAY_NAME}"),
                     "--urgency=critical".into(),
                     "--".into(),
                     title.clone(),
@@ -166,14 +169,14 @@ pub fn commands(
                 Tool::Zenity,
                 vec![
                     "--notification".into(),
-                    format!("--text={title} : {message}"),
+                    format!("--text={DISPLAY_NAME} — {title} : {message}"),
                 ],
             ),
             with(
                 Tool::Kdialog,
                 vec![
                     "--title".into(),
-                    title.clone(),
+                    format!("{DISPLAY_NAME} — {title}"),
                     "--passivepopup".into(),
                     message.clone(),
                     NOTIFY_SECONDS.to_string(),
@@ -268,8 +271,14 @@ mod tests {
             all.iter().map(|c| c.tool).collect::<Vec<_>>(),
             vec![Tool::NotifySend, Tool::Zenity, Tool::Kdialog]
         );
-        // Le texte ne peut pas être pris pour une option.
-        assert_eq!(all[0].args[1], "--");
+        // Le produit est nommé, y compris par les programmes de repli.
+        assert_eq!(all[0].args[0], "--app-name=PALMI Agent");
+        assert!(all[1].args[1].starts_with("--text=PALMI Agent — Prise en main"));
+        assert!(all[2].args[1].starts_with("PALMI Agent — Prise en main"));
+        // Le texte ne peut pas être pris pour une option : seuls le titre et le message suivent `--`.
+        assert_eq!(all[0].args[2], "--");
+        assert_eq!(all[0].args.len(), 5);
+        assert!(all[0].args[4].starts_with("Alice prend la main"));
     }
 
     #[test]
