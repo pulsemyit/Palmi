@@ -11,7 +11,8 @@
 **Aucune version n'est gelée ni certifiée.** Le registre sert dès maintenant à deux choses : savoir ce qui a bougé depuis
 la version décrite par le dossier, et roder la méthode avant le gel. Au gel, la version candidate devient la référence et
 le tableau du § 2 repart de zéro. Il suit alors deux lignées : `main`, et la branche de sécurité de la candidate
-([11](11-vulnerabilites-et-maintenance.md), § 8).
+([11](11-vulnerabilites-et-maintenance.md), § 8). La ligne d'une version de la branche s'écrit sur `main`, dans la tâche qui y
+fusionne la branche avant l'étiquette ([`release.md`](../../exploitation/release.md) § 6 bis).
 
 ## 1. Mode d'emploi
 

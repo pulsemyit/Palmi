@@ -1,0 +1,207 @@
+# Images d'une version de la branche de sécurité de la candidate CSPN (issue #80), au registre PUBLIC seulement :
+# rg.fr-par.scw.cloud/pulsemyit-public, comme les images de main (choix de l'éditeur, c_nlqx0e). Jamais au registre
+# privé : Flux y déploie seul la plus haute version. Procédure : docs/exploitation/release.md § 6 bis.
+#
+# Quand : au tag `v*`. Le job `origine` lit la branche du commit étiqueté : pour une version de main, les autres jobs sont
+# sautés (main.yml a déjà publié ses images). À la main, sur un tag seulement, pour reprendre une étiquette posée avant la
+# fusion de la branche dans main (son premier run est sans secret, et une relance le reste) :
+#   seve ci dispatch images-securite.yml --ref refs/tags/v<version>
+#
+# Secret : la clé du registre public, déjà en place, sans droit sur le registre privé. Sève ne la remet que si main
+# contient le commit étiqueté : d'où la fusion avant chaque étiquette (choix de l'éditeur, c_ukc05r).
+#
+# Mêmes étapes que main.yml, moins la publication privée : branche-securite.test.mjs compare les deux fichiers. Une
+# étape modifiée dans l'un se reporte dans l'autre. Même règle de mémoire aussi (#323) : rmm-console après rmm-server.
+name: images-securite
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: images-securite-${{ seve.ref }}
+  cancel-in-progress: false
+
+jobs:
+  origine:
+    runs-on: [linux]
+    timeout-minutes: 10
+    outputs:
+      branche: ${{ steps.garde.outputs.branche }}
+    steps:
+      - id: garde
+        name: Branche du commit étiqueté
+        cache: false
+        env:
+          REF: ${{ seve.ref }}
+          SHA: ${{ seve.sha }}
+        run: node tools/release/branche-securite.mjs tag "$REF" "$SHA"
+
+  rmm-server:
+    needs: origine
+    if: ${{ needs.origine.outputs.branche == 'securite-cspn' }}
+    runs-on: [linux, docker, amd64]
+    environment: prod
+    timeout-minutes: 60
+    steps:
+      - name: Garde de la branche (branche de sécurité seulement)
+        cache: false
+        env:
+          REF: ${{ seve.ref }}
+          SHA: ${{ seve.sha }}
+        run: node tools/release/branche-securite.mjs images "$REF" "$SHA"
+      - id: version
+        name: Version
+        run: |
+          node tools/release/version.mjs --check
+          echo "tag=v$(node -p "require('./apps/console/package.json').version")" >> "$SEVE_OUTPUT"
+
+      - id: build
+        name: Construction de rmm-server
+        uses: seve/docker-build@v1
+        with:
+          dockerfile: build/server/Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            GIT_COMMIT=${{ seve.sha }}
+
+      - name: Essai de fumée
+        uses: seve/docker-build@v1
+        with:
+          dockerfile: build/server/Dockerfile
+          target: smoke
+          platforms: linux/amd64
+
+      - name: Trivy (rapport)
+        uses: seve/trivy@v1
+        with:
+          image: ${{ steps.build.outputs.image }}
+          exit-code: '0'
+      # Avant chaque envoi : tools/trivy-bloquant.test.mjs.
+      - name: Trivy (bloquant sur CRITICAL)
+        uses: seve/trivy@v1
+        with:
+          image: ${{ steps.build.outputs.image }}
+          severity: CRITICAL
+          exit-code: '1'
+
+      # Immuable : un numéro déjà publié échoue, il n'est jamais remplacé.
+      - name: Publication (registre public)
+        uses: seve/docker-push@v1
+        with:
+          image: ${{ steps.build.outputs.image }}
+          to: rg.fr-par.scw.cloud/pulsemyit-public/rmm-server:${{ steps.version.outputs.tag }}
+          immutable: true
+          registry-username: nologin
+          registry-password: ${{ secrets.SCW_PUBLIC_REGISTRY_PUSH_TK }}
+
+  rmm-console:
+    needs: [origine, rmm-server]
+    if: ${{ !cancelled() && needs.origine.outputs.branche == 'securite-cspn' }}
+    runs-on: [linux, docker, amd64]
+    environment: prod
+    timeout-minutes: 60
+    steps:
+      - name: Garde de la branche (branche de sécurité seulement)
+        cache: false
+        env:
+          REF: ${{ seve.ref }}
+          SHA: ${{ seve.sha }}
+        run: node tools/release/branche-securite.mjs images "$REF" "$SHA"
+      - id: version
+        name: Version
+        run: |
+          node tools/release/version.mjs --check
+          echo "tag=v$(node -p "require('./apps/console/package.json').version")" >> "$SEVE_OUTPUT"
+
+      - id: build
+        name: Construction de rmm-console
+        uses: seve/docker-build@v1
+        with:
+          dockerfile: build/console/Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            GIT_COMMIT=${{ seve.sha }}
+
+      - name: Essai de fumée
+        uses: seve/docker-build@v1
+        with:
+          dockerfile: build/console/Dockerfile
+          target: smoke
+          platforms: linux/amd64
+
+      - name: Trivy (rapport)
+        uses: seve/trivy@v1
+        with:
+          image: ${{ steps.build.outputs.image }}
+          exit-code: '0'
+      # Avant chaque envoi : tools/trivy-bloquant.test.mjs.
+      - name: Trivy (bloquant sur CRITICAL)
+        uses: seve/trivy@v1
+        with:
+          image: ${{ steps.build.outputs.image }}
+          severity: CRITICAL
+          exit-code: '1'
+
+      # Immuable : un numéro déjà publié échoue, il n'est jamais remplacé.
+      - name: Publication (registre public)
+        uses: seve/docker-push@v1
+        with:
+          image: ${{ steps.build.outputs.image }}
+          to: rg.fr-par.scw.cloud/pulsemyit-public/rmm-console:${{ steps.version.outputs.tag }}
+          immutable: true
+          registry-username: nologin
+          registry-password: ${{ secrets.SCW_PUBLIC_REGISTRY_PUSH_TK }}
+
+  rmm-caddy:
+    needs: origine
+    if: ${{ needs.origine.outputs.branche == 'securite-cspn' }}
+    runs-on: [linux, docker, amd64]
+    environment: prod
+    timeout-minutes: 45
+    steps:
+      - name: Garde de la branche (branche de sécurité seulement)
+        cache: false
+        env:
+          REF: ${{ seve.ref }}
+          SHA: ${{ seve.sha }}
+        run: node tools/release/branche-securite.mjs images "$REF" "$SHA"
+      - id: version
+        name: Version
+        run: |
+          node tools/release/version.mjs --check
+          echo "tag=v$(node -p "require('./apps/console/package.json').version")" >> "$SEVE_OUTPUT"
+
+      - id: build
+        name: Construction de rmm-caddy
+        uses: seve/docker-build@v1
+        with:
+          dockerfile: deploy/compose/caddy/Dockerfile
+          context: deploy/compose
+          platforms: linux/amd64
+          build-args: |
+            GIT_COMMIT=${{ seve.sha }}
+
+      - name: Trivy (rapport)
+        uses: seve/trivy@v1
+        with:
+          image: ${{ steps.build.outputs.image }}
+          exit-code: '0'
+      # Avant chaque envoi : tools/trivy-bloquant.test.mjs.
+      - name: Trivy (bloquant sur CRITICAL)
+        uses: seve/trivy@v1
+        with:
+          image: ${{ steps.build.outputs.image }}
+          severity: CRITICAL
+          exit-code: '1'
+
+      # Immuable : un numéro déjà publié échoue, il n'est jamais remplacé.
+      - name: Publication (registre public)
+        uses: seve/docker-push@v1
+        with:
+          image: ${{ steps.build.outputs.image }}
+          to: rg.fr-par.scw.cloud/pulsemyit-public/rmm-caddy:${{ steps.version.outputs.tag }}
+          immutable: true
+          registry-username: nologin
+          registry-password: ${{ secrets.SCW_PUBLIC_REGISTRY_PUSH_TK }}

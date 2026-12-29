@@ -5,12 +5,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { checkPublication, checkTag, copyBranch, run, SECURITY_BRANCH, securityTip } from './branche-securite.mjs'
+import { checkImages, checkPublication, checkTag, copyBranch, run, SECURITY_BRANCH, securityTip } from './branche-securite.mjs'
 
 const scratch = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'rmm-branche-test-'))
@@ -42,18 +42,35 @@ function repository (t) {
   const candidate = commit('0.18.0')
   git('tag', 'v0.18.0')
   const url = pathToFileURL(dir).href
-  const check = (version, sha) => checkTag({ ref: `refs/tags/v${version}`, sha, root: tree(scratch(t), version), url })
-  return { dir, url, git, commit, check, candidate }
+  const at = (guard) => (version, sha) => guard({ ref: `refs/tags/v${version}`, sha, root: tree(scratch(t), version), url })
+  const publish = (version) => checkPublication({ ref: 'refs/heads/main', root: tree(scratch(t), version), url })
+  return { dir, url, git, commit, check: at(checkTag), images: at(checkImages), publish, candidate }
 }
 
-/** Candidate gelée : branche ouverte et corrigée en 0.18.1 ; main est passée en 0.19.0, étiquetée ou non. */
-function frozen (t, { branch = SECURITY_BRANCH, tagged = true } = {}) {
+/**
+ * Fusionne `branch` dans main comme release.md § 6 bis : la fusion locale de `seve task merge`, l'arbre de main repris en
+ * entier, puis le commit à deux parents que publie le land. Rend `{ conflict, sha }`.
+ */
+function mergeIntoMain (repo, branch, { keepMain = true } = {}) {
+  repo.git('switch', '-q', 'main')
+  let conflict = false
+  try { repo.git('merge', '-q', '--no-commit', '--no-ff', branch) } catch { conflict = true }
+  if (keepMain) repo.git('restore', '--source=HEAD', '--staged', '--worktree', '--', '.')
+  const sha = repo.git('commit-tree', repo.git('write-tree'), '-p', 'main', '-p', branch, '-m', `fusionne ${branch}`)
+  repo.git('merge', '--quit')
+  repo.git('reset', '-q', '--hard', sha)
+  return { conflict, sha }
+}
+
+/** Candidate gelée : branche ouverte, corrigée en 0.18.1 et fusionnée ; main est passée en 0.19.0, étiquetée ou non. */
+function frozen (t, { branch = SECURITY_BRANCH, tagged = true, merged = true } = {}) {
   const repo = repository(t)
   repo.git('switch', '-q', '-c', branch)
   const fix = repo.commit('0.18.1')
   repo.git('switch', '-q', 'main')
   repo.commit('0.19.0')
   if (tagged) repo.git('tag', 'v0.19.0')
+  if (merged) mergeIntoMain(repo, branch)
   return { ...repo, fix }
 }
 
@@ -96,12 +113,59 @@ test('tag : une version de la branche qui passerait pour la dernière est refus�
 })
 
 test('tag : la branche fusionnée dans main garde sa règle', (t) => {
+  // L'étiquette de la branche, atteignable depuis main par la fusion, n'est pas une version de main.
   const repo = frozen(t, { tagged: false })
   repo.git('tag', 'v0.18.1', repo.fix)
-  repo.git('merge', '-q', '-s', 'ours', '--no-edit', SECURITY_BRANCH)
   assert.throws(() => repo.check('0.18.1', repo.fix), /dernière version étiquetée de main \(v0\.18\.0\)/)
   repo.git('tag', 'v0.19.0')
   assert.equal(repo.check('0.18.1', repo.fix).branch, SECURITY_BRANCH)
+})
+
+test('tag : posé avant la fusion dans main, refusé avec la marche à suivre', (t) => {
+  const repo = frozen(t, { merged: false })
+  assert.throws(() => repo.check('0.18.1', repo.fix), /pas encore fusionné dans main.*à la demande sur l'étiquette/)
+  assert.throws(() => repo.images('0.18.1', repo.fix), /pas encore fusionné dans main/)
+  mergeIntoMain(repo, SECURITY_BRANCH)
+  assert.equal(repo.check('0.18.1', repo.fix).branch, SECURITY_BRANCH)
+  // Un correctif de plus sur la branche : à fusionner à son tour.
+  repo.git('switch', '-q', SECURITY_BRANCH)
+  const next = repo.commit('0.18.2')
+  assert.throws(() => repo.check('0.18.2', next), /pas encore fusionné dans main/)
+  mergeIntoMain(repo, SECURITY_BRANCH)
+  assert.equal(repo.check('0.18.2', next).branch, SECURITY_BRANCH)
+  assert.equal(repo.check('0.18.1', repo.fix).branch, SECURITY_BRANCH, 'la version précédente reste admise')
+})
+
+test('images-securite.yml : une version de la branche seulement', (t) => {
+  const repo = frozen(t)
+  assert.deepEqual(repo.images('0.18.1', repo.fix), { version: '0.18.1', branch: SECURITY_BRANCH })
+  assert.throws(() => repo.images('0.18.0', repo.candidate), /images sont publiées par main\.yml/)
+  assert.throws(() => checkImages({ ref: 'refs/heads/main', sha: repo.fix, root: tree(scratch(t), '0.18.1'), url: repo.url }), /étiquette v<version> attendue/)
+})
+
+test('fusion : main garde son arbre et sa version, la branche devient son ancêtre', (t) => {
+  const repo = frozen(t, { merged: false })
+  repo.git('switch', '-q', SECURITY_BRANCH)
+  writeFileSync(join(repo.dir, 'propre-a-la-branche'), 'x')
+  const fix = repo.commit('0.18.2')
+  const before = repo.git('rev-parse', 'main^{tree}')
+  const { conflict, sha } = mergeIntoMain(repo, SECURITY_BRANCH)
+  assert.equal(conflict, true, 'les deux versions ont bougé : git arrête la fusion')
+  assert.equal(repo.git('rev-parse', `${sha}^{tree}`), before)
+  assert.equal(existsSync(join(repo.dir, 'propre-a-la-branche')), false)
+  repo.git('merge-base', '--is-ancestor', fix, 'main')
+  assert.equal(repo.publish('0.19.0'), '0.19.0')
+})
+
+test('fusion : main restée à la mineure de la candidate prend le numéro de la branche sans conflit, main.yml le refuse', (t) => {
+  const repo = repository(t)
+  repo.git('switch', '-q', '-c', SECURITY_BRANCH)
+  repo.commit('0.18.1')
+  repo.git('switch', '-q', 'main')
+  assert.equal(mergeIntoMain(repo, SECURITY_BRANCH, { keepMain: false }).conflict, false)
+  const { version } = JSON.parse(readFileSync(join(repo.dir, 'apps/console/package.json'), 'utf8'))
+  assert.equal(version, '0.18.1')
+  assert.throws(() => repo.publish(version), /pas supérieure à celle de securite-cspn \(0\.18\.1\)/)
 })
 
 test('tag : étiquette, commit ou version incohérents, refusés', (t) => {
@@ -121,11 +185,24 @@ test('dépôt injoignable : refus, jamais « branche absente »', (t) => {
   assert.throws(() => checkTag({ ref: 'refs/tags/v0.18.0', sha: 'a'.repeat(40), root: tree(scratch(t), '0.18.0'), url }), /lecture de main impossible/)
 })
 
-test('main.yml : main seulement', () => {
-  checkPublication('refs/heads/main')
+test('main.yml : main seulement', (t) => {
+  const { url } = repository(t)
+  const root = tree(scratch(t), '0.18.0')
+  assert.equal(checkPublication({ ref: 'refs/heads/main', root, url }), '0.18.0')
   for (const ref of [`refs/heads/${SECURITY_BRANCH}`, 'refs/tags/v0.18.1', 'refs/heads/main2', '', undefined]) {
-    assert.throws(() => checkPublication(ref), /que depuis main/, String(ref))
+    assert.throws(() => checkPublication({ ref, root, url }), /que depuis main/, String(ref))
   }
+})
+
+test('main.yml : main au-dessus de la version de la branche, sauf tant que la branche n\'a rien à elle', (t) => {
+  const open = repository(t)
+  open.git('branch', SECURITY_BRANCH)
+  assert.equal(open.publish('0.18.0'), '0.18.0', 'branche ouverte sur la candidate, sans autre commit')
+  const repo = frozen(t)
+  assert.equal(repo.publish('0.19.0'), '0.19.0')
+  for (const version of ['0.18.0', '0.18.1']) assert.throws(() => repo.publish(version), /pas supérieure/, version)
+  const url = pathToFileURL(join(scratch(t), 'absent')).href
+  assert.throws(() => checkPublication({ ref: 'refs/heads/main', root: tree(scratch(t), '0.19.0'), url }), /impossible/)
 })
 
 test('veille : copie de la branche quand elle existe, absence dite, sorties de l\'étape', (t) => {
@@ -140,10 +217,20 @@ test('veille : copie de la branche quand elle existe, absence dite, sorties de l
   assert.equal(JSON.parse(readFileSync(join(dir, 'b/apps/console/package.json'), 'utf8')).version, '0.18.1')
 })
 
-test('ligne de commande : 1 pour un refus, 2 pour un mauvais usage', () => {
-  assert.equal(run(['publication', 'refs/heads/main']), 0)
-  assert.equal(run(['publication', `refs/heads/${SECURITY_BRANCH}`]), 1)
-  for (const argv of [[], ['tag'], ['tag', 'refs/tags/v1.2.3'], ['tag', 'refs/tags/v1.2.3', ''], ['copie'], ['autre', 'x']]) {
+test('ligne de commande : 1 pour un refus, 2 pour un mauvais usage, branche écrite pour les jobs suivants', (t) => {
+  const repo = frozen(t)
+  const output = join(scratch(t), 'sorties')
+  const at = (version, ...argv) => run(argv, { root: tree(scratch(t), version), url: repo.url, output })
+  assert.equal(at('0.19.0', 'publication', 'refs/heads/main'), 0)
+  assert.equal(at('0.19.0', 'publication', `refs/heads/${SECURITY_BRANCH}`), 1)
+  assert.equal(at('0.18.0', 'tag', 'refs/tags/v0.18.0', repo.candidate), 0)
+  assert.equal(at('0.18.1', 'tag', 'refs/tags/v0.18.1', repo.fix), 0)
+  assert.equal(at('0.18.1', 'images', 'refs/tags/v0.18.1', repo.fix), 0)
+  // Refus : aucune sortie, donc aucun job de publication dans images-securite.yml.
+  assert.equal(at('0.18.0', 'images', 'refs/tags/v0.18.0', repo.candidate), 1)
+  assert.equal(at('0.18.1', 'tag', 'refs/tags/v0.18.2', repo.fix), 1)
+  assert.equal(readFileSync(output, 'utf8'), 'branche=main\nbranche=securite-cspn\nbranche=securite-cspn\n')
+  for (const argv of [[], ['tag'], ['tag', 'refs/tags/v1.2.3'], ['images', 'refs/tags/v1.2.3', ''], ['copie'], ['autre', 'x']]) {
     assert.equal(run(argv), 2, argv.join(' '))
   }
 })
@@ -166,6 +253,14 @@ const MAIN_GUARD = `name: Garde de la branche (main seulement)
           REF: \${{ seve.ref }}
         run: node tools/release/branche-securite.mjs publication "$REF"`
 
+const IMAGES_GUARD = `name: Garde de la branche (branche de sécurité seulement)
+        cache: false
+        env:
+          REF: \${{ seve.ref }}
+          SHA: \${{ seve.sha }}
+        run: node tools/release/branche-securite.mjs images "$REF" "$SHA"`
+const PUBLIC = 'rg.fr-par.scw.cloud/pulsemyit-public/'
+
 /** Jobs d'un workflow : `{ name, steps }`, commentaires retirés (jobs à 2 espaces, étapes à 6). */
 function jobs (text) {
   return text.slice(text.search(/^jobs:$/m)).split(/^ {2}(?=[A-Za-z0-9_-]+:\s*$)/m).slice(1).map((chunk) => ({
@@ -186,17 +281,43 @@ test('tag : la garde de branche est la première étape de chaque job qui publie
     const r = unguarded(text, 'seve/release', TAG_GUARD)
     assert.deepEqual(r.errors, [], file)
     if (r.seen) seen[file] = r.seen
-    else assert.ok(!/^ {4}tags:/m.test(text), `${file} : écoute les tags sans release, à garder aussi`)
+    else assert.ok(file === 'images-securite.yml' || !/^ {4}tags:/m.test(text), `${file} : écoute les tags sans release, à garder aussi`)
   }
   assert.deepEqual(seen, { 'agent-android.yml': 1, 'agent-linux.yml': 1, 'agent-macos.yml': 1, 'agent-windows.yml': 1, 'images.yml': 3, 'sbom.yml': 1 })
 })
 
-test('registres : chaque job qui pousse une image est dans main.yml et commence par la garde de main', () => {
+test('registres : seuls main.yml et images-securite.yml poussent une image, chacun derrière sa garde', () => {
+  const guards = { 'main.yml': [MAIN_GUARD, 4], 'images-securite.yml': [IMAGES_GUARD, 3] }
   for (const [file, text] of Object.entries(WORKFLOWS)) {
-    const r = unguarded(text, 'seve/docker-push', MAIN_GUARD)
-    assert.deepEqual(r.errors, [], file)
-    assert.equal(r.seen, file === 'main.yml' ? 4 : 0, file)
+    const [guard, count] = guards[file] ?? [undefined, 0]
+    assert.deepEqual(unguarded(text, 'seve/docker-push', guard), { seen: count, errors: [] }, file)
   }
+})
+
+test('registre privé : nommé, avec sa clé, dans main.yml seulement', () => {
+  const code = (text) => text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n')
+  for (const [file, text] of Object.entries(WORKFLOWS)) {
+    assert.equal(/aidalinfo-prod|SCW_SCRT_TK_PROD/.test(code(text)), file === 'main.yml', file)
+  }
+})
+
+test('images-securite.yml : mêmes étapes que main.yml, moins la publication privée', () => {
+  const steps = (file, name) => jobs(WORKFLOWS[file]).find((j) => j.name === name).steps.slice(1)
+  for (const name of ['rmm-server', 'rmm-console', 'rmm-caddy']) {
+    const expected = steps('main.yml', name).filter((s) => !s.includes('uses: seve/docker-push@') || s.includes(`to: ${PUBLIC}`))
+    assert.deepEqual(steps('images-securite.yml', name), expected, name)
+  }
+  assert.deepEqual(jobs(WORKFLOWS['images-securite.yml']).map((j) => j.name), ['origine', 'rmm-server', 'rmm-console', 'rmm-caddy'])
+})
+
+test('images-securite.yml : rien ne démarre hors d\'un tag de la branche de sécurité', () => {
+  const text = WORKFLOWS['images-securite.yml']
+  assert.match(text, /^on:\n {2}push:\n {4}tags: \['v\*'\]\n {2}workflow_dispatch:\n\n/m)
+  const conditions = [...text.matchAll(/^ {4}if: (.*)$/mg)].map((m) => m[1])
+  const branch = `needs.origine.outputs.branche == '${SECURITY_BRANCH}'`
+  assert.deepEqual(conditions, [`\${{ ${branch} }}`, `\${{ !cancelled() && ${branch} }}`, `\${{ ${branch} }}`])
+  assert.ok(text.includes('      branche: ${{ steps.garde.outputs.branche }}\n'))
+  assert.ok(jobs(text)[0].steps[0].endsWith('run: node tools/release/branche-securite.mjs tag "$REF" "$SHA"'))
 })
 
 test('contrôle statique : garde absente, déplacée ou affaiblie, refusée', () => {

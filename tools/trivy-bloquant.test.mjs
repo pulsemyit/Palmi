@@ -1,5 +1,5 @@
 // Trivy bloquant avant publication (issue #41) : job `audit` de .seve/workflows/checks.yml. Contrôle
-// statique de .seve/workflows/main.yml : chaque étape `seve/docker-push` (registre de production ou registre
+// statique de .seve/workflows/main.yml et images-securite.yml (branche de sécurité, issue #80) : chaque étape `seve/docker-push` (registre de production ou registre
 // public pulsemyit-public, issue #173) doit être
 // précédée, dans le même job, d'une étape `seve/trivy` sur la même image, en `exit-code: '1'`, dont la
 // sévérité couvre CRITICAL, sans `if:` ni `continue-on-error`. Sans elle, une faille CRITICAL partirait en
@@ -71,6 +71,15 @@ test('main.yml : chaque publication au registre est précédée de Trivy bloquan
   // rmm-console, rmm-caddy.
   assert.equal(pushes, 6, 'privé : rmm-server, rmm-console, rmm-landing ; public : rmm-server, rmm-console, rmm-caddy')
   assert.deepEqual(errors, [])
+})
+
+test('images-securite.yml : trois publications, au registre public seulement, chacune derrière Trivy bloquant', () => {
+  const text = readFileSync('.seve/workflows/images-securite.yml', 'utf8')
+  assert.deepEqual(check(text), { errors: [], pushes: 3 })
+  const targets = [...text.matchAll(/^ {10}to: (.*)$/gm)].map((m) => m[1])
+  assert.deepEqual(targets, ['rmm-server', 'rmm-console', 'rmm-caddy'].map((i) => `rg.fr-par.scw.cloud/pulsemyit-public/${i}:\${{ steps.version.outputs.tag }}`))
+  assert.equal([...text.matchAll(/^ {10}immutable: true$/gm)].length, 3)
+  assert.deepEqual([...text.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]), Array(3).fill('SCW_PUBLIC_REGISTRY_PUSH_TK'))
 })
 
 test('refusé : Trivy en exit-code 0 seulement (état avant le correctif)', () => {

@@ -46,7 +46,7 @@ administrateurs de sa propre organisation.
 | J+4 | Publication | Prépare la montée de version, puis intègre correctif et version à la suite ; constate que le site propose le serveur 99.2.1 ; les agents, non touchés, ne changent pas | 99.2.1 est la « dernière version publiée » |
 | J+4 | Publication | Inscrit 99.2.0 comme version retirée, avec un motif public neutre | Registre des versions retirées |
 | J+4 | Notification | Publie l'avis et les notes de version ; remercie la personne qui a signalé | Avis B (§ 3) |
-| J+5 | Correction, publication | Porte la correction sur la branche de sécurité de la candidate 99.1.0 ; la version obtenue est présentée au laboratoire avec sa fiche | **Bloqué aujourd'hui** : cette branche ne peut pas encore livrer (§ 5, E5) |
+| J+5 | Correction, publication | Porte la correction sur la branche de sécurité de la candidate 99.1.0, la monte en 99.1.1, la fusionne dans `main`, puis pose l'étiquette ; la version obtenue est présentée au laboratoire avec sa fiche | Images au registre public, agents signés. **Essayé à blanc seulement** (§ 5, E5) |
 | J+30 | Triage | Relance les exploitants connus, compte les instances encore touchées | État `clôturé` ou reliquat écrit |
 
 ## 3. Pièces remplies
@@ -144,7 +144,7 @@ ni la détection dans les images, faite par un autre outil. Elle ne remplace pas
 | E2 | Les destinataires de `hello@pulsemyit.fr` ne sont pas vérifiés | Envoyer un message d'essai, constater qui le reçoit et en combien de temps |
 | E3 | Le titre et la consigne d'une tâche deviennent publics à l'intégration, avant la version corrigée | Règles du document 11, § 3 ; textes neutres dès l'ouverture |
 | E4 | Le dépôt privé temporaire d'un avis GitHub ne passe pas par les contrôles de Sève | Garder la discussion dans l'avis et le code dans une tâche neutre ; choix à revoir pour une faille critique |
-| E5 | Une candidate touchée ne peut pas être corrigée sans devenir une autre version | Branche de sécurité décidée (D-VUL-03) et préparée ([`release.md`](../../exploitation/release.md) § 6 bis) ; **trois choix de livraison à faire avant le gel** |
+| E5 | Une candidate touchée ne peut pas être corrigée sans devenir une autre version | Branche de sécurité décidée (D-VUL-03) et chaîne de livraison prête (D-VUL-06, [`release.md`](../../exploitation/release.md) § 6 bis) ; **première livraison réelle à constater** |
 | E6 | Aucun moyen de joindre les exploitants auto-hébergés ; retirer une version ne prévient personne | Leur conseiller de suivre les avis GitHub du dépôt ; liste volontaire de contacts à décider |
 | E7 | « Dernière version publiée » avait trois sens | Décidé : le couple proposé par le site (D-VUL-04) ; **page Releases de GitHub à tenir à jour ou à retirer** |
 | E8 | Canal et formulaire du centre de certification inconnus | Lire VUL-P-01 (document 11, § 8) avant le dépôt |

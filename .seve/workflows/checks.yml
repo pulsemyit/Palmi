@@ -408,7 +408,7 @@ jobs:
         run: node --test tools/entrees-figees.test.mjs
       # Trivy bloquant sur CRITICAL avant chaque publication d'image de production (issue #41).
       - name: Trivy bloquant avant publication
-        inputs: ['tools/trivy-bloquant.test.mjs', '.seve/workflows/main.yml']
+        inputs: ['tools/trivy-bloquant.test.mjs', '.seve/workflows/main.yml', '.seve/workflows/images-securite.yml']
         run: node --test tools/trivy-bloquant.test.mjs
       # Analyse nocturne de l'image PostgreSQL (audit-quotidien.yml, issue #74) : faille au rapport, analyse manquée en échec.
       - name: Analyse de l'image PostgreSQL (tests)

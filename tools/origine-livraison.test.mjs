@@ -1,6 +1,6 @@
 // Origine des artefacts livrés (issue #75) : job `audit` de .seve/workflows/checks.yml. Contrôle STATIQUE, le
 // chemin de release ne tournant qu'au tag :
-//   - chaque image livrée (main.yml, images.yml) reçoit le commit en argument de construction, et son
+//   - chaque image livrée (main.yml, images-securite.yml, images.yml) reçoit le commit en argument de construction, et son
 //     Dockerfile l'écrit dans le label org.opencontainers.image.revision de l'image finale ;
 //   - chaque workflow d'agent contrôle les fichiers extraits contre manifest.json (verifier-dist.mjs) juste
 //     après l'extraction, l'une et l'autre refaites à chaque run et sans condition, donc avant tout artefact et toute release ;
@@ -49,8 +49,8 @@ export function labelsRevision (dockerfile) {
 }
 
 test('images livrées : commit passé à la construction et écrit dans le label de révision', () => {
-  const builds = ['.seve/workflows/main.yml', '.seve/workflows/images.yml'].flatMap(deliveredBuilds)
-  assert.equal(builds.length, 7, 'main.yml : server, console, caddy, landing ; images.yml : server, console, caddy')
+  const builds = ['.seve/workflows/main.yml', '.seve/workflows/images-securite.yml', '.seve/workflows/images.yml'].flatMap(deliveredBuilds)
+  assert.equal(builds.length, 10, 'main.yml : server, console, caddy, landing ; images-securite.yml et images.yml : server, console, caddy')
   for (const { where, step, dockerfile } of builds) {
     assert.ok(step.includes(COMMIT_ARG), `${where} : build-arg ${COMMIT_ARG} absent`)
     assert.ok(labelsRevision(read(dockerfile)), `${where} : ${dockerfile} sans label de révision dans son image finale`)

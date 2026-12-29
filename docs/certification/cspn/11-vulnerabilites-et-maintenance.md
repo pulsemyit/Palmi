@@ -3,7 +3,7 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-VUL-001 |
-| Révision / date | 0.3 — 29 décembre 2026 (failles `HIGH` déjà corrigées en amont, préparation de la branche de sécurité) ; 0.2 — 25 décembre 2026 (DOS-11 / [#80](https://github.com/pulsemyit/Palmi/issues/80)) |
+| Révision / date | 0.4 — 29 décembre 2026 (choix de livraison de la branche de sécurité) ; 0.3 — 29 décembre 2026 (failles `HIGH` déjà corrigées en amont, préparation de la branche de sécurité) ; 0.2 — 25 décembre 2026 (DOS-11 / [#80](https://github.com/pulsemyit/Palmi/issues/80)) |
 | État | Projet de procédure ; choix principaux **décidés par l'éditeur les 25 et 27 décembre 2026** (§ 10), personnes à nommer |
 | Base examinée | `main` au commit `d56a6935` (après la 0.17.24) ; § 6, 8 et 10 revus sur `03c67087` (après la 0.17.28) ; la révision 0.1 portait sur la 0.9.0 |
 | Propriétaire | Titulaire (§ 2), à nommer |
@@ -38,7 +38,7 @@ Constats de l'issue #80, qui décrit la 0.9.0, revérifiés sur le code actuel :
 | Exceptions de l'audit | Datées ; l'échéance de 90 jours est imposée par le contrôle depuis #80 | Nom de la personne qui les suit |
 | Images | Une faille `CRITICAL` bloque la publication ([10](10-configuration-et-livraison.md), § 2.4) | `HIGH` : ne bloque pas, même déjà corrigée en amont, décidé (§ 6). Reste à ouvrir le registre d'exceptions |
 | « Dernière version publiée » | Le site propose le serveur 0.17.24 et les agents 0.17.17 ; la page Releases de GitHub affiche 0.17.1 | Sens décidé : le couple proposé par le site (§ 8). Page Releases à tenir à jour ou à retirer |
-| Version candidate | Aucune | Support décidé du gel à la décision de certification (§ 8) ; chaîne de livraison préparée, trois choix à faire |
+| Version candidate | Aucune | Support décidé du gel à la décision de certification (§ 8) ; chaîne de livraison prête, essayée à blanc seulement |
 
 ## 2. Rôles
 
@@ -193,7 +193,7 @@ attendant : traiter une exploitation avérée comme si elles s'appliquaient.
 | Audit quotidien (`audit-quotidien.yml`) | Chaque nuit, sans commit | Les mêmes, sur `main` ; aussi sur la branche de sécurité et ses images publiées, quand elle existera (§ 8) | Run rouge |
 | Veille Sève des images publiées (`seve deps`) | Du lundi au vendredi à 6 h, et à chaque publication | Dernières images publiées du serveur, de la console, de Caddy et du site ; seuil « haute » | Relevé lu par `seve deps images` ; **décidé** : il n'est plus publié (§ 10) |
 | Construction de nuit (`images.yml`) | Chaque nuit | Images reconstruites depuis `main` | Journal seulement |
-| Publication (`main.yml`, `images.yml` à l'étiquette) | Chaque version | Image à publier | `CRITICAL` : publication bloquée |
+| Publication (`main.yml` ; `images.yml` et `images-securite.yml` à l'étiquette) | Chaque version | Image à publier | `CRITICAL` : publication bloquée |
 | Alertes Dependabot de GitHub | En continu | Verrous Rust, npm (outils de test compris) et Go | Alerte visible des seuls mainteneurs |
 
 **Constaté** le 25 décembre 2026 : 18 audits quotidiens sur 18 jours, du 8 au 25 décembre, tous réussis (dernier run
@@ -351,10 +351,10 @@ et le 25 décembre 2026, alors qu'une évaluation dure plus longtemps.
 | Autres versions | Règle publiée inchangée : seule la dernière version publiée est corrigée | En vigueur (SECURITY.md) |
 | Après la décision de certification | Support de la version certifiée | **Non décidé** |
 
-**Préalable au gel : la chaîne de livraison.** Elle a été préparée le 27 décembre 2026 : gardes de publication, veille de nuit,
-procédures d'ouverture, de report et de fermeture ([`release.md` § 6 bis](../../exploitation/release.md)). La branche, nommée
-`securite-cspn`, n'existe pas encore, et **rien ne peut encore être publié depuis elle**. Trois choix restent à faire par l'éditeur : les numéros de version, la
-publication des images et l'accès aux secrets de signature.
+**La chaîne de livraison de la branche** est écrite : gardes de publication, veille de nuit, publication des images et procédures
+d'ouverture, de report, de livraison et de fermeture ([`release.md` § 6 bis](../../exploitation/release.md)). Elle suit trois
+choix de l'éditeur (§ 10, D-VUL-06). La branche, nommée `securite-cspn`, n'existe pas encore : elle s'ouvre au gel.
+**L'essai fait est à blanc** : aucune étiquette, signature ni image n'est encore sortie d'elle.
 
 ### Dossier d'impact
 
@@ -400,7 +400,8 @@ Ces fiches décrivent les décisions à préparer. Elles ne garantissent pas que
 
 ## 10. Décisions de l'éditeur
 
-**Décidé par l'éditeur le 25 décembre 2026**, et le 27 pour les failles déjà corrigées en amont :
+**Décidé par l'éditeur le 25 décembre 2026**, et le 27 pour les failles déjà corrigées en amont.
+Les choix D-VUL-06 sont inscrits ici le 29 décembre 2026 :
 
 | Décision | Choix | Écartés |
 | --- | --- | --- |
@@ -409,6 +410,7 @@ Ces fiches décrivent les décisions à préparer. Elles ne garantissent pas que
 | D-VUL-03 — Support de la version candidate | Une branche de sécurité, du gel jusqu'à la décision de certification (§ 8) | Garder « dernière 0.x » ; geler les fonctions nouvelles sur `main` |
 | D-VUL-04 — « Dernière version publiée » | Le couple serveur et agents proposé par le site (§ 8) | La dernière version du registre public |
 | D-VUL-05 — Relevé automatique des images | Ne plus le publier ; le lire avec `seve deps images` (§ 6) | Le laisser public |
+| D-VUL-06 — Livraison de la branche de sécurité | Numéros : « La mineure de la candidate (0.18.1), main passant à 0.19.0 » (carte `c_nn4oyo`). Images : « Le même registre public » (`c_nlqx0e`). Signature : « Fusionner la branche dans main avant chaque étiquette » (`c_ukc05r`), sans secret ni droit nouveau | Suffixe ou lignée `1.0.x` ; dépôts dédiés ou archives seules ; branche déclarée de livraison ou dépôt Sève séparé |
 | Failles `HIGH` des images ([#75](https://github.com/pulsemyit/Palmi/issues/75)) | Pas de blocage, même si la faille est déjà corrigée en amont : signalement, délai de correction de 15 jours et registre d'exceptions (§ 6) | Blocage si un correctif existe ; blocage systématique |
 
 **Actions à faire par l'éditeur :**
@@ -419,7 +421,8 @@ Ces fiches décrivent les décisions à préparer. Elles ne garantissent pas que
 | Tenir à jour ou retirer la page Releases de GitHub : 0.17.25 affichée le 29 décembre, alors que la 0.17.28 est publiée | À chaque version |
 | Couper la publication du relevé des images, dans les réglages de Sève | Dès que possible |
 | Ouvrir le registre d'exceptions et en choisir le lieu | Dès que possible : quatre versions sont sorties depuis la décision |
-| Faire les trois choix de livraison de la branche de sécurité ([`release.md` § 6 bis](../../exploitation/release.md)), puis essayer une livraison à blanc | Avant le gel |
+| Ouvrir la branche de sécurité : `main` en 0.19.0, règles de GitHub, branches suivies par Sève ([`release.md` § 6 bis](../../exploitation/release.md)) | Au gel |
+| Constater la première livraison réelle de la branche : secrets remis, signatures, images au registre public | À la première correction |
 
 **Reste à décider :** le support d'une version **certifiée**, après la décision de certification. Le
 [règlement (UE) 2024/2847][CRA] prévoit, s'il s'applique, une période d'assistance d'au moins cinq ans, sauf durée d'utilisation

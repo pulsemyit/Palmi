@@ -114,26 +114,26 @@
     },
     {
       "path": "docs/certification/cspn/10-configuration-et-livraison.md",
-      "sha256": "653d3e36e3c6e15a88ed2f3ef2849023408d0562df138eb7bcd1ec006a209356",
-      "bytes": 36901,
+      "sha256": "647da7ee35b2cae00cd1f644e618f77fcc984bc4031aa289d90cd75e2cf6fcfb",
+      "bytes": 37184,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/11-vulnerabilites-et-maintenance.md",
-      "sha256": "92b7cf0da5cad11b26ae4d5dba4471c78717e43af977d1b1064a7e75f2edae96",
-      "bytes": 34946,
+      "sha256": "433278753974814955a64241f9741bcab151ced0cc98a51dc2a965848b2b2e98",
+      "bytes": 35684,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/12-dossier-administratif.md",
-      "sha256": "c7e5728f8817ecf4656781b22acce0f1e89bd2e002e379fe3da5880d53631b03",
-      "bytes": 47657,
+      "sha256": "66cc099fa8f1c9449f5ac3013b7d87fc675684ce30594fddfb56311d250d7c41",
+      "bytes": 47641,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/14-registre-issues.md",
-      "sha256": "bca4028791813d095794038dd48e070566b2a9adb076a3d2e353b7488257e8b1",
-      "bytes": 75324,
+      "sha256": "7451861930bc2e73b514ff5c17175cbf575966ea5503684728e50b414585431a",
+      "bytes": 75376,
       "status": "draft_not_approved"
     },
     {
@@ -180,14 +180,14 @@
     },
     {
       "path": "docs/certification/cspn/22-registre-impact-et-fiche-de-changement.md",
-      "sha256": "04afe8d248fe646d92f883a15ae83457b2deafc53416c3444e8b6abd15544b14",
-      "bytes": 12158,
+      "sha256": "9c2c40f60d0fa05ab390ba984169d41baa447875887295bfa642a47272aa67e4",
+      "bytes": 12334,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/23-exercice-vulnerabilite-fictive.md",
-      "sha256": "ca8db705cc92d1a3bf9ad838b1ad0c3fe77afd1215bcfbe247ba7f8500ad9233",
-      "bytes": 12015,
+      "sha256": "12818157a13b93007e8fba5431c7dd686b6f39f5268569edd8098d26015ad330",
+      "bytes": 12113,
       "status": "draft_not_approved"
     },
     {
