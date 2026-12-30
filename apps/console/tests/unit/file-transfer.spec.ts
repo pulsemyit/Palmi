@@ -12,6 +12,7 @@ import {
   filesErrorKey,
   formatSize,
   joinPath,
+  MAX_ATTEMPTS,
   parseFilesControl,
   pathCrumbs,
   pathShape,
@@ -322,5 +323,71 @@ describe('fil d’Ariane de l’explorateur (recette du 9/12, écart L)', () => 
   it('découpe un chemin POSIX depuis « / »', () => {
     expect(crumbs('/')).toEqual([['/', '/']])
     expect(crumbs('/var/log')).toEqual([['/', '/'], ['var', '/var'], ['log', '/var/log']])
+  })
+})
+
+describe('coupure pendant la reprise (#487)', () => {
+  const directions = [
+    ['envoi', (deps: TransferDeps, signal?: AbortSignal) => uploadFile(deps, { machineId: MACHINE, path: '/tmp/a', file: new Blob([content(10)]), overwrite: false, signal })],
+    ['récupération', (deps: TransferDeps, signal?: AbortSignal) => downloadFile(deps, { machineId: MACHINE, path: '/tmp/a', signal })],
+  ] as const
+  const offline = () => {
+    throw new TypeError('Failed to fetch')
+  }
+  const interrupted = { ok: false, key: 'interrupted', canonical: null }
+  const cancelled = { ok: false, key: 'cancelled', canonical: null }
+
+  it.each(directions)('%s : une ouverture sans réponse compte comme un essai, puis « interrompu »', async (_name, run) => {
+    const { deps, posted } = fakeDeps(offline)
+    expect(await run(deps)).toEqual(interrupted)
+    expect(posted).toHaveLength(MAX_ATTEMPTS)
+    expect(new Set(posted.map((p) => p.body.transfer_id)).size).toBe(1)
+  })
+
+  it.each(directions)('%s : jeton indisponible, mêmes essais', async (_name, run) => {
+    const { deps, posted } = fakeDeps()
+    deps.getToken = async () => offline()
+    expect(await run(deps)).toEqual(interrupted)
+    expect(posted).toHaveLength(MAX_ATTEMPTS)
+  })
+
+  it.each(directions)('%s : jambe impossible à ouvrir, mêmes essais', async (_name, run) => {
+    const { deps, posted } = fakeDeps()
+    deps.createSocket = offline
+    expect(await run(deps)).toEqual(interrupted)
+    expect(posted).toHaveLength(MAX_ATTEMPTS)
+  })
+
+  it.each(directions)('%s : annulation pendant l’attente entre deux essais, immédiate', async (_name, run) => {
+    const { deps, posted } = fakeDeps(offline)
+    const controller = new AbortController()
+    let waiting = false
+    // Attente qui ne finit jamais : seule l'annulation en sort.
+    deps.sleep = () => {
+      waiting = true
+      return new Promise<void>(() => {})
+    }
+    const result = run(deps, controller.signal)
+    await until(() => waiting, 'attente avant reprise')
+    controller.abort()
+    expect(await result).toEqual(cancelled)
+    expect(posted).toHaveLength(1)
+  })
+
+  it.each(directions)('%s : annulation pendant une ouverture qui ne répond pas', async (_name, run) => {
+    const { deps } = fakeDeps()
+    let asked = false
+    deps.client = {
+      POST: () => {
+        asked = true
+        return new Promise(() => {})
+      },
+    } as unknown as TransferDeps['client']
+    const controller = new AbortController()
+    const result = run(deps, controller.signal)
+    await until(() => asked, 'ouverture demandée')
+    controller.abort()
+    expect(await result).toEqual(cancelled)
+    expect(FakeSocket.instances).toHaveLength(0)
   })
 })
