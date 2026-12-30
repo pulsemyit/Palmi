@@ -31,7 +31,8 @@ export const LIMITS = {
   concurrency: { min: 1, max: 1000, default: 10 },
   attempts: { min: 1, max: 10, default: 1 },
   duration: { min: 1, max: 1440 },
-  timeout: { min: 1, max: 86_400, default: 3600 },
+  // `max` : la limite du serveur (`MAX_TIMEOUT_SECS`, crates/server-core/src/repo/packages.rs), 6 h.
+  timeout: { min: 1, max: 21_600, default: 3600 },
 } as const
 
 /** Le type de paquet demande-t-il un fichier déposé sur le serveur ? */

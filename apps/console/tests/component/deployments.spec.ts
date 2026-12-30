@@ -17,7 +17,7 @@ import UpdatesTab from '~/pages/devices/[id]/updates.vue'
 import DevicesPage from '~/pages/devices/index.vue'
 import { RMM_CLIENT_KEY } from '~/utils/rmm-client'
 
-import { createFakeClient, fail, GROUPS, machine, mount, ok, resetApp, waitFor } from './helpers'
+import { createFakeClient, fail, GROUPS, machine, mount, ok, resetApp, settle, waitFor } from './helpers'
 
 const h = await vi.hoisted(async () => {
   const { ref } = await import('vue')
@@ -203,6 +203,31 @@ describe('Nouveau déploiement', () => {
     expect(fake.callsTo('POST', '/deployments')).toHaveLength(0)
   })
 
+  it('changement rapide de paquet : la réponse tardive du premier est ignorée', async () => {
+    const fake = newApi()
+    const other = '5a5a5a5a-0000-4000-8000-000000000002'
+    const otherVersion = '5a5a5a5a-0000-4000-8000-0000000000b1'
+    const slow = deferred<void>()
+    const answered = (id: string, version: string) => ok({ package: { id }, versions: [{ id: version, package_id: id, kind: 'msi', version: id === PKG ? '24.08' : '3.1', ready: true, sha256: SHA, created_at: '2026-11-20T10:00:00Z', retired_at: null, install_args: [], success_exit_codes: [0], timeout_secs: 3600 }] })
+    fake.routes['GET /packages'] = () => ok({ items: [{ id: PKG, name: '7-Zip' }, { id: other, name: 'VLC' }], next_offset: null })
+    fake.routes['GET /packages/{id}'] = async (opts) => {
+      if ((opts.params as { path: { id: string } }).path.id === other) return answered(other, otherVersion)
+      await slow.promise
+      return answered(PKG, VERSION)
+    }
+    h.client = fake.client
+    const w = await mount(NewDeploymentPage, { route: `/deployments/new?machines=${M1.id}`, ...provide(fake.client) })
+    await waitFor(() => w.findAll('[data-test="package"] option').length === 3)
+    const version = () => (w.get('[data-test="version"]').element as HTMLSelectElement).value
+    await w.get('[data-test="package"]').setValue(PKG)
+    await w.get('[data-test="package"]').setValue(other)
+    await waitFor(() => version() === otherVersion)
+    slow.resolve()
+    await settle()
+    expect(version()).toBe(otherVersion)
+    expect((w.get('[data-test="name"]').element as HTMLInputElement).value).toBe('VLC 3.1')
+  })
+
   it('cible manquante : rien n’est envoyé ; sans capacité : écran refusé', async () => {
     const fake = newApi()
     h.client = fake.client
@@ -307,6 +332,66 @@ describe('Nouveau déploiement : cohérence du système (lot 9)', () => {
 })
 
 describe('Suivi d’un déploiement', () => {
+  const journalEntry = (i: number) => ({ id: i, kind: 'dispatched', machine_id: null, message: '', occurred_at: '2026-11-27T08:00:00Z' })
+  /** Journal servi par pages, dans l'ordre des identifiants, comme le serveur. */
+  function journalApi(entries: ReturnType<typeof journalEntry>[], dep = deployment()) {
+    const fake = detailApi(dep)
+    fake.routes['GET /deployments/{id}/events'] = (opts) => {
+      const { limit = 50, offset = 0 } = (opts.params as { query: { limit?: number; offset?: number } }).query
+      return ok({ items: entries.slice(offset, offset + limit), next_offset: offset + limit < entries.length ? offset + limit : null })
+    }
+    return fake
+  }
+  const mountDetail = (client: unknown) => {
+    h.client = client
+    return mount(DeploymentPage, { route: `/deployments/${DEP}`, global: { provide: { [RMM_CLIENT_KEY as symbol]: client } } })
+  }
+
+  it('journal : les pages suivantes sont lues', async () => {
+    const fake = journalApi(Array.from({ length: 450 }, (_, i) => journalEntry(i + 1)))
+    const w = await mountDetail(fake.client)
+    await waitFor(() => w.findAll('[data-test="journal"] [data-event]').length === 450)
+    expect(w.find('[data-test="journal-truncated"]').exists()).toBe(false)
+  })
+
+  it('journal : la borne est dite à l’écran', async () => {
+    const fake = journalApi(Array.from({ length: 2100 }, (_, i) => journalEntry(i + 1)))
+    const w = await mountDetail(fake.client)
+    await waitFor(() => w.findAll('[data-test="journal"] [data-event]').length === 2000, 10_000)
+    await waitFor(() => w.find('[data-test="journal-truncated"]').exists())
+    expect(w.get('[data-test="journal-truncated"]').text()).toContain('2000')
+    expect(fake.callsTo('GET', '/deployments/{id}/events')).toHaveLength(10)
+  })
+
+  it('journal : une page suivante qui n’avance pas arrête la lecture, et l’écran le dit', async () => {
+    const fake = detailApi()
+    fake.routes['GET /deployments/{id}/events'] = () => ok({ items: EVENTS, next_offset: 200 })
+    const w = await mountDetail(fake.client)
+    await waitFor(() => w.find('[data-test="journal-truncated"]').exists())
+    await settle()
+    expect(w.get('[data-test="journal-truncated"]').text()).toContain('n’a pas pu être lue')
+    expect(w.findAll('[data-test="journal"] [data-event]')).toHaveLength(EVENTS.length)
+    expect(fake.callsTo('GET', '/deployments/{id}/events')).toHaveLength(2)
+  })
+
+  it('journal : un rafraîchissement ne relit que sa fin, en une requête', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const entries = Array.from({ length: 450 }, (_, i) => journalEntry(i + 1))
+      const fake = journalApi(entries, deployment({ status: 'running' }))
+      const w = await mountDetail(fake.client)
+      await waitFor(() => w.findAll('[data-test="journal"] [data-event]').length === 450)
+      const before = fake.callsTo('GET', '/deployments/{id}/events').length
+      entries.push(journalEntry(451))
+      await vi.advanceTimersByTimeAsync(5000)
+      await waitFor(() => w.findAll('[data-test="journal"] [data-event]').length === 451)
+      await settle()
+      expect(fake.callsTo('GET', '/deployments/{id}/events')).toHaveLength(before + 1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('une machine « non applicable » est affichée comme telle, ni en échec ni relançable', async () => {
     const dep = deployment({ status: 'completed', counts: counts({ succeeded: 1, succeeded_reboot_required: 0, failed: 0, offline: 0, not_applicable: 1, total: 2 }) })
     h.client = createFakeClient({

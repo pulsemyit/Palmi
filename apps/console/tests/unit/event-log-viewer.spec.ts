@@ -68,6 +68,40 @@ describe('EventLogViewer', () => {
     expect(w.find('[data-record="1000"]').exists()).toBe(true)
   })
 
+  it('ignore la réponse tardive de l’appareil quitté', async () => {
+    const other = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    let release!: () => void
+    const slow = new Promise<void>((resolve) => (release = resolve))
+    const fake = fakeApi([
+      me(['read_event_logs']),
+      route('GET', LOGS, async () => {
+        await slow
+        return json({ records: [record(1, 'error', 'ancien appareil')], next_cursor: 1, page_size: 50 })
+      }),
+      route('GET', `/machines/${other}/event-logs`, () => json({ records: [record(2, 'error', 'nouvel appareil')], next_cursor: null, page_size: 50 })),
+    ])
+    const w = mountWith(EventLogViewer, fake, { machineId: M })
+    await settle()
+    await w.setProps({ machineId: other })
+    await settle()
+    release()
+    await settle()
+    expect(w.find('[data-record="2"]').exists()).toBe(true)
+    expect(w.find('[data-record="1"]').exists()).toBe(false)
+    expect(w.find('[data-test=next]').attributes('disabled')).toBeDefined()
+  })
+
+  it('n’affiche pas les lignes de l’appareil quitté pendant la lecture du suivant', async () => {
+    const other = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    const fake = fakeApi([me(['read_event_logs']), pages(), route('GET', `/machines/${other}/event-logs`, () => new Promise<Response>(() => {}))])
+    const w = mountWith(EventLogViewer, fake, { machineId: M })
+    await settle()
+    expect(w.find('[data-record="1000"]').exists()).toBe(true)
+    await w.setProps({ machineId: other })
+    await settle()
+    expect(w.find('[data-record="1000"]').exists()).toBe(false)
+  })
+
   it('filtre par niveau et applique le raccourci « erreurs des dernières 24 h »', async () => {
     const fake = fakeApi([me(['read_event_logs']), pages()])
     const w = mountWith(EventLogViewer, fake, { machineId: M })

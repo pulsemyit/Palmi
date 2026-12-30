@@ -110,7 +110,12 @@ const moreItems = computed<MoreMenuItem[]>(() => [
 const logs = computed(() => EVENT_LOGS.filter((l) => l !== 'security' || has('read_security_log')))
 const page = computed(() => cursors.value.length)
 
+// Seule la réponse de la dernière lecture demandée est gardée : une autre peut arriver après un
+// changement d'appareil, de journal ou de filtre.
+let seq = 0
+
 async function load() {
+  const mine = ++seq
   loading.value = true
   loadError.value = null
   const cursor = cursors.value[cursors.value.length - 1] ?? null
@@ -118,6 +123,7 @@ async function load() {
     const { data, error, response } = await client.GET('/machines/{id}/event-logs', {
       params: { path: { id: props.machineId }, query: readQuery(applied.value, cursor, props.pageSize) },
     })
+    if (mine !== seq) return
     if (!data) {
       records.value = []
       nextCursor.value = null
@@ -128,10 +134,11 @@ async function load() {
     nextCursor.value = data.next_cursor ?? null
     agentPageSize.value = data.page_size
   } catch {
+    if (mine !== seq) return
     records.value = []
     loadError.value = t('events.errors.generic')
   } finally {
-    loading.value = false
+    if (mine === seq) loading.value = false
   }
 }
 
@@ -205,6 +212,8 @@ watch(
   () => props.machineId,
   () => {
     cursors.value = [null]
+    records.value = []
+    nextCursor.value = null
     selected.value = null
     void load()
   },

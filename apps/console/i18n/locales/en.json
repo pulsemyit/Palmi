@@ -2501,7 +2501,7 @@
         "wingetId": "Exact winget identifier expected, shaped Publisher.Product (Microsoft Store identifier, e.g. 9NBLGGH4NNS1: with the msstore source).",
         "wingetSource": "A single word, without spaces or a leading dash (e.g. msstore).",
         "exitCodes": "Integers separated by commas.",
-        "timeout": "Between 1 and 86,400 seconds."
+        "timeout": "Between 1 and 21,600 seconds."
       }
     },
     "upload": {
@@ -2758,6 +2758,8 @@
       "machines": "Devices",
       "journal": "Execution log",
       "journalEmpty": "No entry yet.",
+      "journalTruncated": "Log limited to its first {n} entries: the most recent ones are not shown.",
+      "journalUnread": "The rest of the log could not be read: recent entries may be missing.",
       "windowDeleted": "Deleted: this deployment can no longer be retried"
     },
     "targets": {
