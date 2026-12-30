@@ -1,9 +1,10 @@
 // Courriels des demandes d'agent IA en attente (issue #163, server/lib/ai-action-mail/notifier.ts). Un passage commence
-// quand le précédent est fini. Sans serveur de courriel, ou dans le profil certifié : aucune tâche.
+// quand le précédent est fini. Sans serveur de courriel, ou dans le profil certifié : aucune tâche. L'arrêt de la
+// console (crochet `close`, attendu par Nitro) laisse finir le courriel en cours.
 import { aiActionMailRuns, createAiActionNotifier, PASS_PERIOD_MS } from '../lib/ai-action-mail/notifier'
 import { serverAudit, serverClosedOrganizations, serverConfig, serverDataPool, serverMailer, serverPool } from '../utils/auth'
 
-export default defineNitroPlugin(() => {
+export default defineNitroPlugin((nitroApp) => {
   if (import.meta.prerender) return
   let notifier: ReturnType<typeof createAiActionNotifier> | undefined
   const run = async () => {
@@ -25,4 +26,7 @@ export default defineNitroPlugin(() => {
     setTimeout(() => void run(), PASS_PERIOD_MS).unref()
   }
   setTimeout(() => void run(), PASS_PERIOD_MS).unref()
+  nitroApp.hooks.hook('close', async () => {
+    await notifier?.stop()
+  })
 })

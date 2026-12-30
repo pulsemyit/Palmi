@@ -22,6 +22,7 @@ const AI_ACTIONS: typeof MIGRATIONS = [
   ['0003_commandes.up.sql', 'rmm.command_jobs'],
   ['0015_acces_agents_ia.up.sql', 'rmm.org_ai_access'],
   ['0016_actions_agents_ia.up.sql', 'rmm.ai_action_request'],
+  ['0022_fonctionnalites_organisation.up.sql', 'rmm.org_features'],
   ['0028_parametres_scripts.up.sql', 'rmm.ai_action_request.parameters'],
 ]
 

@@ -67,8 +67,8 @@ const machineId = randomUUID()
 function notifier(over: Partial<AiActionNotifierDeps> = {}) {
   const mailer = createMemoryMailer()
   const audit = createMemoryAuditSink()
-  const { pass } = createAiActionNotifier({ authPool: pool, dataPool: pool, mailer, audit, baseUrl: BASE_URL, isClosed: async () => false, ...over })
-  return { pass, sent: mailer.sent, audit }
+  const { pass, stop } = createAiActionNotifier({ authPool: pool, dataPool: pool, mailer, audit, baseUrl: BASE_URL, isClosed: async () => false, ...over })
+  return { pass, stop, sent: mailer.sent, audit }
 }
 const enable = (user: string, locale: string | null = 'fr') => pool.query(`update "user" set "aiActionMail" = $2 where "id" = $1`, [users[user], locale])
 const notices = async () => (await pool.query<{ id: string }>(`select "id" from "aiActionNotice"`)).rows.map((r) => r.id)
@@ -109,6 +109,7 @@ beforeEach(async () => {
   await pool.query(`update "member" set "disabledAt" = null where "organizationId" = any($1)`, [Object.values(orgs)])
   await pool.query(`update "member" set "role" = 'technician' where "userId" = $1`, [users.tech])
   await pool.query(`delete from rmm.org_ai_access`)
+  await pool.query(`delete from rmm.org_features`)
   await pool.query(`insert into rmm.org_ai_access (org_id, enabled, actions_enabled, desktop_enabled) values ($1, true, true, true), ($2, true, true, true)`, [orgs.a, orgs.b])
 })
 
@@ -116,6 +117,7 @@ afterAll(async () => {
   if (!pool) return
   const [orgIds, userIds] = [Object.values(orgs), Object.values(users)]
   await pool.query(`delete from rmm.ai_action_request`)
+  await pool.query(`delete from rmm.org_features where organization_id = any($1)`, [orgIds])
   await pool.query(`delete from rmm.org_ai_access where org_id = any($1)`, [orgIds])
   await pool.query(`delete from "aiActionNotice"`)
   await pool.query(`delete from "oauthClient" where "clientId" = $1`, [CLIENT])
@@ -196,6 +198,33 @@ describe('destinataire et contenu', () => {
     const id = await propose()
     await notifier().pass()
     expect(await notices()).toEqual([id])
+  })
+
+  // Conditions de rmm-server : RunCommands (« Scripts ») pour toute demande, RemoteControl en plus pour le dépannage visuel.
+  it.each([
+    ['tout activé', { scripts: true, remote: true }, 2],
+    ['« Scripts » coupé : aucune demande ne peut être validée', { scripts: false, remote: true }, 0],
+    ['« Prise en main » coupée : seule l’exécution est signalée', { scripts: true, remote: false }, 1],
+  ])('fonctionnalités de l’organisation, %s', async (_case, features, expected) => {
+    await enable('tech')
+    await pool.query(`insert into rmm.org_features (organization_id, scripts, remote_control) values ($1, $2, $3)`, [orgs.a, features.scripts, features.remote])
+    const execution = await propose()
+    await propose({ kind: 'desktop_session' })
+    const { pass } = notifier()
+    expect(await pass()).toBe(expected > 0 ? 1 : 0)
+    expect(await notices()).toHaveLength(expected)
+    if (expected === 1) expect(await notices()).toEqual([execution])
+  })
+
+  it('personne retirée pendant la vérification du serveur de courriel : aucun courriel', async () => {
+    await enable('tech')
+    await propose()
+    const send = vi.fn(async () => {})
+    const verify = async () => {
+      await pool.query(`update "member" set "disabledAt" = now() where "userId" = $1 and "organizationId" = $2`, [users.tech, orgs.a])
+    }
+    expect(await notifier({ mailer: { send, verify } }).pass()).toBe(0)
+    expect([send.mock.calls.length, await notices()]).toEqual([0, []])
   })
 
   it('organisation résiliée : aucun courriel', async () => {
@@ -279,6 +308,28 @@ describe('connexions à la base', () => {
     const replicas = [notifier(), notifier(), notifier()]
     await Promise.all(replicas.map((r) => r.pass()))
     expect(replicas.flatMap((r) => r.sent)).toHaveLength(1)
+  })
+})
+
+describe('arrêt de la console', () => {
+  it('attend le courriel en cours et sa trace, sans réserver la demande suivante', async () => {
+    await enable('tech')
+    const first = await propose({ age: 30 })
+    await propose({ client: `suivant-${RUN}` })
+    let deliver = () => {}
+    let started = () => {}
+    const sending = new Promise<void>((resolve) => (started = resolve))
+    const { pass, stop, audit } = notifier({ mailer: { send: () => new Promise<void>((resolve) => ((deliver = resolve), started())) } })
+    const running = pass()
+    await sending
+    let stopped = false
+    const stop$ = stop().then(() => (stopped = true))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(stopped).toBe(false)
+    deliver()
+    await stop$
+    expect(audit.entries.map((e) => [e.target.id, e.result])).toEqual([[first, 'success']])
+    expect([await running, await notices(), await pass()]).toEqual([1, [first], 0])
   })
 })
 

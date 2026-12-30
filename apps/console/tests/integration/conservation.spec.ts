@@ -573,6 +573,25 @@ describe('suppression à l’échéance', () => {
     expect(await count(`"structureContractArchive" where "id" = $1`, [`arc_${RUN}`])).toBe(0)
   })
 
+  it('une seule connexion au schéma auth suffit au passage, suppression d’une organisation comprise', async () => {
+    const org = await auth.api.createOrganization({ body: { name: `une-${RUN}`, slug: `une-${RUN}`, userId: users.other as string } })
+    orgs.single = org?.id as string
+    await endContract(deps(), { organizationId: orgs.single, actor: cli, purgeDays: 30 })
+    await dataPool.query(`update rmm.organization_contracts set data_purged_at = now() where organization_id = $1`, [orgs.single])
+    const single = createPool(process.env.DATABASE_URL as string, 1)
+    try {
+      const late = new Promise<string>((resolve) => setTimeout(() => resolve('bloqué'), 4000))
+      const report = await Promise.race([runConsoleRetention({ ...deps(), authPool: single, config: CONFIG }), late])
+      expect(report).toMatchObject({ errors: 0, organizations: [{ organizationId: orgs.single, alreadyGone: false }] })
+      expect(await count(`"organization" where "id" = $1`, [orgs.single])).toBe(0)
+      // Verrou rendu : le passage suivant n'est pas refusé.
+      expect(await runConsoleRetention({ ...deps(), config: CONFIG })).not.toBeNull()
+    } finally {
+      // Sans attendre : une connexion gardée empêcherait la fin du pool, et l'essai doit alors échouer, pas se bloquer.
+      void single.end().catch((error: unknown) => console.error('fermeture du pool', error))
+    }
+  })
+
   it('idempotent : relancé, le passage ne trouve plus rien', async () => {
     const before = audit.entries.filter((e) => e.action === 'organization.purged').length
     const report = await runConsoleRetention({ ...deps(), config: CONFIG })

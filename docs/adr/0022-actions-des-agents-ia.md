@@ -631,10 +631,13 @@ ignorer le courrier : une panne ne peut ni la bloquer ni la retarder.
 - **Regroupement** par organisation, personne et agent IA. **Plafond** : 10 courriels par personne et par heure ;
   au-delà, les demandes attendent une place et restent visibles dans la console.
 - **Une seule fois** : l'identifiant de la demande est la clé primaire de `auth."aiActionNotice"`, écrite AVANT l'envoi.
-  Un arrêt entre les deux perd le courriel, il ne le double pas. Le serveur SMTP est vérifié avant toute réservation.
+  À l'arrêt, la console finit le courriel en cours et n'en réserve plus. Un arrêt brutal, ou un envoi plus long que le
+  délai laissé au conteneur (10 secondes par défaut avec Docker), perd le courriel ; il ne le double pas.
+  Le serveur SMTP est vérifié avant toute réservation, et avant de relire le destinataire.
   Un refus temporaire explicite (4xx) rend la réservation ; un refus définitif ou une issue inconnue ne se renvoie pas.
 - **Destinataire** : la personne pour qui l'agent agit, elle seule. Tout est relu juste avant l'envoi : demande en
-  attente, réglages de l'organisation, organisation non résiliée, membre actif de CETTE organisation avec un rôle qui
+  attente, réglages de l'organisation (accès des agents IA et fonctionnalités de l'ADR 0026 : « Scripts » pour toute
+  demande, « Prise en main » en plus pour un dépannage visuel, comme à la validation), organisation non résiliée, membre actif de CETTE organisation avec un rôle qui
   peut valider, compte ni bloqué ni à sécuriser, adresse vérifiée.
 - **Contenu** : type, nom de l'agent IA, nombre d'appareils, échéance, lien. Le script, les paramètres, la
   justification et les noms de machine ne sont même pas lus. Le nom de l'agent est choisi par l'application : 60
