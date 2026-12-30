@@ -41,27 +41,43 @@ useHead({ title: () => t('devices.title') })
 const filters = computed(() => parseDeviceQuery(route.query))
 const currentGroup = computed(() => groups.value.find((g) => g.id === filters.value.group) ?? null)
 
+// L'adresse suit un changement avec un léger retard : le suivant part de ce qui a été demandé en dernier,
+// sinon il écrase le précédent (#465).
+let requested: DeviceFilters | null = null
+const latest = (): DeviceFilters => requested ?? filters.value
+
 function update(patch: Partial<DeviceFilters>, resetPage = true) {
-  const next = { ...filters.value, ...patch }
+  const next = { ...latest(), ...patch }
   if (resetPage && !('page' in patch)) next.page = 1
-  void router.replace({ path: route.path, query: toDeviceQuery(next) })
+  requested = next
+  sent = { q: next.q, version: next.version }
+  void router.replace({ path: route.path, query: toDeviceQuery(next) }).finally(() => {
+    if (requested === next) requested = null
+  })
 }
 
 // Recherche : saisie locale, URL mise à jour après une courte pause.
 const search = ref(filters.value.q)
 const versionInput = ref(filters.value.version)
+// Dernière saisie portée à l'adresse : son retour ne réécrit pas le champ, où la frappe a pu continuer.
+let sent = { q: filters.value.q, version: filters.value.version }
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 watch([search, versionInput], () => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => update({ q: search.value, version: versionInput.value }), 250)
 })
-watch(
-  () => [filters.value.q, filters.value.version],
-  ([q, v]) => {
-    if (q !== search.value.trim()) search.value = q ?? ''
-    if (v !== versionInput.value.trim()) versionInput.value = v ?? ''
-  },
-)
+// Une valeur venue d'ailleurs (bouton Précédent, lien) remplace la saisie. Une source par champ : un autre
+// filtre qui change ne doit toucher à aucun des deux.
+watch(() => filters.value.q, (q) => {
+  if (q === sent.q) return
+  sent.q = q
+  if (q !== search.value.trim()) search.value = q
+})
+watch(() => filters.value.version, (v) => {
+  if (v === sent.version) return
+  sent.version = v
+  if (v !== versionInput.value.trim()) versionInput.value = v
+})
 onBeforeUnmount(() => clearTimeout(searchTimer))
 
 // Données : la page courante et les compteurs des segments (deux requêtes `limit=1`).
@@ -140,14 +156,14 @@ function setSelection(ids: string[]) {
   update({ selected: ids.slice(0, MAX_SELECTION) }, false)
 }
 function toggle(id: string) {
-  const next = new Set(selected.value)
+  const next = new Set(latest().selected)
   if (next.has(id)) next.delete(id)
   else next.add(id)
   setSelection([...next])
 }
 function toggleAll() {
-  const next = new Set(selected.value)
-  if (allOnPage.value) for (const id of pageIds.value) next.delete(id)
+  const next = new Set(latest().selected)
+  if (pageIds.value.every((id) => next.has(id))) for (const id of pageIds.value) next.delete(id)
   else for (const id of pageIds.value) next.add(id)
   setSelection([...next])
 }

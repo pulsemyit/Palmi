@@ -3,10 +3,12 @@
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { toRaw } from 'vue'
+
 import { useRouter } from '#imports'
 import FleetUpdatesPage from '~/pages/devices/updates.vue'
 
-import { createFakeClient, GROUP_A, GROUPS, mount, ok, resetApp, waitFor } from './helpers'
+import { createFakeClient, GROUP_A, GROUPS, mount, ok, resetApp, settle, waitFor } from './helpers'
 
 const h = await vi.hoisted(async () => {
   const { ref } = await import('vue')
@@ -149,6 +151,45 @@ describe('Correctifs du parc', () => {
     await w.get('[data-test="show-devices"]').trigger('click')
     await waitFor(() => w.find('[data-test="install-truncated"]').exists())
     expect(w.get('[data-test="install-truncated"]').text()).toContain('500')
+  })
+
+  it('« Voir tous », replié, déplié puis redemandé avant la réponse : pas de boucle sans attente (#465)', async () => {
+    const page = (next_offset: number | null) => ok({ items: [DEVICE], total: 3, next_offset })
+    const held: (() => void)[] = []
+    const api = serve()
+    api.routes['GET /windows-updates/{update_id}/machines'] = ({ params }: { params?: { query?: { limit?: number } } }) =>
+      params?.query?.limit === 200 ? new Promise((r) => { held.push(() => r(page(null))) }) : page(1)
+    h.client = api.client
+    const w = await mount(FleetUpdatesPage, { route: '/devices/updates' })
+    await waitFor(() => w.findAll('[data-test="update-row"]').length === 1)
+    const show = () => w.get('[data-test="show-devices"]').trigger('click')
+    const all = async () => {
+      await waitFor(() => w.find('[data-test="all-devices"]').exists())
+      await w.get('[data-test="all-devices"]').trigger('click')
+    }
+    await show()
+    await all()
+    await show()
+    await show()
+    await all()
+    // Compte les passages de la boucle et la coupe : sans le correctif, l'essai échoue au lieu de se figer.
+    const opened = (w.vm.$ as unknown as { setupState: { opened: Record<string, object> } }).setupState.opened
+    const entry = toRaw(opened[UPDATE.update_id] as { pending: boolean })
+    let pending = entry.pending
+    let reads = 0
+    Object.defineProperty(entry, 'pending', {
+      configurable: true,
+      get: () => {
+        if (++reads > 1000) throw new Error('boucle sans attente')
+        return pending
+      },
+      set: (value: boolean) => { pending = value },
+    })
+    held[0]?.()
+    await settle()
+    expect(reads).toBeLessThan(100)
+    held[1]?.()
+    await waitFor(() => w.findAll('[data-test="update-device"]').length === 2)
   })
 
   it('sans le droit de voir les appareils : ni liste ni export', async () => {

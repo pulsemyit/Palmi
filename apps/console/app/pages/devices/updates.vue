@@ -116,6 +116,9 @@ async function loadMachines(id: string, limit = FLEET_PAGE_SIZE) {
 async function loadAllMachines(id: string) {
   const ticket = sequence
   do {
+    // Une autre lecture de ce correctif court (replié, déplié, redemandé) : `loadMachines` rendrait la main
+    // sans rien lire et la boucle tournerait sans attendre.
+    if (opened.value[id]?.pending) return
     await loadMachines(id, 200)
   } while (ticket === sequence && opened.value[id] && !opened.value[id].error && opened.value[id].next !== null)
 }
