@@ -6,15 +6,20 @@
 //   écart E16) : le serveur la marque `offline` et l'audite ; la console l'annonce avant et après.
 // - Paramètres (#97) : variables d'environnement du script ; une valeur secrète est saisie masquée et
 //   n'est jamais conservée.
+// - Relance (#455, `rerun`) : appareils, script tel qu'il a été exécuté, contexte et délai repris de
+//   l'exécution d'origine ; rien ne part sans validation, un secret est redemandé, et l'écart avec la
+//   bibliothèque est dit et laissé au choix. L'ordre est un lancement ordinaire, au nom de qui valide.
 import type { Schemas } from '@rmm/api-client'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import ErrorState from '~/components/ErrorState.vue'
 import FormError from '~/components/FormError.vue'
 import MachinePicker from '~/components/MachinePicker.vue'
 import RmmIcon from '~/components/RmmIcon.vue'
 import { useCapabilities } from '~/composables/useCapabilities'
 import { type Machine, useMachines } from '~/composables/useMachines'
+import { inScope, isGone, libraryDiffers, loadParkMachines, loadResultStates, type Rerun } from '~/utils/execution-rerun'
 import { CONTEXTS, SHELLS } from '~/utils/execution-state'
 import { errorCode, useRmmClient } from '~/utils/rmm-client'
 import { type InlineParameter, MAX_PARAMETERS, initialValues, inlineParameters, libraryParameters, nameProblem } from '~/utils/script-parameters'
@@ -31,8 +36,12 @@ const props = withDefaults(
     initialScriptId?: string | null
     /** Machine imposée (onglet du détail d'appareil) : pas de sélecteur. */
     fixedMachineId?: string | null
+    /** Relance d'une exécution (`?rerun=&scope=`). */
+    rerun?: Rerun | null
+    /** Délais de reconnexion de la lecture des résultats (tests). */
+    retryDelaysMs?: number[]
   }>(),
-  { initialMachineIds: () => [], initialScriptId: null, fixedMachineId: null },
+  { initialMachineIds: () => [], initialScriptId: null, fixedMachineId: null, rerun: null, retryDelaysMs: undefined },
 )
 const emit = defineEmits<{ started: [created: Schemas['CreatedExecutionDto']] }>()
 
@@ -75,20 +84,107 @@ async function loadScripts() {
   }
 }
 
-onMounted(() => Promise.all([loadSelection(), loadScripts()]))
+// Relance : exécution d'origine, script de la bibliothèque cité et appareils écartés.
+const origin = ref<Schemas['ExecutionDto'] | null>(null)
+const originLibrary = ref<Script | null>(null)
+/** `changed` : le texte, l'interpréteur ou les paramètres diffèrent ; `missing` : script supprimé. */
+const libraryState = ref<'same' | 'changed' | 'missing' | 'unknown' | null>(null)
+const gone = ref<{ id: string; hostname: string | null }[]>([])
+const rerunState = ref<'none' | 'loading' | 'ready' | 'error'>(props.rerun ? 'loading' : 'none')
+
+async function fetchLibraryScript(id: string): Promise<{ script: Script | null; missing: boolean }> {
+  try {
+    const { data, error: err } = await client.GET('/scripts/{id}', { params: { path: { id } } })
+    return { script: data ?? null, missing: !data && errorCode(err) === 'not_found' }
+  } catch {
+    return { script: null, missing: false }
+  }
+}
+
+function rememberScript(script: Script) {
+  scripts.value = scripts.value.some((s) => s.id === script.id) ? scripts.value.map((s) => (s.id === script.id ? script : s)) : [...scripts.value, script]
+}
+
+async function loadRerun() {
+  const rerun = props.rerun
+  if (!rerun) return
+  rerunState.value = 'loading'
+  try {
+    const [{ data: execution }, results] = await Promise.all([
+      client.GET('/executions/{id}', { params: { path: { id: rerun.executionId } } }),
+      loadResultStates(client, rerun.executionId, props.retryDelaysMs),
+    ])
+    if (!execution || !results) {
+      rerunState.value = 'error'
+      return
+    }
+    const picked = results.filter((r) => inScope(rerun.scope, r.status, r.exit_code))
+    const present = picked.filter((r) => !isGone({ machineDeleted: r.machine_deleted, hostname: r.hostname }))
+    const park = await loadParkMachines(client, present.map((r) => r.machine_id))
+    if (!park) {
+      rerunState.value = 'error'
+      return
+    }
+    const found = new Set(park.map((m) => m.id))
+    gone.value = picked.filter((r) => !found.has(r.machine_id)).map((r) => ({ id: r.machine_id, hostname: r.hostname ?? null }))
+    selected.value = park
+    origin.value = execution
+    context.value = execution.context
+    timeoutSecs.value = execution.timeout_secs
+    if (execution.script_id) {
+      const { script, missing } = await fetchLibraryScript(execution.script_id)
+      originLibrary.value = script
+      if (script) rememberScript(script)
+      libraryState.value = script ? (libraryDiffers(execution, script) ? 'changed' : 'same') : missing ? 'missing' : 'unknown'
+    }
+    // Inchangé : la bibliothèque reste citée. Sinon, le script exécuté, en clair.
+    if (libraryState.value === 'same') await useCurrent()
+    else useExecuted()
+    rerunState.value = 'ready'
+  } catch {
+    rerunState.value = 'error'
+  }
+}
+
+onMounted(async () => {
+  await Promise.all([loadSelection(), loadScripts()])
+  await loadRerun()
+})
 watch(() => [props.fixedMachineId, props.initialMachineIds.join(',')], loadSelection)
 
 const libraryScript = computed(() => scripts.value.find((s) => s.id === scriptId.value) ?? null)
 
+/** Paramètres saisis en secret lors de l'exécution relancée : ils le restent, et sont redemandés. */
+const executedSecrets = computed(() => new Set((origin.value?.parameters ?? []).filter((p) => p.secret).map((p) => p.name)))
+const rerunsLibrary = computed(() => !!libraryScript.value && libraryScript.value.id === origin.value?.script_id)
+const librarySpecs = computed(() => {
+  const specs = libraryScript.value?.parameters ?? []
+  if (!rerunsLibrary.value) return specs
+  return specs.map((p) => (executedSecrets.value.has(p.name) ? { ...p, secret: true, default: undefined } : p))
+})
+
+/** Valeurs de départ : celles de l'exécution relancée pour son script, hors secrets. */
+function startValues(): Record<string, string> {
+  const start = initialValues(librarySpecs.value)
+  if (!rerunsLibrary.value) return start
+  for (const p of origin.value?.parameters ?? []) {
+    const spec = librarySpecs.value.find((s) => s.name === p.name)
+    if (spec && !spec.secret && !p.secret && p.value != null) start[p.name] = p.value
+  }
+  return start
+}
+
 // Paramètres : valeurs des paramètres déclarés (bibliothèque), lignes libres (script en clair).
 const values = ref<Record<string, string>>({})
-const inlineRows = ref<InlineParameter[]>([])
-watch(libraryScript, (script) => {
-  values.value = initialValues(script?.parameters ?? [])
+/** `required` : secret d'une exécution relancée, à saisir de nouveau (jamais envoyé vide). */
+const inlineRows = ref<(InlineParameter & { required?: boolean })[]>([])
+watch(librarySpecs, () => {
+  values.value = startValues()
 }, { immediate: true })
 const parameters = computed(() =>
-  source.value === 'library' ? libraryParameters(libraryScript.value?.parameters ?? [], values.value) : inlineParameters(inlineRows.value),
+  source.value === 'library' ? libraryParameters(librarySpecs.value, values.value) : inlineParameters(inlineRows.value),
 )
+const secretMissing = computed(() => source.value === 'inline' && inlineRows.value.some((r) => r.required && r.secret && r.value === ''))
 function inlineProblem(index: number): string | null {
   const names = inlineRows.value.map((r) => r.name.trim())
   const problem = nameProblem(names[index] ?? '', names.filter((_, j) => j !== index))
@@ -105,17 +201,40 @@ function editCopy() {
   shell.value = libraryScript.value.shell
   body.value = libraryScript.value.body
   // Les paramètres déclarés deviennent des lignes libres (les secrets restent à saisir).
-  inlineRows.value = (libraryScript.value.parameters ?? []).map((p) => ({ name: p.name, value: values.value[p.name] ?? '', secret: p.secret ?? false }))
+  inlineRows.value = librarySpecs.value.map((p) => ({ name: p.name, value: values.value[p.name] ?? '', secret: p.secret ?? false, required: executedSecrets.value.has(p.name) }))
   scriptId.value = null
   source.value = 'inline'
 }
+
+/** Script tel qu'il a été exécuté : texte en clair, paramètres en lignes libres, secrets vides. */
+function useExecuted() {
+  const executed = origin.value
+  if (!executed) return
+  source.value = 'inline'
+  scriptId.value = null
+  shell.value = executed.shell
+  body.value = executed.script
+  inlineRows.value = (executed.parameters ?? []).map((p) => ({ name: p.name, value: p.secret ? '' : (p.value ?? ''), secret: p.secret, required: p.secret }))
+}
+
+/** Version actuelle de la bibliothèque, avec les valeurs exécutées des paramètres qui existent encore. */
+async function useCurrent() {
+  if (!originLibrary.value) return
+  source.value = 'library'
+  scriptId.value = originLibrary.value.id
+  await nextTick()
+  values.value = startValues()
+}
+
+const choice = computed<'executed' | 'current'>(() => (source.value === 'library' && rerunsLibrary.value ? 'current' : 'executed'))
 
 const offlineSelected = computed(() => selected.value.filter((m) => m.status !== 'online'))
 const timeoutValid = computed(() => Number.isInteger(timeoutSecs.value) && timeoutSecs.value >= 1 && timeoutSecs.value <= MAX_TIMEOUT)
 const scriptValid = computed(() => (source.value === 'library' ? !!libraryScript.value : body.value.trim().length > 0))
 const canRun = computed(() => has('run_commands'))
 const ready = computed(
-  () => canRun.value && selected.value.length > 0 && context.value !== null && scriptValid.value && parameters.value !== null && timeoutValid.value && !pending.value,
+  () =>
+    canRun.value && selected.value.length > 0 && context.value !== null && scriptValid.value && parameters.value !== null && !secretMissing.value && timeoutValid.value && !pending.value && (rerunState.value === 'none' || rerunState.value === 'ready'),
 )
 
 const contextNotice = computed(() => {
@@ -157,13 +276,28 @@ async function submit() {
     request.script = body.value
   }
   try {
+    // Relance par la bibliothèque : le script a pu changer depuis que le formulaire l'affiche.
+    if (request.script_id && rerunsLibrary.value && libraryScript.value) {
+      const shown = libraryScript.value
+      const { script } = await fetchLibraryScript(shown.id)
+      if (!script || script.updated_at !== shown.updated_at) {
+        if (script) {
+          originLibrary.value = script
+          rememberScript(script)
+        }
+        libraryState.value = script ? 'changed' : 'missing'
+        useExecuted()
+        error.value = t('executions.rerun.changedMeanwhile')
+        return
+      }
+    }
     const { data, error: err } = await client.POST('/executions', { body: request })
     if (!data) {
       error.value = t(launchErrorKey(errorCode(err)))
       return
     }
     // Les valeurs secrètes ne restent pas dans le formulaire.
-    if (source.value === 'library') values.value = initialValues(libraryScript.value?.parameters ?? [])
+    if (source.value === 'library') values.value = startValues()
     inlineRows.value = inlineRows.value.map((r) => (r.secret ? { ...r, value: '' } : r))
     emit('started', data)
   } catch {
@@ -183,9 +317,40 @@ const contextIcon: Record<Context, string> = { system: 'shield', logged_on_user:
       <span>{{ t('executions.launch.notAllowed') }}</span>
     </div>
 
+    <div v-if="rerunState === 'loading'" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--surface-2) text-ui" role="status" data-test="rerun-loading">
+      <RmmIcon name="progress-activity" :size="18" class="animate-spin text-(--text-2)" /><span>{{ t('executions.rerun.loading') }}</span>
+    </div>
+    <ErrorState v-else-if="rerunState === 'error'" card compact :title="t('executions.rerun.loadError')" data-test="rerun-error" @retry="loadRerun" />
+    <div v-else-if="rerunState === 'ready' && rerun" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--accent-soft) text-ui" role="note" data-test="rerun-notice">
+      <RmmIcon name="sync" :size="18" class="text-(--accent-strong)" />
+      <span>
+        {{ t(`executions.rerun.from.${rerun.scope}`) }}
+        <NuxtLink :to="`/executions/${rerun.executionId}`">{{ t('executions.rerun.origin') }}</NuxtLink>
+      </span>
+    </div>
+    <div v-if="gone.length" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="alert" data-test="rerun-gone">
+      <RmmIcon name="warning" :size="18" class="text-(--warn)" />
+      <span class="min-w-0 break-words">{{ t('executions.rerun.gone', { count: gone.length, names: gone.map((m) => m.hostname ?? m.id.slice(0, 8)).join(', ') }, gone.length) }}</span>
+    </div>
+    <p v-if="rerunState === 'ready' && !selected.length" class="m-0 text-ui text-(--text-2)" data-test="rerun-empty">{{ t('executions.rerun.empty') }}</p>
+
     <div v-if="!fixedMachineId" class="flex flex-col gap-2">
       <span class="rmm-label">{{ t('executions.launch.machines') }}</span>
       <MachinePicker v-model="selected" />
+    </div>
+
+    <fieldset v-if="libraryState === 'changed'" class="m-0 flex flex-col gap-2 px-3.5 py-3 rounded-(--radius-sm) border border-(--warn) bg-(--warn-soft) text-ui" data-test="rerun-changed">
+      <legend class="sr-only">{{ t('executions.rerun.choose') }}</legend>
+      <span>{{ t('executions.rerun.changed') }}</span>
+      <label class="flex items-center gap-2 min-h-11 min-[960px]:min-h-8 cursor-pointer">
+        <input type="radio" name="rerun-version" class="size-[18px] accent-(--accent)" :checked="choice === 'executed'" data-test="rerun-executed" @change="useExecuted">{{ t('executions.rerun.executed') }}
+      </label>
+      <label class="flex items-center gap-2 min-h-11 min-[960px]:min-h-8 cursor-pointer">
+        <input type="radio" name="rerun-version" class="size-[18px] accent-(--accent)" :checked="choice === 'current'" data-test="rerun-current" @change="useCurrent">{{ t('executions.rerun.current') }}
+      </label>
+    </fieldset>
+    <div v-else-if="libraryState === 'missing' || libraryState === 'unknown'" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--surface-2) text-ui" role="note" :data-test="`rerun-library-${libraryState}`">
+      <RmmIcon name="info" :size="18" class="text-(--text-2)" /><span>{{ t(`executions.rerun.${libraryState}`) }}</span>
     </div>
 
     <div class="flex flex-col gap-2">
@@ -245,9 +410,9 @@ const contextIcon: Record<Context, string> = { system: 'shield', logged_on_user:
           </button>
         </div>
         <div v-for="(row, i) in inlineRows" :key="i" class="flex flex-col gap-1">
-          <div class="flex gap-2 items-center">
-            <input v-model="row.name" class="rmm-input font-mono w-[180px] min-w-0" :placeholder="t('scripts.parameters.name')" :aria-label="t('scripts.parameters.name')" maxlength="64" data-test="inline-parameter-name">
-            <input v-model="row.value" class="rmm-input flex-1 min-w-0" :type="row.secret ? 'password' : 'text'" autocomplete="new-password" :placeholder="t('scripts.parameters.value')" :aria-label="t('scripts.parameters.value')" data-test="inline-parameter-value">
+          <div class="flex flex-wrap gap-2 items-center">
+            <input v-model="row.name" class="rmm-input font-mono w-full! min-[960px]:w-[180px]! min-w-0" :placeholder="t('scripts.parameters.name')" :aria-label="t('scripts.parameters.name')" maxlength="64" data-test="inline-parameter-name">
+            <input v-model="row.value" class="rmm-input flex-1 basis-32 min-w-0" :type="row.secret ? 'password' : 'text'" autocomplete="new-password" :placeholder="t('scripts.parameters.value')" :aria-label="t('scripts.parameters.value')" data-test="inline-parameter-value">
             <label class="flex items-center gap-1.5 text-ui whitespace-nowrap">
               <input v-model="row.secret" type="checkbox" data-test="inline-parameter-secret">{{ t('scripts.parameters.secret') }}
             </label>
@@ -256,6 +421,7 @@ const contextIcon: Record<Context, string> = { system: 'shield', logged_on_user:
             </button>
           </div>
           <span v-if="row.name.trim() && inlineProblem(i)" class="text-small text-(--err)">{{ inlineProblem(i) }}</span>
+          <span v-else-if="row.required && row.secret && !row.value" class="text-small text-(--warn)" data-test="secret-again">{{ t('executions.rerun.secretAgain') }}</span>
         </div>
       </div>
     </template>
@@ -279,9 +445,9 @@ const contextIcon: Record<Context, string> = { system: 'shield', logged_on_user:
         </div>
         <pre class="m-0 max-h-[170px] overflow-auto px-3 py-2.5 rounded-(--radius-sm) bg-(--surface-2) font-mono text-ui leading-[1.55] whitespace-pre-wrap">{{ libraryScript.body }}</pre>
       </div>
-      <div v-if="libraryScript?.parameters?.length" class="flex flex-col gap-2.5" data-test="library-parameters">
+      <div v-if="librarySpecs.length" class="flex flex-col gap-2.5" data-test="library-parameters">
         <span class="rmm-label">{{ t('scripts.parameters.title') }}</span>
-        <label v-for="p in libraryScript.parameters" :key="p.name" class="flex flex-col gap-1" :data-parameter="p.name">
+        <label v-for="p in librarySpecs" :key="p.name" class="flex flex-col gap-1" :data-parameter="p.name">
           <span class="flex items-center gap-2 text-ui">
             <span class="font-mono font-semibold">{{ p.name }}</span>
             <span v-if="p.secret" class="rmm-pill bg-(--warn-soft) text-(--warn)">{{ t('scripts.parameters.secret') }}</span>
@@ -297,7 +463,7 @@ const contextIcon: Record<Context, string> = { system: 'shield', logged_on_user:
             data-test="parameter-value"
           >
         </label>
-        <span v-if="libraryScript.parameters.some((p) => p.secret)" class="text-small text-(--text-2)">{{ t('scripts.parameters.secretHelp') }}</span>
+        <span v-if="librarySpecs.some((p) => p.secret)" class="text-small text-(--text-2)">{{ t('scripts.parameters.secretHelp') }}</span>
       </div>
     </template>
 

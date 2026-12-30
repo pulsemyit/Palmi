@@ -962,6 +962,61 @@
       "maintenance_window": "En attente : fenêtre fermée",
       "disabled": "En attente : désactivée",
       "dispatching": "En attente : envoi imminent"
+    },
+    "rerun": {
+      "action": "Relancer…",
+      "title": "Relancer le script",
+      "description": "Le formulaire de lancement s’ouvre prérempli : rien n’est envoyé avant votre validation.",
+      "prepare": "Préparer la relance",
+      "scopes": {
+        "failed": "Appareils en échec ({n})",
+        "notRun": "Appareils qui n’ont pas exécuté le script ({n})",
+        "all": "Tous les appareils ({n})"
+      },
+      "partial": "Comptes établis sur les {n} premiers appareils : le formulaire les reprendra tous.",
+      "goneCount": "{count} appareil retiré du parc ou déplacé est écarté. | {count} appareils retirés du parc ou déplacés sont écartés.",
+      "loading": "Reprise de l’exécution à relancer…",
+      "loadError": "Impossible de reprendre l’exécution à relancer.",
+      "from": {
+        "failed": "Relance sur les appareils en échec.",
+        "notRun": "Relance sur les appareils qui n’ont pas exécuté le script.",
+        "all": "Relance sur tous les appareils."
+      },
+      "origin": "Voir l’exécution d’origine",
+      "gone": "{count} appareil retiré du parc ou déplacé hors de l’organisation n’est pas repris : {names}. | {count} appareils retirés du parc ou déplacés hors de l’organisation ne sont pas repris : {names}.",
+      "empty": "Aucun appareil à reprendre : choisissez-en ci-dessous.",
+      "choose": "Version du script à relancer",
+      "changed": "Le script de la bibliothèque a changé depuis cette exécution. Choisissez la version à relancer.",
+      "executed": "Le script tel qu’il a été exécuté",
+      "current": "La version actuelle de la bibliothèque",
+      "missing": "Le script de la bibliothèque n’existe plus : la relance reprend le texte exécuté.",
+      "unknown": "La bibliothèque n’a pas pu être consultée : la relance reprend le texte exécuté.",
+      "changedMeanwhile": "Le script de la bibliothèque vient de changer : rien n’a été envoyé. Vérifiez la version à relancer.",
+      "secretAgain": "Valeur secrète à saisir de nouveau."
+    },
+    "export": {
+      "action": "Exporter les résultats (CSV)",
+      "pending": "Export en cours…",
+      "error": "L’export a échoué : aucun fichier n’a été produit. Réessayez.",
+      "filename": "execution-{id}.csv",
+      "deleted": "{name} (retiré du parc)",
+      "completedWithError": "Échec",
+      "columns": {
+        "device": "Appareil",
+        "status": "État",
+        "exitCode": "Code de retour",
+        "duration": "Durée (ms)",
+        "started": "Début",
+        "finished": "Fin",
+        "truncated": "Sortie tronquée",
+        "stdout": "Sortie",
+        "stderr": "Erreurs"
+      },
+      "truncated": {
+        "no": "non",
+        "agent": "oui : à l’exécution",
+        "export": "oui : coupée à l’export"
+      }
     }
   },
   "scripts": {

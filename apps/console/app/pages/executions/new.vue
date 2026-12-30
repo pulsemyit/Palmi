@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // Lancement d'un script. Sélection reçue par `?machines=<id>,<id>` (liste des appareils) et script de
-// la bibliothèque par `?script=<id>` ; à l'envoi, le suivi en direct s'ouvre sur le détail.
+// la bibliothèque par `?script=<id>`, relance d'une exécution par `?rerun=<id>&scope=` (#455) ; à l'envoi,
+// le suivi en direct s'ouvre sur le détail.
 // Largeur `max-w-read` (1 080 px) et non `max-w-form` : le formulaire contient le tableau des postes
 // (MachinePicker), arbitrage du brandbook du 8 décembre 2026 (#122, #133).
 import type { Schemas } from '@rmm/api-client'
 
 import ExecutionLauncher from '~/components/ExecutionLauncher.vue'
+import { parseRerun } from '~/utils/execution-rerun'
 import { parseIdList } from '~/utils/execution-route'
 
 const { t } = useI18n()
@@ -17,6 +19,7 @@ useHead({ title: () => t('executions.new') })
 
 const machineIds = computed(() => parseIdList(route.query.machines))
 const scriptId = computed(() => parseIdList(route.query.script)[0] ?? null)
+const rerun = computed(() => parseRerun(route.query))
 
 async function onStarted(created: Schemas['CreatedExecutionDto']) {
   if (created.offline.length) {
@@ -39,7 +42,7 @@ async function onStarted(created: Schemas['CreatedExecutionDto']) {
       </div>
     </div>
     <div class="rmm-card p-6">
-      <ExecutionLauncher :initial-machine-ids="machineIds" :initial-script-id="scriptId" @started="onStarted" />
+      <ExecutionLauncher :key="route.fullPath" :initial-machine-ids="machineIds" :initial-script-id="scriptId" :rerun="rerun" @started="onStarted" />
     </div>
   </div>
 </template>
