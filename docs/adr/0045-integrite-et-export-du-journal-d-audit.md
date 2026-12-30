@@ -46,6 +46,9 @@ produit ira, et ce qu'il faudra construire pour le tenir.
   lettres, pas une identité. Le compte connecté dans ce navigateur, s'il y en a un, est en détail (`sessionUserId`) :
   le journal de son organisation ne reçoit donc pas l'identifiant d'un compte qui peut lui être étranger (choix de
   l'humain, carte c_doy7rj).
+- Compte créé (`admin.create-user`) ou session fermée (`admin.revoke-user-session`) par un administrateur de l'instance :
+  jusqu'à la version 0.17.30, la cible inscrite était l'administrateur. Depuis, une réussite a pour cible le compte
+  visé, un échec n'en nomme aucun. Les entrées déjà écrites ne sont pas réécrites.
 - Lecture du journal d'audit lui-même : non tracée.
 - Requête sans jeton valable (401) et refus de la liste d'IP de la console : journal du processus seulement.
 - Changement de la durée de rétention : c'est une variable d'environnement, donc un geste de l'exploitant. La

@@ -301,6 +301,13 @@ Une action faite par un administrateur de l'instance sous l'identité d'un membr
 
 Dans les entrées écrites par la version 0.17.29 ou une version antérieure, l'acteur et la cible sont le compte connecté dans ce navigateur, qui peut être un autre que le compte réinitialisé, et l'entrée est au journal de son organisation active ; sans session, l'acteur est inconnu et la cible est vide. Ne pas s'y fier : rapprocher l'entrée de la connexion suivante. Ces entrées ne sont pas réécrites.
 
+**Compte créé ou session fermée par un administrateur de l'instance** : dans les entrées `admin.create-user` et `admin.revoke-user-session`, l'acteur est l'administrateur.
+
+- **Cible, action réussie** : le compte créé, ou le compte dont la session est fermée. Elle est vide si la session n'existait déjà plus.
+- **Cible, action refusée ou en échec** : vide. Le jeton de la session n'est jamais écrit.
+
+Dans les entrées de ces deux actions écrites par la version 0.17.30 ou une version antérieure, la cible est l'administrateur lui-même. Ne pas s'y fier : pour une création, rapprocher l'heure de l'entrée de la date de création du compte ; pour une session fermée, le compte n'est inscrit nulle part. Ces entrées ne sont pas réécrites. Les comptes créés par l'outil d'amorçage en ligne de commande ne sont pas concernés.
+
 **Ce que le journal ne contient pas.** À dire à qui lit un relevé :
 
 | Absent du journal d'audit | Où le chercher |

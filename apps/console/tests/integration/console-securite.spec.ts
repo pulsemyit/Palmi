@@ -269,6 +269,61 @@ describe('#24 : actions sensibles auditées', () => {
     expect([...audit.entries].reverse().find((e) => e.action === 'user.revoke-other-sessions')).toMatchObject({ result: 'success', actor: { userId: users.viewer } })
   })
 
+  /** Appel d'administration : la réponse et la seule entrée d'audit qu'il a écrite. */
+  async function administer(client: Client, path: string, body: Record<string, unknown>) {
+    const from = audit.entries.length
+    const res = await client.post(path, body)
+    const written = audit.entries.slice(from)
+    expect(written.map((e) => e.action)).toEqual([`admin.${path.slice('/admin/'.length)}`])
+    return { res, entry: written[0]! }
+  }
+
+  it('création d’un compte : la cible est le compte créé, l’acteur l’administrateur, sans nouvelle donnée personnelle', async () => {
+    const admin = await signedIn('admin')
+    const { res, entry } = await administer(admin, '/admin/create-user', { email: email('nouveau'), password: PASSWORD, name: 'Nouveau', role: 'user' })
+    expect(res.status, JSON.stringify(res.json)).toBe(200)
+    users.nouveau = res.json.user.id
+    expect(users.nouveau).toEqual(expect.any(String))
+    expect(entry).toMatchObject({ result: 'success', actor: { userId: users.admin, email: email('admin') }, organizationId: null, target: { type: 'user', id: users.nouveau } })
+    // Ni l'adresse ni le nom du compte créé.
+    expect(entry.details).toEqual({ role: 'user' })
+  })
+
+  it('création d’un compte refusée (adresse déjà prise) : aucun compte désigné', async () => {
+    const admin = await signedIn('admin')
+    const { res, entry } = await administer(admin, '/admin/create-user', { email: email('viewer'), password: PASSWORD, name: 'Doublon', role: 'user' })
+    expect(res.status).toBe(400)
+    expect(entry).toMatchObject({ result: 'failure', actor: { userId: users.admin }, target: { type: 'user', id: null } })
+  })
+
+  /** Session ouverte par `target`, et son jeton. */
+  async function targetSession() {
+    const client = await signedIn('target')
+    const token = (await client.get('/get-session')).json.session.token as string
+    expect(token).toEqual(expect.any(String))
+    return { client, token }
+  }
+
+  it('révocation d’une session : la cible est le compte de la session, l’acteur l’administrateur, sans le jeton', async () => {
+    const admin = await signedIn('admin')
+    const { client, token } = await targetSession()
+    const { res, entry } = await administer(admin, '/admin/revoke-user-session', { sessionToken: token })
+    expect(res.status).toBe(200)
+    expect((await client.get('/get-session')).json).toBeNull()
+    expect(entry).toMatchObject({ result: 'success', actor: { userId: users.admin }, organizationId: null, target: { type: 'user', id: users.target } })
+    expect(JSON.stringify(entry)).not.toContain(token)
+  })
+
+  it('révocation d’une session refusée, ou jeton inconnu : aucun compte désigné, sans le jeton', async () => {
+    const { token } = await targetSession()
+    const refused = await administer(await signedIn('viewer'), '/admin/revoke-user-session', { sessionToken: token })
+    expect(refused.res.status).toBe(403)
+    expect(refused.entry).toMatchObject({ result: 'denied', actor: { userId: users.viewer }, target: { type: 'user', id: null } })
+    expect(JSON.stringify(refused.entry)).not.toContain(token)
+    const unknown = await administer(await signedIn('admin'), '/admin/revoke-user-session', { sessionToken: randomBytes(16).toString('hex') })
+    expect(unknown.entry).toMatchObject({ actor: { userId: users.admin }, target: { type: 'user', id: null } })
+  })
+
   it('action d’administration de l’instance dont l’audit échoue : erreur AUDIT_WRITE_FAILED ; ailleurs, au mieux', async () => {
     const admin = await signedIn('admin')
     const viewer = new Client(auth)

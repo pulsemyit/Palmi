@@ -499,8 +499,11 @@ export function buildAuthOptions(deps: AuthDeps) {
    * lien, au même moment, ferait oublier le compte à celle qui réussit.
    */
   const resetTargets = new WeakMap<Request, string>()
-  /** Compte d'une session révoquée par l'administrateur (`/admin/revoke-user-session`), lu AVANT. */
-  const sessionTokenTargets = new Map<string, string>()
+  /**
+   * Compte d'une session révoquée par l'administrateur (`/admin/revoke-user-session`), lu AVANT. Par requête, pas
+   * par jeton, pour la même raison que `resetTargets`.
+   */
+  const revokedSessionTargets = new WeakMap<Request, string>()
   /**
    * Fin d'une usurpation : membre usurpé et administrateur, lus AVANT (la session usurpée est supprimée
    * par l'endpoint), par requête, pour l'audit du crochet `after`.
@@ -517,6 +520,7 @@ export function buildAuthOptions(deps: AuthDeps) {
   type HookCtx = Parameters<typeof getSessionFromCtx>[0]
 
   const resetTargetOf = (ctx: HookCtx): string | null => (ctx.request && resetTargets.get(ctx.request)) ?? null
+  const revokedSessionTargetOf = (ctx: HookCtx): string | null => (ctx.request && revokedSessionTargets.get(ctx.request)) ?? null
 
   async function sessionOf(ctx: HookCtx): Promise<SessionLike | null> {
     if (ctx.context.session) return ctx.context.session as unknown as SessionLike
@@ -731,11 +735,11 @@ export function buildAuthOptions(deps: AuthDeps) {
       return undefined
     }
 
-    // Révocation d'une session par l'administrateur : le compte qu'elle porte, pour couper ses accès OAuth.
+    // Révocation d'une session par l'administrateur : le compte qu'elle porte, pour l'audit et pour couper ses accès OAuth.
     if (ctx.path === '/admin/revoke-user-session') {
       const token = text(body.sessionToken)
       const found = token ? await ctx.context.internalAdapter.findSession(token) : null
-      if (token && found) sessionTokenTargets.set(token, found.session.userId)
+      if (found && ctx.request) revokedSessionTargets.set(ctx.request, found.session.userId)
     }
 
     // Fournisseur OAuth du MCP : seuls les points du protocole existent ; la gestion des clients
@@ -949,6 +953,10 @@ export function buildAuthOptions(deps: AuthDeps) {
     // Fin d'une usurpation : la session usurpée vient d'être supprimée, lue par la garde.
     const stopped = ctx.path === '/admin/stop-impersonating' && ctx.request ? stopImpersonations.get(ctx.request) : undefined
     if (stopped) description.targetId = stopped.userId
+    if (ctx.path === '/admin/revoke-user-session' && !failed) description.targetId = revokedSessionTargetOf(ctx)
+    // Sans cible connue, une action de la personne vise son propre compte. Une action d'administration vise un AUTRE
+    // compte : sa cible reste vide, jamais l'administrateur (création refusée, jeton de session inconnu…).
+    const ownAccountId = isAuditedAdminAction(ctx.path ?? '') ? null : (session?.user.id ?? null)
     // Action faite en se faisant passer pour un membre (plugin admin) : l'ACTEUR est l'administrateur réel,
     // le membre usurpé est en détail (issue #6). Le membre reste la personne dont l'appartenance compte.
     const impersonatedBy = impersonatorOf(session?.session)
@@ -976,7 +984,7 @@ export function buildAuthOptions(deps: AuthDeps) {
         result,
         actor: { userId: actorId, email: actorEmail },
         organizationId,
-        target: { type: description.targetType, id: description.targetId ?? session?.user.id ?? null },
+        target: { type: description.targetType, id: description.targetId ?? ownAccountId },
         ip,
         details,
       }
@@ -1011,14 +1019,11 @@ export function buildAuthOptions(deps: AuthDeps) {
     const where = OAUTH_REVOKING_PATHS[ctx.path ?? '']
     if (!where) return
     const body = (ctx.body && typeof ctx.body === 'object' ? ctx.body : {}) as Record<string, unknown>
-    const sessionToken = where === 'session-token' ? text(body.sessionToken) : null
-    const sessionUser = sessionToken ? sessionTokenTargets.get(sessionToken) : undefined
-    if (sessionToken) sessionTokenTargets.delete(sessionToken)
     if (returned === undefined || isAPIError(returned)) return
     let userId: string | null = null
     if (where === 'body.userId') userId = text(body.userId)
     else if (where === 'reset-token') userId = resetTargetOf(ctx)
-    else if (where === 'session-token') userId = sessionUser ?? null
+    else if (where === 'session-token') userId = revokedSessionTargetOf(ctx)
     else userId = (await sessionOf(ctx))?.user.id ?? null
     if (!userId) return
     try {

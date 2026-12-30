@@ -147,8 +147,10 @@ export function describeAuthAction(path: string, body: Body, returned: unknown):
     // Le destinataire décline : l'organisation de l'invitation, rendue par Better Auth.
     case '/organization/reject-invitation':
       return { action: 'invitation.reject', targetType: 'invitation', targetId: str(field(body, 'invitationId')), organizationId: str(field(field(returned, 'invitation'), 'organizationId')), details: {} }
-    case '/admin/set-role':
+    // Le compte créé n'est connu que de la réponse : un refus n'en désigne aucun.
     case '/admin/create-user':
+      return { action: 'admin.create-user', targetType: 'user', targetId: str(field(field(returned, 'user'), 'id')), organizationId: null, details: { role: str(field(body, 'role')) } }
+    case '/admin/set-role':
     case '/admin/update-user':
     case '/admin/ban-user':
     case '/admin/unban-user':
@@ -158,7 +160,7 @@ export function describeAuthAction(path: string, body: Body, returned: unknown):
     case '/admin/stop-impersonating':
     case '/admin/revoke-user-sessions':
       return { action: `admin.${path.slice('/admin/'.length)}`, targetType: 'user', targetId: str(field(body, 'userId')), organizationId: null, details: { role: str(field(body, 'role')) } }
-    // Session désignée par son jeton (jamais écrit) : la cible est le compte, lu par auth.ts quand il le peut.
+    // Session désignée par son jeton (jamais écrit) : la cible est le compte, lu AVANT par auth.ts (`recordAudit`), si la révocation a réussi.
     case '/admin/revoke-user-session':
       return { action: 'admin.revoke-user-session', targetType: 'user', targetId: null, organizationId: null, details: {} }
     default:
