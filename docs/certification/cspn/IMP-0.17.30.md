@@ -49,7 +49,7 @@ Modèle : [registre d'impact](22-registre-impact-et-fiche-de-changement.md), § 
 - Essais du plan 08 à rejouer : TEST-03, 08, 28, 29, 30, 36, 43. **Aucun n'a été rejoué pour cette fiche.**
 - Essais automatisés : ajoutés ou complétés avec les changements ci-dessus ; leur résultat est celui de la vérification de
   chaque intégration, à rattacher à la version après intégration.
-- Documents du dossier mis à jour : registre 22 et cette fiche. La [cible](02-cible-de-securite.md) a été modifiée par
+- Documents du dossier mis à jour : registre 22 et cette fiche ; le 30 décembre 2026, 05, 07, 09 et 20 pour l'envoi continu. La [cible](02-cible-de-securite.md) a été modifiée par
   certains des changements ; elle n'a pas été relue en entier pour cette version.
 
 ## Conclusion de l'éditeur

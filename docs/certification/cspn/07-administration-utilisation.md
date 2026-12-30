@@ -3,7 +3,7 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-ADMIN-001 |
-| Révision / date | 0.3 — 27 décembre 2026 (journaux et traces, DOS-15 / #77) |
+| Révision / date | 0.4 — 30 décembre 2026 (envoi continu du journal : ce qui est publié en 0.17.30 et ce qui vient ensuite, § 7) ; 0.3 le 27 décembre 2026 (journaux et traces, DOS-15 / #77) |
 | État | Projet : matrice et règle d'enrôlement approuvées (§ 2.5), points « à compléter » ouverts, parcours à rejouer par un tiers sur les artefacts candidats (§ 11) |
 | Base | Version 0.17.24, commit 442640e3, plus les correctifs de #72 (acteur réel au journal, aucune modification sous l'identité d'un membre sauf la révocation d'un client MCP, connexion récente pour les rôles et les invitations), livrés dans la 0.17.25, et ceux de #77 (traces d'une session interrompue, de l'arrêt et de la purge, § 7), à livrer dans la version suivante |
 | Pilote proposé | Exploitation et responsable sécurité |
@@ -330,7 +330,7 @@ Une action de compte (console) est inscrite **après** avoir été faite. Si l'�
 
   Ce relevé prouve l'état du journal **au moment où il est fait**, pas ce qui a pu être retiré avant. Un numéro d'entrée absent n'est pas une anomalie à lui seul : une opération annulée en consomme un.
 
-Conservation par défaut : 365 jours pour l'audit et les enregistrements ([conservation](../../exploitation/conservation.md)). Relever ce qui doit durer davantage avant l'échéance. **En fin de contrat, le journal de l'organisation est supprimé 30 jours après la résiliation, même récent** : faire le relevé avant. Si l'envoi continu est activé et le collecteur en panne à cette date, les entrées non envoyées sont supprimées aussi ; leur nombre, sans leur contenu, reste au journal de l'instance (`organization.data_purged`, champ `audit_entries_not_exported`).
+Conservation par défaut : 365 jours pour l'audit et les enregistrements ([conservation](../../exploitation/conservation.md)). Relever ce qui doit durer davantage avant l'échéance. **En fin de contrat, le journal de l'organisation est supprimé 30 jours après la résiliation, même récent** : faire le relevé avant. Si l'envoi continu est activé et le collecteur en panne à cette date, la 0.17.30 garde les entrées non envoyées jusqu'à leur envoi, puis les supprime. À partir de la version suivante (dans `main`, pas encore publiée), elles sont supprimées aussi à l'échéance ; leur nombre, sans leur contenu, reste au journal de l'instance (`organization.data_purged`, champ `audit_entries_not_exported`).
 
 ### 7.3 Limites et alertes
 
@@ -346,7 +346,7 @@ Le produit n'envoie aucune alerte sur son journal. À surveiller par l'exploitan
 | `instance.retention.purge` avec l'issue `failure`, ou une valeur `retention_days` inattendue | Audit de l'instance | Lire le journal de `rmm-server` ; confirmer le changement de réglage |
 | « des fins de session n'ont pas pu être inscrites » | Sortie de `rmm-server`, à l'arrêt | Relever les sessions ouvertes sans entrée de fin |
 | `rmm_db_errors_total` ou `rmm_audit_write_failures_total` en hausse | Métriques | Vérifier la base |
-| Envoi continu activé : `organization.data_purged` avec `audit_entries_not_exported` | Audit de l'instance | Des entrées d'une organisation résiliée ont été supprimées sans avoir été envoyées : noter le nombre au registre et rétablir le collecteur |
+| Envoi continu activé, après la 0.17.30 : `organization.data_purged` avec `audit_entries_not_exported` | Audit de l'instance | Des entrées d'une organisation résiliée ont été supprimées sans avoir été envoyées : noter le nombre au registre et rétablir le collecteur |
 | Envoi continu activé : `rmm_audit_export_oldest_pending_timestamp_seconds` ancien, `rmm_audit_export_missing_total` en hausse | Métriques | Vérifier le collecteur, puis comparer ([guide](../../exploitation/envoi-du-journal-d-audit.md)) |
 
 Ajouter des seuils pour les reconnexions anormales, les changements de privilège et les exécutions de masse. Garder l'hôte synchronisé (H-07) : `rmm-server` date ses entrées avec l'horloge de la base, la console avec la sienne.
@@ -375,7 +375,7 @@ Aucun secret ne doit figurer dans un journal. Le proxy livré retire jetons, coo
 | #57 Arrêt après coupure d'une fonctionnalité | Annulation permise au rôle seul | Recette avec un travail en cours | Annuler les travaux avant de couper (§ 4.6) |
 | #58 Paramètres réellement exécutés | Paramètres et valeurs précédentes d'une version de paquet inscrits | Recette d'une relance après modification | Lire l'entrée de l'exécution, pas la bibliothèque |
 
-Issues ouvertes qui bornent ce guide : **#22** (rôles PostgreSQL), **#67** (révocation), **#68** (second facteur, secours) et **#77** (envoi continu du journal, prévu et pas développé).
+Issues ouvertes qui bornent ce guide : **#22** (rôles PostgreSQL), **#67** (révocation), **#68** (second facteur, secours) et **#77** (intégrité et envoi du journal : envoi continu publié en 0.17.30, désactivé par défaut ; points à corriger avant une première activation dans [#447](https://github.com/pulsemyit/Palmi/issues/447)).
 
 ## 8. Maintenance et mise à jour
 

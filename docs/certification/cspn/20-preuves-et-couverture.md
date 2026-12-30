@@ -3,7 +3,7 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-COUV-001 |
-| Révision / date | 0.2 — 27 décembre 2026 (§ 6 et 8 : exclusion de TEST-24 et TEST-25 confirmée, #63) ; 0.1 le 25 décembre 2026 |
+| Révision / date | 0.3 — 30 décembre 2026 (TEST-29 : envoi continu publié en 0.17.30, #77) ; 0.2 — 27 décembre 2026 (§ 6 et 8 : exclusion de TEST-24 et TEST-25 confirmée, #63) ; 0.1 le 25 décembre 2026 |
 | État | Méthode et classement proposés ; **aucun candidat n'est inscrit, aucun essai n'est réussi sur un candidat** |
 | Base de lecture | Version déclarée 0.17.24, commit `d56a69356e8f9eb19c5175de509dddfffdc25d7c` |
 | Chantier | [DOS-06 / #78](https://github.com/pulsemyit/Palmi/issues/78) |
@@ -170,7 +170,7 @@ Voir aussi [#19](https://github.com/pulsemyit/Palmi/issues/19).
 | TEST-26 | FS-02, FS-09, FS-12 | Test à compléter | 3 | Réussi (3 sur 3) | Bloqué par #65 | Non exécuté | Profil `RMM_PROFILE=cspn` : aucune fonction exclue joignable, accès antérieurs invalidés, preuve sur l'artefact. |
 | TEST-27 | FS-09 | Test à compléter | 5 | Réussi (5 sur 5) | Bloqué par #65 | Non exécuté | Retrait des routes et exemptions restantes, refus des agents autres que Windows x86_64, preuve sur l'artefact. |
 | TEST-28 | FS-08 | Test à compléter | 8 | Partiel (5 sur 8) | Bloqué par #77 | Non exécuté | Exhaustivité et intégrité du journal : limites connues suivies par #77. |
-| TEST-29 | FS-08, FS-11 | Test à compléter | 5 | Partiel (3 sur 5) | Bloqué par #77 | Non exécuté | Aucune alerte n'est envoyée quand l'écriture du journal échoue. Envoi continu prévu par l'ADR 0045, pas développé : sa panne sera à éprouver ensuite. |
+| TEST-29 | FS-08, FS-11 | Test à compléter | 5 | Partiel (3 sur 5) | Bloqué par #77 | Non exécuté | Aucune alerte n'est envoyée quand l'écriture du journal échoue. Envoi continu publié en 0.17.30, désactivé par défaut et hors de la configuration évaluée : les essais de sa panne existent dans le dépôt (document 09, § 5.1), aucun n'est joué sur un candidat. |
 | TEST-30 | FS-08 | Test à compléter | 7 | Réussi (7 sur 7) | Non exécuté | Non exécuté | Le passage planifié n'est joué que sur les journaux d'audit ; les enregistrements de terminal suivent la même liste de règles, sans essai depuis la boucle. |
 | TEST-31 | FS-08, FS-11 | Test à compléter | 4 | Réussi (4 sur 4) | Bloqué par #73, #283 | Non exécuté | Borne de taille complète d'un enregistrement. |
 | TEST-32 | FS-11 | Recette système (Linux amd64) | 4 | Réussi (4 sur 4) | Bloqué par #73, #284 | Non exécuté | Protocole de saturation (08, § 7.6) non joué. |

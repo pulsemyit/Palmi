@@ -974,7 +974,7 @@
         "crates/server-relay/src/tests.rs::l_arret_attend_les_traces_de_fin_dans_un_delai_borne",
         "crates/server/tests/terminal_e2e.rs::l_arret_du_serveur_inscrit_la_fin_des_sessions_ouvertes"
       ],
-      "missing": "Aucune alerte n'est envoyée quand l'écriture du journal échoue. Envoi continu prévu par l'ADR 0045, pas développé : sa panne sera à éprouver ensuite.",
+      "missing": "Aucune alerte n'est envoyée quand l'écriture du journal échoue. Envoi continu publié en 0.17.30, désactivé par défaut et hors de la configuration évaluée : les essais de sa panne existent dans le dépôt (document 09, § 5.1), aucun n'est joué sur un candidat.",
       "blocked_by": [
         77
       ],
