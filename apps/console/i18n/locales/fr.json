@@ -1355,6 +1355,7 @@
     "software": {
       "search": "Nom, éditeur ou version",
       "count": "{shown} sur {total} logiciels",
+      "limited": "Liste limitée à 5 000 logiciels : l’appareil peut en compter davantage.",
       "empty": "Aucun logiciel remonté par l’inventaire.",
       "neverCollected": "Aucun inventaire reçu de cet appareil : ses logiciels ne sont pas connus.",
       "noMatch": "Aucun logiciel ne correspond à cette recherche.",

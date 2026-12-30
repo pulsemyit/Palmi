@@ -11,6 +11,8 @@ import { formatDate } from '~/utils/parc-format'
 type Software = Schemas['SoftwareDto']
 
 const MAX_ITEMS = 10000
+// Borne du serveur par inventaire (`MAX_SOFTWARE_PER_INVENTORY`) : au-delà, il ne garde que les premiers.
+const SOFTWARE_LIMIT = 5000
 const { t, locale } = useI18n()
 const api = useRmmClient()
 const { machine } = useDeviceContext()
@@ -72,6 +74,7 @@ function installDate(value: string | null | undefined): string {
         <input v-model="search" class="flex-1 min-w-0 border-none bg-transparent outline-none text-(--text) text-ui" :placeholder="$t('devices.software.search')" :aria-label="$t('devices.software.search')" data-test="software-search">
       </label>
     </div>
+    <p v-if="state === 'success' && items.length >= SOFTWARE_LIMIT" class="m-0 text-ui text-(--text-2)" data-test="software-limited">{{ $t('devices.software.limited') }}</p>
     <ErrorState v-if="state === 'error'" card :title="$t('devices.software.loadError')" :detail="errorText" data-test="load-error" @retry="load" />
     <div v-else class="rmm-card overflow-x-auto">
       <div class="min-w-[720px] rmm-list">

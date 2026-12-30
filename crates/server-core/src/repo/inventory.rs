@@ -1,6 +1,7 @@
 //! Inventaire : dernier instantané complet (`jsonb`) **et** colonnes interrogeables (§4.3
 //! mécanisme 12) — système sur la machine, logiciels installés dans `machine_software`.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use rmm_protocol::inventory::Inventory;
@@ -16,7 +17,8 @@ use crate::repo::machines::{USABLE_VOLUMES_SQL, like_escape};
 use crate::repo::{agent_key, arch_str, os_family_str};
 use crate::scope::OrgScope;
 
-/// Nombre maximal de logiciels retenus par inventaire (garde-fou contre un agent défaillant).
+/// Nombre maximal de logiciels retenus par inventaire (garde-fou contre un agent défaillant) ; au-delà,
+/// les premiers par nom sont gardés ([`bounded_software`]).
 pub const MAX_SOFTWARE_PER_INVENTORY: usize = 5_000;
 /// Utilisateurs connectés et adresses retenus sur la machine (résumé affiché par la console).
 const MAX_SUMMARY_ITEMS: usize = 32;
@@ -48,6 +50,30 @@ fn address_summary(inventory: &Inventory) -> Vec<String> {
         }
     }
     addresses
+}
+
+/// L'inventaire à enregistrer, et le nombre de logiciels laissés de côté. Au-delà de la borne, les
+/// logiciels sont triés avant la coupe : les mêmes sont gardés quel que soit l'ordre du relevé.
+fn bounded_software(inventory: &Inventory) -> (Cow<'_, Inventory>, usize) {
+    let ignored = inventory
+        .software
+        .len()
+        .saturating_sub(MAX_SOFTWARE_PER_INVENTORY);
+    if ignored == 0 {
+        return (Cow::Borrowed(inventory), 0);
+    }
+    let mut kept = inventory.clone();
+    kept.software.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| a.version.cmp(&b.version))
+            .then_with(|| a.publisher.cmp(&b.publisher))
+            .then_with(|| a.install_date.cmp(&b.install_date))
+    });
+    kept.software.truncate(MAX_SOFTWARE_PER_INVENTORY);
+    (Cow::Owned(kept), ignored)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,11 +150,8 @@ impl Database {
         machine: MachineId,
         inventory: &Inventory,
     ) -> Result<()> {
-        if inventory.software.len() > MAX_SOFTWARE_PER_INVENTORY {
-            return Err(Error::Invalid(format!(
-                "inventaire : plus de {MAX_SOFTWARE_PER_INVENTORY} logiciels"
-            )));
-        }
+        let (inventory, ignored) = bounded_software(inventory);
+        let inventory = inventory.as_ref();
         let snapshot = serde_json::to_value(inventory)
             .map_err(|e| Error::Invalid(format!("inventaire non sérialisable : {e}")))?;
         let org = scope.org_id().as_str();
@@ -208,6 +231,13 @@ impl Database {
             .await?;
         }
         tx.commit().await?;
+        if ignored > 0 {
+            tracing::warn!(
+                machine_id = %machine.0,
+                ignored,
+                "inventaire : logiciels au-delà de {MAX_SOFTWARE_PER_INVENTORY} non enregistrés"
+            );
+        }
         Ok(())
     }
 

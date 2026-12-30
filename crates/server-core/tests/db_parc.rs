@@ -14,7 +14,7 @@ use rmm_server_core::ip::IpDecision;
 use rmm_server_core::repo::commands::{NewCommandJob, ResultCounts, ResultStatus};
 use rmm_server_core::repo::enrollment::NewEnrollmentToken;
 use rmm_server_core::repo::groups::ConsentMode;
-use rmm_server_core::repo::inventory::SoftwareNameMatch;
+use rmm_server_core::repo::inventory::{MAX_SOFTWARE_PER_INVENTORY, SoftwareNameMatch};
 use rmm_server_core::repo::ip_allowlist::{IpEntryUpdate, NewIpEntry};
 use rmm_server_core::repo::machines::{MachineFilter, MachineStatus};
 use rmm_server_core::{AuditEvent, Error, OrgScope, Outcome, PageRequest};
@@ -476,6 +476,54 @@ async fn inventaire_quels_postes_ont_telle_version_de_tel_logiciel() {
     assert_eq!(machine.logged_on_users, ["CLIENT\\alice", "bob"]);
     assert_eq!(machine.ip_addresses, ["192.168.1.21", "fe80::1"]);
     assert!(machine.inventory_at.is_some());
+}
+
+/// #488 : au-delà de la borne, le reste de l'inventaire est enregistré, avec les premiers logiciels
+/// dans un ordre qui ne dépend pas de celui du relevé. Avant : tout l'inventaire était refusé.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_inventaire_au_dela_de_la_borne_garde_le_reste_et_les_premiers_logiciels() {
+    let db = database().await;
+    let scope = owner(&random_org());
+    let g = group(&db, &scope, "Postes").await;
+    let pc = enrolled_machine(&db, &scope, &g, "PC-1").await.machine.id;
+    let names: Vec<String> = (0..MAX_SOFTWARE_PER_INVENTORY + 3)
+        .map(|i| format!("logiciel-{i:05}"))
+        .collect();
+    let mut software: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), "1")).collect();
+    let kept = &names[..MAX_SOFTWARE_PER_INVENTORY];
+
+    for hostname in ["PC-A", "PC-B"] {
+        // D'un relevé à l'autre, l'ordre change.
+        software.reverse();
+        db.store_inventory(&scope, pc, &inventory(hostname, &software))
+            .await
+            .expect("inventaire au-delà de la borne");
+
+        let machine = db.get_machine(&scope, pc).await.expect("machine");
+        assert_eq!(machine.hostname, hostname);
+        assert_eq!(machine.ip_addresses, ["192.168.1.20"]);
+        let snapshot = db.get_inventory(&scope, pc).await.expect("instantané");
+        let in_snapshot: Vec<&str> = snapshot
+            .inventory
+            .software
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect();
+        assert_eq!(in_snapshot, kept);
+
+        let mut listed = Vec::new();
+        let mut offset = Some(0);
+        while let Some(from) = offset {
+            let page = db
+                .list_machine_software(&scope, pc, PageRequest::new(200, from))
+                .await
+                .expect("logiciels");
+            listed.extend(page.items.into_iter().map(|s| s.name));
+            offset = page.next_offset;
+        }
+        assert_eq!(listed, kept);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

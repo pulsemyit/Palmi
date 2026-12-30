@@ -243,8 +243,8 @@ pub(crate) fn clean_inventory(inventory: &mut Inventory) {
     for user in &mut inventory.logged_on_users {
         clean_text(user, MAX_FIELD_CHARS);
     }
-    // Le nombre de logiciels est borné par la base (`MAX_SOFTWARE_PER_INVENTORY`), qui refuse
-    // l'inventaire au-delà ; ici, la longueur de chaque champ.
+    // Le nombre de logiciels est borné par la base (`MAX_SOFTWARE_PER_INVENTORY`), qui garde les
+    // premiers par nom ; ici, la longueur de chaque champ.
     for software in &mut inventory.software {
         clean_text(&mut software.name, MAX_SOFTWARE_FIELD_CHARS);
         clean_option(&mut software.version, MAX_SOFTWARE_FIELD_CHARS);

@@ -278,6 +278,45 @@ async fn l_inventaire_est_borne_et_espace() {
     gateway.stop().await;
 }
 
+/// #488 : par la session aussi, un inventaire de plus de 5 000 logiciels est enregistré borné.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_inventaire_au_dela_de_la_borne_de_logiciels_est_enregistre() {
+    let Setup {
+        db,
+        scope,
+        gateway,
+        agent,
+        mut ws,
+        _dir,
+    } = setup("PC-LOGICIELS").await;
+    let machine = machine_of(&db, agent.agent_id()).await;
+
+    let mut inventory = inventory("PC-CHARGE".into());
+    inventory.software = (0..6_000)
+        .map(|i| InstalledSoftware {
+            name: format!("logiciel-{i:05}"),
+            version: Some("1.0".into()),
+            publisher: Some("Editeur".into()),
+            install_date: None,
+        })
+        .collect();
+    let message = AgentMessage::Inventory {
+        request_id: None,
+        inventory: Box::new(inventory),
+    };
+    send(&mut ws, &message).await;
+
+    let (db, scope) = (&db, &scope);
+    eventually("inventaire enregistré", move || async move {
+        db.get_inventory(scope, machine.id)
+            .await
+            .is_ok_and(|s| s.inventory.software.len() == 5_000)
+    })
+    .await;
+    gateway.stop().await;
+}
+
 /// #4 : l'audit d'origine agent est borné, et un refus de canal pour une session du
 /// relais inconnue n'est pas audité. Avant : une entrée par message.
 #[tokio::test(flavor = "multi_thread")]

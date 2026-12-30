@@ -36,8 +36,8 @@ ses dépendances de framework de la même architecture, et les placer dans le `P
 
 ## Décision
 
-1. **winget est le gestionnaire de paquets pris en charge.** Il est présent sur Windows 10 récent et
-   Windows 11 sans rien installer, il vérifie l'empreinte de l'installeur qu'il télécharge, et ses
+1. **winget est le gestionnaire de paquets pris en charge.** Il est présent sur Windows 10 récent,
+   Windows 11 et Windows Server 2025 sans rien installer, il vérifie l'empreinte de l'installeur qu'il télécharge, et ses
    installations machine (`--scope machine`) marchent en `SYSTEM` avec la résolution des dépendances
    décrite ci-dessus.
 2. **Le dépôt de paquets du serveur (MSI, EXE silencieux) reste le chemin principal** du lot 5 : il ne
@@ -64,7 +64,7 @@ ses dépendances de framework de la même architecture, et les placer dans le `P
 
 - L'agent Windows implémente la localisation de winget et de ses dépendances, journalise la version
   trouvée, et rend une erreur explicite (`winget absent`) au lieu d'un code `0xC0000135`.
-- **Postes sans winget** (Windows Server, éditions LTSC, postes où App Installer a été retiré) : la source
+- **Postes sans winget** (Windows Server antérieur à 2025, éditions LTSC, postes où App Installer a été retiré) : la source
   winget y est signalée indisponible par l'agent ; le dépôt MSI/EXE reste utilisable. À documenter dans
   l'exploitation, sans promettre winget partout.
 - Les installations winget téléchargent depuis Internet (sources des éditeurs) : un poste sans accès sortant
