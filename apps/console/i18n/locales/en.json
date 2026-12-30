@@ -1394,6 +1394,25 @@
       "scripts": "Scripts",
       "updates": "Updates"
     },
+    "summary": {
+      "action": "Copy summary",
+      "description": "Plain text to paste into a ticket. Check it before sending it outside the console.",
+      "loading": "Reading the inventory…",
+      "inventoryError": "Inventory not loaded: the summary is incomplete.",
+      "includeUsers": "Include signed-in users",
+      "includeAddresses": "Include network addresses",
+      "text": "Summary",
+      "copy": "Copy",
+      "copied": "Summary copied",
+      "copyFailed": "The browser refused to copy. The text below can be selected: copy it by hand.",
+      "line": "{label}: {value}",
+      "name": "Name",
+      "disk": "Disk",
+      "diskValue": "{name}, {free} free of {total}",
+      "lastSeen": "Last connection",
+      "onlineAt": "online on {date}",
+      "link": "Device page"
+    },
     "detail": {
       "title": "Device",
       "tabs": "Device tabs",

@@ -1394,6 +1394,25 @@
       "scripts": "Scripts",
       "updates": "Correctifs"
     },
+    "summary": {
+      "action": "Copier le résumé",
+      "description": "Texte simple à coller dans un ticket. Vérifiez-le avant de le transmettre hors de la console.",
+      "loading": "Lecture de l’inventaire…",
+      "inventoryError": "Inventaire non chargé : le résumé est incomplet.",
+      "includeUsers": "Inclure les utilisateurs connectés",
+      "includeAddresses": "Inclure les adresses réseau",
+      "text": "Résumé",
+      "copy": "Copier",
+      "copied": "Résumé copié",
+      "copyFailed": "Le navigateur a refusé la copie. Le texte ci-dessous est sélectionnable : copiez-le à la main.",
+      "line": "{label} : {value}",
+      "name": "Nom",
+      "disk": "Disque",
+      "diskValue": "{name}, {free} libres sur {total}",
+      "lastSeen": "Dernière connexion",
+      "onlineAt": "en ligne le {date}",
+      "link": "Fiche"
+    },
     "detail": {
       "title": "Appareil",
       "tabs": "Onglets de l’appareil",
