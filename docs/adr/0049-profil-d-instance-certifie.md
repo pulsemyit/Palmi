@@ -190,7 +190,9 @@ jeton et un consentement marqués, hors du profil, et comptent les lignes. Ils �
   protocole, donc aucun agent à republier pour cela.
 - **Trace :** vrai motif au journal de l'organisation si l'agent est connu, avec la limite de répétition des machines
   désactivées. Agent inconnu : journal de l'instance, une entrée par adresse et par période, avec le nombre de refus. Limiter
-  par clé ne suffirait pas : un inconnu peut en changer à chaque essai.
+  par clé ne suffirait pas : un inconnu peut en changer à chaque essai. Précisé au lot 3 : l'entrée est écrite au premier
+  refus de la période, avec le nombre de refus depuis la précédente ; ceux qui suivent la dernière entrée ne sont comptés
+  qu'à la suivante, et le compteur, en mémoire, se perd au redémarrage. Une adresse IPv6 compte avec son réseau `/64`.
 - **Limite :** système et architecture sont déclarés par l'agent. Le refus borne la configuration ; il n'authentifie rien.
 
 ### 7. Versions d'agent certifiées
@@ -328,7 +330,8 @@ porte ses tests (DEV-13).
 |---|---|
 | 1 | **Développé** le 29 décembre 2026 : définition `crates/server-core/profiles/cspn.json`, révision 1, et copie dans `packages/shared/` ; `RMM_PROFILE` lue par rmm-server et ses sous-commandes, la console, sa CLI et Caddy. `complete` y vaut `false` : tant qu'il le reste, `cspn` refuse le démarrage des quatre. Aucune route n'est fermée, aucune exemption retirée |
 | 2 | **Développé** le 30 décembre 2026 : rmm-server ne monte que les routes déclarées incluses ; une route oubliée par la définition répond 404. IA, serveur MCP, page et liens Android, campagnes et usage facturable ne sont donc pas montés, ni `/packages/agent/…` ; le planificateur de campagnes ne tourne pas, et une campagne en base reste telle quelle jusqu'à sa préparation (lot 7). Le catalogue ne montre et ne sert que Windows x86_64 ; le retrait reste possible pour toute version (C5). `PUT /agent-releases` est inchangée (lot 10). Définition inchangée |
-| 3 à 13 | À développer |
+| 3 | **Développé** le 30 décembre 2026 : contrôle dans `crates/server-gateway/src/handshake.rs`, à partir de la liste `agents` de la définition, transmise par rmm-server. Définition inchangée par ce lot. Sans profil, admission inchangée |
+| 4 à 13 | À développer |
 
 - Le lot 1 classe les routes de l'API et de Nitro, et les exemptions de liste d'IP : une route ou une exemption ajoutée sans
   décision fait échouer la CI. Pour Better Auth, il ne fixe que les chemins **exclus** ; la liste des chemins inclus vient
@@ -377,6 +380,14 @@ profil, sur les mêmes données) :
 | 27-g | `crates/server-tasks/tests/campagnes.rs` : campagne antérieure, puis version plus récente publiée, aucun ordre émis. `profil.rs` : routes en 404 dans le vrai serveur, y compris le binaire avec un jeton encore valable ; campagne intacte après deux passages. L'agent est simulé : « il garde sa version » reste à constater sur l'artefact |
 | Refus par défaut | `crates/server-api/tests/profil.rs` : les routes montées sont exactement les routes incluses |
 | Produit inchangé sans la variable | Mêmes appels servis sans profil (fichiers ci-dessus), contrat OpenAPI engagé inchangé, suites existantes |
+
+**Lot 3, tests du dépôt** (profil construit dans la configuration, agents simulés, vraie base) :
+
+| Essai | Preuve |
+|---|---|
+| 27-d | `crates/server-gateway/tests/profil.rs` : Linux, macOS, Android et Windows aarch64 refusés, à l'enrôlement comme à la reconnexion ; jeton non consommé, puis utilisé par un agent Windows x86_64 ; refus tracé et borné. `crates/server/tests/profil_agents.rs` : rmm-server transmet le profil de sa configuration |
+| 27-f | Mêmes fichiers : un agent simulé qui annonce Windows x86_64 s'enrôle, reçoit un ordre et se reconnecte. L'agent Windows réel reste à essayer sur l'artefact |
+| Produit inchangé sans la variable | Les mêmes agents s'enrôlent sans profil (deux fichiers ci-dessus) ; suites existantes de la passerelle inchangées |
 
 Vérifié pour la rédaction de cet ADR, par lecture seule :
 

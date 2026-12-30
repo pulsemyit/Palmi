@@ -19,6 +19,11 @@
 //! ([`limits::clean_agent_info`]). Une machine désactivée qui rejoue sa poignée de main n'est
 //! auditée qu'une fois par fenêtre, et un jeton d'enrôlement refusé est refusé d'emblée, sans base
 //! ni audit, pendant une fenêtre ([`Refusals`]).
+//!
+//! Profil d'instance (ADR 0049 § 6) : un agent d'un système ou d'une architecture que le profil
+//! n'admet pas est refusé après la vérification de sa signature et **avant** l'admission, connu ou
+//! non ; son jeton d'enrôlement n'est donc pas consommé. Système et architecture sont déclarés par
+//! l'agent : ce refus borne la configuration, il n'authentifie rien.
 
 use std::net::IpAddr;
 use std::time::Duration;
@@ -32,7 +37,7 @@ use rmm_protocol::handshake::{
 };
 use rmm_protocol::ids::AgentId;
 use rmm_server_core::repo::enrollment::{AgentLookup, AgentSession};
-use rmm_server_core::{AuditEvent, Database, Outcome};
+use rmm_server_core::{Actor, AuditEvent, Database, Outcome, Profile};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -43,9 +48,10 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::{self, Message};
 
 use crate::identity::ServerIdentity;
-use crate::limits::{self, RecentKeys};
+use crate::limits::{self, RecentKeys, RefusalCounts};
 
 /// Fenêtre pendant laquelle le refus d'une même machine désactivée n'est audité qu'une fois.
+/// Vaut aussi pour un agent hors du profil d'instance, par machine ou, inconnu, par adresse.
 const DISABLED_AUDIT_WINDOW: Duration = Duration::from_secs(600);
 /// Fenêtre pendant laquelle un jeton d'enrôlement refusé l'est d'emblée.
 const DEAD_TOKEN_WINDOW: Duration = Duration::from_secs(300);
@@ -57,6 +63,10 @@ const REFUSALS_CAPACITY: usize = 4096;
 pub(crate) struct Refusals {
     /// Machines désactivées dont le refus a été audité dans la fenêtre (par identité d'agent).
     disabled_audited: RecentKeys,
+    /// Machines connues hors du profil d'instance dont le refus a été audité dans la fenêtre.
+    off_profile_audited: RecentKeys,
+    /// Agents inconnus hors du profil d'instance, comptés par adresse source.
+    off_profile_unknown: RefusalCounts,
     /// Jetons d'enrôlement refusés par la base (expirés, révoqués, épuisés, inconnus, ou d'une
     /// organisation résiliée : ceux-là peuvent resservir si la résiliation est annulée). Seule une
     /// empreinte salée du jeton est gardée en mémoire.
@@ -67,6 +77,8 @@ impl Refusals {
     pub(crate) fn new() -> Self {
         Self {
             disabled_audited: RecentKeys::new(DISABLED_AUDIT_WINDOW, REFUSALS_CAPACITY),
+            off_profile_audited: RecentKeys::new(DISABLED_AUDIT_WINDOW, REFUSALS_CAPACITY),
+            off_profile_unknown: RefusalCounts::new(DISABLED_AUDIT_WINDOW, REFUSALS_CAPACITY),
             dead_tokens: RecentKeys::new(DEAD_TOKEN_WINDOW, REFUSALS_CAPACITY),
         }
     }
@@ -120,6 +132,8 @@ pub(crate) struct HandshakeContext<'a> {
     /// Permis de vérification et d'admission (P6).
     pub(crate) permits: &'a Semaphore,
     pub(crate) refusals: &'a Refusals,
+    /// Profil de l'instance ; `None` : tous les systèmes et architectures sont admis.
+    pub(crate) profile: Option<&'a Profile>,
 }
 
 /// Joue la poignée de main sur un WebSocket ouvert. Un refus est envoyé à l'agent avant de rendre
@@ -201,6 +215,12 @@ where
         ..
     } = auth;
     limits::clean_agent_info(&mut info);
+    if let Some(profile) = ctx.profile
+        && !admits(profile, &info)
+    {
+        audit_off_profile(ctx, profile, agent_id, &info).await?;
+        return reject(ws, RejectReason::AgentDisabled).await;
+    }
     let admission = admit(
         ctx,
         agent_id,
@@ -225,6 +245,84 @@ where
         info,
         accepted,
     })
+}
+
+/// Le profil admet-il le système et l'architecture annoncés ?
+fn admits(profile: &Profile, info: &AgentInfo) -> bool {
+    profile
+        .definition
+        .agents
+        .iter()
+        .any(|platform| platform.os == info.os && platform.arch == info.arch)
+}
+
+/// Trace le refus d'un agent hors du profil, avec son vrai motif (l'agent, lui, ne reçoit que
+/// `AgentDisabled`) : au journal de l'organisation pour une machine connue, sinon à celui de
+/// l'instance, sans rien de l'organisation que viserait son jeton. Écritures bornées par fenêtre ;
+/// chaque refus reste au journal du serveur.
+async fn audit_off_profile(
+    ctx: &HandshakeContext<'_>,
+    profile: &Profile,
+    agent_id: AgentId,
+    info: &AgentInfo,
+) -> Result<(), HandshakeFailure> {
+    let lookup = ctx
+        .db
+        .lookup_agent(agent_id)
+        .await
+        .map_err(HandshakeFailure::Database)?;
+    tracing::warn!(
+        %agent_id,
+        peer = %ctx.peer,
+        os = ?info.os,
+        arch = ?info.arch,
+        profile = %profile.definition.profile,
+        "agent hors du profil d'instance : refusé"
+    );
+    let mut details = json!({
+        "reason": "off_profile",
+        "profile": profile.definition.profile,
+        "revision": profile.definition.revision,
+        "os": info.os,
+        "arch": info.arch,
+    });
+    let event = AuditEvent::new("agent.connect").outcome(Outcome::Denied);
+    let recorded = match lookup {
+        AgentLookup::Active(session) | AgentLookup::Disabled(session) => {
+            if !ctx
+                .refusals
+                .off_profile_audited
+                .note(agent_id.as_bytes().as_slice(), Instant::now())
+            {
+                return Ok(());
+            }
+            details["hostname"] = json!(info.hostname);
+            let scope = session.scope.clone().with_source_ip(ctx.peer);
+            let event = event.target("machine", session.machine.id).details(details);
+            ctx.db.record_audit(&scope, event).await
+        }
+        AgentLookup::Unknown => {
+            let Some(refusals) = ctx
+                .refusals
+                .off_profile_unknown
+                .note(ctx.peer, Instant::now())
+            else {
+                return Ok(());
+            };
+            details["refusals"] = json!(refusals);
+            ctx.db
+                .record_instance_audit(
+                    &Actor::Agent(agent_id),
+                    Some(ctx.peer),
+                    event.details(details),
+                )
+                .await
+        }
+    };
+    if let Err(error) = recorded {
+        tracing::warn!(%agent_id, %error, "audit du refus impossible");
+    }
+    Ok(())
 }
 
 /// Reconnaît l'agent, ou l'enrôle par son jeton. Un agent connu n'utilise jamais le jeton qu'il

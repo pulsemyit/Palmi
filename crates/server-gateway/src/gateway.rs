@@ -44,7 +44,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
 use rmm_protocol::handshake::RejectReason;
 use rmm_server_core::ip::TrustedProxies;
-use rmm_server_core::{Database, metrics};
+use rmm_server_core::{Database, Profile, metrics};
 use rmm_server_relay::{AGENT_LEG_PATH, AgentLegHello, AgentLegRefused, Relay};
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
@@ -123,6 +123,8 @@ pub enum GatewayError {
     HttpAlreadyAttached,
     #[error("les proxys de confiance de la passerelle sont déjà déclarés")]
     ProxiesAlreadyTrusted,
+    #[error("le profil d'instance de la passerelle est déjà appliqué")]
+    ProfileAlreadyApplied,
     #[error("préfixe HTTP invalide : {0} (de la forme /nom/, distinct de /agent et /relay)")]
     InvalidHttpPrefix(&'static str),
 }
@@ -156,6 +158,8 @@ struct Shared {
     http: OnceLock<HttpRoute>,
     /// Proxys de confiance : leurs connexions commencent par un en-tête PROXY v2 (#33).
     trusted_proxies: OnceLock<TrustedProxies>,
+    /// Profil d'instance (ADR 0049) ; vide : tous les agents pris en charge sont admis.
+    profile: OnceLock<Profile>,
 }
 
 /// Chemins servis en HTTP simple sur l'écouteur agents (téléchargements du plan agent).
@@ -232,6 +236,7 @@ impl Gateway {
                 relay: OnceLock::new(),
                 http: OnceLock::new(),
                 trusted_proxies: OnceLock::new(),
+                profile: OnceLock::new(),
             }),
         })
     }
@@ -280,6 +285,16 @@ impl Gateway {
             .trusted_proxies
             .set(proxies)
             .map_err(|_| GatewayError::ProxiesAlreadyTrusted)
+    }
+
+    /// Applique le profil d'instance (`RMM_PROFILE`, ADR 0049 § 6) : seuls les systèmes et
+    /// architectures d'agent qu'il admet passent la poignée de main. À appeler avant
+    /// [`Gateway::serve`] ; sans appel, l'admission est celle du produit complet.
+    pub fn apply_profile(&self, profile: Profile) -> Result<(), GatewayError> {
+        self.shared
+            .profile
+            .set(profile)
+            .map_err(|_| GatewayError::ProfileAlreadyApplied)
     }
 
     /// Registre des agents connectés : l'[`rmm_server_core::AgentHub`] à donner aux autres services.
@@ -603,6 +618,7 @@ async fn establish(
         step_timeout: step,
         permits: &shared.handshakes,
         refusals: &shared.refusals,
+        profile: shared.profile.get(),
     };
     match handshake::perform(&mut ws, &ctx).await {
         Ok(admitted) => {

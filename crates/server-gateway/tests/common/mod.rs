@@ -24,7 +24,7 @@ use rmm_protocol::messages::{AgentMessage, ServerMessage};
 use rmm_server_core::ip::TrustedProxies;
 use rmm_server_core::repo::enrollment::{AgentLookup, NewEnrollmentToken};
 use rmm_server_core::repo::groups::{ConsentMode, MachineGroup};
-use rmm_server_core::{Database, DatabaseConfig, EnrollmentTokenId, OrgId, OrgScope};
+use rmm_server_core::{Database, DatabaseConfig, EnrollmentTokenId, OrgId, OrgScope, Profile};
 use rmm_server_gateway::{
     Gateway, GatewayConfig, Hub, IdentityFiles, RELAY_PATH, ServerIdentity, bind_listener,
 };
@@ -162,7 +162,7 @@ impl TestGateway {
         config: GatewayConfig,
         trusted_proxies: Option<TrustedProxies>,
     ) -> Self {
-        Self::start_full(data_dir, addr, config, trusted_proxies, None, None).await
+        Self::start_full(data_dir, addr, config, trusted_proxies, None, None, None).await
     }
 
     /// Comme [`TestGateway::start_with`], avec un relais rattaché (jambes agent sur `/relay`) ; il
@@ -172,12 +172,36 @@ impl TestGateway {
         config: GatewayConfig,
         relay: RelayConfig,
     ) -> Self {
-        Self::start_full(data_dir, None, config, None, None, Some(relay)).await
+        Self::start_full(data_dir, None, config, None, None, Some(relay), None).await
     }
 
     /// Comme [`TestGateway::start`], avec `router` servi en HTTP simple sous `/packages/`.
     pub async fn start_serving_packages(data_dir: &Path, router: axum::Router) -> Self {
-        Self::start_full(data_dir, None, test_config(), None, Some(router), None).await
+        Self::start_full(
+            data_dir,
+            None,
+            test_config(),
+            None,
+            Some(router),
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// Comme [`TestGateway::start`], dans le profil d'instance `cspn` (ADR 0049).
+    pub async fn start_in_profile(data_dir: &Path) -> Self {
+        let profile = Profile::cspn().expect("définition du profil");
+        Self::start_full(
+            data_dir,
+            None,
+            test_config(),
+            None,
+            None,
+            None,
+            Some(profile),
+        )
+        .await
     }
 
     async fn start_full(
@@ -187,6 +211,7 @@ impl TestGateway {
         trusted_proxies: Option<TrustedProxies>,
         packages: Option<axum::Router>,
         relay_config: Option<RelayConfig>,
+        profile: Option<Profile>,
     ) -> Self {
         let db = database(GATEWAY_DB_CONNECTIONS).await;
         let identity = ServerIdentity::load_or_create(&IdentityFiles {
@@ -199,6 +224,9 @@ impl TestGateway {
         let gateway = Gateway::new(db.clone(), Arc::new(identity), config).expect("passerelle");
         if let Some(proxies) = trusted_proxies {
             gateway.trust_proxies(proxies).expect("proxys de confiance");
+        }
+        if let Some(profile) = profile {
+            gateway.apply_profile(profile).expect("profil");
         }
         let relay = relay_config.map(|relay_config| {
             let relay = Relay::new(

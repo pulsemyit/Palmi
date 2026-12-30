@@ -12,6 +12,8 @@
 //!   ne les remet pas à neuf (#284).
 //! - **Répétitions** ([`RecentKeys`]) : un refus déjà constaté dans la fenêtre n'est ni réaudité
 //!   ni recalculé (machine désactivée qui rejoue sa poignée de main, jeton d'enrôlement mort).
+//! - **Refus comptés par adresse** ([`RefusalCounts`]) : agents inconnus refusés par le profil
+//!   d'instance, une entrée d'audit par adresse et par fenêtre, avec leur nombre (ADR 0049 § 6).
 //! - **Octets lus avant l'admission** ([`Metered`]) : un pair non authentifié ne fait pas tamponner
 //!   plus de [`PREAUTH_READ_BUDGET`] octets au serveur (#3).
 
@@ -19,6 +21,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hash};
 use std::io;
+use std::net::{IpAddr, Ipv6Addr};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -697,6 +700,77 @@ impl RecentKeys {
         }
         seen.insert(key, now);
         true
+    }
+}
+
+/// Refus comptés par adresse source, au plus `capacity` adresses : une entrée d'audit par fenêtre,
+/// qui porte le nombre de refus depuis la précédente. La clé d'un agent ne suffirait pas : un
+/// inconnu peut en changer à chaque essai. Pour la même raison, une adresse IPv6 compte avec tout
+/// son `/64`, dont un seul poste dispose. Compteurs en mémoire, perdus au redémarrage et à
+/// l'éviction.
+#[derive(Debug)]
+pub(crate) struct RefusalCounts {
+    seen: Mutex<HashMap<IpAddr, RefusalWindow>>,
+    window: Duration,
+    capacity: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct RefusalWindow {
+    started: Instant,
+    /// Refus de la fenêtre qui n'ont pas été écrits.
+    unwritten: u64,
+}
+
+impl RefusalCounts {
+    pub(crate) fn new(window: Duration, capacity: usize) -> Self {
+        Self {
+            seen: Mutex::new(HashMap::new()),
+            window,
+            capacity: capacity.max(1),
+        }
+    }
+
+    /// Compte un refus. Rend, s'il faut écrire une entrée, le nombre de refus qu'elle porte :
+    /// celui-ci et ceux qui n'ont pas été écrits depuis l'entrée précédente.
+    pub(crate) fn note(&self, peer: IpAddr, now: Instant) -> Option<u64> {
+        let source = source_network(peer);
+        let window = self.window;
+        let mut seen = lock(&self.seen);
+        let fresh = RefusalWindow {
+            started: now,
+            unwritten: 0,
+        };
+        if let Some(entry) = seen.get_mut(&source) {
+            if now.saturating_duration_since(entry.started) < window {
+                entry.unwritten = entry.unwritten.saturating_add(1);
+                return None;
+            }
+            let unwritten = entry.unwritten;
+            *entry = fresh;
+            return Some(unwritten.saturating_add(1));
+        }
+        if seen.len() >= self.capacity {
+            seen.retain(|_, entry| now.saturating_duration_since(entry.started) < window);
+            if seen.len() >= self.capacity
+                && let Some(oldest) = seen
+                    .iter()
+                    .min_by_key(|(_, entry)| entry.started)
+                    .map(|(source, _)| *source)
+            {
+                seen.remove(&oldest);
+            }
+        }
+        seen.insert(source, fresh);
+        Some(1)
+    }
+}
+
+/// Adresse IPv4 (y compris écrite en IPv6), ou réseau `/64` d'une adresse IPv6.
+fn source_network(peer: IpAddr) -> IpAddr {
+    match peer.to_canonical() {
+        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from_bits(v6.to_bits() & (u128::MAX << 64))),
+        v4 => v4,
     }
 }
 
@@ -1435,6 +1509,39 @@ mod tests {
         assert!(!keys.contains("a", start + Duration::from_secs(63)));
         assert!(keys.contains("c", start + Duration::from_secs(63)));
         assert_eq!(lock(&keys.seen).len(), 2);
+    }
+
+    #[test]
+    fn les_refus_d_une_adresse_sont_comptes_et_ecrits_une_fois_par_fenetre() {
+        let start = Instant::now();
+        let at = |secs| start + Duration::from_secs(secs);
+        let ip = |text: &str| text.parse::<IpAddr>().expect("adresse");
+        let counts = RefusalCounts::new(Duration::from_secs(60), 2);
+        assert_eq!(counts.note(ip("192.0.2.1"), start), Some(1));
+        for second in 1..=9 {
+            assert_eq!(counts.note(ip("192.0.2.1"), at(second)), None);
+        }
+        // Même adresse, écrite en IPv6 ; une autre adresse a sa propre fenêtre.
+        assert_eq!(counts.note(ip("::ffff:192.0.2.1"), at(10)), None);
+        assert_eq!(counts.note(ip("192.0.2.2"), at(10)), Some(1));
+        // Fenêtre suivante : ce refus et les dix qui n'ont pas été écrits, puis on repart de zéro.
+        assert_eq!(counts.note(ip("192.0.2.1"), at(60)), Some(11));
+        assert_eq!(counts.note(ip("192.0.2.1"), at(120)), Some(1));
+        // Table pleine : la plus ancienne sort, la table ne grossit pas.
+        assert_eq!(counts.note(ip("192.0.2.3"), at(121)), Some(1));
+        assert_eq!(counts.note(ip("192.0.2.4"), at(122)), Some(1));
+        assert_eq!(lock(&counts.seen).len(), 2);
+        assert_eq!(counts.note(ip("192.0.2.4"), at(123)), None);
+    }
+
+    #[test]
+    fn une_adresse_ipv6_compte_avec_son_reseau_64() {
+        let now = Instant::now();
+        let ip = |text: &str| text.parse::<IpAddr>().expect("adresse");
+        let counts = RefusalCounts::new(Duration::from_secs(60), 8);
+        assert_eq!(counts.note(ip("2001:db8:0:1::1"), now), Some(1));
+        assert_eq!(counts.note(ip("2001:db8:0:1:ffff::2"), now), None);
+        assert_eq!(counts.note(ip("2001:db8:0:2::1"), now), Some(1));
     }
 
     #[tokio::test]
