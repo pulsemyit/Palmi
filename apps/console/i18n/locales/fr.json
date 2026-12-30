@@ -2003,7 +2003,8 @@
         }
       },
       "audit": {
-        "denials_throttled": "Refus répétés regroupés"
+        "denials_throttled": "Refus répétés regroupés",
+        "export": "Journal d’audit exporté"
       },
       "deployment": {
         "create": "Déploiement créé",
@@ -2084,7 +2085,32 @@
     },
     "replay": "Revoir la session",
     "targetIdLabel": "Identifiant de la cible",
-    "eventIdLabel": "Identifiant de l’événement"
+    "eventIdLabel": "Identifiant de l’événement",
+    "export": {
+      "button": "Exporter (CSV)",
+      "busy": "Export en cours…",
+      "hint": "Toutes les pages du filtre, {max} entrées au plus.",
+      "columns": {
+        "date": "Date (UTC)",
+        "actor": "Auteur",
+        "actorId": "Identifiant de l’auteur",
+        "action": "Action",
+        "code": "Code de l’action",
+        "targetKind": "Type de cible",
+        "target": "Cible",
+        "targetId": "Identifiant de la cible",
+        "outcome": "Résultat",
+        "ip": "Adresse IP",
+        "details": "Détails"
+      },
+      "errors": {
+        "export_too_many_records": "Plus de {max} entrées correspondent : aucun fichier n’a été produit. Réduisez la période (filtres « Du » et « Au »).",
+        "export_too_large": "Le fichier serait trop volumineux : aucun fichier n’a été produit. Réduisez la période (filtres « Du » et « Au »).",
+        "export_in_progress": "Un export du journal d’audit est déjà en cours pour cette organisation. Réessayez dans un instant.",
+        "exports_busy": "Trop d’exports sont en cours. Réessayez dans quelques minutes.",
+        "export_timeout": "L’export a dépassé sa durée maximale. Réduisez la période."
+      }
+    }
   },
   "terminal": {
     "forbidden": "Votre rôle ne permet pas d’ouvrir un terminal sur cet appareil.",

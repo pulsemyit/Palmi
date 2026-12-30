@@ -634,10 +634,30 @@ pub async fn app_with_proxy() -> TestApp {
     .await
 }
 
+/// Application dont l'export du journal d'audit a ces bornes (entrées et durée).
+pub async fn app_with_audit_export(max_records: u32, timeout: Duration) -> TestApp {
+    app_configured(
+        TrustedProxies::default(),
+        HostingMode::default(),
+        None,
+        Some((max_records, timeout)),
+    )
+    .await
+}
+
 async fn app_with(
     trusted: TrustedProxies,
     hosting: HostingMode,
     profile: Option<Profile>,
+) -> TestApp {
+    app_configured(trusted, hosting, profile, None).await
+}
+
+async fn app_configured(
+    trusted: TrustedProxies,
+    hosting: HostingMode,
+    profile: Option<Profile>,
+    audit_export: Option<(u32, Duration)>,
 ) -> TestApp {
     let db = database().await;
     let mut seed = [0u8; 32];
@@ -659,7 +679,7 @@ async fn app_with(
         VerifierConfig::new(ISS, MCP_RESOURCE),
     );
     let hub = FakeHub::new();
-    let config = ApiConfig {
+    let mut config = ApiConfig {
         agent_url: Some("wss://agents.rmm.test".into()),
         server_cert_fingerprint: Some("sha256:00ff".into()),
         agent_request_timeout: Duration::from_secs(5),
@@ -674,6 +694,11 @@ async fn app_with(
         profile,
         ..ApiConfig::default()
     };
+    if let Some((max_records, timeout)) = audit_export {
+        config.audit_export_max_records = max_records;
+        config.export_max_bytes = 64 * 1024 * 1024;
+        config.export_timeout = timeout;
+    }
     let store = PackageStore::open(
         std::env::temp_dir().join(format!("rmm-api-paquets-{}", Uuid::new_v4().simple())),
     )

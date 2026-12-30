@@ -113,7 +113,7 @@ async fn un_ordre_non_remis_apres_l_annulation_ne_laisse_pas_la_machine_en_atten
     let now = OffsetDateTime::now_utc();
 
     // Campagne en cours : la machine repart en attente.
-    claim(&db, &system, &campaign, machine, [0x07; 32], now).await;
+    claim(&db, &system, &campaign, machine, [0x97; 32], now).await;
     db.release_update_target(&system, campaign.id, machine)
         .await
         .expect("ordre non remis");
@@ -122,7 +122,7 @@ async fn un_ordre_non_remis_apres_l_annulation_ne_laisse_pas_la_machine_en_atten
         UpdateTargetStatus::Pending
     );
 
-    claim(&db, &system, &campaign, machine, [0x08; 32], now).await;
+    claim(&db, &system, &campaign, machine, [0x98; 32], now).await;
     db.cancel_agent_update_campaign(&scope, campaign.id)
         .await
         .expect("annulation");

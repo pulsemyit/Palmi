@@ -60,6 +60,10 @@ pub struct ApiConfig {
     pub agent_request_timeout: Duration,
     /// Nombre maximal d'événements d'un export (lot 3 critère 4).
     pub export_max_records: u32,
+    /// Entrées qu'un export du journal d'audit rend au plus : au-delà, il est refusé, jamais coupé.
+    /// Mesure (build de test) : 50 000 entrées, dont un dixième portant un script de 4 Kio, font
+    /// 31 Mo en 3,5 s ; 100 000 dépassent [`Self::export_max_bytes`].
+    pub audit_export_max_records: u32,
     /// Volume maximal, en octets, des champs texte cumulés des événements d'un export (#114). Au-delà,
     /// l'export échoue (`422 export_too_large`) : un agent ne fait pas grossir la mémoire du serveur
     /// sans limite. Le pic réel vaut deux à trois fois ce volume (copie CSV ou JSON de la réponse).
@@ -104,6 +108,7 @@ impl Default for ApiConfig {
             server_cert_fingerprint: None,
             agent_request_timeout: Duration::from_secs(30),
             export_max_records: 10_000,
+            audit_export_max_records: 50_000,
             export_max_bytes: 64 * 1024 * 1024,
             export_timeout: Duration::from_secs(5 * 60),
             export_max_per_org: 2,

@@ -1,0 +1,27 @@
+# Journal d’audit et export CSV
+
+Le journal **Événements** dit qui a fait quoi, sur quoi, quand et avec quel résultat. Les propriétaires et administrateurs de l’organisation le consultent et l’exportent.
+
+## Filtrer le journal
+
+Le résultat (réussi, échec, refusé) se choisit à côté du bouton **Filtres**. Ce bouton donne la catégorie, les actions des agents IA, la cible, l’acteur et les dates.
+
+## Exporter en CSV
+
+1. Ouvrez **Événements** et posez les filtres voulus.
+2. Cliquez sur **Exporter (CSV)**.
+3. Le navigateur enregistre le fichier.
+
+Le fichier reprend les filtres affichés, sur toutes les pages et non sur la seule page à l’écran. Ses colonnes : date en UTC, auteur et son identifiant, action en clair et son code, type de cible, nom de l’appareil visé, identifiant de la cible, résultat, adresse IP, détails.
+
+## Limite d’un export
+
+Un export porte sur **50 000 entrées au plus**, et sur un volume limité de détails. Au-delà, aucun fichier n’est produit : la console le dit, et il faut réduire la période avec les filtres **Du** et **Au**. Un fichier n’est jamais coupé.
+
+## Ce qu’il faut savoir
+
+- Chaque export, réussi ou refusé, est inscrit au journal (**Journal d’audit exporté**), avec les filtres et le nombre d’entrées.
+- Les valeurs masquées à l’écran le restent dans le fichier.
+- Une cellule qui commencerait par `=`, `+`, `-` ou `@` est précédée d’une apostrophe, pour qu’un tableur ne la lise pas comme une formule.
+- Un tableur peut tronquer à l’affichage une cellule très longue, par exemple un script entier dans les détails. Le fichier, lui, est complet.
+- Le journal de l’instance, réservé à son administrateur, ne s’exporte pas depuis cet écran.

@@ -706,7 +706,7 @@ export const EN = {
           ['Linked sessions', 'Recorded terminal sessions can be replayed from the log'],
           ['Viewing', 'Simply viewing something is generally not recorded, for example reading on screen a Windows log other than Security or ForwardedEvents'],
           ['Retention', '365 days by default, set by the operator'],
-          ['Export', 'No audit log export at this time']
+          ['Export', 'As CSV from the console, with the filters on screen: every page, up to 50,000 entries']
         ], 'Reading the audit log')
       }
     ]
@@ -946,7 +946,7 @@ export const EN = {
       {
         title: 'Can you switch from one to the other?',
         alt: true,
-        body: prose('<p>It is the same software on both sides. At the end of a hosted contract, the terms of sale provide for handing over the data that can be exported in the existing formats: the device list as CSV, and Windows event logs as CSV or JSON, device by device. The audit log, terminal recordings and detailed inventory cannot be exported.</p>')
+        body: prose('<p>It is the same software on both sides. At the end of a hosted contract, the terms of sale provide for handing over the data that can be exported in the existing formats: the device list as CSV, and Windows event logs as CSV or JSON, device by device. The organization’s audit log can be exported as CSV from the console; terminal recordings and detailed inventory cannot be exported.</p>')
       }
     ]
   },

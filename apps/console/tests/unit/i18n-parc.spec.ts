@@ -39,6 +39,7 @@ const AUDIT_ACTIONS = [
   'terminal.open', 'terminal.join', 'terminal.leave', 'terminal.close', 'terminal.recording.read', 'terminal.recording.degraded', 'terminal_recording.update',
   'download_page.update', 'download_page.regenerate', 'download_page.unlock_failed',
   'org_features.update',
+  'audit.export',
 ]
 
 const dynamic = [

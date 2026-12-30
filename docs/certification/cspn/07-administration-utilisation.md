@@ -327,10 +327,11 @@ Une action de compte (console) est inscrite **après** avoir été faite. Si l'�
 
 - **Journaux d'événements d'un poste** : export CSV ou JSON, audité.
 - **Enregistrement de terminal** : une ligne JSON par événement, par l'API.
+- **Journal d'audit de l'organisation, en CSV** : « Exporter (CSV) » de l'écran **Événements**, avec les filtres affichés, toutes les pages, 50 000 entrées au plus ; au-delà, aucun fichier. L'export est lui-même inscrit (`audit.export`). Le journal de l'instance ne s'exporte pas ainsi.
 - **Journal d'audit, envoi continu** : vers un collecteur externe, **désactivé par défaut** et hors de la configuration évaluée. Activation, contenu et comparaison : [envoi du journal d'audit](../../exploitation/envoi-du-journal-d-audit.md).
 - **Journal d'audit, sans envoi continu** : la sauvegarde de la base contient le journal. Pour un dossier, faire un relevé à la main :
   1. choisir une période **terminée** depuis au moins une heure, une action en cours pouvant encore écrire ;
-  2. lire toutes les pages de l'API (200 entrées au plus par page), sans filtre d'action ni de résultat ;
+  2. exporter la période en CSV depuis la console, sans filtre d'action ni de résultat (journal de l'instance : lire toutes les pages de l'API, 200 entrées au plus par page) ;
   3. noter la période, la date et l'auteur du relevé, et la version du serveur ;
   4. calculer l'empreinte SHA-256 des fichiers et la remettre à une personne qui n'administre pas le serveur ;
   5. ranger le relevé hors du serveur.
