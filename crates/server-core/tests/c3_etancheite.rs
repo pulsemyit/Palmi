@@ -3449,7 +3449,7 @@ async fn scheduled_tasks_a_reach_nothing_of_b(
         .await
         .expect("remise en attente par B");
     assert_eq!(
-        db.expire_queued_commands(&system_a, later)
+        db.expire_queued_commands(&system_a, later, |_| false)
             .await
             .expect("échéance"),
         0,

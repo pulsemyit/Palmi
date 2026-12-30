@@ -123,6 +123,21 @@ describe('motifs d’échec des machines', () => {
     expect(missing).toEqual([])
   })
 
+  it('passage planifié non envoyé (#464) : chaque cause a son texte, et l’ancien motif reste traduit', () => {
+    const reasons: [string, string, string][] = [
+      ["fenêtre de maintenance fermée à la fin du délai de rattrapage : rien n'a été envoyé", 'fenêtre de maintenance fermée à la fin du délai de rattrapage : rien n’a été envoyé', 'maintenance window closed at the end of the catch-up period: nothing was sent'],
+      ['script non envoyé avant la fin du délai de rattrapage', 'script non envoyé avant la fin du délai de rattrapage', 'script not sent before the end of the catch-up period'],
+      ["machine hors ligne pendant tout le délai de rattrapage : rien n'a été envoyé", 'appareil hors ligne pendant tout le délai de rattrapage : rien n’a été envoyé', 'device offline for the whole catch-up period: nothing was sent'],
+    ]
+    const frT = translator('fr')
+    const enT = translator('en')
+    for (const [reason, inFrench, inEnglish] of reasons) {
+      expect(translateReason(reason, frT.t)).toBe(inFrench)
+      expect(translateReason(reason, enT.t)).toBe(inEnglish)
+    }
+    expect([...frT.missing, ...enT.missing]).toEqual([])
+  })
+
   it('motif rédigé par l’agent : affiché tel quel', () => {
     const { t } = translator('en')
     expect(translateReason('code de retour non reconnu comme un succès', t)).toBe('code de retour non reconnu comme un succès')

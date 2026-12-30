@@ -12,8 +12,10 @@ use std::time::Duration;
 
 use axum::http::{Method, StatusCode};
 use common::*;
+use rmm_protocol::command::Shell;
 use rmm_protocol::ids::SessionId;
-use rmm_server_core::{OrgFeatures, OrgScope, PageRequest};
+use rmm_server_core::repo::scripts::{NewScript, ParameterSpec, ScriptUpdate};
+use rmm_server_core::{OrgFeatures, OrgScope, PageRequest, ScriptId};
 use serde_json::{Value, json};
 
 fn all_on() -> Value {
@@ -361,4 +363,165 @@ async fn sans_paquets_et_correctifs_le_releve_manuel_est_refuse() {
             .expect("relevés en cours")
             .is_empty()
     );
+}
+
+/// Tâche planifiée active sur la machine du parc : son script et la tâche telle que la rend l'API.
+async fn scheduled_task(app: &TestApp, fleet: &Fleet, token: &str) -> (ScriptId, Value) {
+    let script = app
+        .db
+        .create_script(
+            &fleet.scope,
+            NewScript {
+                name: format!("Contrôle {}", uuid::Uuid::new_v4().simple()),
+                description: String::new(),
+                shell: Shell::PowerShell,
+                body: "Get-Date".into(),
+                parameters: Vec::new(),
+            },
+        )
+        .await
+        .expect("script");
+    let resp = app
+        .post(
+            "/scheduled-tasks",
+            token,
+            json!({
+                "name": script.name,
+                "script_id": script.id,
+                "machine_ids": [fleet.machine.id],
+                "context": "system",
+                "cron": "0 3 * * *",
+                "timezone": "Europe/Paris",
+                "catchup_minutes": 60,
+                "timeout_secs": 600
+            }),
+        )
+        .await;
+    resp.expect(StatusCode::CREATED);
+    (script.id, resp.json())
+}
+
+/// `task` avec les champs de `changes` remplacés : corps d'un `PUT`.
+fn changed(task: &Value, changes: Value) -> Value {
+    let mut body = task.clone();
+    for (field, value) in changes.as_object().expect("champs") {
+        body[field] = value.clone();
+    }
+    body
+}
+
+/// #464, #311 : « scripts » coupé, suspendre et supprimer une tâche planifiée restent permis au rôle
+/// seul. Tout le reste (modifier, suspendre en modifiant, réactiver) demande la fonctionnalité, et un
+/// rôle sans le droit d'arrêter reste refusé.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn scripts_coupe_suspendre_et_supprimer_une_tache_planifiee_restent_permis_au_role() {
+    let app = app().await;
+    let fleet = fleet(&app, "PC-TACHE").await;
+    let owner = app.token(&fleet.org, &random_user(), "owner");
+    let tech = app.token(&fleet.org, &random_user(), "technician");
+    let viewer = app.token(&fleet.org, &random_user(), "viewer");
+    let (_, task) = scheduled_task(&app, &fleet, &tech).await;
+    let path = format!("/scheduled-tasks/{}", task["id"].as_str().expect("id"));
+    let suspended = changed(&task, json!({ "enabled": false }));
+    let put = |token: &str, body: Value| {
+        let (app, path, token) = (&app, path.clone(), token.to_owned());
+        async move { app.call(Method::PUT, &path, &token, Some(body)).await }
+    };
+    put_features(&app, &owner, with(&["scripts"]))
+        .await
+        .expect(StatusCode::OK);
+
+    // Le rôle décide toujours : l'observateur ne suspend ni ne supprime.
+    let resp = put(&viewer, suspended.clone()).await;
+    resp.expect(StatusCode::FORBIDDEN);
+    assert_eq!(resp.code(), "forbidden");
+    let resp = app.call(Method::DELETE, &path, &viewer, None).await;
+    resp.expect(StatusCode::FORBIDDEN);
+    assert_eq!(resp.code(), "forbidden");
+    // Suspendre en changeant autre chose, ou modifier : la fonctionnalité est exigée.
+    for changes in [
+        json!({ "enabled": false, "name": "Autre nom" }),
+        json!({ "enabled": false, "cron": "0 4 * * *" }),
+        json!({ "enabled": false, "context": "logged_on_user" }),
+        json!({ "enabled": false, "machine_ids": [], "group_id": fleet.group.id }),
+        json!({ "name": "Autre nom" }),
+    ] {
+        let resp = put(&tech, changed(&task, changes.clone())).await;
+        resp.expect(StatusCode::FORBIDDEN);
+        assert_eq!(resp.code(), "feature_disabled", "{changes}");
+    }
+    assert_eq!(app.get(&path, &tech).await.json(), task, "rien n'a changé");
+
+    // Suspendre seulement : permis.
+    let resp = put(&tech, suspended.clone()).await;
+    resp.expect(StatusCode::OK);
+    let after = resp.json();
+    assert_eq!(after["enabled"], json!(false));
+    assert_eq!(after["next_run_at"], Value::Null);
+    for field in ["name", "script_id", "machine_ids", "cron", "timezone"] {
+        assert_eq!(after[field], task[field], "{field}");
+    }
+    // Réactiver : refusé.
+    let resp = put(&tech, task.clone()).await;
+    resp.expect(StatusCode::FORBIDDEN);
+    assert_eq!(resp.code(), "feature_disabled");
+    // Supprimer : permis.
+    app.call(Method::DELETE, &path, &tech, None)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    app.get(&path, &tech).await.expect(StatusCode::NOT_FOUND);
+}
+
+/// #464 : une tâche dont le script a reçu un paramètre qui ne se planifie pas, ou dont une machine a
+/// quitté le parc, se suspend toujours. La modifier ou la réactiver refait tous les contrôles.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_tache_devenue_invalide_se_suspend_toujours() {
+    let app = app().await;
+    let fleet = fleet(&app, "PC-TACHE-INVALIDE").await;
+    let tech = app.token(&fleet.org, &random_user(), "technician");
+    let (script, by_script) = scheduled_task(&app, &fleet, &tech).await;
+    let (_, by_machine) = scheduled_task(&app, &fleet, &tech).await;
+    app.db
+        .update_script(
+            &fleet.scope,
+            script,
+            ScriptUpdate {
+                parameters: Some(vec![ParameterSpec {
+                    name: "CLE".into(),
+                    description: String::new(),
+                    default: None,
+                    secret: true,
+                }]),
+                ..ScriptUpdate::default()
+            },
+        )
+        .await
+        .expect("paramètre secret");
+    app.db
+        .delete_machine(&fleet.scope, fleet.machine.id)
+        .await
+        .expect("machine retirée");
+
+    for (task, refused) in [
+        (by_script, StatusCode::BAD_REQUEST),
+        (by_machine, StatusCode::NOT_FOUND),
+    ] {
+        let path = format!("/scheduled-tasks/{}", task["id"].as_str().expect("id"));
+        let put = |body: Value| {
+            let (app, path, tech) = (&app, path.clone(), tech.clone());
+            async move { app.call(Method::PUT, &path, &tech, Some(body)).await }
+        };
+        put(changed(
+            &task,
+            json!({ "enabled": false, "name": "Autre nom" }),
+        ))
+        .await
+        .expect(refused);
+        let resp = put(changed(&task, json!({ "enabled": false }))).await;
+        resp.expect(StatusCode::OK);
+        assert_eq!(resp.json()["enabled"], json!(false));
+        put(task.clone()).await.expect(refused);
+    }
 }

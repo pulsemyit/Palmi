@@ -27,6 +27,11 @@ const scripts = ref<Schemas['ScriptDto'][]>([])
 const scriptId = ref(props.task?.script_id ?? '')
 const targetMode = ref<string>(props.task?.group_id ? 'group' : 'machines')
 const selected = ref<Machine[]>([])
+// Appareils de la tâche que la console n'a pas (encore) lus : ils restent visés tant que la personne ne
+// les retire pas, sans quoi une lecture en échec les sortirait de la tâche en silence (#464).
+const unread = ref<string[]>([...(props.task?.machine_ids ?? [])])
+const selectionLoaded = ref(false)
+const machineIds = computed(() => [...new Set([...unread.value, ...selected.value.map((m) => m.id)])])
 const groupId = ref(props.task?.group_id ?? '')
 const context = ref<Context | null>(props.task?.context ?? null)
 const cron = ref(props.task?.cron ?? '0 3 * * *')
@@ -72,7 +77,11 @@ async function loadSelection() {
   const ids = props.task?.machine_ids ?? []
   if (!ids.length) return
   await resolve(ids)
-  selected.value = ids.map((id) => known.value[id]).filter((m): m is Machine => !!m)
+  // Un appareil choisi pendant la lecture reste choisi.
+  const read = ids.map((id) => known.value[id]).filter((m): m is Machine => !!m && !selected.value.some((s) => s.id === m.id))
+  selected.value = [...read, ...selected.value]
+  unread.value = ids.filter((id) => !known.value[id])
+  selectionLoaded.value = true
 }
 onMounted(() => Promise.all([loadScripts(), loadWindows(), loadSelection()]))
 
@@ -80,7 +89,7 @@ const problems = computed(() => {
   const list: string[] = []
   if (!name.value.trim()) list.push('name')
   if (!scriptId.value) list.push('script')
-  if (targetMode.value === 'machines' ? selected.value.length === 0 : !groupId.value) list.push('target')
+  if (targetMode.value === 'machines' ? machineIds.value.length === 0 : !groupId.value) list.push('target')
   if (!context.value) list.push('context')
   if (!cronLooksValid(cron.value)) list.push('cron')
   if (!timezone.value.trim()) list.push('timezone')
@@ -100,7 +109,7 @@ async function submit() {
     name: name.value.trim(),
     script_id: scriptId.value,
     group_id: targetMode.value === 'group' ? groupId.value : null,
-    machine_ids: targetMode.value === 'machines' ? selected.value.map((m) => m.id) : [],
+    machine_ids: targetMode.value === 'machines' ? machineIds.value : [],
     context: context.value,
     cron: cron.value.trim(),
     timezone: timezone.value.trim(),
@@ -148,7 +157,20 @@ async function submit() {
     <div class="flex flex-col gap-2">
       <span class="rmm-label">{{ t('scheduledTasks.form.target') }}</span>
       <SegmentedControl v-model="targetMode" :options="targetOptions" class="self-start" />
-      <MachinePicker v-if="targetMode === 'machines'" v-model="selected" />
+      <template v-if="targetMode === 'machines'">
+        <div v-if="selectionLoaded && unread.length" class="flex flex-col gap-2 px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="status" data-test="unread-machines">
+          <span>{{ t('scheduledTasks.form.unreadMachines', { n: unread.length }) }}</span>
+          <div class="flex flex-wrap gap-1.5">
+            <span v-for="id in unread" :key="id" class="inline-flex items-center gap-1.5 h-7 pl-2.5 pr-1 rounded-full bg-(--surface-2) font-mono" :data-machine="id">
+              {{ id.slice(0, 8) }}
+              <button type="button" class="rmm-touch size-5 grid place-items-center rounded-full bg-transparent text-(--text-2) cursor-pointer hover:bg-(--border)" :title="t('executions.machines.remove')" :aria-label="t('executions.machines.remove')" @click="unread = unread.filter((u) => u !== id)">
+                <RmmIcon name="close" :size="14" />
+              </button>
+            </span>
+          </div>
+        </div>
+        <MachinePicker v-model="selected" />
+      </template>
       <template v-else>
         <select v-model="groupId" class="rmm-input cursor-pointer" data-test="group">
           <option value="" disabled>{{ t('scheduledTasks.form.chooseGroup') }}</option>

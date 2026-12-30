@@ -39,6 +39,9 @@ export interface DescribedEvent {
  */
 export const MACHINE_DELETED_REASON = 'machine retirée du parc'
 
+/** Passage planifié dont l'appareil n'a pas été vu de tout le délai (`CATCHUP_EXPIRED_REASON`, server-core). */
+const CATCHUP_EXPIRED_REASON = "machine hors ligne pendant tout le délai de rattrapage : rien n'a été envoyé"
+
 /** Codes d'erreur de l'agent (`AgentErrorCode`, écrits en `{:?}` par le serveur). */
 export const AGENT_ERROR_CODES = ['Unsupported', 'InvalidRequest', 'NotFound', 'AccessDenied', 'Busy', 'Internal'] as const
 
@@ -78,7 +81,9 @@ const FIXED_REASONS: Readonly<Record<string, string>> = {
   "agent trop ancien pour recevoir des paramètres : mettez-le à jour, le script n'a pas été lancé": 'parametersUnsupported',
   // Passages planifiés clos sans envoi (crates/server-core/src/repo/scheduled_tasks.rs), lus sur la ligne
   // d'une machine non exécutée (recette du 9/12).
-  "machine hors ligne pendant tout le délai de rattrapage : rien n'a été envoyé": 'catchupExpired',
+  [CATCHUP_EXPIRED_REASON]: 'catchupExpired',
+  "fenêtre de maintenance fermée à la fin du délai de rattrapage : rien n'a été envoyé": 'windowClosed',
+  'script non envoyé avant la fin du délai de rattrapage': 'notSentInTime',
   "passage suivant de la tâche planifiée arrivé avant l'envoi : rien n'a été envoyé": 'superseded',
   "tâche planifiée supprimée avant l'envoi": 'taskDeleted',
   'machine désactivée au passage de la tâche planifiée': 'disabledAtRun',
@@ -136,6 +141,11 @@ export function translateReason(reason: string, t: Translate): string {
   const expired = /^échéance atteinte : (\d+) machine\(s\) non terminée\(s\) closes$/.exec(text)
   if (expired) return t('deployments.reasons.campaignExpired', { n: Number(expired[1]) })
   return reason
+}
+
+/** Machine non exécutée : était-elle hors ligne ? Sans motif du serveur, oui (hors ligne au lancement). */
+export function notRunBecauseOffline(reason: string | null | undefined): boolean {
+  return !reason || normalize(reason) === CATCHUP_EXPIRED_REASON
 }
 
 /** « (code N) » du serveur → mention traduite (paramètre `{exit}` des textes), ou rien. */

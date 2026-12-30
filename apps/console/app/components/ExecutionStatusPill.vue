@@ -6,13 +6,15 @@
 // L'orange est réservé à ces deux cas : un délai dépassé est un échec, en rouge (« Échec : délai
 // dépassé ») ; une machine annulée est en gris. En attente, la pastille dit le motif réel rendu par le
 // serveur (recette du 9/12) : hors ligne, fenêtre de maintenance fermée, machine désactivée, envoi imminent.
+// Non exécutée pour une autre cause que l'absence de l'appareil, elle dit seulement « Non exécuté » (#464).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RmmIcon from '~/components/RmmIcon.vue'
+import { notRunBecauseOffline } from '~/utils/deployment-events'
 import { machineState, type ResultStatus, type WaitingReason } from '~/utils/execution-state'
 
-const props = defineProps<{ status: ResultStatus; exitCode?: number | null; waitingReason?: WaitingReason | null }>()
+const props = defineProps<{ status: ResultStatus; exitCode?: number | null; waitingReason?: WaitingReason | null; failureReason?: string | null }>()
 const { t } = useI18n()
 
 const tone = computed(() => {
@@ -35,7 +37,11 @@ const tone = computed(() => {
       return { cls: 'bg-(--err-soft) text-(--err)', icon: 'error' }
   }
 })
-const label = computed(() => (props.status === 'queued' && props.waitingReason ? t(`executions.waitingPill.${props.waitingReason}`) : t(`executions.status.${props.status}`)))
+const label = computed(() => {
+  if (props.status === 'queued' && props.waitingReason) return t(`executions.waitingPill.${props.waitingReason}`)
+  if (props.status === 'offline' && !notRunBecauseOffline(props.failureReason)) return t('executions.notRun')
+  return t(`executions.status.${props.status}`)
+})
 </script>
 
 <template>

@@ -4,8 +4,8 @@
 
 use axum::Json;
 use axum::http::StatusCode;
-use rmm_server_core::ScheduledTaskId;
 use rmm_server_core::repo::scheduled_tasks::ScheduledTaskUpdate;
+use rmm_server_core::{Capability, ScheduledTaskId};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -101,7 +101,9 @@ pub(crate) async fn get_scheduled_task(
     )
 )]
 pub(crate) async fn update_scheduled_task(
-    Need(ctx, _): Need<need::RunCommands>,
+    // Au rôle seul : suspendre reste permis « Scripts » coupé (ADR 0026). Toute autre modification
+    // exige la fonctionnalité, plus bas.
+    Need(ctx, _): Need<need::StopCommands>,
     state: State,
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(body): ApiJson<ScheduledTaskInputDto>,
@@ -110,17 +112,32 @@ pub(crate) async fn update_scheduled_task(
     // poste pour la personne.
     crate::ai_desktop::refuse_while_ai_session(&state, &ctx, None).await?;
     let task = body.into_task()?;
-    let update = ScheduledTaskUpdate {
-        name: Some(task.name),
-        script_id: Some(task.script_id),
-        targets: Some(task.targets),
-        context: Some(task.context),
-        cron: Some(task.cron),
-        timezone: Some(task.timezone),
-        catchup_minutes: Some(task.catchup_minutes),
-        timeout_secs: Some(task.timeout_secs),
-        maintenance_window_id: Some(task.maintenance_window_id),
-        enabled: Some(task.enabled),
+    let suspends = !task.enabled
+        && state
+            .db()
+            .get_scheduled_task(&ctx.scope, ScheduledTaskId(id))
+            .await?
+            .is_only_suspended_by(&task);
+    let update = if suspends {
+        // Seule l'activation part : une modification faite entre-temps par un autre est gardée.
+        ScheduledTaskUpdate {
+            enabled: Some(false),
+            ..ScheduledTaskUpdate::default()
+        }
+    } else {
+        ctx.require(&state, Capability::RunCommands).await?;
+        ScheduledTaskUpdate {
+            name: Some(task.name),
+            script_id: Some(task.script_id),
+            targets: Some(task.targets),
+            context: Some(task.context),
+            cron: Some(task.cron),
+            timezone: Some(task.timezone),
+            catchup_minutes: Some(task.catchup_minutes),
+            timeout_secs: Some(task.timeout_secs),
+            maintenance_window_id: Some(task.maintenance_window_id),
+            enabled: Some(task.enabled),
+        }
     };
     let updated = state
         .db()
@@ -143,7 +160,7 @@ pub(crate) async fn update_scheduled_task(
     responses((status = 204), (status = 404, body = ErrorBody))
 )]
 pub(crate) async fn delete_scheduled_task(
-    Need(ctx, _): Need<need::RunCommands>,
+    Need(ctx, _): Need<need::StopCommands>,
     state: State,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ApiError> {

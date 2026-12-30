@@ -539,7 +539,7 @@ Ils couvrent une partie du comportement **sans profil** et ne valent pas preuve 
 | `crates/server/src/config.rs`, `sans_ressource_le_serveur_mcp_n_est_pas_monte` | Sans ressource, la configuration ne monte pas le serveur MCP |
 | `apps/console/tests/integration/billing.spec.ts:735-750` | Facturation et webhook en 404 sans configuration |
 | `apps/console/tests/integration/signup.spec.ts` | Inscription fermée en 404, liens, accords, réponses identiques, plafonds, courriels ; en mode hébergé |
-| `crates/server-api/tests/fonctionnalites.rs:254` | Arrêt possible, fonctionnalité coupée |
+| `crates/server-api/tests/fonctionnalites.rs:256` | Arrêt possible, fonctionnalité coupée |
 | `crates/server-api/tests/roles.rs:619-628` | Publication et retrait d'une version refusés à tout rôle d'organisation |
 | `crates/server-api/tests/installeurs.rs` ; `crates/server/tests/agent_update_e2e.rs` | Publication par l'administrateur, téléchargement authentifié et audité ; à compléter par 27-o à 27-r |
 | `deploy/compose/caddy/test-proxy.sh:274-291` | Exemptions MCP retirées ; il **attend** que le webhook Stripe et la page Android restent exemptés : à compléter par un cas « profil » |

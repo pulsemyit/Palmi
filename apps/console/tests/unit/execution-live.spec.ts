@@ -369,4 +369,14 @@ describe('ExecutionLive : en-tête selon le bilan et motifs du serveur (recette 
     expect(row(w, M2).get('[data-test=offline-reason]').text()).toBe('appareil hors ligne pendant tout le délai de rattrapage : rien n’a été envoyé')
     expect(w.find('[data-test=offline-notice]').exists()).toBe(false)
   })
+
+  it('non exécutée pour une autre cause (#464) : la pastille ne dit pas « hors ligne » à côté du vrai motif', async () => {
+    const { w, finish } = mountResults([
+      res(M1, 'offline', { failure_reason: "fenêtre de maintenance fermée à la fin du délai de rattrapage : rien n'a été envoyé" }),
+      res(M2, 'offline', { failure_reason: "machine hors ligne pendant tout le délai de rattrapage : rien n'a été envoyé" }),
+    ])
+    await finish()
+    expect(row(w, M1).get('[data-status]').text()).toBe('Non exécuté')
+    expect(row(w, M2).get('[data-status]').text()).toBe('Non exécuté : hors ligne')
+  })
 })

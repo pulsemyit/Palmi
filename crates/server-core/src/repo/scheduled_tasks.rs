@@ -7,15 +7,18 @@
 //! - au passage, chaque machine visée reçoit un résultat `queued` (rien n'est encore envoyé) ;
 //! - le planificateur envoie l'ordre aux machines jointes, fenêtre de maintenance ouverte s'il y en
 //!   a une, et passe leur résultat `pending` ([`Database::claim_queued_command`]) ;
-//! - une machine hors ligne reste `queued` jusqu'à la fin du délai de rattrapage, puis passe
-//!   `offline` ([`Database::expire_queued_commands`]) ; le passage suivant de la même tâche clôt
-//!   aussi les attentes du précédent (un script n'est jamais rattrapé deux fois de suite).
+//! - une machine hors ligne, ou retenue par la fenêtre de maintenance, reste `queued` jusqu'à la fin
+//!   du délai de rattrapage, puis passe `offline` avec le motif que le serveur connaît
+//!   ([`Database::expire_queued_commands`]) ; le passage suivant de la même tâche clôt aussi les
+//!   attentes du précédent (un script n'est jamais rattrapé deux fois de suite).
 //!
 //! Le délai d'exécution court de l'envoi (`dispatched_at`), pas du passage.
 //!
 //! Les machines visées sont résolues **à chaque passage** (le groupe d'aujourd'hui, pas celui de la
 //! création) et le corps du script y est recopié. Un serveur arrêté au-delà du délai de rattrapage
 //! ne rejoue pas les passages manqués : le prochain est calculé depuis l'instant présent.
+
+use std::collections::{BTreeSet, HashMap};
 
 use rmm_protocol::command::ExecContext;
 use rmm_protocol::ids::{AgentId, JobId};
@@ -25,13 +28,14 @@ use uuid::Uuid;
 
 use crate::audit::AuditEvent;
 use crate::cron::{CronSchedule, time_zone};
-use crate::db::Database;
+use crate::db::{Database, WriteTx};
 use crate::error::{Error, Result, unexpected};
 use crate::ids::{GroupId, MachineId, MaintenanceWindowId, ScheduledTaskId, ScriptId};
 use crate::page::{Page, PageRequest};
 use crate::repo::commands::{
     MAX_MACHINES_PER_JOB, MAX_STORED_OUTPUT_BYTES, MAX_TIMEOUT_SECS, PARAMETERS_UNSUPPORTED_REASON,
 };
+use crate::repo::deployments::MACHINE_DELETED_REASON;
 use crate::repo::scripts::{ParameterSpec, body_digest, scheduled_parameters};
 use crate::repo::{clean_name, context_str, parse_context};
 use crate::scope::{OrgId, OrgScope};
@@ -41,9 +45,16 @@ pub const MAX_CATCHUP_MINUTES: u32 = 7 * 24 * 60;
 /// Retard toléré au déclenchement d'un passage sans rattrapage (intervalle du planificateur,
 /// redémarrage court) : au-delà, et au-delà du rattrapage, le passage est manqué.
 pub const FIRE_TOLERANCE_MINUTES: i64 = 5;
-/// Motif d'un passage resté en attente jusqu'à la fin de son délai de rattrapage.
+/// Motif d'un passage dont la machine n'a pas été vue du tout pendant le délai de rattrapage.
 pub const CATCHUP_EXPIRED_REASON: &str =
     "machine hors ligne pendant tout le délai de rattrapage : rien n'a été envoyé";
+/// Motif d'un passage dont la machine est connectée, mais la fenêtre de maintenance fermée quand le
+/// délai de rattrapage finit (#464).
+pub const WINDOW_CLOSED_REASON: &str =
+    "fenêtre de maintenance fermée à la fin du délai de rattrapage : rien n'a été envoyé";
+/// Motif d'un passage non envoyé à temps sans que le serveur puisse nommer une cause unique :
+/// machine vue puis repartie, désactivée, planificateur arrêté (#464).
+pub const NOT_SENT_REASON: &str = "script non envoyé avant la fin du délai de rattrapage";
 /// Motif d'un passage remplacé par le suivant avant d'avoir été envoyé.
 pub const SUPERSEDED_REASON: &str =
     "passage suivant de la tâche planifiée arrivé avant l'envoi : rien n'a été envoyé";
@@ -58,6 +69,18 @@ pub enum ScheduledTargets {
     /// Les machines du groupe **au moment du passage**.
     Group(GroupId),
     Machines(Vec<MachineId>),
+}
+
+impl ScheduledTargets {
+    /// Mêmes cibles, sans tenir compte de l'ordre des machines ni des doublons.
+    fn same_as(&self, other: &Self) -> bool {
+        let set = |ids: &[MachineId]| ids.iter().map(|m| m.0).collect::<BTreeSet<Uuid>>();
+        match (self, other) {
+            (Self::Group(a), Self::Group(b)) => a == b,
+            (Self::Machines(a), Self::Machines(b)) => set(a) == set(b),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +103,23 @@ pub struct ScheduledTask {
     pub created_by: String,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
+}
+
+impl ScheduledTask {
+    /// Remplacer la tâche par `task` revient-il à la suspendre, sans rien changer d'autre ? Vrai aussi
+    /// pour une tâche déjà suspendue et identique (demande rejouée).
+    pub fn is_only_suspended_by(&self, task: &NewScheduledTask) -> bool {
+        !task.enabled
+            && task.name.trim() == self.name
+            && task.script_id == self.script_id
+            && task.targets.same_as(&self.targets)
+            && task.context == self.context
+            && task.cron.trim() == self.cron
+            && task.timezone == self.timezone
+            && task.catchup_minutes == self.catchup_minutes
+            && task.timeout_secs == self.timeout_secs
+            && task.maintenance_window_id == self.maintenance_window_id
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -162,6 +202,22 @@ type QueuedRow = (
     Option<Uuid>,
     bool,
 );
+
+/// Passage encore en attente à la fin de son délai de rattrapage, avec ce qui permet d'en dire la
+/// cause.
+#[derive(sqlx::FromRow)]
+struct ExpiredRow {
+    job_id: Uuid,
+    machine_id: Uuid,
+    catchup_until: Option<OffsetDateTime>,
+    /// Absente : la machine a quitté le parc.
+    public_key: Option<Vec<u8>>,
+    disabled: bool,
+    /// L'agent ne s'est pas manifesté depuis le passage. `last_seen_at` est écrit à la connexion,
+    /// pendant la session et à la déconnexion.
+    unseen: bool,
+    maintenance_window_id: Option<Uuid>,
+}
 
 #[derive(sqlx::FromRow)]
 struct TaskRow {
@@ -450,6 +506,9 @@ impl Database {
 
     /// Modifie une tâche (audité `scheduled_task.update`). Le prochain passage est recalculé depuis
     /// `now` (récurrence, fuseau ou activation ont pu changer).
+    ///
+    /// Suspendre sans rien changer d'autre ne revérifie rien : une tâche dont le script, une machine
+    /// ou la récurrence ne seraient plus admis doit pouvoir s'arrêter (#464).
     pub async fn update_scheduled_task(
         &self,
         scope: &OrgScope,
@@ -459,6 +518,7 @@ impl Database {
     ) -> Result<ScheduledTask> {
         let mut tx = self.begin_write(scope).await?;
         let current = Self::fetch_task(tx.conn(), scope, id, true).await?;
+        let before = current.clone();
         let (was_enabled, old_cron, old_timezone, old_next) = (
             current.enabled,
             current.cron.clone(),
@@ -479,6 +539,9 @@ impl Database {
                 .unwrap_or(current.maintenance_window_id),
             enabled: update.enabled.unwrap_or(current.enabled),
         };
+        if before.is_only_suspended_by(&task) {
+            return Self::suspend_task(tx, scope, id).await;
+        }
         let mut checked = check(&task, now)?;
         // Récurrence, fuseau et activation inchangés : le passage prévu reste (même échu et pas
         // encore déclenché), une simple retouche ne fait pas sauter de passage.
@@ -525,6 +588,30 @@ impl Database {
         )
         .await?;
         Ok(updated)
+    }
+
+    /// Suspend la tâche, déjà verrouillée par `tx` : plus de passage, aucun autre champ ne change.
+    async fn suspend_task(
+        mut tx: WriteTx<'_>,
+        scope: &OrgScope,
+        id: ScheduledTaskId,
+    ) -> Result<ScheduledTask> {
+        sqlx::query(
+            "UPDATE rmm.scheduled_tasks SET enabled = false, next_run_at = NULL, \
+             updated_at = now() WHERE organization_id = $1 AND id = $2",
+        )
+        .bind(scope.org_id().as_str())
+        .bind(id.0)
+        .execute(tx.conn())
+        .await?;
+        let suspended = Self::fetch_task(tx.conn(), scope, id, false).await?;
+        tx.commit(
+            AuditEvent::new("scheduled_task.update")
+                .target("scheduled_task", id)
+                .details(details(&suspended)),
+        )
+        .await?;
+        Ok(suspended)
     }
 
     /// Supprime une tâche (audité). Ses exécutions restent dans l'historique ; leurs machines encore
@@ -906,31 +993,115 @@ impl Database {
         Ok(u32::try_from(done.rows_affected()).unwrap_or(u32::MAX))
     }
 
-    /// Clôt `offline` ([`CATCHUP_EXPIRED_REASON`]) les passages de l'organisation encore en
-    /// attente à la fin de leur délai de rattrapage, ou dont la machine a été retirée du parc. Rend
-    /// leur nombre.
+    /// Clôt `offline` les passages de l'organisation encore en attente à la fin de leur délai de
+    /// rattrapage, ou dont la machine a été retirée du parc. Rend leur nombre.
+    ///
+    /// Le motif ne dit que ce que le serveur sait (#464) : machine pas vue de tout le délai
+    /// ([`CATCHUP_EXPIRED_REASON`]), machine connectée mais fenêtre de maintenance fermée
+    /// ([`WINDOW_CLOSED_REASON`]), sinon un texte neutre ([`NOT_SENT_REASON`]). `online` : l'agent
+    /// a-t-il une session en ce moment ([`crate::AgentHub::is_online`]) ?
     pub async fn expire_queued_commands(
         &self,
         scope: &OrgScope,
         now: OffsetDateTime,
+        online: impl Fn(&AgentId) -> bool,
     ) -> Result<u32> {
-        let done = sqlx::query(
-            "UPDATE rmm.command_results r SET status = 'offline', failure_reason = $3, \
-             finished_at = $2 \
-             FROM rmm.command_jobs j \
-             WHERE r.organization_id = $1 AND j.organization_id = r.organization_id \
-             AND j.id = r.job_id AND r.status = 'queued' \
-             AND (j.catchup_until IS NULL OR j.catchup_until <= $2 \
-                  OR NOT EXISTS (SELECT 1 FROM rmm.machines m WHERE m.id = r.machine_id \
-                                 AND m.organization_id = r.organization_id \
-                                 AND m.deleted_at IS NULL))",
+        let rows: Vec<ExpiredRow> = sqlx::query_as(
+            "SELECT r.job_id, r.machine_id, j.catchup_until, m.public_key, \
+                 m.disabled_at IS NOT NULL AS disabled, \
+                 coalesce(m.last_seen_at < j.created_at, true) AS unseen, \
+                 t.maintenance_window_id \
+                 FROM rmm.command_results r \
+                 JOIN rmm.command_jobs j ON j.organization_id = r.organization_id \
+                      AND j.id = r.job_id \
+                 LEFT JOIN rmm.machines m ON m.organization_id = r.organization_id \
+                      AND m.id = r.machine_id AND m.deleted_at IS NULL \
+                 LEFT JOIN rmm.scheduled_tasks t ON t.organization_id = j.organization_id \
+                      AND t.id = j.scheduled_task_id \
+                 WHERE r.organization_id = $1 AND r.status = 'queued' \
+                 AND (j.catchup_until IS NULL OR j.catchup_until <= $2 OR m.id IS NULL)",
         )
         .bind(scope.org_id().as_str())
         .bind(now)
-        .bind(CATCHUP_EXPIRED_REASON)
+        .fetch_all(self.pool())
+        .await?;
+        if rows.is_empty() {
+            return Ok(0);
+        }
+        let mut windows: HashMap<(Uuid, OffsetDateTime), bool> = HashMap::new();
+        let (mut jobs, mut machines, mut reasons) = (Vec::new(), Vec::new(), Vec::new());
+        for row in rows {
+            let connected = match &row.public_key {
+                Some(key) => {
+                    let key: [u8; 32] = key
+                        .as_slice()
+                        .try_into()
+                        .map_err(|_| unexpected("machines.public_key", "longueur ≠ 32"))?;
+                    Some(online(&AgentId::from_public_key(&key)))
+                }
+                None => None,
+            };
+            let reason = match connected {
+                None => MACHINE_DELETED_REASON,
+                Some(_) if row.disabled => NOT_SENT_REASON,
+                Some(false) if row.unseen => CATCHUP_EXPIRED_REASON,
+                Some(false) => NOT_SENT_REASON,
+                Some(true) => match (row.maintenance_window_id, row.catchup_until) {
+                    (Some(window), Some(until)) => {
+                        let closed = match windows.get(&(window, until)) {
+                            Some(closed) => *closed,
+                            None => {
+                                let closed = self.window_closed_at(scope, window, until).await?;
+                                windows.insert((window, until), closed);
+                                closed
+                            }
+                        };
+                        if closed {
+                            WINDOW_CLOSED_REASON
+                        } else {
+                            NOT_SENT_REASON
+                        }
+                    }
+                    _ => NOT_SENT_REASON,
+                },
+            };
+            jobs.push(row.job_id);
+            machines.push(row.machine_id);
+            reasons.push(reason);
+        }
+        let done = sqlx::query(
+            "UPDATE rmm.command_results r SET status = 'offline', failure_reason = e.reason, \
+             finished_at = $2 \
+             FROM unnest($3::uuid[], $4::uuid[], $5::text[]) AS e(job_id, machine_id, reason) \
+             WHERE r.organization_id = $1 AND r.job_id = e.job_id \
+             AND r.machine_id = e.machine_id AND r.status = 'queued'",
+        )
+        .bind(scope.org_id().as_str())
+        .bind(now)
+        .bind(&jobs)
+        .bind(&machines)
+        .bind(&reasons)
         .execute(self.pool())
         .await?;
         Ok(u32::try_from(done.rows_affected()).unwrap_or(u32::MAX))
+    }
+
+    /// La fenêtre de maintenance était-elle fermée à cet instant ? Retirée entre-temps, elle ne
+    /// retenait plus rien.
+    async fn window_closed_at(
+        &self,
+        scope: &OrgScope,
+        window: Uuid,
+        at: OffsetDateTime,
+    ) -> Result<bool> {
+        match self
+            .get_maintenance_window(scope, MaintenanceWindowId(window))
+            .await
+        {
+            Ok(found) => Ok(found.rule.open_at(at)?.is_none()),
+            Err(Error::NotFound) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 }
 
