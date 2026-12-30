@@ -3,8 +3,9 @@
 // réglages et échéance, décompte par état, puis **par machine** l'état, la version de départ et la version annoncée, et la
 // cause d'un refus, d'un retour arrière ou d'un échec, telle que rapportée par l'agent. Annulation
 // (les machines en attente sont closes ; celles en cours vont à leur terme). Pas de flux en direct : la
-// page se rafraîchit toutes les quelques secondes tant que la campagne est en cours, ou tant que sa lecture
-// échoue : un bandeau date alors les données affichées.
+// page se rafraîchit toutes les quelques secondes tant que la campagne est en cours, qu'un appareil n'a pas
+// fini (campagne annulée ou arrêtée : le serveur constate encore leur issue), ou que sa lecture échoue : un
+// bandeau date alors les données affichées.
 import type { Schemas } from '@rmm/api-client'
 
 import { IN_FLIGHT, isRunningCampaign, UPDATE_TARGET_STATUSES } from '~/utils/agent-updates'
@@ -58,12 +59,13 @@ async function load() {
 }
 
 let timer: ReturnType<typeof setInterval> | undefined
+const unfinished = computed(() => !!campaign.value && (isRunningCampaign(campaign.value.status) || campaign.value.counts.in_flight > 0))
 function schedulePolling() {
   clearInterval(timer)
   timer = undefined
-  if (campaign.value && (isRunningCampaign(campaign.value.status) || stale.value)) timer = setInterval(load, POLL_MS)
+  if (campaign.value && (unfinished.value || stale.value)) timer = setInterval(load, POLL_MS)
 }
-watch([() => campaign.value?.status, stale], schedulePolling)
+watch([unfinished, stale], schedulePolling)
 watch(id, () => {
   stale.value = false
   readAt.value = null

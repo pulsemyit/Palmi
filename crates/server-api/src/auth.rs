@@ -242,8 +242,8 @@ pub mod need {
     }
 
     /// `RunCommands` au **rôle seul**, interrupteur `scripts` ignoré : suivre et arrêter ce qui
-    /// tourne déjà (annuler une exécution, suspendre ou supprimer une tâche planifiée, lire et arrêter
-    /// les demandes d'agents IA). Couper une fonctionnalité n'empêche jamais d'arrêter (#57).
+    /// tourne déjà (annuler une exécution ou un redémarrage prévu, suspendre ou supprimer une tâche
+    /// planifiée, lire et arrêter les demandes d'agents IA). Couper une fonctionnalité n'empêche jamais d'arrêter (#57).
     #[derive(Debug)]
     pub struct StopCommands;
 

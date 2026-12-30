@@ -26,7 +26,7 @@ use rmm_server_core::repo::commands::{
 };
 use rmm_server_core::repo::scripts::ParameterSpec;
 use rmm_server_core::{
-    AgentEvent, AuditEvent, MachineId, MaintenanceWindowId, OrgId, OrgScope, Outcome,
+    AgentEvent, AuditEvent, Capability, MachineId, MaintenanceWindowId, OrgId, OrgScope, Outcome,
     ScheduledTaskId, ScriptId,
 };
 use serde_json::json;
@@ -110,12 +110,19 @@ pub(crate) async fn list_executions(
     )
 )]
 pub(crate) async fn create_execution(
-    Need(ctx, _): Need<need::RunCommands>,
+    // Au rôle seul : annuler un redémarrage prévu par la console reste permis « Scripts » coupé (ADR
+    // 0026, #505). Toute autre exécution exige la fonctionnalité, plus bas.
+    Need(ctx, _): Need<need::StopCommands>,
     state: State,
     ApiJson(body): ApiJson<NewExecutionDto>,
 ) -> Result<(StatusCode, Json<CreatedExecutionDto>), ApiError> {
     // Issue #49 : pas d'action depuis la console pendant qu'un agent IA tient un poste.
     crate::ai_desktop::refuse_while_ai_session(&state, &ctx, None).await?;
+    if !ctx.scope.can(Capability::RunCommands)
+        && !crate::reboot::stops_planned_reboot(&state, &ctx.scope, &body).await?
+    {
+        ctx.require(&state, Capability::RunCommands).await?;
+    }
     let resolved =
         resolve_script(&state, &ctx.scope, body.shell, body.script, body.script_id).await?;
     let parameters = resolve_parameters(&resolved, body.parameters)?;

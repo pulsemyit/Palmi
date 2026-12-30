@@ -33,6 +33,7 @@ pub mod dto_scheduled_tasks;
 pub mod dto_terminal_recordings;
 pub mod error;
 pub mod mcp;
+mod reboot;
 mod routes;
 pub mod state;
 mod viewer_lease;

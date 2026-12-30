@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use axum::http::{Method, StatusCode};
 use common::*;
-use rmm_protocol::command::Shell;
-use rmm_protocol::ids::SessionId;
+use rmm_protocol::command::{CommandFinished, CommandStatus, ExecContext, Shell};
+use rmm_protocol::ids::{JobId, SessionId};
 use rmm_server_core::repo::scripts::{NewScript, ParameterSpec, ScriptUpdate};
 use rmm_server_core::{OrgFeatures, OrgScope, PageRequest, ScriptId};
 use serde_json::{Value, json};
@@ -524,4 +524,190 @@ async fn une_tache_devenue_invalide_se_suspend_toujours() {
         assert_eq!(resp.json()["enabled"], json!(false));
         put(task.clone()).await.expect(refused);
     }
+}
+
+/// Script d'annulation de la console sur un poste Windows.
+const REBOOT_CANCEL: &str = include_str!("../src/reboot/cancel-windows.ps1");
+
+fn execution(fleet: &Fleet, script: &str) -> Value {
+    json!({
+        "machine_ids": [fleet.machine.id],
+        "context": "system",
+        "shell": "powershell",
+        "script": script,
+        "timeout_secs": 60
+    })
+}
+
+/// Lance `script` et rapporte son code de retour, « scripts » activé.
+async fn run_to_exit(app: &TestApp, fleet: &Fleet, token: &str, script: &str, exit_code: i32) {
+    let resp = app
+        .post("/executions", token, execution(fleet, script))
+        .await;
+    resp.expect(StatusCode::CREATED);
+    let id = resp.json()["execution"]["id"]
+        .as_str()
+        .expect("id")
+        .parse()
+        .expect("uuid");
+    finish(app, fleet, id, exit_code).await;
+}
+
+async fn finish(app: &TestApp, fleet: &Fleet, job: uuid::Uuid, exit_code: i32) {
+    app.db
+        .finish_command(
+            &fleet.scope,
+            fleet.machine.id,
+            &CommandFinished {
+                job_id: JobId(job),
+                status: CommandStatus::Completed { exit_code },
+                context: ExecContext::System,
+                started_at: time::OffsetDateTime::now_utc(),
+                duration_ms: 10,
+                output_truncated: false,
+            },
+        )
+        .await
+        .expect("fin rapportée");
+}
+
+const REBOOT: &str = "# rmm:reboot delay=15\nshutdown.exe /r /t 900\n";
+
+/// #505 : « scripts » coupé, un redémarrage déjà prévu par la console s'annule au rôle seul. Une fois
+/// annulé, il n'y a plus rien à arrêter : la demande suivante est refusée.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn scripts_coupe_un_redemarrage_prevu_s_annule_au_role_seul() {
+    let app = app().await;
+    let fleet = fleet(&app, "PC-REDEMARRAGE").await;
+    let owner = app.token(&fleet.org, &random_user(), "owner");
+    let tech = app.token(&fleet.org, &random_user(), "technician");
+    let viewer = app.token(&fleet.org, &random_user(), "viewer");
+    run_to_exit(&app, &fleet, &tech, REBOOT, 0).await;
+    put_features(&app, &owner, with(&["scripts"]))
+        .await
+        .expect(StatusCode::OK);
+
+    let cancel = execution(&fleet, REBOOT_CANCEL);
+    let resp = app.post("/executions", &viewer, cancel.clone()).await;
+    resp.expect(StatusCode::FORBIDDEN);
+    assert_eq!(resp.code(), "forbidden");
+    let resp = app.post("/executions", &tech, cancel.clone()).await;
+    resp.expect(StatusCode::CREATED);
+    assert_eq!(resp.json()["dispatched"], json!([fleet.machine.id]));
+    let id = resp.json()["execution"]["id"]
+        .as_str()
+        .expect("id")
+        .parse()
+        .expect("uuid");
+    finish(&app, &fleet, id, 0).await;
+
+    let resp = app.post("/executions", &tech, cancel).await;
+    resp.expect(StatusCode::FORBIDDEN);
+    assert_eq!(resp.code(), "feature_disabled");
+}
+
+/// #505, borne : « scripts » coupé, rien d'autre que cet arrêt ne part. Ni script libre, même posé sous
+/// le repère de la console, ni annulation retouchée, ni annulation sans redémarrage prévu.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn scripts_coupe_seul_l_arret_d_un_redemarrage_prevu_part() {
+    let app = app().await;
+    let planned = fleet(&app, "PC-PREVU").await;
+    let owner = app.token(&planned.org, &random_user(), "owner");
+    let tech = app.token(&planned.org, &random_user(), "technician");
+    // Même organisation : l'un a un redémarrage prévu, l'autre l'a refusé (code 1190).
+    let refused = Fleet {
+        org: planned.org.clone(),
+        scope: planned.scope.clone(),
+        group: planned.group.clone(),
+        machine: enroll(
+            &app,
+            &planned.scope,
+            &planned.group,
+            &["PC-REFUSE".to_owned()],
+        )
+        .await
+        .pop()
+        .expect("machine"),
+    };
+    run_to_exit(&app, &planned, &tech, REBOOT, 0).await;
+    run_to_exit(&app, &refused, &tech, REBOOT, 1190).await;
+    let stored = app
+        .db
+        .create_script(
+            &planned.scope,
+            NewScript {
+                name: "Annulation".into(),
+                description: String::new(),
+                shell: Shell::PowerShell,
+                body: REBOOT_CANCEL.into(),
+                parameters: Vec::new(),
+            },
+        )
+        .await
+        .expect("script");
+    put_features(&app, &owner, with(&["scripts"]))
+        .await
+        .expect(StatusCode::OK);
+    let before = app.hub.sent_to(&planned.agent()).len();
+
+    let cancel = execution(&planned, REBOOT_CANCEL);
+    let with_extra_line = format!("{REBOOT_CANCEL}Get-Date\n");
+    for (what, body) in [
+        ("script libre", execution(&planned, "Get-Date")),
+        ("redémarrage", execution(&planned, REBOOT)),
+        (
+            "repère seul",
+            execution(&planned, "# rmm:reboot-cancel\nGet-Date\n"),
+        ),
+        ("ligne ajoutée", execution(&planned, &with_extra_line)),
+        ("script d'un autre système", {
+            let linux = include_str!("../src/reboot/cancel-linux.sh");
+            changed(&execution(&planned, linux), json!({ "shell": "sh" }))
+        }),
+        (
+            "autre interpréteur",
+            changed(&cancel, json!({ "shell": "bash" })),
+        ),
+        (
+            "autre compte",
+            changed(&cancel, json!({ "context": "logged_on_user" })),
+        ),
+        (
+            "paramètre",
+            changed(
+                &cancel,
+                json!({ "parameters": [{ "name": "PATH", "value": "x", "secret": false }] }),
+            ),
+        ),
+        (
+            "autre délai",
+            changed(&cancel, json!({ "timeout_secs": 3600 })),
+        ),
+        (
+            "bibliothèque",
+            changed(&cancel, json!({ "script": null, "script_id": stored.id })),
+        ),
+        (
+            "plusieurs appareils",
+            changed(
+                &cancel,
+                json!({ "machine_ids": [planned.machine.id, refused.machine.id] }),
+            ),
+        ),
+        (
+            "redémarrage refusé",
+            changed(&cancel, json!({ "machine_ids": [refused.machine.id] })),
+        ),
+    ] {
+        let resp = app.post("/executions", &tech, body).await;
+        assert_eq!(resp.status, StatusCode::FORBIDDEN, "{what}");
+        assert_eq!(resp.code(), "feature_disabled", "{what}");
+    }
+    assert_eq!(app.hub.sent_to(&planned.agent()).len(), before);
+    // Témoin : la même demande, intacte, passe.
+    app.post("/executions", &tech, cancel)
+        .await
+        .expect(StatusCode::CREATED);
 }

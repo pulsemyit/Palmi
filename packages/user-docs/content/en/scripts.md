@@ -37,6 +37,6 @@ On the page of an online Windows, Linux or macOS device, open the **More actions
 
 The confirmation names the device, says whether a session was open at the last inventory and offers a delay of 1, 5 or 15 minutes. **Unsaved work is lost** when the delay ends. The optional message (200 characters at most) is shown by Windows to the signed-in user; on Linux and macOS it only appears in open terminals.
 
-During the delay, **Cancel restart** stops it. The request and the cancellation are script executions: they appear in the execution history and in the audit log.
+During the delay, **Cancel restart** stops it, even if “Scripts” has since been turned off for the organization. A second request does not replace the first: the page says so and keeps following the restart already scheduled. The request and the cancellation are script executions: they appear in the execution history and in the audit log.
 
 The page says **Restart requested**, then **back online** only if it saw the device disconnect at the deadline and reconnect. If you leave the page in between, it claims nothing: check the device status. Linux devices need systemd.

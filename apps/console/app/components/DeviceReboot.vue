@@ -11,6 +11,7 @@ import { formatDateTime } from '~/utils/parc-format'
 import {
   cancelCommand,
   FOLLOW_MS,
+  NOT_SEEN_MS,
   REBOOT_DELAYS,
   REBOOT_MESSAGE_MAX,
   REBOOT_OS,
@@ -33,7 +34,7 @@ type Phase =
 
 const { t, locale } = useI18n()
 const api = useRmmClient()
-const { can } = useRmmMe()
+const { can, canStop } = useRmmMe()
 const { machine, reload } = useDeviceContext()
 
 const os = computed<RebootOs | null>(() => {
@@ -48,6 +49,13 @@ const executionId = ref<string | null>(null)
 const deadline = ref(0)
 const exitCode = ref<number | null>(null)
 let wentDown = false
+/** Redémarrage que l'appareil a accepté, ou peut-être accepté, et qui n'est ni annulé ni constaté. */
+interface Planned { id: string; deadline: number }
+const planned = ref<Planned | null>(null)
+/** Celui que suivait la fiche avant la demande en cours : repris si l'appareil répond « déjà prévu ». */
+let previous: Planned | null = null
+/** Le suivi affiché a été repris après une seconde demande refusée « déjà prévu ». */
+const resumed = ref(false)
 const now = ref(Date.now())
 
 // --- Confirmation
@@ -85,11 +93,17 @@ async function confirm() {
       return
     }
     modalOpen.value = false
+    const sent = data.dispatched.includes(machine.value.id)
     executionId.value = data.execution.id
     deadline.value = Date.now() + minutes * 60_000
     wentDown = false
     exitCode.value = null
-    phase.value = data.dispatched.includes(machine.value.id) ? 'waiting' : 'offline'
+    resumed.value = false
+    if (sent) {
+      previous = planned.value
+      planned.value = { id: data.execution.id, deadline: deadline.value }
+    }
+    phase.value = sent ? 'waiting' : 'offline'
     schedule(Math.min(1000, props.pollMs))
   } catch (e) {
     sendError.value = t(apiErrorKey(e))
@@ -110,6 +124,7 @@ async function cancel() {
       return
     }
     executionId.value = data.execution.id
+    resumed.value = false
     phase.value = data.dispatched.includes(machine.value.id) ? 'cancelling' : 'cancelOffline'
     schedule(Math.min(1000, props.pollMs))
   } catch (e) {
@@ -156,6 +171,18 @@ async function tick() {
       if (executionId.value !== id) return
       const answer = rebootAnswer('reboot', os.value, result)
       exitCode.value = result?.exit_code ?? null
+      if (answer === 'already' && previous && now.value < previous.deadline + NOT_SEEN_MS) {
+        // Celui qui est déjà prévu est celui que la fiche suivait : son exécution est relue aussitôt.
+        planned.value = previous
+        previous = null
+        executionId.value = planned.value.id
+        deadline.value = planned.value.deadline
+        resumed.value = true
+        phase.value = 'waiting'
+        return await tick()
+      }
+      if (answer === 'already') planned.value = null
+      else if (answer === 'failed' || answer === 'offline') planned.value = previous
       if (answer === 'ok') phase.value = 'scheduled'
       else if (answer === 'pending') phase.value = online.value ? 'waiting' : 'noAnswer'
       else if (answer === 'unknown') phase.value = 'noAnswer'
@@ -165,6 +192,7 @@ async function tick() {
       if (executionId.value !== id) return
       const answer = rebootAnswer('cancel', os.value, result)
       exitCode.value = result?.exit_code ?? null
+      if (answer === 'ok' || answer === 'nothing') planned.value = null
       if (answer === 'ok') phase.value = 'cancelled'
       else if (answer === 'nothing') phase.value = 'tooLate'
       else if (answer === 'pending') phase.value = online.value ? 'cancelling' : 'cancelUnknown'
@@ -175,6 +203,7 @@ async function tick() {
       const next = rebootProgress({ online: online.value, wentDown, deadline: deadline.value, now: now.value })
       wentDown = next.wentDown
       phase.value = next.progress
+      if (next.progress === 'back') planned.value = null
     }
   } catch {
     // Coupure passagère entre la console et le serveur : le tour suivant relit tout.
@@ -191,7 +220,7 @@ function schedule(ms: number) {
 // l'historique. Cinq exécutions de redémarrage au plus sont relues.
 async function restore() {
   const m = machine.value
-  if (!m || !os.value || !can('run_commands')) return
+  if (!m || !os.value || !canStop('run_commands')) return
   try {
     const { data } = await api.GET('/executions', { params: { query: { machine_id: m.id, limit: 20 } } })
     const found = (data?.items ?? []).flatMap((execution) => {
@@ -213,6 +242,7 @@ async function restore() {
       if (Date.now() > due && online.value) return
       executionId.value = execution.id
       deadline.value = due
+      planned.value = { id: execution.id, deadline: due }
       phase.value = answer === 'ok' ? 'scheduled' : 'waiting'
       await tick()
       return
@@ -231,18 +261,21 @@ onBeforeUnmount(() => {
 // --- Affichage
 // Sans certitude que rien n'est programmé, l'annulation reste proposée : au pire « rien à annuler ».
 const CANCELLABLE: readonly Phase[] = ['already', 'noAnswer', 'cancelFailed', 'cancelUnknown', 'cancelOffline']
+// « Scripts » coupé, le rôle suffit, mais seulement pour un redémarrage que la console a prévu (ADR 0026).
+const mayCancel = computed(() => can('run_commands') || (canStop('run_commands') && !!planned.value && now.value < planned.value.deadline))
 const cancellable = computed(
-  () => can('run_commands') && online.value && (CANCELLABLE.includes(phase.value) || (phase.value === 'scheduled' && now.value < deadline.value)),
+  () => mayCancel.value && online.value && (CANCELLABLE.includes(phase.value) || (phase.value === 'scheduled' && now.value < deadline.value)),
 )
 const WARN: readonly Phase[] = ['noAnswer', 'already', 'offline', 'dropped', 'notSeen', 'tooLate', 'cancelOffline', 'cancelUnknown']
 const ERROR: readonly Phase[] = ['failed', 'cancelFailed']
 const tone = computed(() => (ERROR.includes(phase.value) ? 'bg-(--err-soft)' : WARN.includes(phase.value) ? 'bg-(--warn-soft)' : 'bg-(--accent-soft)'))
-const text = computed(() =>
-  t(`devices.reboot.state.${phase.value}`, {
+const text = computed(() => {
+  const state = t(`devices.reboot.state.${phase.value}`, {
     time: formatDateTime(new Date(deadline.value).toISOString(), locale.value),
     code: exitCode.value ?? '—',
-  }),
-)
+  })
+  return resumed.value && phase.value === 'scheduled' ? `${t('devices.reboot.state.already')} ${state}` : state
+})
 
 defineExpose({ open })
 </script>

@@ -52,6 +52,14 @@ qui leur retire aussi le reste.
   (`PUT /scheduled-tasks/{id}` qui ne change que l'activation, de active à suspendue) et supprimer
   (`DELETE /scheduled-tasks/{id}`) sont des arrêts. Créer, modifier, suspendre en modifiant autre chose
   et réactiver demandent toujours la fonctionnalité active.
+- **Redémarrage prévu (#505).** La console redémarre un appareil, et annule ce redémarrage, par des
+  exécutions de script (#459) : il n'y a pas d'exécution en cours à annuler, il faut en lancer une. « Scripts »
+  coupé, `POST /executions` accepte donc, au rôle seul, **cette annulation et rien d'autre**
+  (`crates/server-api/src/reboot.rs`) : le texte exact que la console écrit pour le système de l'appareil,
+  un seul appareil, compte du service, sans paramètre ni script de la bibliothèque, et seulement si un
+  redémarrage demandé depuis sa fiche peut encore avoir lieu (échéance non passée, à une minute près ; ni
+  refusé par l'appareil, ni déjà annulé). Toute autre demande reste refusée `feature_disabled` et auditée.
+  Un arrêt prévu par un autre moyen ne s'annule pas ainsi. Pas de route ni de droit nouveau.
 - **Refus distinct.** Un rôle qui aurait la capacité reçoit `403 feature_disabled`, et non `forbidden` :
   la console dit « désactivée pour l'organisation » plutôt que « votre rôle ne permet pas ». Le refus est
   audité (`authz.denied`, avec `feature`).
@@ -81,7 +89,10 @@ qui leur retire aussi le reste.
 - `crates/server-api/tests/fonctionnalites.rs` : défaut tout activé, refus `feature_disabled` à tous les
   rôles, `forbidden` conservé pour un refus du rôle, `GET /me`, droits du `PUT`, audit, fermeture d'une
   session terminal ouverte, serveur MCP (`orgs_list` et refus d'un outil), arrêts permis au rôle seul,
-  dont suspendre et supprimer une tâche planifiée.
+  dont suspendre et supprimer une tâche planifiée, et annuler un redémarrage prévu (avec sa borne : rien
+  d'autre ne part).
+- `apps/console/tests/unit/reboot.spec.ts` : les annulations de la console sont les textes que le serveur
+  reconnaît.
 - `crates/server-relay/src/tests.rs` : `close_org_sessions` ne ferme que la nature et l'organisation
   visées.
 - Test C3 : `org_features` dans `c3_etancheite.rs` (base) et `c3_http.rs` (routes).

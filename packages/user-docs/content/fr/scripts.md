@@ -37,6 +37,6 @@ Sur la fiche d’un appareil Windows, Linux ou macOS en ligne, ouvrez le menu **
 
 La confirmation nomme l’appareil, dit si une session y était ouverte au dernier inventaire et propose un délai de 1, 5 ou 15 minutes. **Le travail non enregistré est perdu** à l’échéance. Le message, facultatif (200 caractères au plus), est affiché par Windows à l’utilisateur connecté ; sous Linux et macOS, il n’apparaît que dans les terminaux ouverts.
 
-Pendant le délai, **Annuler le redémarrage** l’arrête. La demande et l’annulation sont des exécutions de script : elles figurent dans l’historique des exécutions et dans le journal d’audit.
+Pendant le délai, **Annuler le redémarrage** l’arrête, même si « Scripts » a été désactivé entre-temps pour l’organisation. Une seconde demande ne remplace pas la première : la fiche le dit et continue de suivre le redémarrage déjà prévu. La demande et l’annulation sont des exécutions de script : elles figurent dans l’historique des exécutions et dans le journal d’audit.
 
 La fiche dit **Redémarrage demandé**, puis **revenu en ligne** seulement si elle a vu l’appareil se déconnecter à l’échéance puis se reconnecter. Si vous fermez la page entre-temps, elle n’affirme rien : regardez l’état de l’appareil. Sous Linux, il faut systemd.

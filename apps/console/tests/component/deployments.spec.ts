@@ -904,4 +904,39 @@ describe('Suivi sans connexion (#486)', () => {
     expect(w.find('[data-test="stale"]').exists()).toBe(false)
     expect(w.get('[data-test="stop-reason"]').text()).toContain('seuil d’échecs dépassé : 2 sur 4 appareils terminés (seuil 20 %)')
   })
+
+  it('campagne annulée : relue jusqu’à ce que tous les appareils aient fini, puis plus jamais (#505)', async () => {
+    const counts = { total: 1, pending: 0, in_flight: 1, succeeded: 0, rejected: 0, rolled_back: 0, unsupported: 0, failed: 0, skipped: 0, cancelled: 0 }
+    const campaign = {
+      id: DEP,
+      name: 'Agent 0.2.0',
+      version: '0.2.0',
+      status: 'cancelled',
+      stop_reason: null,
+      batch_size: 10,
+      failure_threshold_percent: 20,
+      rollback_after_secs: 300,
+      target_group_id: null,
+      created_by: 'u1',
+      created_at: '2026-11-27T08:00:00Z',
+      finished_at: '2026-12-01T08:59:00Z',
+      deadline_at: '2026-12-28T08:00:00Z',
+      counts,
+    }
+    const fake = createFakeClient({ 'GET /agent-update-campaigns/{id}': () => ok({ campaign, targets: [] }) })
+    h.client = fake.client
+    const w = await mount(CampaignPage, { route: `/agent-updates/${DEP}` })
+    await waitFor(() => w.find('[data-test="campaign-name"]').exists())
+    const reads = () => fake.callsTo('GET', '/agent-update-campaigns/{id}').length
+
+    // Encore en vol au tour suivant : la relecture continue.
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await waitFor(() => reads() === 2)
+    fake.routes['GET /agent-update-campaigns/{id}'] = () => ok({ campaign: { ...campaign, counts: { ...counts, in_flight: 0, succeeded: 1 } }, targets: [] })
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await waitFor(() => w.get('[data-count="succeeded"]').text() === '1')
+    const last = reads()
+    await vi.advanceTimersByTimeAsync(4 * POLL_MS)
+    expect(reads()).toBe(last)
+  })
 })
