@@ -9,6 +9,7 @@ import { DEVICE_CONTEXT, type DeviceMachine as Machine } from '~/composables/use
 import { useMachineGroups } from '~/composables/useMachineGroups'
 import { apiErrorCode, apiErrorKey } from '~/utils/api-errors'
 import { agentLacksDesktop, DESKTOP_OS_FAMILIES } from '~/utils/desktop-session'
+import { REBOOT_OS } from '~/utils/reboot'
 import type { MoreMenuItem } from '~/utils/more-menu'
 
 const { t } = useI18n()
@@ -45,7 +46,14 @@ watch(id, () => {
   void load()
 }, { immediate: true })
 
-provide(DEVICE_CONTEXT, { machine, reload: load })
+// Redémarrage (#459) : proposé avec le droit de lancer des scripts, sur un poste en ligne et actif.
+const deviceReboot = ref<{ open: () => void } | null>(null)
+const canReboot = computed(() => {
+  const m = machine.value
+  return !!m && can('run_commands') && m.status === 'online' && !m.disabled_at && REBOOT_OS.includes(m.os_family ?? '')
+})
+
+provide(DEVICE_CONTEXT, { machine, reload: load, reboot: { available: canReboot, open: () => deviceReboot.value?.open() } })
 
 const crumbs = useBreadcrumbs()
 // « <organisation> › Appareils › <appareil> » (#202) : l'organisation est ajoutée par la coque ; « Appareils »
@@ -136,6 +144,7 @@ const menuItems = computed(() => {
   const m = machine.value
   if (!m) return []
   const items: MoreMenuItem[] = []
+  if (canReboot.value) items.push({ label: t('devices.reboot.action'), icon: 'i-material-symbols-restart-alt-rounded', onSelect: () => deviceReboot.value?.open() })
   if (can('manage_machines')) {
     items.push({ label: t('devices.detail.move'), icon: 'i-material-symbols-drive-file-move-outline-rounded', onSelect: openMove })
     items.push(
@@ -292,6 +301,8 @@ async function remove() {
         <span class="flex-1">{{ $t('devices.detail.disabledBanner') }}</span>
         <button v-if="can('manage_machines')" type="button" class="rmm-btn h-8!" :disabled="actionPending" data-test="enable" @click="enable">{{ $t('devices.detail.enable') }}</button>
       </div>
+
+      <DeviceReboot :key="machine.id" ref="deviceReboot" />
 
       <HelpRequestBanner v-if="!onDesktopTab" :machine="machine" :remote-blocker="remoteBlocker" @closed="load" />
 

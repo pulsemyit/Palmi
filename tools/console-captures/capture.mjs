@@ -49,6 +49,7 @@ const THEMES = [
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const M = { accueil: id(201), compta2: id(203), portable7: id(208), srv: id(210) }
 const PACKAGE = id(1001)
+const REBOOT = id(1601)
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString()
 const later = (minutes) => ago(-minutes)
 
@@ -163,6 +164,9 @@ function extraRoutes (base) {
       ],
       next_offset: null,
     })],
+    // Redémarrage depuis la fiche (#459) : la demande est acceptée par l'appareil.
+    ['POST', /^\/executions$/, () => ({ execution: { id: REBOOT }, dispatched: [M.accueil], offline: [], unsupported: [] })],
+    ['GET', new RegExp(`^/executions/${REBOOT}/results$`), () => ({ items: [{ machine_id: M.accueil, status: 'completed', exit_code: 0 }], next_offset: null })],
     // Correctifs du parc (#450).
     ['GET', /^\/windows-updates$/, () => ({
       items: [
@@ -216,6 +220,13 @@ function extraRoutes (base) {
 }
 
 /** Ouvre le menu « ⋯ » de la première ligne et pointe l'entrée de suppression. */
+async function openReboot (page) {
+  await page.click('main [data-test=more-actions]')
+  await page.locator('text=Redémarrer…').first().click()
+  await page.waitForSelector('[data-test=reboot-message]')
+  await page.fill('[data-test=reboot-message]', 'Mise à jour installée : enregistrez votre travail.')
+}
+
 async function openRowMenu (page, test) {
   await page.click('main [data-test=more-actions]')
   const item = page.locator(`[data-test=${test}], [role=menuitem]:has-text("Supprimer")`).first()
@@ -233,6 +244,18 @@ const SCREENS = [
   { key: 'appareils', path: '/devices', waitFor: 'text=PORTABLE-07' },
   { key: 'appareil', path: `/devices/${M.compta2}`, waitFor: 'text=PC-COMPTA-02' },
   { key: 'correctifs', path: `/devices/${M.compta2}/updates`, waitFor: 'text=KB5048667' },
+  // Redémarrage depuis la fiche (#459) : confirmation, puis demande acceptée.
+  { key: 'redemarrage', path: `/devices/${M.accueil}`, waitFor: 'text=PC-ACCUEIL-01', prepare: (page) => openReboot(page) },
+  {
+    key: 'redemarrage-demande',
+    path: `/devices/${M.accueil}`,
+    waitFor: 'text=PC-ACCUEIL-01',
+    prepare: async (page) => {
+      await openReboot(page)
+      await page.click('[role=dialog] button:text-is("Redémarrer")')
+      await page.waitForSelector('[data-test=reboot-banner][data-phase=scheduled]')
+    },
+  },
   {
     key: 'terminal',
     path: `/devices/${M.srv}/terminal`,

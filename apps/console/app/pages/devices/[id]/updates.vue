@@ -14,7 +14,7 @@ import { classificationKey, isSecurityUpdate, SEVERITY_PILL, severityKey } from 
 const { t, locale } = useI18n()
 const api = useRmmClient()
 const toast = useToast()
-const { machine } = useDeviceContext()
+const { machine, reboot } = useDeviceContext()
 const { can, status: meStatus } = useRmmMe()
 
 const pending = ref<Schemas['PendingUpdatesDto'] | null>(null)
@@ -50,6 +50,8 @@ const lastFailure = computed(() => {
   return t('updates.lastFailure', { date: formatDateTime(at, locale.value), reason })
 })
 const canInstall = computed(() => can('install_patches'))
+// Le relevé dit qu'un correctif demandera un redémarrage, pas que l'appareil l'attend (#459).
+const offerReboot = computed(() => !!reboot?.available.value && updates.value.some((u) => u.reboot_required))
 
 // Rafraîchissement : la requête reste ouverte pendant la recherche de l'agent (jusqu'à 5 minutes).
 const refreshing = ref(false)
@@ -210,6 +212,13 @@ const cols = 'grid-cols-[28px_minmax(260px,2fr)_120px_minmax(190px,1fr)_90px_min
         <span class="font-mono text-(--text-2)" data-test="elapsed">{{ elapsedText }}</span>
       </div>
       <FormError :message="refreshError" />
+      <div v-if="offerReboot" class="flex items-center gap-x-3 gap-y-2 flex-wrap px-3.5 py-2.5 rounded-(--radius-sm) bg-(--surface-2) text-ui text-(--text-2)" data-test="reboot-offer">
+        <RmmIcon name="info" :size="18" class="shrink-0" />
+        <span class="flex-1 min-w-[180px]">{{ $t('devices.reboot.updatesHint') }}</span>
+        <button type="button" class="rmm-btn h-8!" data-test="reboot-from-updates" @click="reboot?.open()">
+          <RmmIcon name="restart-alt" :size="18" />{{ $t('devices.reboot.action') }}
+        </button>
+      </div>
       <div v-if="machine?.status === 'offline' && canInstall" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="note">
         <RmmIcon name="cloud-off" :size="18" class="text-(--warn)" />
         <span>{{ $t('updates.offlineHint') }}</span>
