@@ -100,43 +100,88 @@ export const EN = {
   inventaire: {
     path: '/en/features/inventory/',
     crumb: 'Fleet inventory',
-    title: 'IT fleet inventory · PALMI',
-    description: 'Hardware and software inventory of each device, groups, search by software and version, CSV export: fleet inventory in PALMI.',
+    title: 'List installed software on remote computers · PALMI',
+    description: 'How to list installed software on remote computers: the PALMI inventory, its limits on each operating system, and the Microsoft methods.',
     kick: 'Know your fleet',
     h1: 'Fleet inventory: each device, its hardware, its software.',
-    lede: 'PALMI keeps the inventory of each enrolled device: system, hardware, disks, network and installed software, reported by the agent. The console finds, in one search, the devices that have a given program in a given version.',
+    lede: 'To list installed software on remote computers, install the PALMI agent on each of them. The console shows the list of each device and finds those that have a given program. Software lists cover Windows, macOS and Linux, not Android.',
     resume: 'Hardware, system and software of each device, search by version.',
     body: [
       {
-        title: 'What does a device record contain?',
-        body: table(['Section', 'Information reported by the agent'], [
-          ['System', 'Host name, domain, operating system (name, version, build, architecture), boot time, signed-in users'],
-          ['Hardware', 'Manufacturer, model, serial number, processor, cores and threads, memory'],
-          ['Disks', 'Mount point, file system, total and free space'],
-          ['Network', 'Interfaces, MAC addresses and IP addresses'],
-          ['Software', 'Name, version, publisher and install date of each installed program'],
-          ['Phones and tablets', 'Mobile-specific information: battery, security patch level, network']
-        ], 'Inventory content of a device')
+        title: 'How do you list installed software on remote computers?',
+        body: points([
+          { icon: 'i-computer', title: '1. Install the agent', text: 'The agent is installed on each computer. It sends its inventory to the server when it connects.' },
+          { icon: 'i-receipt-long', title: '2. Read the list of one device', text: 'The device page has a software tab. A filter searches the name, publisher and version.' },
+          { icon: 'i-inventory-2', title: '3. Search the whole fleet', text: '“Which devices have this program?”: enter its exact name, in any letter case. The version is optional.' }
+        ]) + prose('<p>Every role of the organization can read these lists, read-only included. Each organization sees only its own devices.</p>')
       },
       {
-        title: 'How do you find a program across the fleet?',
+        title: 'What does the list contain on each system?',
+        body: table(['System', 'Software listed', 'What is missing'], [
+          ['Windows', 'Programs installed for the whole machine, 64-bit and 32-bit: name, version, publisher and date, when Windows provides them', 'Per-user installations and Microsoft Store apps may be missing. Updates are not listed'],
+          ['macOS', 'Apps in the Applications folder and packages installed by the installer (their identifier is used as the name)', 'Apps in personal folders and those shipped with macOS'],
+          ['Linux', 'dpkg packages (Debian, Ubuntu) or rpm packages (Rocky Linux, AlmaLinux, Fedora)', 'Anything installed without dpkg or rpm'],
+          ['Android', 'No software list', 'The device page keeps the hardware and phone status']
+        ], 'Software inventoried on each system')
+      },
+      {
+        title: 'What does a device record contain?',
+        body: table(['Section', 'Information reported by the agent'], [
+          ['System', 'Host name, system (name, version, build, architecture). On computers: boot time and signed-in users; domain on Windows and Linux, when there is one'],
+          ['Hardware', 'Manufacturer, model, processor, cores, memory; serial number on computers'],
+          ['Disks', 'Mount point, total and free space'],
+          ['Network', 'On computers: interfaces, MAC addresses and IP addresses'],
+          ['Phones and tablets', 'Battery, security patch level, network in use']
+        ], 'Inventory content of a device') + prose('<p>Information that the system does not give stays empty.</p>')
+      },
+      {
+        title: 'How current is the list?',
         alt: true,
         body: points([
-          { icon: 'i-inventory-2', title: 'Search by program and version', text: 'Which devices have a given program, and in which version: exact name (case-insensitive), optional version.' },
-          { icon: 'i-receipt-long', title: 'Software on a device', text: 'The program list of each device, filterable by name, publisher or version.' },
-          { icon: 'i-download', title: 'CSV export', text: 'The device list can be exported as CSV.' }
+          { icon: 'i-sync', title: 'When the agent connects', text: 'The agent sends its inventory each time it connects to the server, for example after the computer restarts.' },
+          { icon: 'i-rocket-launch', title: 'After a deployment', text: 'After PALMI installs a package successfully, the server asks for the inventory again.' },
+          { icon: 'i-history', title: 'Date shown', text: 'The device page gives the date of the inventory. A program added by hand afterwards may wait for the next connection. An offline device keeps its last list.' }
         ])
       },
       {
         title: 'How is the fleet organized?',
         body: points([
           { icon: 'i-apartment', title: 'One organization per customer', text: 'Each organization sees only its own devices. See the MSP page.' },
-          { icon: 'i-dns', title: 'Device groups', text: 'Devices are sorted into groups; a group is a target for scripts and scheduled tasks, and sets consent to remote control.' },
+          { icon: 'i-dns', title: 'Device groups', text: 'Devices are sorted into groups; a group is a target for deployments, scripts and scheduled tasks, and sets consent to remote control.' },
           { icon: 'i-history', title: 'A removed device keeps its history', text: 'Removal is soft: host name and history stay available.' },
           { icon: 'i-vpn-key', title: 'Who sees, who manages', text: 'Every role sees devices; only owners and administrators manage devices and groups.' }
         ])
+      },
+      {
+        title: 'What are the limits?',
+        body: points([
+          { icon: 'i-download', title: 'No software export', text: 'The CSV export covers the device list. The software list cannot be exported from the console.' },
+          { icon: 'i-inventory-2', title: 'One program at a time', text: 'There is no report of all the software in the fleet. The console search needs the exact name.' },
+          { icon: 'i-history', title: 'No history, no alert', text: 'Each inventory replaces the previous one. PALMI does not flag a program added or removed.' },
+          { icon: 'i-policy', title: 'No licence management', text: 'PALMI does not count licences and does not uninstall software.' },
+          { icon: 'i-computer', title: '5,000 programs at most', text: 'Above that, on one device, the new inventory is not saved.' }
+        ])
+      },
+      {
+        title: 'What about the Microsoft tools?',
+        body: prose(`<p>For Windows computers, the Microsoft tools may be enough.</p>
+<ul>
+<li><strong>PowerShell</strong>: ${a('https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/invoke-command', '<code>Invoke-Command</code> runs a command on several computers')}. It can ${a('https://learn.microsoft.com/en-us/powershell/scripting/samples/working-with-software-installations', 'read the <code>Uninstall</code> registry key')} there, which feeds the list of installed programs. Microsoft notes that no method is guaranteed to find every application. You need to ${a('https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_remote_requirements', 'enable remoting and have the rights')} on each computer.</li>
+<li>Avoid the <code>Win32_Product</code> class: Microsoft says it ${a('https://learn.microsoft.com/en-us/powershell/scripting/samples/working-with-software-installations', 'can be slow and has side effects')}.</li>
+<li><strong>winget</strong>: ${a('https://learn.microsoft.com/en-us/windows/package-manager/winget/list', '<code>winget list</code>')} shows the apps of the computer where the command runs. It has no option to target another one, and ${a('https://learn.microsoft.com/en-us/windows/package-manager/winget/troubleshooting', 'the winget command line is not supported in the system context')}.</li>
+<li><strong>Intune</strong>: the ${a('https://learn.microsoft.com/en-us/intune/app-management/discovered-apps', 'discovered apps')} report lists the software of enrolled devices, and can take seven days to refresh. On a personal device, unmanaged apps are not collected. An ${a('https://learn.microsoft.com/en-us/intune/fundamentals/licensing', 'Intune licence')} is required.</li>
+</ul>
+<p>For a one-off check on a few computers of a network you already manage, PowerShell is enough. If your devices are already in Intune, start with its report. PALMI lets you read these lists in the console where you also manage your computers, Windows, macOS and Linux.</p>`)
       }
-    ]
+    ],
+    faq: [{
+      titre: 'Frequently asked questions',
+      questions: [
+        { q: 'Do you need to open a port on the computers?', a: '<p>Not for the inventory. The agent opens the connection to the server.</p>' },
+        { q: 'Can you find the computers that have an old version?', a: '<p>Yes, one version at a time: enter the program name and the exact version. The search does not compare numbers.</p>' },
+        { q: 'What if the computer is off?', a: '<p>Its last known list stays on screen, with its date.</p>' }
+      ]
+    }]
   },
 
   agent: {
@@ -361,34 +406,97 @@ export const EN = {
   'deploiement-logiciels': {
     path: '/en/features/software-deployment/',
     crumb: 'Software deployment',
-    title: 'MSI, EXE, winget, .deb and .rpm software deployment · PALMI',
-    description: 'Deploy MSI, silent EXE, winget, .deb and .rpm packages to Windows and Linux devices, within your maintenance windows, tracked device by device.',
+    title: 'Remote software deployment: MSI, EXE, winget · PALMI',
+    description: 'Remote software deployment with PALMI: MSI, EXE, winget, .deb and .rpm packages, status per device, the limits of cancelling, and Microsoft tools.',
     kick: 'Deploy',
     h1: 'Software deployment: publish a package, track every device.',
-    lede: 'PALMI installs software on a set of Windows or Linux devices and tracks the result device by device. MSI, silent EXE, winget, .deb and .rpm packages are supported, and a deployment can wait for a maintenance window.',
+    lede: 'To deploy software remotely with PALMI, create a package, choose devices or a group, then follow the result device by device. The feature installs on Windows and Linux. It does not cover macOS or Android.',
     resume: 'MSI, EXE, winget, .deb and .rpm, tracked device by device.',
     body: [
       {
+        title: 'How do you deploy software remotely?',
+        body: points([
+          { icon: 'i-inventory-2', title: '1. Create the package', text: 'Name, installation type, version. You upload the file to the server, or give the winget identifier.' },
+          { icon: 'i-computer', title: '2. Choose the devices', text: 'Devices one by one, 1,000 at most, or a group. The group list is fixed when the deployment is created.' },
+          { icon: 'i-policy', title: '3. Choose the time', text: 'Now or on a date, within a maintenance window if you want.' },
+          { icon: 'i-rocket-launch', title: '4. Set the pace', text: '10 installations at once and one attempt per device, by default. Up to 10 attempts.' }
+        ])
+      },
+      {
         title: 'Which package types?',
         body: table(['Type', 'System', 'Installation'], [
-          ['MSI', 'Windows', '.msi file uploaded to the server, installed without UI (msiexec /qn, no restart)'],
-          ['Silent EXE', 'Windows', '.exe file uploaded to the server, run with its silent arguments'],
-          ['winget', 'Windows', 'Downloaded by the device from the winget source, by exact identifier'],
+          ['MSI', 'Windows', '.msi file uploaded to the server, installed without UI (msiexec /qn /norestart)'],
+          ['Silent EXE', 'Windows', '.exe file uploaded to the server, run with the arguments you give'],
+          ['winget', 'Windows', 'Downloaded by the device from a winget source, by exact identifier, installed for the whole machine'],
           ['.deb', 'Debian, Ubuntu', 'File uploaded to the server, installed by apt-get non-interactively'],
           ['.rpm', 'Rocky Linux, AlmaLinux, Fedora', 'File uploaded to the server, installed by dnf non-interactively']
-        ], 'Supported package types') + prose('<p>Default success codes: 0, and 3010 (restart required). macOS packages are not offered by the console.</p>')
+        ], 'Supported package types') + prose(`<ul>
+<li>The agent installs with system rights. An EXE installer must therefore run without any window.</li>
+<li>Before running a file, the agent checks its size and hash.</li>
+<li>winget comes with App Installer. It may be missing on Windows Server before 2025, on LTSC editions or on a computer where it was removed. Without it, the deployment fails.</li>
+<li>PALMI runs the winget command with system rights. ${a('https://learn.microsoft.com/en-us/windows/package-manager/winget/troubleshooting', 'Microsoft does not support this use')}. Try it on one device before a wide deployment.</li>
+<li>Default success codes: 0, and 3010 (restart required).</li>
+<li>By default, a file is 4 GiB at most and the repository of an organization 50 GiB. The server operator can change these limits.</li>
+<li>macOS packages are not offered by the console.</li>
+</ul>`)
       },
       {
         title: 'How do you track a deployment?',
         alt: true,
         body: points([
-          { icon: 'i-check-circle', title: 'Device by device', text: 'Each device has its state: pending, running, succeeded, succeeded with restart required, failed, offline, cancelled or not applicable.' },
-          { icon: 'i-sync', title: 'Retry failures', text: 'Devices to retry are run again without redoing the successes.' },
-          { icon: 'i-policy', title: 'Within a maintenance window', text: 'A deployment attached to a window starts only within its time slots.' },
-          { icon: 'i-vpn-key', title: 'Allowed roles', text: 'Owner, administrator and technician.' }
+          { icon: 'i-check-circle', title: 'Device by device', text: 'Pending, running, succeeded, succeeded with restart required, failed, offline, cancelled or not applicable.' },
+          { icon: 'i-receipt-long', title: 'Why it failed', text: 'The console shows the exit code and the end of the installer log.' },
+          { icon: 'i-computer', title: 'Device turned off', text: 'It is waited for until the deadline, 7 days after the start from the console. It is then marked offline.' },
+          { icon: 'i-sync', title: 'Retry failures', text: 'Failed or offline devices are run again without redoing the successes.' }
         ])
+      },
+      {
+        title: 'Can you cancel a deployment?',
+        body: table(['State of the device', 'Effect of cancelling'], [
+          ['Pending', 'It will receive nothing'],
+          ['Windows, download in progress', 'Nothing is run'],
+          ['Windows, EXE running', 'The installer and the programs it started are stopped. A part handed to a Windows service may still finish'],
+          ['Windows, MSI or winget running', 'The installer is stopped, but a Windows service may still finish or undo the operation'],
+          ['Linux, before apt-get or dnf starts', 'Nothing is run'],
+          ['Linux, apt-get or dnf started', 'The installation runs to the end'],
+          ['Agent too old', 'The running installation continues']
+        ], 'Actual effect of cancelling') + prose('<p>Cancelling uninstalls nothing. A cancelled deployment cannot be run again: create a new one.</p>')
+      },
+      {
+        title: 'Who can do what?',
+        body: table(['Action', 'Who can do it'], [
+          ['See packages and deployments', 'Owner, administrator, technician and read-only'],
+          ['Create a package, deploy, retry, cancel', 'Owner, administrator and technician']
+        ], 'Rights on deployment') + prose(`<p>The ${a('/en/features/audit-log/', 'audit log')} keeps deployment creations, retries and cancellations. An organization can turn packages and updates off; cancelling stays possible.</p>`)
+      },
+      {
+        title: 'What are the limits?',
+        body: points([
+          { icon: 'i-history', title: 'No uninstall, no rollback', text: 'PALMI installs. It has no action to uninstall or go back to the previous version.' },
+          { icon: 'i-system-update-alt', title: 'No automatic updating', text: 'A deployment does not repeat and does not follow new versions.' },
+          { icon: 'i-apartment', title: 'Fixed group', text: 'A device added to the group after creation does not get the package.' },
+          { icon: 'i-policy', title: 'Restart', text: 'PALMI does not restart a device on its own. An EXE installer or a package script may do it.' }
+        ])
+      },
+      {
+        title: 'What about the Microsoft tools?',
+        body: prose(`<ul>
+<li><strong>Group Policy</strong>, in an Active Directory domain: it ${a('https://learn.microsoft.com/en-us/troubleshoot/windows-server/group-policy/use-group-policy-to-install-software', 'installs an MSI package when the computer starts')}, from a shared folder. For MSI files on domain computers, it is often enough.</li>
+<li><strong>PowerShell</strong>: you can ${a('https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/copy-item', 'copy the file to the remote computer')}, then ${a('https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/start-process', 'run the installer and wait for it')} (<code>-Wait</code>). By default, the remote computer ${a('https://learn.microsoft.com/en-us/powershell/scripting/security/remoting/ps-remoting-second-hop', 'does not pass your credentials on to a third share')}. Tracking and retries are up to you.</li>
+<li><strong>winget</strong>: it ${a('https://learn.microsoft.com/en-us/windows/package-manager/winget/', 'installs software on the computer where it runs')}. Microsoft says its command line ${a('https://learn.microsoft.com/en-us/windows/package-manager/winget/troubleshooting', 'is not supported in the system context')}.</li>
+<li><strong>Intune</strong>: it deploys ${a('https://learn.microsoft.com/en-us/intune/app-management/deployment/', 'Win32, MSI or Microsoft Store apps')}, ${a('https://learn.microsoft.com/en-us/intune/app-management/monitor-assignments', 'tracks the status of each device')} and can ${a('https://learn.microsoft.com/en-us/intune/app-management/deployment/assign-groups', 'uninstall an app it installed')}. Devices must be enrolled in it, with the ${a('https://learn.microsoft.com/en-us/intune/fundamentals/licensing', 'required licences')}. If that is already your case, it is often enough, and it uninstalls, which PALMI does not.</li>
+</ul>
+<p>PALMI lets you deploy and follow installations from the console where you already manage your computers, Windows and Linux.</p>`)
       }
-    ]
+    ],
+    faq: [{
+      titre: 'Frequently asked questions',
+      questions: [
+        { q: 'Can software be installed without the user seeing it?', a: '<p>Packages are installed without interaction: msiexec without UI, silent winget, apt-get and dnf without questions. For an EXE, your arguments are what make it silent.</p>' },
+        { q: 'Do you need a network share?', a: '<p>No. The agent downloads the file from the PALMI server. A winget package comes from its winget source.</p>' },
+        { q: 'What if the computer is off?', a: '<p>The deployment waits for it until its deadline. Then the device is marked offline and can be run again.</p>' }
+      ]
+    }]
   },
 
   'correctifs-windows': {

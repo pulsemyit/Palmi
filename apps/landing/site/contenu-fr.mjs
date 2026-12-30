@@ -103,43 +103,88 @@ export const FR = {
   inventaire: {
     path: '/fonctionnalites/inventaire/',
     crumb: 'Inventaire du parc',
-    title: 'Inventaire du parc informatique · PALMI',
-    description: 'Inventaire matériel et logiciel de chaque appareil, groupes, recherche par logiciel et par version, export CSV : l’inventaire du parc dans PALMI.',
+    title: 'Lister les logiciels installés à distance · PALMI',
+    description: 'Comment lister les logiciels installés sur des ordinateurs distants : l’inventaire de PALMI, ses limites par système et les méthodes de Microsoft.',
     kick: 'Connaître le parc',
     h1: 'Inventaire du parc : chaque appareil, son matériel, ses logiciels.',
-    lede: 'PALMI tient l’inventaire de chaque appareil enrôlé : système, matériel, disques, réseau et logiciels installés, remontés par l’agent. La console retrouve en une recherche les appareils qui ont un logiciel donné, dans une version donnée.',
+    lede: 'Pour lister les logiciels installés sur des ordinateurs distants, installez l’agent PALMI sur chacun. La console affiche la liste de chaque appareil et retrouve ceux qui ont un logiciel donné. Les listes concernent Windows, macOS et Linux, pas Android.',
     resume: 'Matériel, système et logiciels de chaque appareil, recherche par version.',
     body: [
       {
-        title: 'Que contient la fiche d’un appareil ?',
-        body: table(['Rubrique', 'Informations remontées par l’agent'], [
-          ['Système', 'Nom d’hôte, domaine, système d’exploitation (nom, version, build, architecture), heure de démarrage, utilisateurs connectés'],
-          ['Matériel', 'Fabricant, modèle, numéro de série, processeur, cœurs et threads, mémoire'],
-          ['Disques', 'Point de montage, système de fichiers, espace total et libre'],
-          ['Réseau', 'Interfaces, adresses MAC et adresses IP'],
-          ['Logiciels', 'Nom, version, éditeur et date d’installation de chaque logiciel installé'],
-          ['Téléphones et tablettes', 'Informations propres au mobile : batterie, niveau de correctif de sécurité, réseau']
-        ], 'Contenu de l’inventaire d’un appareil')
+        title: 'Comment lister les logiciels installés sur des ordinateurs distants ?',
+        body: points([
+          { icon: 'i-computer', title: '1. Installer l’agent', text: 'L’agent s’installe sur chaque ordinateur. Il envoie son inventaire au serveur quand il s’y connecte.' },
+          { icon: 'i-receipt-long', title: '2. Lire la liste d’un appareil', text: 'La fiche de l’appareil a un onglet des logiciels. Un filtre cherche dans le nom, l’éditeur et la version.' },
+          { icon: 'i-inventory-2', title: '3. Chercher sur tout le parc', text: '« Quels appareils ont ce logiciel ? » : saisissez son nom exact, sans tenir compte des majuscules. La version est facultative.' }
+        ]) + prose('<p>Tous les rôles de l’organisation peuvent lire ces listes, lecture seule comprise. Chaque organisation ne voit que ses appareils.</p>')
       },
       {
-        title: 'Comment retrouver un logiciel sur le parc ?',
+        title: 'Que contient la liste, selon le système ?',
+        body: table(['Système', 'Logiciels listés', 'Ce qui manque'], [
+          ['Windows', 'Les programmes installés pour toute la machine, en 64 et 32 bits : nom, version, éditeur et date, quand Windows les fournit', 'Les installations propres à un utilisateur et les applications du Microsoft Store peuvent manquer. Les mises à jour ne sont pas listées'],
+          ['macOS', 'Les applications du dossier Applications et les paquets installés par le programme d’installation (leur identifiant sert de nom)', 'Les applications des dossiers personnels et celles livrées avec macOS'],
+          ['Linux', 'Les paquets dpkg (Debian, Ubuntu) ou rpm (Rocky Linux, AlmaLinux, Fedora)', 'Ce qui est installé sans dpkg ni rpm'],
+          ['Android', 'Aucune liste de logiciels', 'La fiche garde le matériel et l’état du téléphone']
+        ], 'Logiciels inventoriés par système')
+      },
+      {
+        title: 'Que contient la fiche d’un appareil ?',
+        body: table(['Rubrique', 'Informations remontées par l’agent'], [
+          ['Système', 'Nom d’hôte, système (nom, version, build, architecture). Sur ordinateur : heure de démarrage et utilisateurs connectés ; domaine sous Windows et Linux, quand il existe'],
+          ['Matériel', 'Fabricant, modèle, processeur, cœurs, mémoire ; numéro de série sur ordinateur'],
+          ['Disques', 'Point de montage, espace total et libre'],
+          ['Réseau', 'Sur ordinateur : interfaces, adresses MAC et adresses IP'],
+          ['Téléphones et tablettes', 'Batterie, niveau de correctif de sécurité, réseau utilisé']
+        ], 'Contenu de l’inventaire d’un appareil') + prose('<p>Une information que le système ne donne pas reste vide.</p>')
+      },
+      {
+        title: 'De quand date la liste ?',
         alt: true,
         body: points([
-          { icon: 'i-inventory-2', title: 'Recherche par logiciel et par version', text: 'Quels appareils ont tel logiciel, et dans quelle version : nom exact (casse indifférente), version facultative.' },
-          { icon: 'i-receipt-long', title: 'Logiciels d’un appareil', text: 'La liste des logiciels de chaque appareil, filtrable par nom, éditeur ou version.' },
-          { icon: 'i-download', title: 'Export CSV', text: 'La liste des appareils s’exporte en CSV.' }
+          { icon: 'i-sync', title: 'À la connexion de l’agent', text: 'L’agent envoie son inventaire à chaque connexion au serveur, par exemple après un redémarrage de l’ordinateur.' },
+          { icon: 'i-rocket-launch', title: 'Après un déploiement', text: 'Après l’installation réussie d’un paquet par PALMI, le serveur redemande l’inventaire.' },
+          { icon: 'i-history', title: 'Date affichée', text: 'La fiche donne la date de l’inventaire. Un logiciel ajouté à la main ensuite peut attendre la prochaine connexion. Un appareil hors ligne garde sa dernière liste.' }
         ])
       },
       {
         title: 'Comment le parc est-il organisé ?',
         body: points([
           { icon: 'i-apartment', title: 'Une organisation par client', text: 'Chaque organisation ne voit que ses appareils. Voir la page Prestataires et MSP.' },
-          { icon: 'i-dns', title: 'Groupes d’appareils', text: 'Les appareils se rangent par groupe ; un groupe sert de cible aux scripts, aux tâches planifiées et règle le consentement à la prise en main.' },
+          { icon: 'i-dns', title: 'Groupes d’appareils', text: 'Les appareils se rangent par groupe ; un groupe sert de cible aux déploiements, aux scripts et aux tâches planifiées, et règle le consentement à la prise en main.' },
           { icon: 'i-history', title: 'Un appareil retiré garde son historique', text: 'La suppression est logique : nom d’hôte et historique restent consultables.' },
           { icon: 'i-vpn-key', title: 'Qui voit, qui gère', text: 'Tous les rôles voient les appareils ; seuls propriétaires et administrateurs gèrent appareils et groupes.' }
         ])
+      },
+      {
+        title: 'Quelles sont les limites ?',
+        body: points([
+          { icon: 'i-download', title: 'Pas d’export des logiciels', text: 'L’export CSV porte sur la liste des appareils. La liste des logiciels ne s’exporte pas depuis la console.' },
+          { icon: 'i-inventory-2', title: 'Un logiciel à la fois', text: 'Il n’y a pas de rapport de tous les logiciels du parc. La recherche de la console demande le nom exact.' },
+          { icon: 'i-history', title: 'Pas d’historique ni d’alerte', text: 'Chaque inventaire remplace le précédent. PALMI ne signale pas un logiciel ajouté ou retiré.' },
+          { icon: 'i-policy', title: 'Pas de gestion des licences', text: 'PALMI ne compte pas les licences et ne désinstalle pas un logiciel.' },
+          { icon: 'i-computer', title: '5 000 logiciels au plus', text: 'Au-delà, sur un même appareil, le nouvel inventaire n’est pas enregistré.' }
+        ])
+      },
+      {
+        title: 'Et avec les outils de Microsoft ?',
+        body: prose(`<p>Pour des ordinateurs Windows, les outils de Microsoft peuvent suffire.</p>
+<ul>
+<li><strong>PowerShell</strong> : ${a('https://learn.microsoft.com/fr-fr/powershell/module/microsoft.powershell.core/invoke-command', '<code>Invoke-Command</code> exécute une commande sur plusieurs ordinateurs')}. Elle peut y ${a('https://learn.microsoft.com/fr-fr/powershell/scripting/samples/working-with-software-installations', 'lire la clé de registre <code>Uninstall</code>')}, qui alimente la liste des programmes installés. Microsoft précise qu’aucune méthode ne garantit de trouver toutes les applications. Il faut ${a('https://learn.microsoft.com/fr-fr/powershell/module/microsoft.powershell.core/about/about_remote_requirements', 'activer la communication à distance et avoir les droits')} sur chaque ordinateur.</li>
+<li>Évitez la classe <code>Win32_Product</code> : Microsoft indique qu’elle ${a('https://learn.microsoft.com/fr-fr/powershell/scripting/samples/working-with-software-installations', 'peut être lente et a des effets secondaires')}.</li>
+<li><strong>winget</strong> : ${a('https://learn.microsoft.com/fr-fr/windows/package-manager/winget/list', '<code>winget list</code>')} affiche les applications de l’ordinateur où la commande tourne. Elle n’a pas d’option pour en viser un autre, et ${a('https://learn.microsoft.com/fr-fr/windows/package-manager/winget/troubleshooting', 'la commande winget n’est pas prise en charge sous le compte système')}.</li>
+<li><strong>Intune</strong> : le rapport ${a('https://learn.microsoft.com/fr-fr/intune/app-management/discovered-apps', 'des applications découvertes')} liste les logiciels des appareils inscrits, avec une actualisation qui peut prendre sept jours. Sur un appareil personnel, les applications non gérées ne sont pas collectées. Une ${a('https://learn.microsoft.com/fr-fr/intune/fundamentals/licensing', 'licence Intune')} est requise.</li>
+</ul>
+<p>Pour un relevé ponctuel sur quelques postes d’un réseau déjà géré, PowerShell suffit. Si vos appareils sont déjà dans Intune, commencez par son rapport. PALMI sert à lire ces listes dans la console où vous gérez aussi vos postes, Windows, macOS et Linux.</p>`)
       }
-    ]
+    ],
+    faq: [{
+      titre: 'Questions fréquentes',
+      questions: [
+        { q: 'Faut-il ouvrir un port sur les ordinateurs ?', a: '<p>Pas pour l’inventaire. C’est l’agent qui ouvre la connexion vers le serveur.</p>' },
+        { q: 'Peut-on trouver les postes qui ont une ancienne version ?', a: '<p>Oui, version par version : saisissez le nom du logiciel et la version exacte. La recherche ne compare pas les numéros.</p>' },
+        { q: 'Que se passe-t-il si l’ordinateur est éteint ?', a: '<p>Sa dernière liste connue reste affichée, avec sa date.</p>' }
+      ]
+    }]
   },
 
   agent: {
@@ -364,34 +409,97 @@ export const FR = {
   'deploiement-logiciels': {
     path: '/fonctionnalites/deploiement-logiciels/',
     crumb: 'Déploiement de logiciels',
-    title: 'Déploiement de logiciels MSI, EXE, winget, .deb et .rpm · PALMI',
-    description: 'Déployer des paquets MSI, EXE silencieux, winget, .deb et .rpm sur un parc Windows et Linux, dans vos fenêtres de maintenance, suivis appareil par appareil.',
+    title: 'Déployer un logiciel à distance (MSI, EXE, winget) · PALMI',
+    description: 'Déployer un logiciel à distance avec PALMI : paquets MSI, EXE, winget, .deb et .rpm, suivi par appareil, limites de l’annulation et outils de Microsoft.',
     kick: 'Déployer',
     h1: 'Déploiement de logiciels : publier un paquet, suivre chaque appareil.',
-    lede: 'PALMI installe un logiciel sur un ensemble d’appareils Windows ou Linux et suit le résultat appareil par appareil. Les paquets MSI, EXE silencieux, winget, .deb et .rpm sont pris en charge, et un déploiement peut attendre une fenêtre de maintenance.',
+    lede: 'Pour déployer un logiciel à distance avec PALMI, créez un paquet, choisissez des appareils ou un groupe, puis suivez le résultat appareil par appareil. La fonction installe sur Windows et Linux. Elle ne concerne ni macOS ni Android.',
     resume: 'MSI, EXE, winget, .deb et .rpm, suivis appareil par appareil.',
     body: [
       {
+        title: 'Comment déployer un logiciel à distance ?',
+        body: points([
+          { icon: 'i-inventory-2', title: '1. Créer le paquet', text: 'Nom, type d’installation, version. Vous déposez le fichier sur le serveur, ou vous donnez l’identifiant winget.' },
+          { icon: 'i-computer', title: '2. Choisir les appareils', text: 'Des appareils un à un, 1 000 au plus, ou un groupe. La liste du groupe est arrêtée à la création du déploiement.' },
+          { icon: 'i-policy', title: '3. Choisir le moment', text: 'Tout de suite ou à une date, dans une fenêtre de maintenance si vous le voulez.' },
+          { icon: 'i-rocket-launch', title: '4. Régler le rythme', text: '10 installations à la fois et une tentative par appareil, par défaut. Jusqu’à 10 tentatives.' }
+        ])
+      },
+      {
         title: 'Quels types de paquets ?',
         body: table(['Type', 'Système', 'Installation'], [
-          ['MSI', 'Windows', 'Fichier .msi déposé sur le serveur, installé sans interface (msiexec /qn, sans redémarrage)'],
-          ['EXE silencieux', 'Windows', 'Fichier .exe déposé sur le serveur, lancé avec ses arguments silencieux'],
-          ['winget', 'Windows', 'Téléchargé par l’appareil depuis la source winget, par identifiant exact'],
+          ['MSI', 'Windows', 'Fichier .msi déposé sur le serveur, installé sans interface (msiexec /qn /norestart)'],
+          ['EXE silencieux', 'Windows', 'Fichier .exe déposé sur le serveur, lancé avec les arguments que vous donnez'],
+          ['winget', 'Windows', 'Téléchargé par l’appareil depuis une source winget, par identifiant exact, installé pour toute la machine'],
           ['.deb', 'Debian, Ubuntu', 'Fichier déposé sur le serveur, installé par apt-get sans interaction'],
           ['.rpm', 'Rocky Linux, AlmaLinux, Fedora', 'Fichier déposé sur le serveur, installé par dnf sans interaction']
-        ], 'Types de paquets pris en charge') + prose('<p>Codes de succès par défaut : 0, et 3010 (redémarrage requis). Les paquets macOS ne sont pas proposés par la console.</p>')
+        ], 'Types de paquets pris en charge') + prose(`<ul>
+<li>L’agent installe avec les droits du système. Un installeur EXE doit donc se dérouler sans aucune fenêtre.</li>
+<li>Avant de lancer un fichier, l’agent vérifie sa taille et son empreinte.</li>
+<li>winget vient avec App Installer. Il peut manquer sur Windows Server avant 2025, sur les éditions LTSC ou sur un poste d’où il a été retiré. Sans lui, le déploiement échoue.</li>
+<li>PALMI lance la commande winget avec les droits du système. ${a('https://learn.microsoft.com/fr-fr/windows/package-manager/winget/troubleshooting', 'Microsoft ne prend pas en charge cet usage')}. Essayez sur un appareil avant un déploiement large.</li>
+<li>Codes de succès par défaut : 0, et 3010 (redémarrage requis).</li>
+<li>Par défaut, un fichier fait 4 Gio au plus et le dépôt d’une organisation 50 Gio. L’exploitant du serveur peut changer ces limites.</li>
+<li>Les paquets macOS ne sont pas proposés par la console.</li>
+</ul>`)
       },
       {
         title: 'Comment suit-on un déploiement ?',
         alt: true,
         body: points([
-          { icon: 'i-check-circle', title: 'Appareil par appareil', text: 'Chaque appareil a son état : en attente, en cours, réussi, réussi avec redémarrage requis, échec, hors ligne, annulé ou sans objet.' },
-          { icon: 'i-sync', title: 'Reprendre les échecs', text: 'Les appareils à reprendre se relancent sans refaire les réussites.' },
-          { icon: 'i-policy', title: 'Dans une fenêtre de maintenance', text: 'Un déploiement rattaché à une fenêtre ne démarre que dans ses plages horaires.' },
-          { icon: 'i-vpn-key', title: 'Rôles autorisés', text: 'Propriétaire, administrateur et technicien.' }
+          { icon: 'i-check-circle', title: 'Appareil par appareil', text: 'En attente, en cours, réussi, réussi avec redémarrage requis, échec, hors ligne, annulé ou sans objet.' },
+          { icon: 'i-receipt-long', title: 'Pourquoi un échec', text: 'La console montre le code de retour et la fin du journal de l’installeur.' },
+          { icon: 'i-computer', title: 'Appareil éteint', text: 'Il est attendu jusqu’à l’échéance, 7 jours après le début depuis la console. Il est ensuite marqué hors ligne.' },
+          { icon: 'i-sync', title: 'Reprendre les échecs', text: 'Les appareils en échec ou hors ligne se relancent sans refaire les réussites.' }
         ])
+      },
+      {
+        title: 'Peut-on annuler un déploiement ?',
+        body: table(['Situation de l’appareil', 'Effet de l’annulation'], [
+          ['En attente', 'Il ne recevra rien'],
+          ['Windows, téléchargement en cours', 'Rien n’est lancé'],
+          ['Windows, EXE en cours', 'L’installeur et les programmes qu’il a lancés sont arrêtés. Une partie confiée à un service de Windows peut se terminer'],
+          ['Windows, MSI ou winget en cours', 'L’installeur est arrêté, mais un service de Windows peut encore finir ou défaire l’opération'],
+          ['Linux, avant le lancement d’apt-get ou de dnf', 'Rien n’est lancé'],
+          ['Linux, apt-get ou dnf lancé', 'L’installation va à son terme'],
+          ['Agent trop ancien', 'L’installation en cours se poursuit']
+        ], 'Effet réel d’une annulation') + prose('<p>Annuler ne désinstalle rien. Un déploiement annulé ne se relance pas : créez-en un nouveau.</p>')
+      },
+      {
+        title: 'Qui peut faire quoi ?',
+        body: table(['Action', 'Qui peut le faire'], [
+          ['Voir les paquets et les déploiements', 'Propriétaire, administrateur, technicien et lecture seule'],
+          ['Créer un paquet, déployer, relancer, annuler', 'Propriétaire, administrateur et technicien']
+        ], 'Droits sur le déploiement') + prose(`<p>Le ${a('/fonctionnalites/journal-d-audit/', 'journal d’audit')} garde les créations de déploiement, les relances et les annulations. Une organisation peut désactiver les paquets et les correctifs ; l’annulation reste alors possible.</p>`)
+      },
+      {
+        title: 'Quelles sont les limites ?',
+        body: points([
+          { icon: 'i-history', title: 'Ni désinstallation, ni retour arrière', text: 'PALMI installe. Il n’a pas d’action pour désinstaller ou revenir à la version d’avant.' },
+          { icon: 'i-system-update-alt', title: 'Pas de mise à jour automatique', text: 'Un déploiement ne se répète pas et ne suit pas les nouvelles versions.' },
+          { icon: 'i-apartment', title: 'Groupe figé', text: 'Un appareil ajouté au groupe après la création ne reçoit pas le paquet.' },
+          { icon: 'i-policy', title: 'Redémarrage', text: 'PALMI ne redémarre pas l’appareil de lui-même. Un installeur EXE ou un script de paquet peut le faire.' }
+        ])
+      },
+      {
+        title: 'Et avec les outils de Microsoft ?',
+        body: prose(`<ul>
+<li><strong>Stratégie de groupe</strong>, dans un domaine Active Directory : elle ${a('https://learn.microsoft.com/fr-fr/troubleshoot/windows-server/group-policy/use-group-policy-to-install-software', 'installe un paquet MSI au démarrage de l’ordinateur')}, depuis un dossier partagé. Pour des MSI sur des postes du domaine, elle suffit souvent.</li>
+<li><strong>PowerShell</strong> : vous pouvez ${a('https://learn.microsoft.com/fr-fr/powershell/module/microsoft.powershell.management/copy-item', 'copier le fichier sur l’ordinateur distant')}, puis ${a('https://learn.microsoft.com/fr-fr/powershell/module/microsoft.powershell.management/start-process', 'lancer l’installeur en attendant sa fin')} (<code>-Wait</code>). Par défaut, l’ordinateur distant ${a('https://learn.microsoft.com/fr-fr/powershell/scripting/security/remoting/ps-remoting-second-hop', 'ne transmet pas vos identifiants à un partage tiers')}. Le suivi et les reprises restent à votre charge.</li>
+<li><strong>winget</strong> : il ${a('https://learn.microsoft.com/fr-fr/windows/package-manager/winget/', 'installe des logiciels sur l’ordinateur où il tourne')}. Microsoft indique que sa ligne de commande ${a('https://learn.microsoft.com/fr-fr/windows/package-manager/winget/troubleshooting', 'n’est pas prise en charge sous le compte système')}.</li>
+<li><strong>Intune</strong> : il déploie des ${a('https://learn.microsoft.com/fr-fr/intune/app-management/deployment/', 'applications Win32, MSI ou du Microsoft Store')}, ${a('https://learn.microsoft.com/fr-fr/intune/app-management/monitor-assignments', 'suit l’état par appareil')} et peut ${a('https://learn.microsoft.com/fr-fr/intune/app-management/deployment/assign-groups', 'désinstaller une application qu’il a installée')}. Les appareils doivent y être inscrits, avec les ${a('https://learn.microsoft.com/fr-fr/intune/fundamentals/licensing', 'licences requises')}. Si c’est déjà le cas, il suffit souvent, et il désinstalle, ce que PALMI ne fait pas.</li>
+</ul>
+<p>PALMI sert à déployer et à suivre les installations depuis la console où vous gérez déjà vos postes, Windows et Linux.</p>`)
       }
-    ]
+    ],
+    faq: [{
+      titre: 'Questions fréquentes',
+      questions: [
+        { q: 'Peut-on installer un logiciel sans que la personne le voie ?', a: '<p>Les paquets sont installés sans interaction : msiexec sans interface, winget silencieux, apt-get et dnf sans question. Pour un EXE, ce sont vos arguments qui le rendent silencieux.</p>' },
+        { q: 'Faut-il un partage réseau ?', a: '<p>Non. L’agent télécharge le fichier depuis le serveur PALMI. Un paquet winget vient de sa source winget.</p>' },
+        { q: 'Que se passe-t-il si l’ordinateur est éteint ?', a: '<p>Le déploiement l’attend jusqu’à son échéance. Ensuite, l’appareil est marqué hors ligne et peut être relancé.</p>' }
+      ]
+    }]
   },
 
   'correctifs-windows': {

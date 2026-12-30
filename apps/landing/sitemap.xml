@@ -31,14 +31,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/fonctionnalites/inventaire/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/inventaire/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/inventory/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/inventaire/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/features/inventory/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/inventaire/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/inventory/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/inventaire/"/>
@@ -129,14 +129,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/fonctionnalites/deploiement-logiciels/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/deploiement-logiciels/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/software-deployment/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/deploiement-logiciels/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/features/software-deployment/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/deploiement-logiciels/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/software-deployment/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/deploiement-logiciels/"/>

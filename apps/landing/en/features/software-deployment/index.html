@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MSI, EXE, winget, .deb and .rpm software deployment · PALMI</title>
-<meta name="description" content="Deploy MSI, silent EXE, winget, .deb and .rpm packages to Windows and Linux devices, within your maintenance windows, tracked device by device.">
+<title>Remote software deployment: MSI, EXE, winget · PALMI</title>
+<meta name="description" content="Remote software deployment with PALMI: MSI, EXE, winget, .deb and .rpm packages, status per device, the limits of cancelling, and Microsoft tools.">
 <meta name="theme-color" content="#2b0e34">
 <!-- Page générée par site/generer.mjs (issue #178) : se modifie dans site/, jamais ici. -->
 <link rel="canonical" href="{{SITE_URL}}/en/features/software-deployment/">
@@ -16,16 +16,16 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="fr_FR">
 <meta property="og:url" content="{{SITE_URL}}/en/features/software-deployment/">
-<meta property="og:title" content="MSI, EXE, winget, .deb and .rpm software deployment · PALMI">
-<meta property="og:description" content="Deploy MSI, silent EXE, winget, .deb and .rpm packages to Windows and Linux devices, within your maintenance windows, tracked device by device.">
+<meta property="og:title" content="Remote software deployment: MSI, EXE, winget · PALMI">
+<meta property="og:description" content="Remote software deployment with PALMI: MSI, EXE, winget, .deb and .rpm packages, status per device, the limits of cancelling, and Microsoft tools.">
 <meta property="og:image" content="{{SITE_URL}}/partage/palmi-en.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="PALMI, Your infrastructure, in hand. Open-source software under AGPL-3.0.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="MSI, EXE, winget, .deb and .rpm software deployment · PALMI">
-<meta name="twitter:description" content="Deploy MSI, silent EXE, winget, .deb and .rpm packages to Windows and Linux devices, within your maintenance windows, tracked device by device.">
+<meta name="twitter:title" content="Remote software deployment: MSI, EXE, winget · PALMI">
+<meta name="twitter:description" content="Remote software deployment with PALMI: MSI, EXE, winget, .deb and .rpm packages, status per device, the limits of cancelling, and Microsoft tools.">
 <meta name="twitter:image" content="{{SITE_URL}}/partage/palmi-en.png">
 <meta name="twitter:image:alt" content="PALMI, Your infrastructure, in hand. Open-source software under AGPL-3.0.">
 <link rel="icon" href="/palmi-tuile.svg" type="image/svg+xml">
@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="/palmi.css">
 <link rel="stylesheet" href="/site.css">
 <script src="/site.js" defer></script>
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"{{SITE_URL}}/#editeur","name":"Pulse myIT","legalName":"PULSE MYIT","url":"https://www.pulsemyit.fr","email":"hello@pulsemyit.fr","sameAs":["https://github.com/pulsemyit","https://github.com/pulsemyit/Palmi"],"address":{"@type":"PostalAddress","streetAddress":"38 route de Saint-Hilaire","postalCode":"44190","addressLocality":"Clisson","addressCountry":"FR"}},{"@type":"WebSite","@id":"{{SITE_URL}}/#site","url":"{{SITE_URL}}/","name":"PALMI","inLanguage":["fr","en"],"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":"SoftwareApplication","@id":"{{SITE_URL}}/#palmi","name":"PALMI","url":"{{SITE_URL}}/","description":"Open-source (AGPL-3.0) console to manage and remotely control your fleet: remote desktop, terminal, scripts, deployments, Windows updates and event logs, audit log, one organization at a time.","applicationCategory":"BusinessApplication","applicationSubCategory":"Remote management and remote control of computers","operatingSystem":"Windows, Linux, macOS, Android","license":"https://www.gnu.org/licenses/agpl-3.0.html","isAccessibleForFree":true,"softwareVersion":"{{VERSION}}","offers":[{"@type":"Offer","name":"Open source (self-hosted)","price":"0.00","priceCurrency":"EUR","url":"{{SITE_URL}}/en/pricing/","availability":"https://schema.org/InStock"},{"@type":"Offer","name":"SaaS (planned)","price":"2.29","priceCurrency":"EUR","url":"{{SITE_URL}}/en/pricing/","priceSpecification":{"@type":"UnitPriceSpecification","price":"2.29","priceCurrency":"EUR","valueAddedTaxIncluded":false,"unitText":"per device per month"}}],"featureList":["Fleet inventory","Agent and enrollment","Remote desktop","Remote terminal","File transfer","Scripts","Scheduled tasks","Software deployment","Windows updates","Maintenance windows","Windows event logs","Audit log","AI agents"],"publisher":{"@id":"{{SITE_URL}}/#editeur"},"sameAs":["https://github.com/pulsemyit/Palmi"]},{"@type":"SoftwareSourceCode","@id":"{{SITE_URL}}/#code","name":"PALMI","codeRepository":"https://github.com/pulsemyit/Palmi","license":"https://www.gnu.org/licenses/agpl-3.0.html","targetProduct":{"@id":"{{SITE_URL}}/#palmi"},"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":"WebPage","@id":"{{SITE_URL}}/en/features/software-deployment/","url":"{{SITE_URL}}/en/features/software-deployment/","name":"MSI, EXE, winget, .deb and .rpm software deployment · PALMI","description":"Deploy MSI, silent EXE, winget, .deb and .rpm packages to Windows and Linux devices, within your maintenance windows, tracked device by device.","inLanguage":"en","isPartOf":{"@id":"{{SITE_URL}}/#site"},"about":{"@id":"{{SITE_URL}}/#palmi"},"datePublished":"2026-12-11","dateModified":"2026-12-13","breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"{{SITE_URL}}/en/"},{"@type":"ListItem","position":2,"name":"Features","item":"{{SITE_URL}}/en/features/"},{"@type":"ListItem","position":3,"name":"Software deployment","item":"{{SITE_URL}}/en/features/software-deployment/"}]}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"{{SITE_URL}}/#editeur","name":"Pulse myIT","legalName":"PULSE MYIT","url":"https://www.pulsemyit.fr","email":"hello@pulsemyit.fr","sameAs":["https://github.com/pulsemyit","https://github.com/pulsemyit/Palmi"],"address":{"@type":"PostalAddress","streetAddress":"38 route de Saint-Hilaire","postalCode":"44190","addressLocality":"Clisson","addressCountry":"FR"}},{"@type":"WebSite","@id":"{{SITE_URL}}/#site","url":"{{SITE_URL}}/","name":"PALMI","inLanguage":["fr","en"],"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":"SoftwareApplication","@id":"{{SITE_URL}}/#palmi","name":"PALMI","url":"{{SITE_URL}}/","description":"Open-source (AGPL-3.0) console to manage and remotely control your fleet: remote desktop, terminal, scripts, deployments, Windows updates and event logs, audit log, one organization at a time.","applicationCategory":"BusinessApplication","applicationSubCategory":"Remote management and remote control of computers","operatingSystem":"Windows, Linux, macOS, Android","license":"https://www.gnu.org/licenses/agpl-3.0.html","isAccessibleForFree":true,"softwareVersion":"{{VERSION}}","offers":[{"@type":"Offer","name":"Open source (self-hosted)","price":"0.00","priceCurrency":"EUR","url":"{{SITE_URL}}/en/pricing/","availability":"https://schema.org/InStock"},{"@type":"Offer","name":"SaaS (planned)","price":"2.29","priceCurrency":"EUR","url":"{{SITE_URL}}/en/pricing/","priceSpecification":{"@type":"UnitPriceSpecification","price":"2.29","priceCurrency":"EUR","valueAddedTaxIncluded":false,"unitText":"per device per month"}}],"featureList":["Fleet inventory","Agent and enrollment","Remote desktop","Remote terminal","File transfer","Scripts","Scheduled tasks","Software deployment","Windows updates","Maintenance windows","Windows event logs","Audit log","AI agents"],"publisher":{"@id":"{{SITE_URL}}/#editeur"},"sameAs":["https://github.com/pulsemyit/Palmi"]},{"@type":"SoftwareSourceCode","@id":"{{SITE_URL}}/#code","name":"PALMI","codeRepository":"https://github.com/pulsemyit/Palmi","license":"https://www.gnu.org/licenses/agpl-3.0.html","targetProduct":{"@id":"{{SITE_URL}}/#palmi"},"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":["WebPage","FAQPage"],"@id":"{{SITE_URL}}/en/features/software-deployment/","url":"{{SITE_URL}}/en/features/software-deployment/","name":"Remote software deployment: MSI, EXE, winget · PALMI","description":"Remote software deployment with PALMI: MSI, EXE, winget, .deb and .rpm packages, status per device, the limits of cancelling, and Microsoft tools.","inLanguage":"en","isPartOf":{"@id":"{{SITE_URL}}/#site"},"about":{"@id":"{{SITE_URL}}/#palmi"},"datePublished":"2026-12-11","dateModified":"2026-12-29","breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"{{SITE_URL}}/en/"},{"@type":"ListItem","position":2,"name":"Features","item":"{{SITE_URL}}/en/features/"},{"@type":"ListItem","position":3,"name":"Software deployment","item":"{{SITE_URL}}/en/features/software-deployment/"}]},"mainEntity":[{"@type":"Question","name":"Can software be installed without the user seeing it?","acceptedAnswer":{"@type":"Answer","text":"Packages are installed without interaction: msiexec without UI, silent winget, apt-get and dnf without questions. For an EXE, your arguments are what make it silent."}},{"@type":"Question","name":"Do you need a network share?","acceptedAnswer":{"@type":"Answer","text":"No. The agent downloads the file from the PALMI server. A winget package comes from its winget source."}},{"@type":"Question","name":"What if the computer is off?","acceptedAnswer":{"@type":"Answer","text":"The deployment waits for it until its deadline. Then the device is marked offline and can be run again."}}]}]}</script>
 </head>
 <body class="inner">
 <a class="skip" href="#contenu">Skip to content</a>
@@ -81,34 +81,125 @@
     <p class="sub">MSI, EXE, winget, .deb and .rpm, tracked device by device.</p>
   </div>
 </section>
-<div class="wrap"><div class="bref"><span class="kick">In brief</span><p class="lede">PALMI installs software on a set of Windows or Linux devices and tracks the result device by device. MSI, silent EXE, winget, .deb and .rpm packages are supported, and a deployment can wait for a maintenance window.</p><p class="maj">Updated <time datetime="2026-12-13">December 13, 2026</time></p></div></div>
+<div class="wrap"><div class="bref"><span class="kick">In brief</span><p class="lede">To deploy software remotely with PALMI, create a package, choose devices or a group, then follow the result device by device. The feature installs on Windows and Linux. It does not cover macOS or Android.</p><p class="maj">Updated <time datetime="2026-12-29">December 29, 2026</time></p></div></div>
 
 <section class="s">
+  <div class="wrap">
+<div class="head"><div><h2>How do you deploy software remotely?</h2></div></div>
+<ul class="points">
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-inventory-2"/></svg><div><b>1. Create the package</b><span>Name, installation type, version. You upload the file to the server, or give the winget identifier.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-computer"/></svg><div><b>2. Choose the devices</b><span>Devices one by one, 1,000 at most, or a group. The group list is fixed when the deployment is created.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-policy"/></svg><div><b>3. Choose the time</b><span>Now or on a date, within a maintenance window if you want.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-rocket-launch"/></svg><div><b>4. Set the pace</b><span>10 installations at once and one attempt per device, by default. Up to 10 attempts.</span></div></li>
+</ul>
+  </div>
+</section>
+
+<section class="s alt">
   <div class="wrap">
 <div class="head"><div><h2>Which package types?</h2></div></div>
 <table class="tbl"><caption class="sr">Supported package types</caption>
 <thead><tr><th scope="col">Type</th><th scope="col">System</th><th scope="col">Installation</th></tr></thead>
 <tbody>
-<tr><th scope="row">MSI</th><td>Windows</td><td>.msi file uploaded to the server, installed without UI (msiexec /qn, no restart)</td></tr>
-<tr><th scope="row">Silent EXE</th><td>Windows</td><td>.exe file uploaded to the server, run with its silent arguments</td></tr>
-<tr><th scope="row">winget</th><td>Windows</td><td>Downloaded by the device from the winget source, by exact identifier</td></tr>
+<tr><th scope="row">MSI</th><td>Windows</td><td>.msi file uploaded to the server, installed without UI (msiexec /qn /norestart)</td></tr>
+<tr><th scope="row">Silent EXE</th><td>Windows</td><td>.exe file uploaded to the server, run with the arguments you give</td></tr>
+<tr><th scope="row">winget</th><td>Windows</td><td>Downloaded by the device from a winget source, by exact identifier, installed for the whole machine</td></tr>
 <tr><th scope="row">.deb</th><td>Debian, Ubuntu</td><td>File uploaded to the server, installed by apt-get non-interactively</td></tr>
 <tr><th scope="row">.rpm</th><td>Rocky Linux, AlmaLinux, Fedora</td><td>File uploaded to the server, installed by dnf non-interactively</td></tr>
 </tbody></table><div class="prose">
-<p>Default success codes: 0, and 3010 (restart required). macOS packages are not offered by the console.</p>
+<ul>
+<li>The agent installs with system rights. An EXE installer must therefore run without any window.</li>
+<li>Before running a file, the agent checks its size and hash.</li>
+<li>winget comes with App Installer. It may be missing on Windows Server before 2025, on LTSC editions or on a computer where it was removed. Without it, the deployment fails.</li>
+<li>PALMI runs the winget command with system rights. <a href="https://learn.microsoft.com/en-us/windows/package-manager/winget/troubleshooting" rel="noopener">Microsoft does not support this use</a>. Try it on one device before a wide deployment.</li>
+<li>Default success codes: 0, and 3010 (restart required).</li>
+<li>By default, a file is 4 GiB at most and the repository of an organization 50 GiB. The server operator can change these limits.</li>
+<li>macOS packages are not offered by the console.</li>
+</ul>
+</div>
+  </div>
+</section>
+
+<section class="s">
+  <div class="wrap">
+<div class="head"><div><h2>How do you track a deployment?</h2></div></div>
+<ul class="points">
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-check-circle"/></svg><div><b>Device by device</b><span>Pending, running, succeeded, succeeded with restart required, failed, offline, cancelled or not applicable.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-receipt-long"/></svg><div><b>Why it failed</b><span>The console shows the exit code and the end of the installer log.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-computer"/></svg><div><b>Device turned off</b><span>It is waited for until the deadline, 7 days after the start from the console. It is then marked offline.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-sync"/></svg><div><b>Retry failures</b><span>Failed or offline devices are run again without redoing the successes.</span></div></li>
+</ul>
+  </div>
+</section>
+
+<section class="s alt">
+  <div class="wrap">
+<div class="head"><div><h2>Can you cancel a deployment?</h2></div></div>
+<table class="tbl"><caption class="sr">Actual effect of cancelling</caption>
+<thead><tr><th scope="col">State of the device</th><th scope="col">Effect of cancelling</th></tr></thead>
+<tbody>
+<tr><th scope="row">Pending</th><td>It will receive nothing</td></tr>
+<tr><th scope="row">Windows, download in progress</th><td>Nothing is run</td></tr>
+<tr><th scope="row">Windows, EXE running</th><td>The installer and the programs it started are stopped. A part handed to a Windows service may still finish</td></tr>
+<tr><th scope="row">Windows, MSI or winget running</th><td>The installer is stopped, but a Windows service may still finish or undo the operation</td></tr>
+<tr><th scope="row">Linux, before apt-get or dnf starts</th><td>Nothing is run</td></tr>
+<tr><th scope="row">Linux, apt-get or dnf started</th><td>The installation runs to the end</td></tr>
+<tr><th scope="row">Agent too old</th><td>The running installation continues</td></tr>
+</tbody></table><div class="prose">
+<p>Cancelling uninstalls nothing. A cancelled deployment cannot be run again: create a new one.</p>
+</div>
+  </div>
+</section>
+
+<section class="s">
+  <div class="wrap">
+<div class="head"><div><h2>Who can do what?</h2></div></div>
+<table class="tbl"><caption class="sr">Rights on deployment</caption>
+<thead><tr><th scope="col">Action</th><th scope="col">Who can do it</th></tr></thead>
+<tbody>
+<tr><th scope="row">See packages and deployments</th><td>Owner, administrator, technician and read-only</td></tr>
+<tr><th scope="row">Create a package, deploy, retry, cancel</th><td>Owner, administrator and technician</td></tr>
+</tbody></table><div class="prose">
+<p>The <a href="/en/features/audit-log/">audit log</a> keeps deployment creations, retries and cancellations. An organization can turn packages and updates off; cancelling stays possible.</p>
 </div>
   </div>
 </section>
 
 <section class="s alt">
   <div class="wrap">
-<div class="head"><div><h2>How do you track a deployment?</h2></div></div>
+<div class="head"><div><h2>What are the limits?</h2></div></div>
 <ul class="points">
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-check-circle"/></svg><div><b>Device by device</b><span>Each device has its state: pending, running, succeeded, succeeded with restart required, failed, offline, cancelled or not applicable.</span></div></li>
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-sync"/></svg><div><b>Retry failures</b><span>Devices to retry are run again without redoing the successes.</span></div></li>
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-policy"/></svg><div><b>Within a maintenance window</b><span>A deployment attached to a window starts only within its time slots.</span></div></li>
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-vpn-key"/></svg><div><b>Allowed roles</b><span>Owner, administrator and technician.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-history"/></svg><div><b>No uninstall, no rollback</b><span>PALMI installs. It has no action to uninstall or go back to the previous version.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-system-update-alt"/></svg><div><b>No automatic updating</b><span>A deployment does not repeat and does not follow new versions.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-apartment"/></svg><div><b>Fixed group</b><span>A device added to the group after creation does not get the package.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-policy"/></svg><div><b>Restart</b><span>PALMI does not restart a device on its own. An EXE installer or a package script may do it.</span></div></li>
 </ul>
+  </div>
+</section>
+
+<section class="s">
+  <div class="wrap">
+<div class="head"><div><h2>What about the Microsoft tools?</h2></div></div>
+<div class="prose">
+<ul>
+<li><strong>Group Policy</strong>, in an Active Directory domain: it <a href="https://learn.microsoft.com/en-us/troubleshoot/windows-server/group-policy/use-group-policy-to-install-software" rel="noopener">installs an MSI package when the computer starts</a>, from a shared folder. For MSI files on domain computers, it is often enough.</li>
+<li><strong>PowerShell</strong>: you can <a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/copy-item" rel="noopener">copy the file to the remote computer</a>, then <a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/start-process" rel="noopener">run the installer and wait for it</a> (<code>-Wait</code>). By default, the remote computer <a href="https://learn.microsoft.com/en-us/powershell/scripting/security/remoting/ps-remoting-second-hop" rel="noopener">does not pass your credentials on to a third share</a>. Tracking and retries are up to you.</li>
+<li><strong>winget</strong>: it <a href="https://learn.microsoft.com/en-us/windows/package-manager/winget/" rel="noopener">installs software on the computer where it runs</a>. Microsoft says its command line <a href="https://learn.microsoft.com/en-us/windows/package-manager/winget/troubleshooting" rel="noopener">is not supported in the system context</a>.</li>
+<li><strong>Intune</strong>: it deploys <a href="https://learn.microsoft.com/en-us/intune/app-management/deployment/" rel="noopener">Win32, MSI or Microsoft Store apps</a>, <a href="https://learn.microsoft.com/en-us/intune/app-management/monitor-assignments" rel="noopener">tracks the status of each device</a> and can <a href="https://learn.microsoft.com/en-us/intune/app-management/deployment/assign-groups" rel="noopener">uninstall an app it installed</a>. Devices must be enrolled in it, with the <a href="https://learn.microsoft.com/en-us/intune/fundamentals/licensing" rel="noopener">required licences</a>. If that is already your case, it is often enough, and it uninstalls, which PALMI does not.</li>
+</ul>
+<p>PALMI lets you deploy and follow installations from the console where you already manage your computers, Windows and Linux.</p>
+</div>
+  </div>
+</section>
+
+<section class="s alt">
+  <div class="wrap">
+<div class="head"><div><h2>Frequently asked questions</h2></div></div>
+<div class="qa">
+<details><summary><h3>Can software be installed without the user seeing it?</h3></summary><div><p>Packages are installed without interaction: msiexec without UI, silent winget, apt-get and dnf without questions. For an EXE, your arguments are what make it silent.</p></div></details>
+<details><summary><h3>Do you need a network share?</h3></summary><div><p>No. The agent downloads the file from the PALMI server. A winget package comes from its winget source.</p></div></details>
+<details><summary><h3>What if the computer is off?</h3></summary><div><p>The deployment waits for it until its deadline. Then the device is marked offline and can be run again.</p></div></details>
+</div>
   </div>
 </section>
 

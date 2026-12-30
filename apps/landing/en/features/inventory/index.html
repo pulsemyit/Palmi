@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>IT fleet inventory · PALMI</title>
-<meta name="description" content="Hardware and software inventory of each device, groups, search by software and version, CSV export: fleet inventory in PALMI.">
+<title>List installed software on remote computers · PALMI</title>
+<meta name="description" content="How to list installed software on remote computers: the PALMI inventory, its limits on each operating system, and the Microsoft methods.">
 <meta name="theme-color" content="#2b0e34">
 <!-- Page générée par site/generer.mjs (issue #178) : se modifie dans site/, jamais ici. -->
 <link rel="canonical" href="{{SITE_URL}}/en/features/inventory/">
@@ -16,16 +16,16 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="fr_FR">
 <meta property="og:url" content="{{SITE_URL}}/en/features/inventory/">
-<meta property="og:title" content="IT fleet inventory · PALMI">
-<meta property="og:description" content="Hardware and software inventory of each device, groups, search by software and version, CSV export: fleet inventory in PALMI.">
+<meta property="og:title" content="List installed software on remote computers · PALMI">
+<meta property="og:description" content="How to list installed software on remote computers: the PALMI inventory, its limits on each operating system, and the Microsoft methods.">
 <meta property="og:image" content="{{SITE_URL}}/partage/palmi-en.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="PALMI, Your infrastructure, in hand. Open-source software under AGPL-3.0.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="IT fleet inventory · PALMI">
-<meta name="twitter:description" content="Hardware and software inventory of each device, groups, search by software and version, CSV export: fleet inventory in PALMI.">
+<meta name="twitter:title" content="List installed software on remote computers · PALMI">
+<meta name="twitter:description" content="How to list installed software on remote computers: the PALMI inventory, its limits on each operating system, and the Microsoft methods.">
 <meta name="twitter:image" content="{{SITE_URL}}/partage/palmi-en.png">
 <meta name="twitter:image:alt" content="PALMI, Your infrastructure, in hand. Open-source software under AGPL-3.0.">
 <link rel="icon" href="/palmi-tuile.svg" type="image/svg+xml">
@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="/palmi.css">
 <link rel="stylesheet" href="/site.css">
 <script src="/site.js" defer></script>
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"{{SITE_URL}}/#editeur","name":"Pulse myIT","legalName":"PULSE MYIT","url":"https://www.pulsemyit.fr","email":"hello@pulsemyit.fr","sameAs":["https://github.com/pulsemyit","https://github.com/pulsemyit/Palmi"],"address":{"@type":"PostalAddress","streetAddress":"38 route de Saint-Hilaire","postalCode":"44190","addressLocality":"Clisson","addressCountry":"FR"}},{"@type":"WebSite","@id":"{{SITE_URL}}/#site","url":"{{SITE_URL}}/","name":"PALMI","inLanguage":["fr","en"],"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":"SoftwareApplication","@id":"{{SITE_URL}}/#palmi","name":"PALMI","url":"{{SITE_URL}}/","description":"Open-source (AGPL-3.0) console to manage and remotely control your fleet: remote desktop, terminal, scripts, deployments, Windows updates and event logs, audit log, one organization at a time.","applicationCategory":"BusinessApplication","applicationSubCategory":"Remote management and remote control of computers","operatingSystem":"Windows, Linux, macOS, Android","license":"https://www.gnu.org/licenses/agpl-3.0.html","isAccessibleForFree":true,"softwareVersion":"{{VERSION}}","offers":[{"@type":"Offer","name":"Open source (self-hosted)","price":"0.00","priceCurrency":"EUR","url":"{{SITE_URL}}/en/pricing/","availability":"https://schema.org/InStock"},{"@type":"Offer","name":"SaaS (planned)","price":"2.29","priceCurrency":"EUR","url":"{{SITE_URL}}/en/pricing/","priceSpecification":{"@type":"UnitPriceSpecification","price":"2.29","priceCurrency":"EUR","valueAddedTaxIncluded":false,"unitText":"per device per month"}}],"featureList":["Fleet inventory","Agent and enrollment","Remote desktop","Remote terminal","File transfer","Scripts","Scheduled tasks","Software deployment","Windows updates","Maintenance windows","Windows event logs","Audit log","AI agents"],"publisher":{"@id":"{{SITE_URL}}/#editeur"},"sameAs":["https://github.com/pulsemyit/Palmi"]},{"@type":"SoftwareSourceCode","@id":"{{SITE_URL}}/#code","name":"PALMI","codeRepository":"https://github.com/pulsemyit/Palmi","license":"https://www.gnu.org/licenses/agpl-3.0.html","targetProduct":{"@id":"{{SITE_URL}}/#palmi"},"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":"WebPage","@id":"{{SITE_URL}}/en/features/inventory/","url":"{{SITE_URL}}/en/features/inventory/","name":"IT fleet inventory · PALMI","description":"Hardware and software inventory of each device, groups, search by software and version, CSV export: fleet inventory in PALMI.","inLanguage":"en","isPartOf":{"@id":"{{SITE_URL}}/#site"},"about":{"@id":"{{SITE_URL}}/#palmi"},"datePublished":"2026-12-11","dateModified":"2026-12-13","breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"{{SITE_URL}}/en/"},{"@type":"ListItem","position":2,"name":"Features","item":"{{SITE_URL}}/en/features/"},{"@type":"ListItem","position":3,"name":"Fleet inventory","item":"{{SITE_URL}}/en/features/inventory/"}]}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"{{SITE_URL}}/#editeur","name":"Pulse myIT","legalName":"PULSE MYIT","url":"https://www.pulsemyit.fr","email":"hello@pulsemyit.fr","sameAs":["https://github.com/pulsemyit","https://github.com/pulsemyit/Palmi"],"address":{"@type":"PostalAddress","streetAddress":"38 route de Saint-Hilaire","postalCode":"44190","addressLocality":"Clisson","addressCountry":"FR"}},{"@type":"WebSite","@id":"{{SITE_URL}}/#site","url":"{{SITE_URL}}/","name":"PALMI","inLanguage":["fr","en"],"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":"SoftwareApplication","@id":"{{SITE_URL}}/#palmi","name":"PALMI","url":"{{SITE_URL}}/","description":"Open-source (AGPL-3.0) console to manage and remotely control your fleet: remote desktop, terminal, scripts, deployments, Windows updates and event logs, audit log, one organization at a time.","applicationCategory":"BusinessApplication","applicationSubCategory":"Remote management and remote control of computers","operatingSystem":"Windows, Linux, macOS, Android","license":"https://www.gnu.org/licenses/agpl-3.0.html","isAccessibleForFree":true,"softwareVersion":"{{VERSION}}","offers":[{"@type":"Offer","name":"Open source (self-hosted)","price":"0.00","priceCurrency":"EUR","url":"{{SITE_URL}}/en/pricing/","availability":"https://schema.org/InStock"},{"@type":"Offer","name":"SaaS (planned)","price":"2.29","priceCurrency":"EUR","url":"{{SITE_URL}}/en/pricing/","priceSpecification":{"@type":"UnitPriceSpecification","price":"2.29","priceCurrency":"EUR","valueAddedTaxIncluded":false,"unitText":"per device per month"}}],"featureList":["Fleet inventory","Agent and enrollment","Remote desktop","Remote terminal","File transfer","Scripts","Scheduled tasks","Software deployment","Windows updates","Maintenance windows","Windows event logs","Audit log","AI agents"],"publisher":{"@id":"{{SITE_URL}}/#editeur"},"sameAs":["https://github.com/pulsemyit/Palmi"]},{"@type":"SoftwareSourceCode","@id":"{{SITE_URL}}/#code","name":"PALMI","codeRepository":"https://github.com/pulsemyit/Palmi","license":"https://www.gnu.org/licenses/agpl-3.0.html","targetProduct":{"@id":"{{SITE_URL}}/#palmi"},"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":["WebPage","FAQPage"],"@id":"{{SITE_URL}}/en/features/inventory/","url":"{{SITE_URL}}/en/features/inventory/","name":"List installed software on remote computers · PALMI","description":"How to list installed software on remote computers: the PALMI inventory, its limits on each operating system, and the Microsoft methods.","inLanguage":"en","isPartOf":{"@id":"{{SITE_URL}}/#site"},"about":{"@id":"{{SITE_URL}}/#palmi"},"datePublished":"2026-12-11","dateModified":"2026-12-29","breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"{{SITE_URL}}/en/"},{"@type":"ListItem","position":2,"name":"Features","item":"{{SITE_URL}}/en/features/"},{"@type":"ListItem","position":3,"name":"Fleet inventory","item":"{{SITE_URL}}/en/features/inventory/"}]},"mainEntity":[{"@type":"Question","name":"Do you need to open a port on the computers?","acceptedAnswer":{"@type":"Answer","text":"Not for the inventory. The agent opens the connection to the server."}},{"@type":"Question","name":"Can you find the computers that have an old version?","acceptedAnswer":{"@type":"Answer","text":"Yes, one version at a time: enter the program name and the exact version. The search does not compare numbers."}},{"@type":"Question","name":"What if the computer is off?","acceptedAnswer":{"@type":"Answer","text":"Its last known list stays on screen, with its date."}}]}]}</script>
 </head>
 <body class="inner">
 <a class="skip" href="#contenu">Skip to content</a>
@@ -81,7 +81,34 @@
     <p class="sub">Hardware, system and software of each device, search by version.</p>
   </div>
 </section>
-<div class="wrap"><div class="bref"><span class="kick">In brief</span><p class="lede">PALMI keeps the inventory of each enrolled device: system, hardware, disks, network and installed software, reported by the agent. The console finds, in one search, the devices that have a given program in a given version.</p><p class="maj">Updated <time datetime="2026-12-13">December 13, 2026</time></p></div></div>
+<div class="wrap"><div class="bref"><span class="kick">In brief</span><p class="lede">To list installed software on remote computers, install the PALMI agent on each of them. The console shows the list of each device and finds those that have a given program. Software lists cover Windows, macOS and Linux, not Android.</p><p class="maj">Updated <time datetime="2026-12-29">December 29, 2026</time></p></div></div>
+
+<section class="s">
+  <div class="wrap">
+<div class="head"><div><h2>How do you list installed software on remote computers?</h2></div></div>
+<ul class="points">
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-computer"/></svg><div><b>1. Install the agent</b><span>The agent is installed on each computer. It sends its inventory to the server when it connects.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-receipt-long"/></svg><div><b>2. Read the list of one device</b><span>The device page has a software tab. A filter searches the name, publisher and version.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-inventory-2"/></svg><div><b>3. Search the whole fleet</b><span>“Which devices have this program?”: enter its exact name, in any letter case. The version is optional.</span></div></li>
+</ul><div class="prose">
+<p>Every role of the organization can read these lists, read-only included. Each organization sees only its own devices.</p>
+</div>
+  </div>
+</section>
+
+<section class="s alt">
+  <div class="wrap">
+<div class="head"><div><h2>What does the list contain on each system?</h2></div></div>
+<table class="tbl"><caption class="sr">Software inventoried on each system</caption>
+<thead><tr><th scope="col">System</th><th scope="col">Software listed</th><th scope="col">What is missing</th></tr></thead>
+<tbody>
+<tr><th scope="row">Windows</th><td>Programs installed for the whole machine, 64-bit and 32-bit: name, version, publisher and date, when Windows provides them</td><td>Per-user installations and Microsoft Store apps may be missing. Updates are not listed</td></tr>
+<tr><th scope="row">macOS</th><td>Apps in the Applications folder and packages installed by the installer (their identifier is used as the name)</td><td>Apps in personal folders and those shipped with macOS</td></tr>
+<tr><th scope="row">Linux</th><td>dpkg packages (Debian, Ubuntu) or rpm packages (Rocky Linux, AlmaLinux, Fedora)</td><td>Anything installed without dpkg or rpm</td></tr>
+<tr><th scope="row">Android</th><td>No software list</td><td>The device page keeps the hardware and phone status</td></tr>
+</tbody></table>
+  </div>
+</section>
 
 <section class="s">
   <div class="wrap">
@@ -89,23 +116,24 @@
 <table class="tbl"><caption class="sr">Inventory content of a device</caption>
 <thead><tr><th scope="col">Section</th><th scope="col">Information reported by the agent</th></tr></thead>
 <tbody>
-<tr><th scope="row">System</th><td>Host name, domain, operating system (name, version, build, architecture), boot time, signed-in users</td></tr>
-<tr><th scope="row">Hardware</th><td>Manufacturer, model, serial number, processor, cores and threads, memory</td></tr>
-<tr><th scope="row">Disks</th><td>Mount point, file system, total and free space</td></tr>
-<tr><th scope="row">Network</th><td>Interfaces, MAC addresses and IP addresses</td></tr>
-<tr><th scope="row">Software</th><td>Name, version, publisher and install date of each installed program</td></tr>
-<tr><th scope="row">Phones and tablets</th><td>Mobile-specific information: battery, security patch level, network</td></tr>
-</tbody></table>
+<tr><th scope="row">System</th><td>Host name, system (name, version, build, architecture). On computers: boot time and signed-in users; domain on Windows and Linux, when there is one</td></tr>
+<tr><th scope="row">Hardware</th><td>Manufacturer, model, processor, cores, memory; serial number on computers</td></tr>
+<tr><th scope="row">Disks</th><td>Mount point, total and free space</td></tr>
+<tr><th scope="row">Network</th><td>On computers: interfaces, MAC addresses and IP addresses</td></tr>
+<tr><th scope="row">Phones and tablets</th><td>Battery, security patch level, network in use</td></tr>
+</tbody></table><div class="prose">
+<p>Information that the system does not give stays empty.</p>
+</div>
   </div>
 </section>
 
 <section class="s alt">
   <div class="wrap">
-<div class="head"><div><h2>How do you find a program across the fleet?</h2></div></div>
+<div class="head"><div><h2>How current is the list?</h2></div></div>
 <ul class="points">
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-inventory-2"/></svg><div><b>Search by program and version</b><span>Which devices have a given program, and in which version: exact name (case-insensitive), optional version.</span></div></li>
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-receipt-long"/></svg><div><b>Software on a device</b><span>The program list of each device, filterable by name, publisher or version.</span></div></li>
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-download"/></svg><div><b>CSV export</b><span>The device list can be exported as CSV.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-sync"/></svg><div><b>When the agent connects</b><span>The agent sends its inventory each time it connects to the server, for example after the computer restarts.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-rocket-launch"/></svg><div><b>After a deployment</b><span>After PALMI installs a package successfully, the server asks for the inventory again.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-history"/></svg><div><b>Date shown</b><span>The device page gives the date of the inventory. A program added by hand afterwards may wait for the next connection. An offline device keeps its last list.</span></div></li>
 </ul>
   </div>
 </section>
@@ -115,10 +143,50 @@
 <div class="head"><div><h2>How is the fleet organized?</h2></div></div>
 <ul class="points">
 <li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-apartment"/></svg><div><b>One organization per customer</b><span>Each organization sees only its own devices. See the MSP page.</span></div></li>
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-dns"/></svg><div><b>Device groups</b><span>Devices are sorted into groups; a group is a target for scripts and scheduled tasks, and sets consent to remote control.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-dns"/></svg><div><b>Device groups</b><span>Devices are sorted into groups; a group is a target for deployments, scripts and scheduled tasks, and sets consent to remote control.</span></div></li>
 <li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-history"/></svg><div><b>A removed device keeps its history</b><span>Removal is soft: host name and history stay available.</span></div></li>
 <li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-vpn-key"/></svg><div><b>Who sees, who manages</b><span>Every role sees devices; only owners and administrators manage devices and groups.</span></div></li>
 </ul>
+  </div>
+</section>
+
+<section class="s alt">
+  <div class="wrap">
+<div class="head"><div><h2>What are the limits?</h2></div></div>
+<ul class="points">
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-download"/></svg><div><b>No software export</b><span>The CSV export covers the device list. The software list cannot be exported from the console.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-inventory-2"/></svg><div><b>One program at a time</b><span>There is no report of all the software in the fleet. The console search needs the exact name.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-history"/></svg><div><b>No history, no alert</b><span>Each inventory replaces the previous one. PALMI does not flag a program added or removed.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-policy"/></svg><div><b>No licence management</b><span>PALMI does not count licences and does not uninstall software.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-computer"/></svg><div><b>5,000 programs at most</b><span>Above that, on one device, the new inventory is not saved.</span></div></li>
+</ul>
+  </div>
+</section>
+
+<section class="s">
+  <div class="wrap">
+<div class="head"><div><h2>What about the Microsoft tools?</h2></div></div>
+<div class="prose">
+<p>For Windows computers, the Microsoft tools may be enough.</p>
+<ul>
+<li><strong>PowerShell</strong>: <a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/invoke-command" rel="noopener"><code>Invoke-Command</code> runs a command on several computers</a>. It can <a href="https://learn.microsoft.com/en-us/powershell/scripting/samples/working-with-software-installations" rel="noopener">read the <code>Uninstall</code> registry key</a> there, which feeds the list of installed programs. Microsoft notes that no method is guaranteed to find every application. You need to <a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_remote_requirements" rel="noopener">enable remoting and have the rights</a> on each computer.</li>
+<li>Avoid the <code>Win32_Product</code> class: Microsoft says it <a href="https://learn.microsoft.com/en-us/powershell/scripting/samples/working-with-software-installations" rel="noopener">can be slow and has side effects</a>.</li>
+<li><strong>winget</strong>: <a href="https://learn.microsoft.com/en-us/windows/package-manager/winget/list" rel="noopener"><code>winget list</code></a> shows the apps of the computer where the command runs. It has no option to target another one, and <a href="https://learn.microsoft.com/en-us/windows/package-manager/winget/troubleshooting" rel="noopener">the winget command line is not supported in the system context</a>.</li>
+<li><strong>Intune</strong>: the <a href="https://learn.microsoft.com/en-us/intune/app-management/discovered-apps" rel="noopener">discovered apps</a> report lists the software of enrolled devices, and can take seven days to refresh. On a personal device, unmanaged apps are not collected. An <a href="https://learn.microsoft.com/en-us/intune/fundamentals/licensing" rel="noopener">Intune licence</a> is required.</li>
+</ul>
+<p>For a one-off check on a few computers of a network you already manage, PowerShell is enough. If your devices are already in Intune, start with its report. PALMI lets you read these lists in the console where you also manage your computers, Windows, macOS and Linux.</p>
+</div>
+  </div>
+</section>
+
+<section class="s alt">
+  <div class="wrap">
+<div class="head"><div><h2>Frequently asked questions</h2></div></div>
+<div class="qa">
+<details><summary><h3>Do you need to open a port on the computers?</h3></summary><div><p>Not for the inventory. The agent opens the connection to the server.</p></div></details>
+<details><summary><h3>Can you find the computers that have an old version?</h3></summary><div><p>Yes, one version at a time: enter the program name and the exact version. The search does not compare numbers.</p></div></details>
+<details><summary><h3>What if the computer is off?</h3></summary><div><p>Its last known list stays on screen, with its date.</p></div></details>
+</div>
   </div>
 </section>
 
