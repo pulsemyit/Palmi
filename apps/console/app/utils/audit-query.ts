@@ -7,7 +7,40 @@ import type { LocationQuery, LocationQueryRaw } from 'vue-router'
 export const AUDIT_PAGE_SIZE = 50
 export const AUDIT_FAMILIES = ['machine', 'agent', 'group', 'enrollment_token', 'ip_allowlist', 'command', 'script', 'terminal', 'desktop', 'eventlog', 'authz', 'operator_ip'] as const
 export const AUDIT_OUTCOMES = ['success', 'failure', 'denied'] as const
-export const AUDIT_TARGET_KINDS = ['machine', 'group', 'enrollment_token', 'ip_entry', 'script', 'command_job', 'relay_session', 'terminal_recording'] as const
+// Tout type de cible que le serveur écrit (crates `server-*` et serveur de la console) ; chacun a son
+// libellé `audit.targetKind.<type>` (tests/unit/audit-target-kinds.spec.ts). Certains ne sont écrits qu'au
+// journal de l'instance : ce filtre ne rend alors aucune entrée d'organisation.
+export const AUDIT_TARGET_KINDS = [
+  'machine',
+  'group',
+  'enrollment_token',
+  'ip_entry',
+  'script',
+  'command_job',
+  'scheduled_task',
+  'maintenance_window',
+  'deployment',
+  'package',
+  'package_version',
+  'agent_release',
+  'agent_update_campaign',
+  'relay_session',
+  'terminal_recording',
+  'ai_action_request',
+  'oauth_client',
+  'user',
+  'member',
+  'invitation',
+  'organization',
+  'structure_onboarding',
+  'subscription',
+  'stripe-event',
+  'webhook',
+  'instance',
+  'retention',
+  'backup',
+  'audit_export',
+] as const
 /** Origines filtrables (`GET /audit?via=`) : `mcp` = actions faites par un agent IA. */
 export const AUDIT_VIAS = ['mcp'] as const
 

@@ -51,15 +51,15 @@
       "preheader": "A team is waiting for you in the console.",
       "eyebrow": "Invitation",
       "title": "Join {organization}",
-      "intro": "{inviter} invites you to join their organisation in the console.",
-      "organization": "Organisation",
+      "intro": "{inviter} invites you to join their organization in the console.",
+      "organization": "Organization",
       "action": "Accept the invitation",
       "validity": "This invitation is valid for 7 days."
     },
     "account": {
       "by": "{actor}, an administrator of {organization},",
       "action": "Open the console",
-      "unexpected": "Don’t recognise this action? Contact an administrator of {organization}.",
+      "unexpected": "Don’t recognize this action? Contact an administrator of {organization}.",
       "disabled": {
         "subject": "Your access to {organization} has been disabled",
         "preheader": "An administrator disabled your access.",
@@ -144,10 +144,10 @@
     "viewer": "Read-only"
   },
   "roleDescriptions": {
-    "owner": "Every right, including deleting the organisation and appointing owners.",
+    "owner": "Every right, including deleting the organization and appointing owners.",
     "admin": "Manages members, invitations and roles (except owners).",
     "technician": "Works on the fleet. Cannot change members or rights.",
-    "viewer": "Can view the organisation without changing anything."
+    "viewer": "Can view the organization without changing anything."
   },
   "nav": {
     "label": "Main navigation",
@@ -380,27 +380,27 @@
     "backTo": "Back to {label}"
   },
   "org": {
-    "switch": "Switch organisation",
-    "switched": "Active organisation: {name}",
-    "switchError": "Could not switch organisation. Try again.",
+    "switch": "Switch organization",
+    "switched": "Active organization: {name}",
+    "switchError": "Could not switch organization. Try again.",
     "switchedLost": "In all your tabs, unsaved input is lost. An open terminal or remote control session is closed.",
-    "heldBack": "The active organisation changed outside this page. Check your last action: it may not have been sent.",
-    "none": "No organisation",
+    "heldBack": "The active organization changed outside this page. Check your last action: it may not have been sent.",
+    "none": "No organization",
     "noRole": "No role",
     "fields": {
-      "name": "Organisation name",
+      "name": "Organization name",
       "namePlaceholder": "e.g. Morel & Partners",
       "slug": "Identifier",
       "slugHint": "Lowercase letters, digits and hyphens. Used in addresses and on the command line."
     },
     "create": {
-      "action": "New organisation",
-      "title": "New organisation",
-      "description": "One organisation per customer: its members, devices and log stay isolated.",
-      "submit": "Create organisation",
-      "done": "Organisation “{name}” created"
+      "action": "New organization",
+      "title": "New organization",
+      "description": "One organization per customer: its members, devices and log stay isolated.",
+      "submit": "Create organization",
+      "done": "Organization “{name}” created"
     },
-    "onboard": "Add an organisation"
+    "onboard": "Add an organization"
   },
   "auth": {
     "hero": {
@@ -469,23 +469,23 @@
     }
   },
   "invitation": {
-    "title": "Join the organisation",
+    "title": "Join the organization",
     "subtitle": "{inviter} invites you to join {organization} as {role}.",
-    "join": "Join the organisation",
+    "join": "Join the organization",
     "createAndJoin": "Create my account and join",
     "existingAccount": "An account already exists for {email}. Sign in to accept the invitation.",
     "signIn": "Sign in",
     "otherAccount": "You are signed in as {email}, which is not the invited address. Sign out to accept this invitation.",
     "invalidTitle": "Invitation not found",
-    "invalidSubtitle": "This invitation has expired, was cancelled or was already accepted. Ask the organisation administrator for a new one."
+    "invalidSubtitle": "This invitation has expired, was cancelled or was already accepted. Ask the organization administrator for a new one."
   },
   "users": {
     "title": "Users",
     "subtitle": "{organization} · {members} · {invitations}",
     "you": "(you)",
     "never": "Never",
-    "empty": "No member in this organisation.",
-    "noOrganization": "You are not a member of any organisation.",
+    "empty": "No member in this organization.",
+    "noOrganization": "You are not a member of any organization.",
     "loadError": "Members could not be loaded.",
     "columns": {
       "user": "User",
@@ -528,10 +528,10 @@
       "locked": "Your role does not allow changing this member.",
       "selfLocked": "You cannot change your own role.",
       "updated": "Role of {name} updated",
-      "remove": "Remove from organisation",
+      "remove": "Remove from organization",
       "removeTitle": "Remove {name}?",
       "removeDescription": "This person immediately loses access to {organization}. Their account is not deleted.",
-      "removed": "{name} was removed from the organisation",
+      "removed": "{name} was removed from the organization",
       "actions": {
         "title": "Administration actions",
         "disable": "Disable access",
@@ -607,12 +607,12 @@
   },
   "settings": {
     "title": "Settings",
-    "subtitle": "Your account and the organisation configuration",
+    "subtitle": "Your account and the organization configuration",
     "saved": "Changes saved",
     "saveChanges": "Save changes",
     "groups": {
       "account": "My account",
-      "organization": "Organisation"
+      "organization": "Organization"
     },
     "nav": {
       "profile": "Profile",
@@ -625,7 +625,7 @@
     },
     "profile": {
       "title": "Profile",
-      "description": "Visible to organisation members and in audit logs."
+      "description": "Visible to organization members and in audit logs."
     },
     "preferences": {
       "title": "Preferences",
@@ -683,16 +683,16 @@
       }
     },
     "organization": {
-      "identity": "Organisation identity",
+      "identity": "Organization identity",
       "identityDescription": "Shown in the console and in invitation emails.",
       "dataTitle": "Data and ownership",
-      "delete": "Delete the organisation",
-      "deleteDescription": "Irreversible: members, invitations and settings of the organisation are deleted. Its fleet must be empty first: no device, running deployment or campaign, active enrolment token or download link.",
+      "delete": "Delete the organization",
+      "deleteDescription": "Irreversible: members, invitations and settings of the organization are deleted. Its fleet must be empty first: no device, running deployment or campaign, active enrolment token or download link.",
       "deleteIrreversible": "This action is permanent.",
       "deleteWarning": "Members immediately lose access. User accounts are not deleted.",
       "deleteConfirm": "Type “{name}” to confirm",
       "deleteSubmit": "Delete permanently",
-      "deleted": "Organisation “{name}” deleted"
+      "deleted": "Organization “{name}” deleted"
     }
   },
   "errorPage": {
@@ -742,22 +742,22 @@
     "SIGN_UP_FULL": "Sign-up is momentarily full: try again later.",
     "SIGN_UP_UNAVAILABLE": "Sign-up is momentarily unavailable: try again in a few minutes.",
     "ONLY_OWNER_MANAGES_OWNERS": "Only an owner can appoint, change or remove an owner.",
-    "ORGANIZATION_ALREADY_EXISTS": "An organisation already uses this identifier.",
-    "ORGANIZATION_SLUG_ALREADY_TAKEN": "An organisation already uses this identifier.",
-    "YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_ORGANIZATION": "Only an instance administrator can create an organisation.",
+    "ORGANIZATION_ALREADY_EXISTS": "An organization already uses this identifier.",
+    "ORGANIZATION_SLUG_ALREADY_TAKEN": "An organization already uses this identifier.",
+    "YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_ORGANIZATION": "Only an instance administrator can create an organization.",
     "YOU_ARE_NOT_ALLOWED_TO_INVITE_USERS_TO_THIS_ORGANIZATION": "Your role does not allow inviting users.",
-    "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION": "This person is already a member of the organisation.",
+    "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION": "This person is already a member of the organization.",
     "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION": "This person already has a pending invitation.",
     "YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_MEMBER": "Your role does not allow changing this member.",
     "YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_MEMBER": "Your role does not allow removing this member.",
-    "YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER": "The organisation must keep at least one owner.",
-    "YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER": "The organisation must keep at least one owner.",
+    "YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER": "The organization must keep at least one owner.",
+    "YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER": "The organization must keep at least one owner.",
     "INVITATION_NOT_FOUND": "Invitation not found or expired.",
     "YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION": "This invitation is meant for another address.",
     "MEMBER_NOT_FOUND": "Member not found.",
     "ORGANIZATION_CLOSED": "This organization has been closed: it no longer accepts members and can no longer be opened.",
     "ORGANIZATION_NAME_INVALID": "The name must be 1 to 100 characters, without line breaks or invisible characters.",
-    "ORGANIZATION_NOT_EMPTY": "The organisation still has a fleet: remove its devices, stop its running deployments and campaigns, revoke its enrolment tokens and download links, then try again.",
+    "ORGANIZATION_NOT_EMPTY": "The organization still has a fleet: remove its devices, stop its running deployments and campaigns, revoke its enrolment tokens and download links, then try again.",
     "AMBIGUOUS_MEMBER_REFERENCE": "Ambiguous request: the member is designated twice.",
     "IMPERSONATION_FORBIDDEN": "Not available while you act as another account.",
     "AUDIT_WRITE_FAILED": "The action was applied but could not be written to the audit log. Notify the operator.",
@@ -1719,7 +1719,27 @@
       "command_job": "Execution",
       "relay_session": "Remote session",
       "ai_action_request": "AI agent action request",
-      "terminal_recording": "Terminal recording"
+      "terminal_recording": "Terminal recording",
+      "scheduled_task": "Scheduled task",
+      "maintenance_window": "Maintenance window",
+      "deployment": "Deployment",
+      "package": "Package",
+      "package_version": "Package version",
+      "agent_release": "Agent release",
+      "agent_update_campaign": "Update campaign",
+      "oauth_client": "MCP client",
+      "user": "User",
+      "member": "Member",
+      "invitation": "Invitation",
+      "organization": "Organization",
+      "structure_onboarding": "Structure onboarding",
+      "subscription": "Subscription",
+      "stripe-event": "Stripe event",
+      "webhook": "Webhook",
+      "instance": "Instance",
+      "retention": "Retention purge",
+      "backup": "Backup",
+      "audit_export": "Audit log export"
     },
     "actions": {
       "machine": {
@@ -2408,7 +2428,7 @@
       "paused": "Paused",
       "incomplete": "Payment to complete",
       "incomplete_expired": "Payment expired",
-      "canceled": "Canceled",
+      "canceled": "Cancelled",
       "unknown": "Unknown status"
     },
     "errors": {
@@ -2991,7 +3011,7 @@
     },
     "releases": {
       "title": "Published agent versions",
-      "subtitle": "Instance catalogue: the same binaries for every organisation. Size and SHA-256 are checked by the agent before any switch.",
+      "subtitle": "Instance catalog: the same binaries for every organization. Size and SHA-256 are checked by the agent before any switch.",
       "version": "Version",
       "os": "System",
       "arch": "Architecture",
@@ -3030,7 +3050,7 @@
     "retire": {
       "action": "Retire version",
       "title": "Retire version {version}?",
-      "description": "Immediate, for every organisation: devices waiting for or receiving this version are cancelled and its download is refused. A device already on probation may still switch. Past campaigns keep their history.",
+      "description": "Immediate, for every organization: devices waiting for or receiving this version are cancelled and its download is refused. A device already on probation may still switch. Past campaigns keep their history.",
       "done": "Version {version} retired"
     },
     "form": {
@@ -3667,10 +3687,10 @@
     "sales": "Terms of sale"
   },
   "onboarding": {
-    "title": "Add an organisation",
-    "subtitle": "Verify your company, state the intended use and sign the agreement: the organisation is created once signed.",
+    "title": "Add an organization",
+    "subtitle": "Verify your company, state the intended use and sign the agreement: the organization is created once signed.",
     "loadError": "Unable to load the onboarding.",
-    "disabled": "Electronic signature of the agreement is not available yet: adding an organisation will open as soon as it is.",
+    "disabled": "Electronic signature of the agreement is not available yet: adding an organization will open as soon as it is.",
     "keysMissing": "Electronic signature of the agreement is unavailable: the service is not configured yet. Contact the instance administrator.",
     "next": "Continue",
     "back": "Back",
@@ -3698,7 +3718,7 @@
       "activity": "NAF code",
       "confirm": "This is my company",
       "change": "Change company",
-      "country": "Country of the organisation"
+      "country": "Country of the organization"
     },
     "usage": {
       "title": "How will {name} use the service?",
@@ -3730,18 +3750,18 @@
       "status": {
         "sending": "Sending the agreement to the signature provider…",
         "signing": "Agreement ready to be signed by {email}.",
-        "completing": "Signature received: activating the organisation…"
+        "completing": "Signature received: activating the organization…"
       }
     },
     "done": {
       "title": "{name} is activated",
       "toast": "Agreement signed: {name} is activated",
-      "internal": "The organisation is ready: add your first devices.",
-      "msp": "The organisation is ready: invite your technicians and add the first devices.",
+      "internal": "The organization is ready: add your first devices.",
+      "msp": "The organization is ready: invite your technicians and add the first devices.",
       "signed": "Signed agreement (PDF)",
       "audit": "Signature evidence (PDF)",
-      "another": "Add another organisation",
-      "open": "Open the organisation"
+      "another": "Add another organization",
+      "open": "Open the organization"
     },
     "errors": {
       "COMPANY_INVALID_NUMBER": "Invalid SIREN or SIRET number.",
@@ -3759,10 +3779,10 @@
       "EMAIL_NOT_VERIFIED": "Verify your email address first.",
       "IMPERSONATION_FORBIDDEN": "Not possible during an impersonation session.",
       "COMPANY_COUNTRY_INVALID": "Unknown country.",
-      "COMPANY_NEEDS_DECLARATION": "Valid number, but the company name is not published: declare the organisation.",
-      "VERIFICATION_PENDING": "The organisation has not been checked yet.",
-      "VERIFICATION_REJECTED": "The organisation was rejected at the check.",
-      "FOREIGN_CONTRACT_DISABLED": "The agreement for an organisation outside France is not available yet.",
+      "COMPANY_NEEDS_DECLARATION": "Valid number, but the company name is not published: declare the organization.",
+      "VERIFICATION_PENDING": "The organization has not been checked yet.",
+      "VERIFICATION_REJECTED": "The organization was rejected at the check.",
+      "FOREIGN_CONTRACT_DISABLED": "The agreement for an organization outside France is not available yet.",
       "SIGNATURE_LIMIT": "Too many signature requests for your account: try again later or contact support.",
       "RATE_LIMITED": "Too many requests: try again in a moment.",
       "AI_SESSION_OPEN": "An AI agent is controlling one of your devices: stop the troubleshooting session before acting from the console.",
@@ -3770,12 +3790,12 @@
     },
     "foreign": {
       "description": {
-        "vat": "Enter the organisation’s EU VAT number: it is checked in VIES, the European Commission’s service.",
+        "vat": "Enter the organization’s EU VAT number: it is checked in VIES, the European Commission’s service.",
         "gb_company": "Enter the Companies House registration number (8 characters): the record is read from the UK register.",
-        "registration": "Enter the organisation’s registration number in its country."
+        "registration": "Enter the organization’s registration number in its country."
       },
-      "declareDescription": "Declare the organisation as it appears in its country’s register. An instance administrator checks it before the agreement is sent, and may ask you for a register extract by email.",
-      "manualOnly": "No automatic check for this country: declare the organisation and an instance administrator will check it.",
+      "declareDescription": "Declare the organization as it appears in its country’s register. An instance administrator checks it before the agreement is sent, and may ask you for a register extract by email.",
+      "manualOnly": "No automatic check for this country: declare the organization and an instance administrator will check it.",
       "idLabel": {
         "vat": "EU VAT number",
         "gb_company": "Companies House number",
@@ -3784,23 +3804,23 @@
       "invalid": "Invalid number for this country: check your entry.",
       "postalCode": "Postal code (optional)",
       "city": "City",
-      "declare": "Declare the organisation",
-      "declareInstead": "Declare the organisation for a manual check",
+      "declare": "Declare the organization",
+      "declareInstead": "Declare the organization for a manual check",
       "sourceLabel": "Checked by",
       "source": {
         "vies": "VIES (European Commission)",
         "companies_house": "Companies House (United Kingdom)"
       },
       "status": {
-        "auto": "Organisation checked automatically.",
-        "reviewed": "Organisation checked by an administrator.",
-        "pending": "Organisation declared, awaiting a check by an instance administrator. The agreement will be offered once it is checked.",
-        "rejected": "Organisation rejected at the check"
+        "auto": "Organization checked automatically.",
+        "reviewed": "Organization checked by an administrator.",
+        "pending": "Organization declared, awaiting a check by an instance administrator. The agreement will be offered once it is checked.",
+        "rejected": "Organization rejected at the check"
       },
       "contractBlocked": {
-        "pending": "The agreement will be available once the organisation has been checked. Come back to this page later.",
-        "rejected": "The organisation was rejected: start again with another entry or contact support.",
-        "foreignClosed": "The organisation is checked. The agreement for an organisation outside France is not available yet: it will be offered as soon as it is."
+        "pending": "The agreement will be available once the organization has been checked. Come back to this page later.",
+        "rejected": "The organization was rejected: start again with another entry or contact support.",
+        "foreignClosed": "The organization is checked. The agreement for an organization outside France is not available yet: it will be offered as soon as it is."
       },
       "declaredIdLabel": {
         "vat": "EU VAT or registration number",
@@ -3809,13 +3829,13 @@
       }
     },
     "reviews": {
-      "title": "Organisations to check",
-      "subtitle": "Organisations outside France declared at onboarding, awaiting a check",
-      "link": "Organisations to check",
+      "title": "Organizations to check",
+      "subtitle": "Organizations outside France declared at onboarding, awaiting a check",
+      "link": "Organizations to check",
       "forbidden": "This screen is reserved for the instance administrator.",
       "loadError": "The declarations could not be read.",
-      "disabled": "Organisation onboarding is not active on this instance.",
-      "empty": "No organisation to check.",
+      "disabled": "Organization onboarding is not active on this instance.",
+      "empty": "No organization to check.",
       "declaredBy": "Declared by {email} on {date}",
       "autoCheck": {
         "disabled": "Automatic check turned off for this country",
@@ -3825,14 +3845,14 @@
         "none": "No provider for this country",
         "other_id": "Number of another kind than the provider’s (no automatic check)"
       },
-      "hint": "Check the organisation in its country’s register (ask the declarant for an extract if needed) before approving it.",
-      "note": "Reason (required to reject, shown to the organisation)",
+      "hint": "Check the organization in its country’s register (ask the declarant for an extract if needed) before approving it.",
+      "note": "Reason (required to reject, shown to the organization)",
       "approve": "Approve",
       "reject": "Reject",
       "approved": "{name} is checked.",
       "rejected": "{name} is rejected.",
       "errors": {
-        "SELF_REVIEW": "You cannot check an organisation you declared yourself.",
+        "SELF_REVIEW": "You cannot check an organization you declared yourself.",
         "INVALID_INPUT": "Enter the reason for the rejection.",
         "NOT_FOUND": "This declaration has already been handled: the list is reloaded."
       }
