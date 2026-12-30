@@ -204,8 +204,11 @@ modèle d'une prise en main par un technicien.
   demandes : arrêter ne fait que réduire l'effet), réglage coupé, refus de consentement ou fin de la
   session du relais. `session_closed_at` est écrit, audit `desktop.ai_session.close` (motif, durée,
   nombre d'actions). La session du relais ouverte pour l'agent est terminée avec elle. Registre en
-  mémoire (instance unique, N4) : après un redémarrage, le planificateur clôt la demande une minute
-  après son échéance (motif `interrupted`).
+  mémoire (instance unique, N4) : l'arrêt normal du serveur ferme et inscrit chaque session ; après un
+  arrêt brutal, le démarrage suivant clôt aussitôt les demandes restées ouvertes (date du démarrage,
+  motif `interrupted`, #47). Une session finie pendant l'inscription de sa validation est close avec le
+  motif de sa fin. Le planificateur reste un filet : il clôt une demande sans fin une minute après son
+  échéance.
 - **Outils** : `desktop_session_propose`, `desktop_screenshot` (contenu MCP `image`, `image/png`, à
   côté du JSON), `desktop_click`, `desktop_move`, `desktop_scroll`, `desktop_type`, `desktop_key`,
   `desktop_select_screen`, `desktop_session_end`. Coordonnées : celles de la **dernière capture**

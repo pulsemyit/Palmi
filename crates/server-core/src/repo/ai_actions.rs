@@ -30,7 +30,7 @@ use uuid::Uuid;
 
 use crate::audit::AuditEvent;
 use crate::authz::Capability;
-use crate::db::Database;
+use crate::db::{Database, WriteTx};
 use crate::error::{Error, Result, rejected, unexpected};
 use crate::ids::{GroupId, MachineId, ScriptId};
 use crate::page::{Page, PageRequest};
@@ -316,6 +316,41 @@ const SWEPT: &str = "(status = 'pending' AND expires_at <= $1) \
      OR (status = 'approving' AND decided_at <= $1 - make_interval(secs => $2)) \
      OR (kind = 'desktop_session' AND status = 'approved' AND session_closed_at IS NULL \
          AND decided_at + make_interval(mins => duration_minutes + 1) <= $1)";
+
+/// Clôt, dans l'organisation de la portée, les sessions de dépannage visuel validées sans fin
+/// enregistrée : celles dont l'échéance est passée d'une minute à `now`, ou toutes (`all`, au démarrage
+/// du serveur). Rend les événements d'audit à inscrire dans la même transaction.
+async fn close_orphan_sessions(
+    tx: &mut WriteTx<'_>,
+    scope: &OrgScope,
+    now: OffsetDateTime,
+    all: bool,
+) -> Result<Vec<AuditEvent>> {
+    let orphans: Vec<(Uuid, Vec<Uuid>)> = sqlx::query_as(
+        "UPDATE rmm.ai_action_request SET session_closed_at = $2 \
+         WHERE organization_id = $1 AND kind = 'desktop_session' AND status = 'approved' \
+         AND session_closed_at IS NULL \
+         AND ($3 OR decided_at + make_interval(mins => duration_minutes + 1) <= $2) \
+         RETURNING id, machine_ids",
+    )
+    .bind(scope.org_id().as_str())
+    .bind(now)
+    .bind(all)
+    .fetch_all(tx.conn())
+    .await?;
+    Ok(orphans
+        .iter()
+        .map(|(id, machines)| {
+            AuditEvent::new("desktop.ai_session.close")
+                .target("ai_action_request", id)
+                .details(json!({
+                    "request_id": id,
+                    "machine_id": machines.first(),
+                    "reason": "interrupted",
+                }))
+        })
+        .collect())
+}
 
 /// État effectif : une demande `pending` échue se lit `expired`.
 const EFFECTIVE_STATUS: &str =
@@ -1009,7 +1044,8 @@ impl Database {
     ///   `ai_action.refused`) : elles ne restent jamais bloquées ; l'exécution a pu partir, l'audit
     ///   `command.run` le dirait ;
     /// - sessions de dépannage visuel validées dont l'échéance est passée d'une minute sans fin
-    ///   enregistrée (serveur redémarré pendant la session) → closes (audit
+    ///   enregistrée (écriture en échec ; un redémarrage les clôt lui-même,
+    ///   [`Database::close_lost_ai_desktop_sessions`]) → closes (audit
     ///   `desktop.ai_session.close`, motif `interrupted`).
     ///
     /// Rend le nombre de demandes expirées.
@@ -1039,17 +1075,7 @@ impl Database {
         .bind(APPROVING_TIMEOUT.as_seconds_f64())
         .fetch_all(tx.conn())
         .await?;
-        let orphans: Vec<(Uuid, Vec<Uuid>)> = sqlx::query_as(
-            "UPDATE rmm.ai_action_request SET session_closed_at = $2 \
-             WHERE organization_id = $1 AND kind = 'desktop_session' AND status = 'approved' \
-             AND session_closed_at IS NULL \
-             AND decided_at + make_interval(mins => duration_minutes + 1) <= $2 \
-             RETURNING id, machine_ids",
-        )
-        .bind(scope.org_id().as_str())
-        .bind(now)
-        .fetch_all(tx.conn())
-        .await?;
+        let orphans = close_orphan_sessions(&mut tx, scope, now, false).await?;
         let mut events: Vec<AuditEvent> = expired
             .iter()
             .map(|id| {
@@ -1067,15 +1093,7 @@ impl Database {
                     "decision_note": "validation interrompue (arrêt du serveur)",
                 }))
         }));
-        events.extend(orphans.iter().map(|(id, machines)| {
-            AuditEvent::new("desktop.ai_session.close")
-                .target("ai_action_request", id)
-                .details(json!({
-                    "request_id": id,
-                    "machine_id": machines.first(),
-                    "reason": "interrupted",
-                }))
-        }));
+        events.extend(orphans);
         let Some(last) = events.pop() else {
             // Rien à écrire : la transaction est annulée sans écrire.
             return Ok(0);
@@ -1085,5 +1103,37 @@ impl Database {
         }
         tx.commit(last).await?;
         Ok(u32::try_from(expired.len()).unwrap_or(u32::MAX))
+    }
+
+    /// Clôt, toutes organisations confondues, les sessions de dépannage visuel validées sans fin
+    /// enregistrée (`session_closed_at`), sans attendre leur échéance : audit
+    /// `desktop.ai_session.close`, motif `interrupted`, dans chaque organisation. Maintenance système
+    /// du serveur **à son démarrage**, avant d'ouvrir son API : le registre des sessions est en mémoire
+    /// (instance unique, N4), aucune n'a survécu à l'arrêt. Ne rend aucune donnée. Rend le nombre de
+    /// demandes closes.
+    pub async fn close_lost_ai_desktop_sessions(&self) -> Result<u64> {
+        let orgs: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT organization_id FROM rmm.ai_action_request \
+             WHERE kind = 'desktop_session' AND status = 'approved' AND session_closed_at IS NULL \
+             ORDER BY organization_id",
+        )
+        .fetch_all(self.pool())
+        .await?;
+        let now = OffsetDateTime::now_utc();
+        let mut closed = 0;
+        for org in orgs {
+            let scope = OrgScope::system_for(OrgId::new(org)?, "startup");
+            let mut tx = self.begin_write(&scope).await?;
+            let mut events = close_orphan_sessions(&mut tx, &scope, now, true).await?;
+            closed += events.len() as u64;
+            let Some(last) = events.pop() else {
+                continue;
+            };
+            for event in &events {
+                tx.audit_also(&scope, event).await?;
+            }
+            tx.commit(last).await?;
+        }
+        Ok(closed)
     }
 }

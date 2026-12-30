@@ -24,6 +24,8 @@
 //! (lecture, actions **et** bureau), machine revérifiée, et ouverture de la session avec le
 //! consentement du groupe ([`crate::ai_desktop`]). `POST /ai-actions/{id}/stop` l'arrête.
 
+use std::sync::Arc;
+
 use axum::Json;
 use rmm_protocol::command::ParameterValue;
 use rmm_protocol::relay::ChannelKind;
@@ -37,6 +39,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::executions::launch_execution;
+use crate::ai_desktop::AiDesktopSession;
 use crate::auth::{ApiJson, ApiPath, ApiQuery, Ctx, Need, need};
 use crate::dto::page_request;
 use crate::dto_ai_actions::{
@@ -375,7 +378,7 @@ async fn open_reserved_desktop(
     state: &ApiState,
     ctx: &Ctx,
     request: &AiActionRequest,
-) -> Result<Uuid, Refusal> {
+) -> Result<Arc<AiDesktopSession>, Refusal> {
     let internal = |error: rmm_server_core::Error| {
         Refusal::new("open_failed", ApiError::from(error).message().to_owned())
     };
@@ -418,7 +421,6 @@ async fn open_reserved_desktop(
     });
     crate::ai_desktop::open(state, scope, request, &machine, &ctx.email)
         .await
-        .map(|session| session.0)
         .map_err(|refusal| Refusal::new(refusal.code, refusal.message))
 }
 
@@ -433,8 +435,8 @@ async fn approve_desktop(
     desktop_prechecks(state, ctx, current).await?;
     let id = current.id;
     let reserved = state.db().reserve_ai_action_request(&ctx.scope, id).await?;
-    let outcome = match open_reserved_desktop(state, ctx, &reserved).await {
-        Ok(session_id) => AiActionOutcome::SessionOpened { session_id },
+    let session = match open_reserved_desktop(state, ctx, &reserved).await {
+        Ok(session) => session,
         Err(refusal) => {
             state
                 .db()
@@ -450,6 +452,9 @@ async fn approve_desktop(
             return Err(conflict(refusal.code, refusal.message));
         }
     };
+    let outcome = AiActionOutcome::SessionOpened {
+        session_id: session.session_id().0,
+    };
     let finished = match state
         .db()
         .finish_ai_action_request(&ctx.scope, id, outcome)
@@ -458,11 +463,14 @@ async fn approve_desktop(
         Ok(finished) => finished,
         Err(error) => {
             // Demande non marquée validée : la session ne reste pas ouverte.
-            if let Some(session) = state.ai_desktop().get(ctx.scope.org_id(), id) {
-                crate::ai_desktop::finish(state, &session, "validation non enregistrée").await;
-            }
+            crate::ai_desktop::finish(state, &session, "validation non enregistrée").await;
             return Err(error.into());
         }
+    };
+    let finished = if crate::ai_desktop::ended_during_approval(state, &session).await {
+        state.db().get_ai_action_request(&ctx.scope, id).await?
+    } else {
+        finished
     };
     Ok(Json(ai_action_dto(state, &ctx.scope, finished).await?))
 }

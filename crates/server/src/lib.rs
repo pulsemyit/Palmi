@@ -310,6 +310,17 @@ pub async fn run_with_listeners(
     }
     let export_task = tokio::spawn(exporter.run(shutdown.clone()));
 
+    // Sessions de dépannage visuel coupées par un arrêt brutal : closes avant d'ouvrir l'API, qui en
+    // ouvrira d'autres. Un échec ne retarde pas le démarrage : le planificateur les clôt après leur
+    // échéance.
+    match db.close_lost_ai_desktop_sessions().await {
+        Ok(0) => {}
+        Ok(closed) => tracing::info!(closed, "sessions d'agents IA d'avant le démarrage closes"),
+        Err(error) => {
+            tracing::warn!(%error, "sessions d'agents IA d'avant le démarrage non closes")
+        }
+    }
+
     // Planificateur des déploiements et dépôt des binaires (lot 5).
     let clock = Arc::new(SystemClock);
     let scheduler = Arc::new(

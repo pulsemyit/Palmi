@@ -375,7 +375,7 @@ async fn l_arret_attend_la_fin_d_une_session_d_agent_ia() {
     let f = fleet(&app, "PC-ARRET").await;
     enable_desktop(&app, &f.org).await;
     let user = random_user();
-    let _session = opened_session(&app, &f, &user).await;
+    let (id, ..) = opened_session(&app, &f, &user).await;
 
     let slow = SlowAudit::on_action(&f.org, "desktop.ai_session.close").await;
     app.relay.close_all("arrêt du serveur");
@@ -384,6 +384,54 @@ async fn l_arret_attend_la_fin_d_une_session_d_agent_ia() {
     slow.remove().await;
     assert!(drained, "arrêt dans le délai");
     assert_eq!(close.len(), 1, "fin inscrite avant la fin de l'attente");
+    let token = app.token(&f.org, &user, "technician");
+    let read = app.get(&format!("/ai-actions/{id}"), &token).await.json();
+    assert!(read["session_closed_at"].is_string(), "{read}");
+}
+
+/// Issue #47 : le serveur s'arrête quand la session est ouverte mais que sa validation s'inscrit
+/// encore (l'agent n'a pas rejoint). La demande validée garde la date et le motif de cette fin.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_session_finie_pendant_sa_validation_est_close_avec_son_motif() {
+    let app = app().await;
+    let f = fleet(&app, "PC-COURSE").await;
+    enable_desktop(&app, &f.org).await;
+    let user = random_user();
+    let (id, _) = proposed_session(&app, &f, &user).await;
+    let token = app.token(&f.org, &user, "technician");
+
+    let slow = SlowAudit::on_action(&f.org, "ai_action.approved").await;
+    let uri = format!("/ai-actions/{id}/approve");
+    let stop = async {
+        tokio::time::timeout(STEP, async {
+            while audited(&app, &f.org, "desktop.ai_session.open")
+                .await
+                .is_empty()
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("session ouverte");
+        app.relay.close_all("arrêt du serveur");
+    };
+    let (approved, ()) = tokio::join!(app.post(&uri, &token, json!({})), stop);
+    let drained = app.relay.drain(Duration::from_secs(10)).await;
+    slow.remove().await;
+    assert!(drained, "arrêt dans le délai");
+    approved.expect(StatusCode::OK);
+
+    let read = app.get(&format!("/ai-actions/{id}"), &token).await.json();
+    for request in [approved.json(), read] {
+        assert_eq!(request["status"], "approved", "{request}");
+        assert_eq!(request["session_open"], false, "{request}");
+        assert!(request["session_closed_at"].is_string(), "{request}");
+    }
+    let close = audited(&app, &f.org, "desktop.ai_session.close").await;
+    assert_eq!(close.len(), 1, "une seule fin inscrite");
+    let reason = close[0]["reason"].as_str().expect("motif");
+    assert!(reason.contains("arrêt du serveur"), "{reason}");
 }
 
 /// La réponse d'une capture garde sa place dans le plafond de mémoire du relais jusqu'à ce qu'elle
