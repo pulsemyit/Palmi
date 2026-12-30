@@ -7,7 +7,7 @@
 
 mod common;
 
-use axum::http::StatusCode;
+use axum::http::{Method, StatusCode};
 use common::*;
 use rmm_protocol::eventlog::{EventLevel, EventLogName, EventLogQuery};
 use rmm_protocol::messages::ServerMessage;
@@ -941,4 +941,63 @@ async fn les_exports_simultanes_sont_plafonnes_par_organisation_et_pour_l_instan
     app.hub.set_rogue_event_log(None);
     seed(&app, 3);
     app.get(&third, &token).await.expect(StatusCode::OK);
+}
+
+// ---------------------------------------------------------------- #453 : envoi et abandon
+
+/// Un événement de 200 Ko par export : plus d'un morceau d'envoi.
+fn large_event() -> Option<RogueEventLog> {
+    Some(RogueEventLog {
+        raw_xml_bytes: 200_000,
+        ..RogueEventLog::default()
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn la_place_d_un_export_de_journal_suit_l_envoi_du_fichier() {
+    let app = app().await;
+    let f = fleet(&app, "PC-01").await;
+    app.hub.set_rogue_event_log(large_event());
+    let token = app.token(&f.org, &random_user(), "viewer");
+    let id = f.machine.id;
+    let uri = format!("/machines/{id}/event-logs/export?format=csv&log=system&max_records=1");
+    assert_slot_follows_body(|| app.open(Method::GET, &uri, &token, None)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_export_de_journal_jamais_lu_rend_sa_place_au_delai_d_envoi() {
+    let app = app_with_export_send_timeout(std::time::Duration::from_millis(300)).await;
+    let f = fleet(&app, "PC-01").await;
+    app.hub.set_rogue_event_log(large_event());
+    let token = app.token(&f.org, &random_user(), "viewer");
+    let id = f.machine.id;
+    let uri = format!("/machines/{id}/event-logs/export?format=csv&log=system&max_records=1");
+    assert_slot_freed_at_deadline(|| app.open(Method::GET, &uri, &token, None)).await;
+}
+
+/// Un client parti pendant que l'agent répond : la tentative est inscrite, journal *Security* compris.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_export_de_journal_abandonne_est_inscrit() {
+    let app = app().await;
+    let f = fleet(&app, "PC-01").await;
+    let gate = ReplyGate::new();
+    app.hub.set_rogue_event_log(Some(RogueEventLog {
+        gate: Some(gate.clone()),
+        ..RogueEventLog::default()
+    }));
+    let token = app.token(&f.org, &random_user(), "admin");
+    let id = f.machine.id;
+    let uri = format!("/machines/{id}/event-logs/export?format=csv&log=security&max_records=1");
+    tokio::select! {
+        _ = app.open(Method::GET, &uri, &token, None) => panic!("réponse avant l'agent"),
+        () = gate.arrivals(1) => {}
+    }
+    // La requête est abandonnée ici ; l'agent répond ensuite.
+    gate.open();
+    for action in ["eventlog.security.read", "eventlog.export"] {
+        audited(&app, &f, |e| e.action == action).await;
+    }
 }

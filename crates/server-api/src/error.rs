@@ -106,6 +106,15 @@ impl ApiError {
         )
     }
 
+    /// Travail arrêté par l'arrêt du serveur ([`rmm_server_relay::Relay::stopping`]).
+    pub fn server_stopping() -> Self {
+        Self::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "server_stopping",
+            "le serveur s'arrête : réessayez dans un instant",
+        )
+    }
+
     pub fn internal() -> Self {
         Self::new(
             StatusCode::INTERNAL_SERVER_ERROR,

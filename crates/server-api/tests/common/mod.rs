@@ -40,8 +40,8 @@ use rmm_server_core::repo::groups::{ConsentMode, MachineGroup};
 use rmm_server_core::repo::machines::{Machine, MachineStatus};
 use rmm_server_core::store::PackageStore;
 use rmm_server_core::{
-    AgentEvent, AgentHub, Database, DatabaseConfig, DispatchError, HostingMode, OrgId, OrgScope,
-    Profile,
+    AgentEvent, AgentHub, AuditEntry, Database, DatabaseConfig, DispatchError, HostingMode, OrgId,
+    OrgScope, PageRequest, Profile,
 };
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -640,7 +640,11 @@ pub async fn app_with_audit_export(max_records: u32, timeout: Duration) -> TestA
         TrustedProxies::default(),
         HostingMode::default(),
         None,
-        Some((max_records, timeout, 64 * 1024 * 1024)),
+        |config| {
+            config.audit_export_max_records = max_records;
+            config.export_max_bytes = 64 * 1024 * 1024;
+            config.export_timeout = timeout;
+        },
     )
     .await
 }
@@ -651,7 +655,18 @@ pub async fn app_with_export_max_bytes(max_bytes: usize) -> TestApp {
         TrustedProxies::default(),
         HostingMode::default(),
         None,
-        Some((1_000, EXPORT_TIMEOUT, max_bytes)),
+        |config| config.export_max_bytes = max_bytes,
+    )
+    .await
+}
+
+/// Application dont l'envoi d'un export dure au plus `timeout`.
+pub async fn app_with_export_send_timeout(timeout: Duration) -> TestApp {
+    app_configured(
+        TrustedProxies::default(),
+        HostingMode::default(),
+        None,
+        |config| config.export_send_timeout = timeout,
     )
     .await
 }
@@ -661,14 +676,14 @@ async fn app_with(
     hosting: HostingMode,
     profile: Option<Profile>,
 ) -> TestApp {
-    app_configured(trusted, hosting, profile, None).await
+    app_configured(trusted, hosting, profile, |_| {}).await
 }
 
 async fn app_configured(
     trusted: TrustedProxies,
     hosting: HostingMode,
     profile: Option<Profile>,
-    audit_export: Option<(u32, Duration, usize)>,
+    adjust: impl FnOnce(&mut ApiConfig),
 ) -> TestApp {
     let db = database().await;
     let mut seed = [0u8; 32];
@@ -705,11 +720,7 @@ async fn app_configured(
         profile,
         ..ApiConfig::default()
     };
-    if let Some((max_records, timeout, max_bytes)) = audit_export {
-        config.audit_export_max_records = max_records;
-        config.export_max_bytes = max_bytes;
-        config.export_timeout = timeout;
-    }
+    adjust(&mut config);
     let store = PackageStore::open(
         std::env::temp_dir().join(format!("rmm-api-paquets-{}", Uuid::new_v4().simple())),
     )
@@ -958,6 +969,18 @@ impl TestApp {
 
     pub async fn get(&self, uri: &str, token: &str) -> Resp {
         self.call(Method::GET, uri, token, None).await
+    }
+
+    /// Réponse dont le corps n'est pas lu.
+    pub async fn open(
+        &self,
+        method: Method,
+        uri: &str,
+        token: &str,
+        body: Option<Value>,
+    ) -> axum::response::Response {
+        self.send(ip(PEER), &[], method, uri, Some(token), body)
+            .await
     }
 
     pub async fn post(&self, uri: &str, token: &str, body: Value) -> Resp {
@@ -1286,4 +1309,85 @@ pub async fn abandon_once(call: impl Future<Output = Resp>, started: impl Fn() -
         .await
         .is_err()
     {}
+}
+
+/// Un export répond `export_in_progress` tant que le corps d'un précédent n'est pas entièrement lu, et
+/// passe de nouveau à la fin de la lecture, puis à l'abandon. `open` ouvre un export de plus de 64 Kio
+/// sans en lire le corps.
+pub async fn assert_slot_follows_body<F>(open: impl Fn() -> F)
+where
+    F: Future<Output = axum::response::Response>,
+{
+    let refused = || async {
+        let response = open().await;
+        assert_eq!(response.status(), StatusCode::CONFLICT, "place rendue");
+    };
+    let first = open().await;
+    assert_eq!(first.status(), StatusCode::OK);
+    refused().await;
+    let length: usize = first.headers()["content-length"]
+        .to_str()
+        .expect("ascii")
+        .parse()
+        .expect("longueur");
+    let mut body = first.into_body();
+    let started = body.frame().await.expect("morceau").expect("envoi");
+    let started = started.into_data().expect("données").len();
+    assert!(started < length, "un seul morceau : {length} octets");
+    refused().await;
+    let rest = body.collect().await.expect("fin de l'envoi").to_bytes();
+    assert_eq!(started + rest.len(), length, "fichier entier");
+
+    // Fin de l'envoi : la place est rendue. Abandon : de même, sans attendre.
+    let second = open().await;
+    assert_eq!(
+        second.status(),
+        StatusCode::OK,
+        "place gardée après l'envoi"
+    );
+    drop(second);
+    assert_eq!(
+        open().await.status(),
+        StatusCode::OK,
+        "place gardée après l'abandon"
+    );
+}
+
+/// Le corps jamais lu rend sa place au délai d'envoi, et sa lecture tardive échoue.
+pub async fn assert_slot_freed_at_deadline<F>(open: impl Fn() -> F)
+where
+    F: Future<Output = axum::response::Response>,
+{
+    let unread = open().await;
+    assert_eq!(unread.status(), StatusCode::OK);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while open().await.status() != StatusCode::OK {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("place rendue au délai d'envoi");
+    assert!(
+        unread.into_body().collect().await.is_err(),
+        "fichier rendu entier"
+    );
+}
+
+/// Attend une entrée du journal de la flotte qui satisfait `wanted`.
+pub async fn audited(app: &TestApp, fleet: &Fleet, wanted: impl Fn(&AuditEntry) -> bool) {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while !app
+            .db
+            .list_audit(&fleet.scope, PageRequest::first(200))
+            .await
+            .expect("audit")
+            .items
+            .iter()
+            .any(&wanted)
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("entrée absente du journal");
 }
