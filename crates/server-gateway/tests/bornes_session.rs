@@ -98,18 +98,26 @@ async fn send(ws: &mut WsStream, message: &AgentMessage) {
 }
 
 /// Attend `count` messages de l'agent diffusés par le registre ; rend le dernier.
+///
+/// Le délai porte sur chaque message, pas sur le lot : un message n'est diffusé qu'après ses écritures
+/// en base, et un état de mise à jour en valide une ou deux. Sur un disque lent (0,4 s par validation),
+/// 100 états demandent plus de 40 s alors que la passerelle avance normalement. Une passerelle
+/// arrêtée, elle, ne diffuse plus rien et l'attente échoue.
 async fn received(events: &mut broadcast::Receiver<AgentEvent>, count: usize) -> AgentEvent {
-    tokio::time::timeout(STEP * 2, async {
-        let mut last = None;
-        let mut seen = 0;
-        while seen < count {
-            last = Some(events.recv().await.expect("événement"));
-            seen += 1;
-        }
-        last.expect("au moins un événement")
-    })
-    .await
-    .expect("messages non diffusés")
+    let mut last = None;
+    for seen in 0..count {
+        let event = tokio::time::timeout(STEP * 2, events.recv())
+            .await
+            .unwrap_or_else(|_| panic!("plus rien de diffusé après {seen} messages sur {count}"));
+        last = Some(event.expect("événement"));
+    }
+    last.expect("au moins un événement")
+}
+
+/// Entrées d'audit qu'un agent peut faire écrire en `elapsed` : la rafale de 30, puis une toutes les
+/// 10 s (`AUDIT_BURST`, `AUDIT_RATE`), plus une pour l'arrondi.
+fn audit_allowance(elapsed: Duration) -> usize {
+    31 + usize::try_from(elapsed.as_secs() / 10).expect("usize")
 }
 
 fn inventory(hostname: String) -> Inventory {
@@ -286,6 +294,7 @@ async fn l_audit_d_origine_agent_est_borne() {
     let machine = machine_of(&db, agent.agent_id()).await;
     let (_, version) = ordered_update(&db, &scope, machine.id).await;
     let mut events = gateway.hub.subscribe();
+    let started = Instant::now();
     for _ in 0..20 {
         let refusal = AgentMessage::ChannelRefused {
             session_id: SessionId::new_random(),
@@ -299,20 +308,21 @@ async fn l_audit_d_origine_agent_est_borne() {
         send(&mut ws, &update_status(&version)).await;
     }
     received(&mut events, 120).await;
+    let allowed = audit_allowance(started.elapsed());
 
     assert_eq!(audit_count(&db, &scope, "channel.refused").await, 0);
     let audited = audit_count(&db, &scope, "agent.update_status").await;
     assert!(
-        (30..=35).contains(&audited),
-        "audit d'origine agent non borné : {audited} entrées pour 100 messages"
+        (30..=allowed).contains(&audited),
+        "audit d'origine agent non borné : {audited} entrées pour 100 messages, {allowed} permises"
     );
     gateway.stop().await;
 }
 
 /// #284 : les bornes d'audit et d'inventaire sont celles de l'agent, pas de la session. Cinq
-/// connexions successives du même agent, chacune avec un inventaire non demandé et 100 états de
-/// mise à jour, ne font écrire qu'un inventaire et au plus 35 entrées `agent.update_status`.
-/// Avant : 30 entrées et un inventaire de plus à chaque reconnexion.
+/// connexions successives du même agent, chacune avec un inventaire non demandé et 40 états de
+/// mise à jour (plus que la rafale de 30), ne font écrire qu'un inventaire et une seule rafale
+/// d'entrées `agent.update_status`. Avant : 30 entrées et un inventaire de plus à chaque reconnexion.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
 async fn une_reconnexion_ne_remet_pas_les_bornes_a_neuf() {
@@ -328,6 +338,7 @@ async fn une_reconnexion_ne_remet_pas_les_bornes_a_neuf() {
     let (_, version) = ordered_update(&db, &scope, machine.id).await;
     let mut events = gateway.hub.subscribe();
     let mut ws = Some(ws);
+    let started = Instant::now();
     for round in 0..5 {
         let mut current = match ws.take() {
             Some(current) => current,
@@ -344,18 +355,19 @@ async fn une_reconnexion_ne_remet_pas_les_bornes_a_neuf() {
             inventory: Box::new(inventory(format!("PC-TOUR-{round}"))),
         };
         send(&mut current, &unsolicited).await;
-        for _ in 0..100 {
+        for _ in 0..40 {
             send(&mut current, &update_status(&version)).await;
         }
-        // Traités dans l'ordre : les 100 états diffusés, l'inventaire est passé avant eux.
-        received(&mut events, 100).await;
+        // Traités dans l'ordre : les 40 états diffusés, l'inventaire est passé avant eux.
+        received(&mut events, 40).await;
         drop(current);
     }
+    let allowed = audit_allowance(started.elapsed());
 
     let audited = audit_count(&db, &scope, "agent.update_status").await;
     assert!(
-        (30..=35).contains(&audited),
-        "audit remis à neuf par les reconnexions : {audited} entrées pour 500 messages"
+        (30..=allowed).contains(&audited),
+        "audit remis à neuf par les reconnexions : {audited} entrées pour 200 messages, {allowed} permises"
     );
     let stored = db.get_machine(&scope, machine.id).await.expect("machine");
     assert_eq!(
