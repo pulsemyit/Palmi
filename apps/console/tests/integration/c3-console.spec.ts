@@ -358,6 +358,16 @@ describe("C3 console : l'organisation A n'atteint aucune ressource de B", () => 
     expectRefused('accept-invitation', await probe(alice, 'POST', '/organization/accept-invitation', { invitationId: b.invitationId }))
     expectRefused('reject-invitation', await probe(alice, 'POST', '/organization/reject-invitation', { invitationId: b.invitationId }))
     expectRefused('cancel-invitation', await probe(alice, 'POST', '/organization/cancel-invitation', { invitationId: b.invitationId }), 'ORGANIZATION_NOT_ACTIVE')
+    // Réinviter la même adresse depuis A (renvoi, issue #501) : l'invitation de B, même expirée, n'est pas close.
+    // Hors `probe` : la réponse cite l'adresse, que A vient d'envoyer.
+    const statusOfB = async () => (await pool.query(`select "status", "expiresAt" from "invitation" where "id" = $1`, [b.invitationId])).rows[0]
+    const kept = await statusOfB()
+    await pool.query(`update "invitation" set "expiresAt" = now() - interval '1 day' where "id" = $1`, [b.invitationId])
+    const again = await alice.post('/organization/invite-member', { email: email('invitee-b'), role: 'viewer', organizationId: orgs.a })
+    expect(again.status).toBe(200)
+    expect((await statusOfB()).status).toBe('pending')
+    await pool.query(`update "invitation" set "expiresAt" = $2 where "id" = $1`, [b.invitationId, kept.expiresAt])
+    await pool.query(`delete from "invitation" where "organizationId" = $1`, [orgs.a])
     // Invitations adressées à l'utilisateur : aucune de B.
     const mine = await probe(alice, 'GET', '/organization/list-user-invitations')
     expect(mine.status).toBe(200)

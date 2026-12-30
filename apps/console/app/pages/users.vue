@@ -6,7 +6,7 @@ import { assignableRoles, hasRole } from '#shared/access'
 
 import { authClient } from '~/utils/auth-client'
 import { authErrorKey, authExceptionKey } from '~/utils/auth-errors'
-import { accountPill, type AccountState, twoFactorKey, twoFactorState } from '~/utils/members'
+import { accountPill, type AccountState, canResendInvitation, currentInvitations, type InvitationRow, twoFactorKey, twoFactorState } from '~/utils/members'
 import type { MoreMenuItem } from '~/utils/more-menu'
 
 interface MemberRow {
@@ -30,14 +30,6 @@ interface MemberRow {
 /** Actions d'administration sur un membre (server/lib/member-admin.ts). */
 type MemberAction = 'disable' | 'enable' | 'require-two-factor' | 'reset-two-factor' | 'require-password-change' | 'send-password-reset' | 'revoke-sessions'
 
-interface InvitationRow {
-  id: string
-  email: string
-  role: string
-  status: string
-  expiresAt: string | Date
-}
-
 const { t, locale } = useI18n()
 const toast = useToast()
 const { user, role, activeOrganizationId, activeOrganization, allowed } = useConsole()
@@ -51,17 +43,54 @@ const { data: members, status, error, refresh } = await useFetch<MemberRow[]>('/
   immediate: !!activeOrganizationId.value,
 })
 
-const invitations = ref<InvitationRow[]>([])
+// Invitations : `idle` pour qui n'invite pas (rien n'est lu), et jamais « 0 invitation » sans l'avoir lu (issue #501).
+const invitationRows = ref<InvitationRow[]>([])
+const invitationsStatus = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
+const invitationsError = ref<string | null>(null)
+/** Organisation des lignes affichées : un renvoi vise la leur, que le serveur compare à l'organisation active. */
+let invitationsOrganization: string | null = null
+let invitationsRequest = 0
 async function loadInvitations() {
-  invitations.value = []
-  if (!activeOrganizationId.value || !allowed('invitation', 'create')) return
-  try {
-    const { data } = await authClient.organization.listInvitations({ query: { organizationId: activeOrganizationId.value } })
-    invitations.value = ((data ?? []) as InvitationRow[]).filter((i) => i.status === 'pending')
-  } catch (e) {
-    toastException(e)
+  const request = ++invitationsRequest
+  const organizationId = activeOrganizationId.value ?? null
+  if (organizationId !== invitationsOrganization || !organizationId || !allowed('invitation', 'create')) {
+    invitationRows.value = []
+    invitationsStatus.value = 'idle'
   }
+  invitationsOrganization = organizationId
+  if (!organizationId || !allowed('invitation', 'create')) return
+  // Relecture après une action : la liste déjà lue reste affichée.
+  if (invitationsStatus.value !== 'success') invitationsStatus.value = 'pending'
+  let failure: string
+  try {
+    const { data, error: err } = await authClient.organization.listInvitations({ query: { organizationId } })
+    if (request !== invitationsRequest) return
+    if (!err && data) {
+      now.value = Date.now()
+      invitationRows.value = data as InvitationRow[]
+      invitationsStatus.value = 'success'
+      return
+    }
+    failure = t(authErrorKey(err))
+  } catch (e) {
+    if (request !== invitationsRequest) return
+    failure = t(authExceptionKey(e))
+  }
+  invitationRows.value = []
+  invitationsError.value = failure
+  invitationsStatus.value = 'error'
 }
+
+// Une invitation peut expirer pendant que la page est ouverte.
+const now = ref(Date.now())
+let clock: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  clock = setInterval(() => (now.value = Date.now()), 30_000)
+})
+onBeforeUnmount(() => clearInterval(clock))
+const invitations = computed(() => currentInvitations(invitationRows.value, now.value, (members.value ?? []).map((m) => m.email)))
+const pendingInvitations = computed(() => invitations.value.filter((i) => !i.expired).length)
+
 // Sans réponse du serveur (réseau coupé), l'appel rejette au lieu de rendre `{ error }` (issue #462).
 function toastException(e: unknown) {
   toast.add({ title: t(authExceptionKey(e)), color: 'error' })
@@ -88,6 +117,8 @@ function fmt(value: string | Date | null): string {
 const ACCOUNT_PILL: Record<AccountState, string> = {
   active: 'bg-(--ok-soft) text-(--ok)',
   invited: 'bg-(--surface-2) text-(--text-2)',
+  // Orange : il faut renvoyer l'invitation, ou l'annuler.
+  expired: 'bg-(--warn-soft) text-(--warn)',
   // Gris, pas orange (recette du 9/12, écart K) : l'orange signale ce qui demande une action.
   disabled: 'bg-(--surface-2) text-(--text-2)',
 }
@@ -101,14 +132,16 @@ function rolePillClass(r: string): string {
   return 'bg-(--surface-2) text-(--text)'
 }
 
-const subtitle = computed(() =>
+const subtitle = computed(() => {
   // Pluriels accordés (recette du 9/12, écart J) : « 1 invitation en attente », « 4 membres ».
-  t('users.subtitle', {
+  const named = {
     organization: activeOrganization.value.data?.name ?? '',
     members: t('users.membersCount', { n: members.value?.length ?? 0 }, members.value?.length ?? 0),
-    invitations: t('users.invitationsCount', { n: invitations.value.length }, invitations.value.length),
-  }),
-)
+  }
+  // Invitations non lues : leur nombre est inconnu, il n'est pas écrit.
+  if (invitationsStatus.value !== 'success') return t('users.subtitleMembers', named)
+  return t('users.subtitle', { ...named, invitations: t('users.invitationsCount', { n: pendingInvitations.value }, pendingInvitations.value) })
+})
 
 // Invitation (maquette « Inviter des utilisateurs »).
 const inviteOpen = ref(false)
@@ -147,6 +180,12 @@ const allInviteEmails = computed(() => (inviteDraft.value.trim() ? [...inviteEma
 const inviteInvalid = computed(() => allInviteEmails.value.some((e) => !EMAIL_RE.test(e)))
 const inviteCount = computed(() => allInviteEmails.value.filter((e) => EMAIL_RE.test(e)).length)
 
+/** Le serveur le dit quand l'invitation est créée mais que son courriel n'est pas parti. */
+const mailNotSent = (data: unknown) => (data as { mailSent?: boolean } | null | undefined)?.mailSent === false
+function toastMailNotSent(emails: string[]) {
+  toast.add({ title: t('users.invite.mailNotSent', { email: emails.join(', ') }, emails.length), description: t('users.invite.mailNotSentDetail'), color: 'error' })
+}
+
 async function sendInvites() {
   addDraft()
   if (inviteInvalid.value || inviteCount.value === 0) return
@@ -154,11 +193,13 @@ async function sendInvites() {
   invitePending.value = true
   try {
     const sent: string[] = []
+    const unsent: string[] = []
     let needsIdentity = false
     for (const email of inviteEmails.value) {
       let err
+      let data
       try {
-        ;({ error: err } = await authClient.organization.inviteMember({ email, role: inviteRole.value as 'technician', organizationId: activeOrganizationId.value ?? undefined }))
+        ;({ data, error: err } = await authClient.organization.inviteMember({ email, role: inviteRole.value as 'technician', organizationId: activeOrganizationId.value ?? undefined }))
       } catch (e) {
         inviteError.value = `${email} : ${t(authExceptionKey(e))}`
         break
@@ -171,10 +212,12 @@ async function sendInvites() {
         inviteError.value = `${email} : ${t(authErrorKey(err))}`
         break
       }
-      sent.push(email)
+      ;(mailNotSent(data) ? unsent : sent).push(email)
     }
-    inviteEmails.value = inviteEmails.value.filter((e) => !sent.includes(e))
+    // Invitation créée, courriel parti ou non : la refaire d'ici n'apporterait rien, elle se renvoie depuis la liste.
+    inviteEmails.value = inviteEmails.value.filter((e) => !sent.includes(e) && !unsent.includes(e))
     if (sent.length) toast.add({ title: sent.length > 1 ? t('users.invite.sentMany', { n: sent.length }) : t('users.invite.sentOne', { email: sent[0] }), icon: 'i-material-symbols-check-circle-outline-rounded' })
+    if (unsent.length) toastMailNotSent(unsent)
     if (!inviteError.value && !needsIdentity) inviteOpen.value = false
     await loadInvitations()
     if (needsIdentity) askIdentity(sendInvites)
@@ -184,8 +227,55 @@ async function sendInvites() {
 }
 
 // « Annuler l'invitation » dans le « ⋯ » de la ligne, en rouge, jamais en croix seule (écart A).
+// « Renvoyer » : seulement pour un rôle que la personne connectée peut elle-même attribuer.
 function invitationMenu(inv: InvitationRow): MoreMenuItem[] {
-  return [{ label: t('users.invite.cancel'), icon: 'i-material-symbols-cancel-outline-rounded', danger: true, test: 'more-cancel-invitation', onSelect: () => void cancelInvitation(inv) }]
+  const items: MoreMenuItem[] = []
+  if (canInvite.value && canResendInvitation(inv.role, roleChoices.value)) {
+    items.push({ label: t('users.invite.resend'), icon: 'i-material-symbols-refresh-rounded', disabled: resending.value, test: 'more-resend-invitation', onSelect: () => void resendInvitation(inv) })
+  }
+  if (canCancel.value) items.push({ label: t('users.invite.cancel'), icon: 'i-material-symbols-cancel-outline-rounded', danger: true, test: 'more-cancel-invitation', onSelect: () => void cancelInvitation(inv) })
+  return items
+}
+
+// Renvoyer, c'est refaire l'invitation par la même route, avec l'adresse et le rôle d'origine : mêmes droits,
+// même preuve d'identité, même courriel. Le serveur clôt l'ancienne, expirée ou non.
+const resending = ref(false)
+const resendReauth = ref(false)
+async function resendInvitation(inv: InvitationRow, organizationId = invitationsOrganization) {
+  if (resending.value) return
+  resending.value = true
+  resendReauth.value = false
+  try {
+    const { data, error: err } = await authClient.organization.inviteMember({ email: inv.email, role: inv.role as 'technician', organizationId: organizationId ?? undefined })
+    if (err?.code === 'REAUTH_REQUIRED') {
+      askIdentity(() => resendInvitation(inv, organizationId), resendReauth)
+      return
+    }
+    if (err) {
+      toast.add({ title: t('users.invite.resendFailed', { email: inv.email }), description: t(authErrorKey(err)), color: 'error' })
+      // Une erreur ne dit pas si l'ancienne invitation a été remplacée : la liste relue le dit.
+      await loadInvitations()
+      return
+    }
+    if (mailNotSent(data)) {
+      toastMailNotSent([inv.email])
+      await loadInvitations()
+      return
+    }
+    const expiresAt = (data as { expiresAt?: string | Date } | null)?.expiresAt
+    toast.add({
+      title: t('users.invite.resent', { email: inv.email }),
+      description: expiresAt ? t('users.invite.expires', { date: fmt(expiresAt) }) : undefined,
+      icon: 'i-material-symbols-check-circle-outline-rounded',
+    })
+    await loadInvitations()
+  } catch (e) {
+    toast.add({ title: t('users.invite.resendFailed', { email: inv.email }), description: t(authExceptionKey(e)), color: 'error' })
+    // Réponse perdue : l'envoi a pu se faire, « Annuler » doit viser l'invitation en place.
+    await loadInvitations()
+  } finally {
+    resending.value = false
+  }
 }
 
 async function cancelInvitation(inv: InvitationRow) {
@@ -359,9 +449,10 @@ watch([reauth, drawerError], ([asked, message]) => {
 const stepUpDigits = computed(() => stepUpCode.value.replace(/\D/g, ''))
 let retryAfterStepUp: (() => Promise<void>) | null = null
 
-function askIdentity(retry: () => Promise<void>) {
+/** `notice` : le bandeau « Me reconnecter » de l'endroit d'où part l'action. */
+function askIdentity(retry: () => Promise<void>, notice = reauth) {
   if (!twoFactorEnabled.value) {
-    reauth.value = true
+    notice.value = true
     return
   }
   retryAfterStepUp = retry
@@ -424,7 +515,12 @@ async function reconnect() {
 
     <div v-if="!activeOrganizationId" class="rmm-card px-5 py-16 text-center text-(--text-2)">{{ $t('users.noOrganization') }}</div>
     <ErrorState v-else-if="error" card :title="$t('users.loadError')" @retry="reloadAll" />
-    <div v-else class="rmm-card overflow-x-auto">
+    <div v-if="resendReauth" role="alert" class="rmm-card flex items-center gap-3 flex-wrap px-3.5 py-3 bg-(--warn-soft)! text-ui" data-test="resend-reauth">
+      <RmmIcon name="lock" :size="18" class="text-(--warn)" />
+      <span class="flex-1 min-w-[200px]">{{ $t('users.member.actions.reauth') }}</span>
+      <button type="button" class="rmm-btn rmm-btn--primary" data-test="resend-reauth-button" @click="reconnect"><RmmIcon name="logout" :size="18" />{{ $t('users.member.actions.reauthButton') }}</button>
+    </div>
+    <div v-if="activeOrganizationId && !error" class="rmm-card overflow-x-auto">
       <div class="min-w-[880px] rmm-list">
         <div class="rmm-list__head grid grid-cols-[minmax(260px,2fr)_150px_190px_170px_36px] gap-4 px-5 py-3 border-b border-(--border) text-small font-medium text-(--text-2)">
           <span>{{ $t('users.columns.user') }}</span><span>{{ $t('users.columns.role') }}</span><span>{{ $t('users.columns.twoFactor') }}</span><span>{{ $t('users.columns.lastSignIn') }}</span><span />
@@ -463,20 +559,21 @@ async function reconnect() {
           <div class="rmm-list__name flex items-center gap-3 min-w-0">
             <div class="size-[38px] flex-none rounded-full grid place-items-center border border-dashed border-(--text-3) text-(--text-2)"><RmmIcon name="mail" :size="18" /></div>
             <div class="min-w-0">
-              <div class="rmm-list__title font-semibold truncate">{{ inv.email }}<span v-if="accountPill('invited', canManage)" class="max-sm:hidden ml-2 rmm-pill align-middle font-normal" :class="ACCOUNT_PILL.invited" data-test="invitation-account-pill">{{ $t('users.account.invited') }}</span></div>
-              <div class="text-ui text-(--text-2)">{{ $t('users.invite.expires', { date: fmt(inv.expiresAt) }) }}</div>
+              <div class="rmm-list__title font-semibold truncate">{{ inv.email }}<span v-if="accountPill('invited', canManage)" class="max-sm:hidden ml-2 rmm-pill align-middle font-normal" :class="ACCOUNT_PILL[inv.expired ? 'expired' : 'invited']" data-test="invitation-account-pill">{{ $t(`users.account.${inv.expired ? 'expired' : 'invited'}`) }}</span></div>
+              <div class="text-ui text-(--text-2)">{{ $t(inv.expired ? 'users.invite.expired' : 'users.invite.expires', { date: fmt(inv.expiresAt) }) }}</div>
             </div>
           </div>
-          <span v-if="accountPill('invited', canManage)" class="rmm-list__state sm:hidden" data-test="invitation-account-state"><span class="rmm-pill" :class="ACCOUNT_PILL.invited">{{ $t('users.account.invited') }}</span></span>
+          <span v-if="accountPill('invited', canManage)" class="rmm-list__state sm:hidden" data-test="invitation-account-state"><span class="rmm-pill" :class="ACCOUNT_PILL[inv.expired ? 'expired' : 'invited']">{{ $t(`users.account.${inv.expired ? 'expired' : 'invited'}`) }}</span></span>
           <span class="rmm-list__desktop" :data-label="$t('users.columns.role')"><span class="rmm-pill" :class="rolePillClass(inv.role)">{{ roleLabel(inv.role) }}</span></span>
-          <span class="rmm-list__desktop flex items-center gap-1.5 text-ui text-(--text-2)" :data-label="$t('users.columns.twoFactor')"><RmmIcon name="schedule" :size="18" />{{ $t('users.twoFactor.pending') }}</span>
+          <span class="rmm-list__desktop flex items-center gap-1.5 text-ui text-(--text-2)" :data-label="$t('users.columns.twoFactor')"><template v-if="inv.expired">{{ $t('users.twoFactor.unknown') }}</template><template v-else><RmmIcon name="schedule" :size="18" />{{ $t('users.twoFactor.pending') }}</template></span>
           <span class="rmm-list__desktop text-ui text-(--text-2)" :data-label="$t('users.columns.lastSignIn')">{{ $t('users.invite.sent') }}</span>
-          <span class="rmm-list__meta sm:hidden" data-test="invitation-meta">{{ roleLabel(inv.role) }} · {{ $t('users.twoFactor.pending') }}</span>
-          <span v-if="canCancel" class="rmm-list__actions" data-test="invitation-actions"><RmmMoreMenu :items="invitationMenu(inv)" :label="$t('users.invite.moreNamed', { email: inv.email })" trigger-class="size-11 min-[960px]:size-8 grid place-items-center rounded-(--radius-sm) bg-transparent text-(--text-2) cursor-pointer hover:bg-(--surface-2)" /></span>
+          <span class="rmm-list__meta sm:hidden" data-test="invitation-meta">{{ roleLabel(inv.role) }} · {{ $t(inv.expired ? 'users.account.expired' : 'users.twoFactor.pending') }}</span>
+          <span v-if="invitationMenu(inv).length" class="rmm-list__actions" data-test="invitation-actions"><RmmMoreMenu :items="invitationMenu(inv)" :label="$t('users.invite.moreNamed', { email: inv.email })" trigger-class="size-11 min-[960px]:size-8 grid place-items-center rounded-(--radius-sm) bg-transparent text-(--text-2) cursor-pointer hover:bg-(--surface-2)" /></span>
           <span v-else class="rmm-list__desktop" />
         </div>
-        <div v-if="status === 'success' && (members?.length ?? 0) === 0 && invitations.length === 0" class="px-5 py-16 text-center text-(--text-2)">{{ $t('users.empty') }}</div>
+        <div v-if="status === 'success' && (members?.length ?? 0) === 0 && invitations.length === 0 && invitationsStatus !== 'error'" class="px-5 py-16 text-center text-(--text-2)">{{ $t('users.empty') }}</div>
       </div>
+      <ErrorState v-if="invitationsStatus === 'error'" compact :title="$t('users.invite.loadError')" :detail="invitationsError" data-test="invitations-error" @retry="loadInvitations" />
     </div>
 
     <RmmModal

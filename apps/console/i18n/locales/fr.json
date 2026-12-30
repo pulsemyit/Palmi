@@ -492,15 +492,19 @@
     "subtitle": "{inviter} vous invite à rejoindre {organization} avec le rôle {role}.",
     "join": "Rejoindre l’organisation",
     "createAndJoin": "Créer mon compte et rejoindre",
+    "accountCreated": "Votre compte est créé avec ce nom et ce mot de passe, qui ne se changent plus ici. Il reste à rejoindre l’organisation.",
     "existingAccount": "Un compte existe déjà pour {email}. Connectez-vous pour accepter l’invitation.",
     "signIn": "Se connecter",
     "otherAccount": "Vous êtes connecté avec {email}, qui n’est pas l’adresse invitée. Déconnectez-vous pour accepter cette invitation.",
     "invalidTitle": "Invitation introuvable",
-    "invalidSubtitle": "Cette invitation a expiré, a été annulée ou a déjà été acceptée. Demandez-en une nouvelle à l’administrateur de l’organisation."
+    "invalidSubtitle": "Cette invitation a expiré, a été annulée ou a déjà été acceptée. Demandez-en une nouvelle à l’administrateur de l’organisation.",
+    "loadError": "Impossible de vérifier l’invitation",
+    "loadErrorDetail": "Le serveur n’a pas répondu ou a rencontré une erreur. Cela ne dit rien de votre invitation : réessayez dans quelques instants."
   },
   "users": {
     "title": "Utilisateurs",
     "subtitle": "{organization} · {members} · {invitations}",
+    "subtitleMembers": "{organization} · {members}",
     "you": "(vous)",
     "never": "Jamais",
     "empty": "Aucun membre dans cette organisation.",
@@ -533,6 +537,13 @@
       "sentMany": "{n} invitations envoyées",
       "sent": "Invitation envoyée",
       "expires": "Expire le {date}",
+      "expired": "Expirée depuis le {date}",
+      "resend": "Renvoyer l’invitation",
+      "resent": "Invitation renvoyée à {email}",
+      "resendFailed": "Invitation de {email} non renvoyée",
+      "mailNotSent": "Invitation créée, mais l’e-mail n’est pas parti : {email} | Invitations créées, mais les e-mails ne sont pas partis : {email}",
+      "mailNotSentDetail": "L’invitation figure dans la liste. Une fois l’envoi des e-mails rétabli, choisissez « Renvoyer l’invitation » dans son menu.",
+      "loadError": "Impossible de charger les invitations.",
       "cancel": "Annuler l’invitation",
       "cancelled": "Invitation de {email} annulée",
       "moreNamed": "Actions sur l’invitation de {email}"
@@ -619,6 +630,7 @@
     "account": {
       "active": "Actif",
       "invited": "Invité",
+      "expired": "Expirée",
       "disabled": "Désactivé"
     },
     "membersCount": "{n} membre | {n} membres",
@@ -781,6 +793,7 @@
     "YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER": "L’organisation doit garder au moins un propriétaire.",
     "YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER": "L’organisation doit garder au moins un propriétaire.",
     "INVITATION_NOT_FOUND": "Invitation introuvable ou expirée.",
+    "INVITATION_RATE_LIMITED": "Trop d’invitations envoyées à cette adresse : 3 au maximum par période de 10 minutes. Réessayez dans quelques minutes.",
     "YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION": "Cette invitation est destinée à une autre adresse.",
     "MEMBER_NOT_FOUND": "Membre introuvable.",
     "ORGANIZATION_CLOSED": "Cette organisation est résiliée : elle n’accepte plus de membres et ne s’ouvre plus.",

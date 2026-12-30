@@ -21,6 +21,8 @@ export interface Mailer {
   send(message: MailMessage): Promise<void>
   /** Vérifie que le serveur SMTP répond et accepte les identifiants ; absent hors SMTP. */
   verify?(): Promise<void>
+  /** `false` : aucun courriel ne part (production sans SMTP) ; `send` l'inscrit au journal sans échouer. */
+  readonly delivers?: false
 }
 
 export interface MailTransport {
@@ -71,6 +73,7 @@ export function createMailer(options: MailerOptions): Mailer {
   }
   if (options.production) {
     return {
+      delivers: false,
       async send(message) {
         logger.error(`[mail] SMTP non configuré (SMTP_HOST, SMTP_PORT) : courriel « ${message.subject} » non envoyé`)
       },

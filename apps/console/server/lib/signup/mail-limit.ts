@@ -7,7 +7,8 @@
 // valable est donc déjà dans la boîte. La réinitialisation garde toujours ses places : les autres courriels n'en
 // prennent que deux sur cinq.
 //
-// Hors plafond : les courriels d'une personne connectée (invitation, action d'un administrateur).
+// Hors plafond : les courriels d'une personne connectée (invitation, bornée par `INVITATION_MAIL_LIMIT` dans auth.ts ;
+// action d'un administrateur).
 import { createHmac, randomBytes } from 'node:crypto'
 
 import type { Pool } from 'pg'

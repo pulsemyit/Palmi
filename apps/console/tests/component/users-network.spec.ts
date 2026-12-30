@@ -122,13 +122,14 @@ describe('page Utilisateurs sans connexion', () => {
     h.down = ['cancelInvitation']
     const w = await mountUsers()
     await waitFor(() => w.text().includes('attente@exemple.fr'))
-    w.findComponent(RmmMoreMenu).props('items')[0].onSelect()
+    w.findComponent(RmmMoreMenu).props('items').find((i: { test?: string }) => i.test === 'more-cancel-invitation').onSelect()
     await waitFor(() => toastTitles().includes(NETWORK))
 
     await resetApp()
     Object.assign(h, { toasts: [], down: ['listInvitations'] })
-    await mountUsers()
-    await waitFor(() => toastTitles().includes(NETWORK))
+    const again = await mountUsers()
+    await waitFor(() => again.find('[data-test="invitations-error"]').exists())
+    expect(again.get('[data-test="invitations-error"]').text()).toContain(NETWORK)
   })
 
   it('changement de rôle : message dans la fiche, choix conservé, nouvel essai', async () => {

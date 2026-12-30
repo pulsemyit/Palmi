@@ -26,7 +26,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from 'b
 import { admin, jwt, organization, twoFactor } from 'better-auth/plugins'
 import type { Pool } from 'pg'
 
-import { ac, assignableRoles, CREATOR_ROLE, hasRole, isInstanceAdmin, roles } from '../../shared/access'
+import { ac, assignableRoles, can, CREATOR_ROLE, hasRole, isInstanceAdmin, roles } from '../../shared/access'
 import { pendingAccountRequirements, type RequirementFields } from '../../shared/account-requirements'
 import { PRODUCT_NAME } from '../../shared/brand'
 import { checkOrganizationText } from '../../shared/organization-name'
@@ -45,6 +45,8 @@ import { revokeOAuthTokensOfUser } from './mcp-tokens'
 import { assertMcpRegistration, isOpenOAuthPath, MCP_ACCESS_TOKEN_TTL_SECONDS, MCP_OAUTH_SCOPES, MCP_RATE_LIMITS, MCP_REFRESH_TOKEN_TTL_SECONDS, normalizeMcpRegistration } from './mcp-oauth'
 import { aiActionMailSchemaPlugin } from './ai-action-mail/schema'
 import { onboardingSchemaPlugin } from './onboarding/schema'
+import { isInvitationEmail } from './invitation-email'
+import { createRateLimiter } from './rate-limit'
 import { sendPublicMail, type PublicMailGate } from './signup/mail-limit'
 import { signupSchemaPlugin } from './signup/schema'
 import { createAiAccessReader, createAiSessionReader, createOrgRemnantsReader, createRmmOrgIpAllowlist, type AiAccessReader, type AiSessionReader, type OrgRemnantsReader } from './rmm-schema'
@@ -58,6 +60,12 @@ const mailTemplates = () => import('./mail-templates')
 export const APP_NAME = PRODUCT_NAME
 /** Durée de validité d'une invitation : 7 jours. */
 export const INVITATION_TTL_SECONDS = 7 * 24 * 3600
+/**
+ * Courriels d'invitation vers une même adresse, pour une même organisation (issue #501) : au plus `max` par
+ * fenêtre, premier envoi et renvois confondus. Compté par organisation : une organisation n'en bloque pas une
+ * autre, et n'apprend pas qu'elle a invité la même personne. En mémoire du processus, comme `RATE_LIMIT`.
+ */
+export const INVITATION_MAIL_LIMIT = { max: 3, windowMs: 10 * 60 * 1000 } as const
 /** Durée de validité d'un lien de réinitialisation : 30 minutes (texte de la maquette). */
 export const RESET_TTL_SECONDS = 30 * 60
 /**
@@ -194,6 +202,15 @@ async function invitationOrganizationFor(pool: Pool, invitationId: string, email
   const res = await pool.query<{ organizationId: string; email: string }>(`select "organizationId", "email" from "invitation" where "id" = $1 limit 1`, [invitationId])
   const invitation = res.rows[0]
   return invitation && invitation.email.toLowerCase() === email.toLowerCase() ? invitation.organizationId : null
+}
+
+/** Clôt les invitations EXPIRÉES de la même organisation à la même adresse, une fois `invitation` créée. */
+async function closeExpiredInvitations(pool: Pool, invitation: { id: string; organizationId: string; email: string }): Promise<void> {
+  await pool.query(
+    `update "invitation" set "status" = 'canceled'
+      where "organizationId" = $1 and "email" = $2 and "id" <> $3 and "status" = 'pending' and "expiresAt" <= now()`,
+    [invitation.organizationId, invitation.email, invitation.id],
+  )
 }
 
 /** Organisations dont `userId` est membre (journal de chaque organisation d'un membre usurpé). */
@@ -520,6 +537,9 @@ export function buildAuthOptions(deps: AuthDeps) {
    * par l'endpoint), par requête, pour l'audit du crochet `after`.
    */
   const stopImpersonations = new WeakMap<Request, { userId: string; impersonatedBy: string }>()
+  const invitationMails = createRateLimiter(INVITATION_MAIL_LIMIT.max, INVITATION_MAIL_LIMIT.windowMs)
+  /** Requêtes d'invitation dont le courriel n'est pas parti : Better Auth attend l'envoi, mais en tait l'échec. */
+  const unsentInvitations = new WeakSet<Request>()
   /** Refus déjà audités par le crochet de base `verification` (issue #150) : pas de seconde entrée. */
   const auditedRefusals = new WeakSet<object>()
   // Le schéma de la facturation existe toujours (migration stable) ; ses routes, seulement si configurée.
@@ -729,6 +749,12 @@ export function buildAuthOptions(deps: AuthDeps) {
 
     await refuseWhileImpersonating(ctx)
 
+    // Option non prise en charge (issue #501) : renvoyer une invitation, c'est en refaire une, avec son rôle,
+    // par les mêmes contrôles que la première.
+    if (ctx.path === '/organization/invite-member' && body.resend !== undefined) {
+      throw new APIError('BAD_REQUEST', { code: 'INVITATION_OPTION_UNSUPPORTED', message: 'The resend option is not supported; invite the person again' })
+    }
+
     // Actions d'administration sur les membres (issue #315).
     await guardMemberAdministration(ctx, body)
     if (ctx.path === '/change-password') {
@@ -902,6 +928,16 @@ export function buildAuthOptions(deps: AuthDeps) {
       if (touchesOwner && !allowed.includes('owner')) {
         throw new APIError('FORBIDDEN', { code: 'ONLY_OWNER_MANAGES_OWNERS', message: 'Only an owner can grant, change or remove the owner role' })
       }
+      // Débit des courriels d'invitation, compté seulement pour qui peut inviter. Refusé ici, avant l'endpoint :
+      // Better Auth annule l'invitation en cours avant d'écrire la nouvelle, un refus plus tardif la perdrait.
+      const invitee = ctx.path === '/organization/invite-member' ? text(body.email) : null
+      if (invitee && can(actorRole, 'invitation', 'create')) {
+        // Seule une adresse valide et bornée sert de clé au compteur ; les autres ont le refus de Better Auth.
+        if (!isInvitationEmail(invitee)) throw new APIError('BAD_REQUEST', { code: 'INVALID_EMAIL', message: 'Invalid email' })
+        if (invitationMails.hit(`${organizationId}:${invitee.toLowerCase()}`) !== null) {
+          throw new APIError('TOO_MANY_REQUESTS', { code: 'INVITATION_RATE_LIMITED', message: 'Too many invitations sent to this address; try again in a few minutes' })
+        }
+      }
     }
     await guardLastActiveOwner(ctx, body)
     // Changement de mot de passe : les autres sessions du compte tombent toujours, quoi qu'envoie le client
@@ -961,6 +997,7 @@ export function buildAuthOptions(deps: AuthDeps) {
       ...description.details,
       ...(error ? { error: String((error.body as { code?: string } | undefined)?.code ?? error.status) } : {}),
       ...(byResetLink && openSession ? { sessionUserId: openSession.user.id } : {}),
+      ...(ctx.request && unsentInvitations.has(ctx.request) ? { notified: 'false' } : {}),
     }
     // Fin d'une usurpation : la session usurpée vient d'être supprimée, lue par la garde.
     const stopped = ctx.path === '/admin/stop-impersonating' && ctx.request ? stopImpersonations.get(ctx.request) : undefined
@@ -1283,6 +1320,11 @@ export function buildAuthOptions(deps: AuthDeps) {
           }
         }
         if (firstError) throw firstError
+        // Invitation créée sans courriel parti (issue #501) : la réponse le dit, l'invitation reste.
+        const returned = ctx.context.returned
+        if (ctx.request && unsentInvitations.has(ctx.request) && returned && typeof returned === 'object' && !isAPIError(returned)) {
+          return { ...returned, mailSent: false }
+        }
       }),
     },
     plugins: [
@@ -1295,15 +1337,33 @@ export function buildAuthOptions(deps: AuthDeps) {
         allowUserToCreateOrganization: async (user) => isInstanceAdmin(user as { role?: string | null }),
         invitationExpiresIn: INVITATION_TTL_SECONDS,
         cancelPendingInvitationsOnReInvite: true,
+        organizationHooks: {
+          // L'option ci-dessus n'annule que l'invitation encore valable : une invitation expirée resterait en
+          // attente à côté de la nouvelle (issue #501).
+          afterCreateInvitation: async ({ invitation }) => {
+            try {
+              await closeExpiredInvitations(pool, invitation)
+            } catch (error) {
+              // La nouvelle invitation est faite et envoyée : la ligne expirée ne donne aucun accès.
+              console.error('[auth] invitations expirées non closes', invitation.organizationId, error)
+            }
+          },
+        },
         // Appartenance désactivée par un administrateur de l'organisation (issue #315, member-admin.ts).
         schema: { member: { additionalFields: { disabledAt: { type: 'date', required: false, input: false } } } },
         sendInvitationEmail: async (data, request) => {
           // La clé n'est que dans ce lien : elle prouve la réception du courriel (invitation-key.ts).
           const url = `${config.baseUrl}/invitation/${data.id}?k=${invitationKey(config.secret, data.id)}`
-          const { invitationMail, localeFromHeaders } = await mailTemplates()
-          await mailer.send(
-            invitationMail(localeFromHeaders(request?.headers), data.email, data.inviter.user.name, data.organization.name, data.role, url),
-          )
+          try {
+            const { invitationMail, localeFromHeaders } = await mailTemplates()
+            await mailer.send(
+              invitationMail(localeFromHeaders(request?.headers), data.email, data.inviter.user.name, data.organization.name, data.role, url),
+            )
+            if (mailer.delivers === false && request) unsentInvitations.add(request)
+          } catch (error) {
+            if (request) unsentInvitations.add(request)
+            console.error('[auth] courriel d’invitation non envoyé', data.id, error)
+          }
         },
       }),
       admin(),

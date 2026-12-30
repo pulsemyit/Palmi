@@ -340,7 +340,7 @@ Contenu :
 | Réinitialisation (absente) | `/reset-password` | ajout | même gabarit que « Mot de passe oublié » |
 | Acceptation d'invitation (absente) | `/invitation/[id]` | ajout | même gabarit |
 | Coque : barre latérale, en-tête, thème | toutes | oui | + sélecteur d'organisation et de langue (ajouts) |
-| Utilisateurs (onglet Utilisateurs) | `/users` | oui | membres de l'organisation active, invitations, rôle, retrait |
+| Utilisateurs (onglet Utilisateurs) | `/users` | oui | membres de l'organisation active, invitations (renvoi, annulation, pastille « Expirée », #501), rôle, retrait |
 | Fiche utilisateur (tiroir) | `/users` | partiel | rôle, statut, retrait ; groupes et activité : tâches suivantes |
 | Paramètres › Profil › Préférences | `/settings/profile` | partiel | nom, langue, thème |
 | Paramètres › Sécurité | `/settings/security` | partiel | mot de passe, 2FA, codes de secours |
