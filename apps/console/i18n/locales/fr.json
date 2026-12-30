@@ -1699,7 +1699,27 @@
       "command_job": "Exécution",
       "relay_session": "Session de prise en main",
       "ai_action_request": "Demande d’action d’un agent IA",
-      "terminal_recording": "Enregistrement de terminal"
+      "terminal_recording": "Enregistrement de terminal",
+      "scheduled_task": "Tâche planifiée",
+      "maintenance_window": "Fenêtre de maintenance",
+      "deployment": "Déploiement",
+      "package": "Paquet",
+      "package_version": "Version de paquet",
+      "agent_release": "Version de l’agent",
+      "agent_update_campaign": "Campagne de mise à jour",
+      "oauth_client": "Client MCP",
+      "user": "Utilisateur",
+      "member": "Membre",
+      "invitation": "Invitation",
+      "organization": "Organisation",
+      "structure_onboarding": "Ajout d’une structure",
+      "subscription": "Abonnement",
+      "stripe-event": "Événement Stripe",
+      "webhook": "Webhook",
+      "instance": "Instance",
+      "retention": "Purge de conservation",
+      "backup": "Sauvegarde",
+      "audit_export": "Envoi du journal d’audit"
     },
     "actions": {
       "machine": {

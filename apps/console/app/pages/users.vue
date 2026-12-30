@@ -5,7 +5,7 @@
 import { assignableRoles, hasRole } from '#shared/access'
 
 import { authClient } from '~/utils/auth-client'
-import { authErrorKey } from '~/utils/auth-errors'
+import { authErrorKey, authExceptionKey } from '~/utils/auth-errors'
 import { accountPill, type AccountState, twoFactorKey, twoFactorState } from '~/utils/members'
 import type { MoreMenuItem } from '~/utils/more-menu'
 
@@ -55,8 +55,16 @@ const invitations = ref<InvitationRow[]>([])
 async function loadInvitations() {
   invitations.value = []
   if (!activeOrganizationId.value || !allowed('invitation', 'create')) return
-  const { data } = await authClient.organization.listInvitations({ query: { organizationId: activeOrganizationId.value } })
-  invitations.value = ((data ?? []) as InvitationRow[]).filter((i) => i.status === 'pending')
+  try {
+    const { data } = await authClient.organization.listInvitations({ query: { organizationId: activeOrganizationId.value } })
+    invitations.value = ((data ?? []) as InvitationRow[]).filter((i) => i.status === 'pending')
+  } catch (e) {
+    toastException(e)
+  }
+}
+// Sans réponse du serveur (réseau coupé), l'appel rejette au lieu de rendre `{ error }` (issue #462).
+function toastException(e: unknown) {
+  toast.add({ title: t(authExceptionKey(e)), color: 'error' })
 }
 watch([activeOrganizationId, role], loadInvitations, { immediate: true })
 
@@ -148,7 +156,13 @@ async function sendInvites() {
     const sent: string[] = []
     let needsIdentity = false
     for (const email of inviteEmails.value) {
-      const { error: err } = await authClient.organization.inviteMember({ email, role: inviteRole.value as 'technician', organizationId: activeOrganizationId.value ?? undefined })
+      let err
+      try {
+        ;({ error: err } = await authClient.organization.inviteMember({ email, role: inviteRole.value as 'technician', organizationId: activeOrganizationId.value ?? undefined }))
+      } catch (e) {
+        inviteError.value = `${email} : ${t(authExceptionKey(e))}`
+        break
+      }
       if (err?.code === 'REAUTH_REQUIRED') {
         needsIdentity = true
         break
@@ -175,9 +189,14 @@ function invitationMenu(inv: InvitationRow): MoreMenuItem[] {
 }
 
 async function cancelInvitation(inv: InvitationRow) {
-  const { error: err } = await authClient.organization.cancelInvitation({ invitationId: inv.id })
-  if (err) {
-    toast.add({ title: t(authErrorKey(err)), color: 'error' })
+  try {
+    const { error: err } = await authClient.organization.cancelInvitation({ invitationId: inv.id })
+    if (err) {
+      toast.add({ title: t(authErrorKey(err)), color: 'error' })
+      return
+    }
+  } catch (e) {
+    toastException(e)
     return
   }
   toast.add({ title: t('users.invite.cancelled', { email: inv.email }), icon: 'i-material-symbols-check-circle-outline-rounded' })
@@ -225,6 +244,8 @@ async function saveMember() {
     toast.add({ title: t('users.member.updated', { name: selected.value.name }), icon: 'i-material-symbols-check-circle-outline-rounded' })
     selected.value = null
     await refresh()
+  } catch (e) {
+    drawerError.value = t(authExceptionKey(e))
   } finally {
     drawerPending.value = false
   }
@@ -234,6 +255,7 @@ const confirmRemove = ref(false)
 async function removeMember() {
   if (!selected.value) return
   drawerPending.value = true
+  drawerError.value = null
   try {
     const { error: err } = await authClient.organization.removeMember({ memberIdOrEmail: selected.value.memberId, organizationId: activeOrganizationId.value ?? undefined })
     confirmRemove.value = false
@@ -249,6 +271,9 @@ async function removeMember() {
     toast.add({ title: t('users.member.removed', { name: selected.value.name }), icon: 'i-material-symbols-check-circle-outline-rounded' })
     selected.value = null
     await refresh()
+  } catch (e) {
+    confirmRemove.value = false
+    drawerError.value = t(authExceptionKey(e))
   } finally {
     drawerPending.value = false
   }
@@ -362,6 +387,9 @@ async function confirmStepUp() {
       return
     }
     stepUpOpen.value = false
+  } catch (e) {
+    stepUpError.value = t(authExceptionKey(e))
+    return
   } finally {
     stepUpBusy.value = false
   }
@@ -371,7 +399,12 @@ async function confirmStepUp() {
 }
 
 async function reconnect() {
-  await authClient.signOut()
+  try {
+    await authClient.signOut()
+  } catch (e) {
+    toastException(e)
+    return
+  }
   resetRmmApiToken()
   await navigateTo({ path: '/login', query: { redirect: '/users' } })
 }
