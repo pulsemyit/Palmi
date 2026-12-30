@@ -21,6 +21,8 @@ La sortie enregistrée est plafonnée par session : au-delà, l’enregistrement
 
 Seuls les **propriétaires** et **administrateurs** de l’organisation relisent les enregistrements, dans **Événements › Sessions terminal**. Chaque relecture est elle-même consignée dans le journal d’audit, avec le nom de la personne qui l’a faite.
 
+La liste se filtre par appareil, membre et dates. **Choisir un appareil** le recherche par son nom ; pour un appareil supprimé, saisissez son identifiant complet.
+
 Depuis le journal **Événements**, l’ouverture et la fin d’une session terminal enregistrée portent le lien **Revoir la session**.
 
 ## Relire une session

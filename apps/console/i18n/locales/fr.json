@@ -3692,12 +3692,15 @@
     "loadError": "Impossible de charger les enregistrements.",
     "empty": "Aucun enregistrement ne correspond à ce filtre.",
     "filters": {
-      "machine": "Identifiant de l’appareil",
+      "machine": "Appareil",
       "user": "Ouverte par",
       "anyUser": "Tous les membres",
       "since": "Du",
       "until": "Au",
-      "machineSearch": "Identifiant de l’appareil"
+      "machineSearch": "Choisir un appareil",
+      "machineClear": "Retirer le filtre d’appareil",
+      "machineById": "Appareil supprimé : saisissez son identifiant complet.",
+      "machineUnknown": "Aucun appareil ne correspond à « {value} ». Choisissez un appareil par son nom, ou saisissez son identifiant complet."
     },
     "columns": {
       "openedAt": "Ouverture",

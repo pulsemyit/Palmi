@@ -3692,12 +3692,15 @@
     "loadError": "Unable to load the recordings.",
     "empty": "No recording matches this filter.",
     "filters": {
-      "machine": "Device identifier",
+      "machine": "Device",
       "user": "Opened by",
       "anyUser": "All members",
       "since": "From",
       "until": "To",
-      "machineSearch": "Device ID"
+      "machineSearch": "Choose a device",
+      "machineClear": "Remove the device filter",
+      "machineById": "Deleted device: enter its full identifier.",
+      "machineUnknown": "No device matches “{value}”. Choose a device by name, or enter its full identifier."
     },
     "columns": {
       "openedAt": "Opened",

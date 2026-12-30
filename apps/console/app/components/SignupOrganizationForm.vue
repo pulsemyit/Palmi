@@ -7,7 +7,7 @@ import { ORGANIZATION_NAME_MAX, type LegalDocument, type SignupInfo } from '#sha
 
 import { authErrorKey } from '~/utils/auth-errors'
 import { focusFirstInvalid } from '~/utils/auth-validation'
-import { signupApiError } from '~/utils/signup-api'
+import { isNetworkFailure, signupApiError } from '~/utils/signup-api'
 
 const props = defineProps<{ info: SignupInfo }>()
 const emit = defineEmits<{ created: [organizationId: string] }>()
@@ -67,7 +67,7 @@ async function submit() {
       problems.value[field as FieldKey] = 'signup.validation.refused'
       await focusFirstInvalid(form.value)
     } else {
-      error.value = t(authErrorKey({ code, status }))
+      error.value = t(isNetworkFailure(e) ? 'errors.NETWORK' : authErrorKey({ code, status }))
     }
   } finally {
     pending.value = false

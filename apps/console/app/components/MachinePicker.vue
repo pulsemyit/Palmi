@@ -3,6 +3,7 @@
 // cherchable des machines de l'organisation (`GET /machines?q=`), cases à cocher de la maquette.
 // Facultatif (déploiements, lot 9) : `os` ne propose que les machines de ce système (`GET /machines?os=`),
 // `accept` grise celles qui ne peuvent pas recevoir le contenu (distribution d'une autre famille).
+// `single` (filtre par appareil) : un seul choix, sans « Tout cocher » ; `v-model:query` donne la saisie.
 import type { Schemas } from '@rmm/api-client'
 import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -12,11 +13,11 @@ import type { Machine } from '~/composables/useMachines'
 import { useRmmClient } from '~/utils/rmm-client'
 
 const selected = defineModel<Machine[]>({ required: true })
-const props = withDefaults(defineProps<{ pageSize?: number; debounceMs?: number; os?: Schemas['OsFamilyDto']; accept?: (m: Machine) => boolean }>(), { pageSize: 50, debounceMs: 250, os: undefined, accept: undefined })
+const props = withDefaults(defineProps<{ pageSize?: number; debounceMs?: number; os?: Schemas['OsFamilyDto']; accept?: (m: Machine) => boolean; single?: boolean }>(), { pageSize: 50, debounceMs: 250, os: undefined, accept: undefined, single: false })
 
 const { t } = useI18n()
 const client = useRmmClient()
-const query = ref('')
+const query = defineModel<string>('query', { default: '' })
 const results = ref<Machine[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -82,7 +83,7 @@ const dot = (m: Machine) => (m.status === 'online' ? 'bg-(--ok)' : 'bg-(--text-3
         <RmmIcon name="search" :size="18" />
         <input v-model="query" type="search" class="flex-1 min-w-0 border-none bg-transparent outline-none text-(--text) text-ui" :placeholder="t('executions.machines.search')" :aria-label="t('executions.machines.search')">
       </label>
-      <button type="button" class="rmm-btn h-10! max-sm:ml-auto" :disabled="!results.length" data-test="select-visible" @click="selectAllVisible">{{ t('executions.machines.selectVisible') }}</button>
+      <button v-if="!single" type="button" class="rmm-btn h-10! max-sm:ml-auto" :disabled="!results.length" data-test="select-visible" @click="selectAllVisible">{{ t('executions.machines.selectVisible') }}</button>
     </div>
     <div class="flex flex-col border border-(--border) rounded-(--radius-sm) max-h-[260px] overflow-y-auto">
       <div v-if="failed" class="px-3 py-6 text-center text-ui text-(--text-2)">{{ t('executions.machines.loadError') }}</div>
@@ -95,7 +96,7 @@ const dot = (m: Machine) => (m.status === 'online' ? 'bg-(--ok)' : 'bg-(--text-3
         :data-machine-row="m.id"
         :data-incompatible="accepted(m) ? undefined : 'true'"
       >
-        <input type="checkbox" class="size-[18px] accent-(--accent)" :checked="isSelected(m)" :disabled="!accepted(m) && !isSelected(m)" @change="toggle(m)">
+        <input :type="single ? 'radio' : 'checkbox'" class="size-[18px] accent-(--accent)" :checked="isSelected(m)" :disabled="!accepted(m) && !isSelected(m)" @change="toggle(m)">
         <span class="size-2 rounded-full flex-none" :class="dot(m)" />
         <span class="flex-1 min-w-0 flex flex-col">
           <span class="text-ui font-medium truncate">{{ m.hostname }}</span>

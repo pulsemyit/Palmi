@@ -14,3 +14,9 @@ export function signupApiError(error: unknown): SignupApiError {
     ...(typeof field === 'string' ? { field } : {}),
   }
 }
+
+/** `$fetch` sans aucune réponse (réseau coupé, serveur injoignable). */
+export function isNetworkFailure(error: unknown): boolean {
+  const failure = error as { name?: unknown; response?: unknown } | null
+  return failure?.name === 'FetchError' && !failure.response
+}

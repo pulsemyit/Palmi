@@ -2,9 +2,12 @@
 // Événements › Sessions terminal (ADR 0024) : enregistrements du contenu des sessions terminal de
 // l'organisation, du plus récent au plus ancien, filtrables par appareil, membre qui a ouvert la session
 // et dates (`GET /terminal-recordings`, capacité view_audit : owner, admin). Les filtres vivent dans
-// l'URL. Chaque ligne mène à la relecture (`/terminal-recordings/{id}`), dont la lecture est auditée.
+// l'URL. L'appareil se choisit par son nom (MachinePicker) ou, supprimé, par son identifiant complet ; une
+// adresse qui n'en désigne aucun le dit et ne liste rien (#502). Chaque ligne mène à la relecture (`/terminal-recordings/{id}`), dont la lecture est auditée.
 import type { Schemas } from '@rmm/api-client'
 
+import MachinePicker from '~/components/MachinePicker.vue'
+import type { Machine } from '~/composables/useMachines'
 import { apiErrorKey } from '~/utils/api-errors'
 import { startOfLocalDay } from '~/utils/audit-query'
 import type { FilterChip } from '~/utils/filter-chips'
@@ -35,7 +38,7 @@ const filters = computed(() => {
   const since = one(route.query.since)
   const until = one(route.query.until)
   return {
-    machine: one(route.query.machine_id).slice(0, 64),
+    machine: one(route.query.machine_id).trim().slice(0, 64),
     user: one(route.query.user_id).slice(0, 100),
     since: DAY_RE.test(since) ? since : '',
     until: DAY_RE.test(until) ? until : '',
@@ -61,7 +64,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const apiQuery = computed(() => {
   const f = filters.value
   const q: { limit: number; offset: number; machine_id?: string; user_id?: string; since?: string; until?: string } = { limit: PAGE_SIZE, offset: f.offset }
-  if (f.machine && UUID_RE.test(f.machine)) q.machine_id = f.machine
+  if (f.machine) q.machine_id = f.machine
   if (f.user) q.user_id = f.user
   if (f.since) q.since = startOfLocalDay(f.since)
   if (f.until) {
@@ -70,6 +73,8 @@ const apiQuery = computed(() => {
   }
   return q
 })
+/** Appareil demandé qui n'en désigne aucun : rien n'est lu, pour ne pas répondre par la liste entière. */
+const unknownDevice = computed(() => !!filters.value.machine && !UUID_RE.test(filters.value.machine))
 
 // Un seul modèle à toutes les largeurs (#125, arbitrages de la designeuse) : la recherche (l'appareil)
 // reste visible ; utilisateur et dates sont dans « Filtres », qui compte ceux qui sont posés, et chacun
@@ -89,14 +94,45 @@ function removeFilter(key: string) {
   if ((SECONDARY as readonly string[]).includes(key)) update({ [key]: '' } as Partial<Filters>)
 }
 
-// Champ texte : appliqué après une courte pause.
-const machine = ref(filters.value.machine)
-let timer: ReturnType<typeof setTimeout> | undefined
-watch(machine, () => {
-  clearTimeout(timer)
-  timer = setTimeout(() => update({ machine: machine.value.trim() }), 300)
+// Choix de l'appareil : la liste des sessions laisse la place à la recherche, le temps de choisir.
+const picking = ref(false)
+const pickerQuery = ref('')
+const pickedName = ref<{ id: string; name: string } | null>(null)
+function togglePicker() {
+  pickerQuery.value = ''
+  picking.value = !picking.value
+}
+function chooseMachine(id: string) {
+  picking.value = false
+  update({ machine: id })
+}
+function pick(machines: Machine[]) {
+  const chosen = machines.at(-1)
+  if (!chosen) return
+  pickedName.value = { id: chosen.id, name: chosen.hostname }
+  chooseMachine(chosen.id)
+}
+// Appareil supprimé, absent de la recherche : son identifiant complet suffit.
+watch(pickerQuery, (value) => {
+  if (picking.value && UUID_RE.test(value.trim())) chooseMachine(value.trim())
 })
-onBeforeUnmount(() => clearTimeout(timer))
+watch(() => filters.value.machine, async (id) => {
+  picking.value = false
+  if (!UUID_RE.test(id) || pickedName.value?.id === id) return
+  try {
+    const { data } = await api.GET('/machines/{id}', { params: { path: { id } } })
+    if (data && filters.value.machine === id) pickedName.value = { id, name: data.hostname }
+  } catch {
+    // Illisible : le nom porté par les sessions, sinon l'identifiant, est affiché.
+    pickedName.value = null
+  }
+}, { immediate: true })
+const machineLabel = computed(() => {
+  const id = filters.value.machine
+  if (!id) return t('terminalRecordings.filters.machineSearch')
+  if (pickedName.value?.id === id) return pickedName.value.name
+  return items.value.find((r) => r.machine_id === id)?.machine_name ?? id
+})
 
 const items = ref<Recording[]>([])
 const nextOffset = ref<number | null>(null)
@@ -126,9 +162,14 @@ async function load() {
 }
 const allowed = computed(() => meStatus.value !== 'success' || can('view_audit'))
 watch(
-  () => (allowed.value ? JSON.stringify(apiQuery.value) : null),
+  () => (allowed.value && !unknownDevice.value ? JSON.stringify(apiQuery.value) : null),
   (key) => {
-    if (key !== null) void load()
+    if (key !== null) return void load()
+    // Réponse encore attendue ou liste déjà lue : écartées.
+    seq++
+    items.value = []
+    nextOffset.value = null
+    state.value = 'pending'
   },
   { immediate: true },
 )
@@ -163,10 +204,15 @@ function durationOf(r: Recording): string | null {
     <AuditTabs active="terminalSessions" />
 
     <div class="flex items-center gap-3 flex-wrap">
-      <label class="flex items-center gap-2 w-[300px] max-sm:w-full h-[38px] px-3 rounded-(--radius-sm) bg-(--surface) border border-(--border) text-(--text-3)">
-        <RmmIcon name="search" :size="18" />
-        <input v-model="machine" class="flex-1 min-w-0 border-none bg-transparent outline-none text-(--text) text-ui font-mono" :placeholder="$t('terminalRecordings.filters.machineSearch')" :aria-label="$t('terminalRecordings.filters.machine')" data-test="filter-machine">
-      </label>
+      <div class="flex items-center gap-1 w-[300px] max-sm:w-full h-[38px] pl-3 pr-1 rounded-(--radius-sm) bg-(--surface) border border-(--border) text-(--text-3)">
+        <button type="button" class="flex-1 min-w-0 h-full flex items-center gap-2 border-none bg-transparent p-0 text-left text-ui cursor-pointer" :class="filters.machine ? 'text-(--text)' : 'text-(--text-3)'" :aria-expanded="picking" data-test="filter-machine" @click="togglePicker">
+          <RmmIcon name="search" :size="18" />
+          <span class="truncate">{{ machineLabel }}</span>
+        </button>
+        <button v-if="filters.machine" type="button" class="rmm-touch size-7 grid place-items-center rounded-full bg-transparent text-(--text-2) cursor-pointer hover:bg-(--surface-2)" :title="$t('terminalRecordings.filters.machineClear')" :aria-label="$t('terminalRecordings.filters.machineClear')" data-test="filter-machine-clear" @click="update({ machine: '' })">
+          <RmmIcon name="close" :size="16" />
+        </button>
+      </div>
       <FilterPanel v-model:open="filtersOpen" :count="extraFilterCount">
         <label class="flex flex-col gap-1.5">
           <span class="rmm-label">{{ $t('terminalRecordings.filters.user') }}</span>
@@ -191,6 +237,12 @@ function durationOf(r: Recording): string | null {
     <FilterChips :chips="filterChips" @remove="removeFilter" />
 
     <div v-if="!allowed" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="forbidden">{{ $t('parc.forbidden') }}</div>
+    <div v-else-if="picking" class="rmm-card p-4 flex flex-col gap-2.5 max-w-read" data-test="machine-picker">
+      <MachinePicker single :model-value="[]" v-model:query="pickerQuery" @update:model-value="pick" />
+      <p class="m-0 text-small text-(--text-3)">{{ $t('terminalRecordings.filters.machineById') }}</p>
+      <button type="button" class="rmm-btn self-end" @click="picking = false">{{ $t('common.cancel') }}</button>
+    </div>
+    <div v-else-if="unknownDevice" role="alert" class="rmm-card px-5 py-16 text-center text-(--text-2) break-words" data-test="unknown-device">{{ $t('terminalRecordings.filters.machineUnknown', { value: filters.machine }) }}</div>
     <ErrorState v-else-if="state === 'error'" card :title="$t('terminalRecordings.loadError')" :detail="errorText" data-test="load-error" @retry="load" />
     <div v-else-if="state === 'pending' && items.length === 0" class="rmm-card px-5 py-16 text-center text-(--text-3)">{{ $t('common.loading') }}</div>
     <div v-else-if="items.length === 0" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="empty">{{ $t('terminalRecordings.empty') }}</div>
@@ -229,7 +281,7 @@ function durationOf(r: Recording): string | null {
       </table>
     </div>
 
-    <div v-if="allowed && (filters.offset > 0 || nextOffset !== null)" class="flex justify-end gap-2">
+    <div v-if="allowed && !picking && (filters.offset > 0 || nextOffset !== null)" class="flex justify-end gap-2">
       <button type="button" class="rmm-btn" :disabled="filters.offset === 0" data-test="recordings-previous" @click="update({ offset: Math.max(0, filters.offset - PAGE_SIZE) })"><RmmIcon name="chevron-left" :size="18" />{{ $t('parc.previous') }}</button>
       <button type="button" class="rmm-btn" :disabled="nextOffset === null" data-test="recordings-next" @click="update({ offset: nextOffset ?? filters.offset })">{{ $t('parc.next') }}<RmmIcon name="chevron-right" :size="18" /></button>
     </div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Paramètres › Profil : nom, adresse (lecture seule), et préférences (langue, thème) de la maquette.
 import { authClient } from '~/utils/auth-client'
-import { authErrorKey } from '~/utils/auth-errors'
+import { authErrorKey, authExceptionKey } from '~/utils/auth-errors'
 import { focusFirstInvalid, personNameProblem } from '~/utils/auth-validation'
 
 const { t } = useI18n()
@@ -45,6 +45,8 @@ async function save() {
       return
     }
     toast.add({ title: t('settings.saved'), icon: 'i-material-symbols-check-circle-outline-rounded' })
+  } catch (e) {
+    errorKey.value = authExceptionKey(e)
   } finally {
     pending.value = false
   }
