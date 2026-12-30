@@ -17,10 +17,12 @@ import ErrorState from '~/components/ErrorState.vue'
 import FormError from '~/components/FormError.vue'
 import MachinePicker from '~/components/MachinePicker.vue'
 import RmmIcon from '~/components/RmmIcon.vue'
+import UnreadMachines from '~/components/UnreadMachines.vue'
 import { useCapabilities } from '~/composables/useCapabilities'
-import { type Machine, useMachines } from '~/composables/useMachines'
+import { useMachineSelection } from '~/composables/useMachineSelection'
 import { inScope, isGone, libraryDiffers, loadParkMachines, loadResultStates, type Rerun } from '~/utils/execution-rerun'
 import { CONTEXTS, SHELLS } from '~/utils/execution-state'
+import { readAllScripts } from '~/utils/script-library'
 import { errorCode, useRmmClient } from '~/utils/rmm-client'
 import { type InlineParameter, MAX_PARAMETERS, initialValues, inlineParameters, libraryParameters, nameProblem } from '~/utils/script-parameters'
 
@@ -46,13 +48,14 @@ const props = withDefaults(
 const emit = defineEmits<{ started: [created: Schemas['CreatedExecutionDto']] }>()
 
 const MAX_TIMEOUT = 86_400
+/** Appareils par lancement, borne du serveur (`MAX_MACHINES_PER_JOB`). */
+const MAX_MACHINES = 1_000
 
 const { t } = useI18n()
 const client = useRmmClient()
 const { has, capabilities } = useCapabilities()
-const { machines, resolve } = useMachines()
+const { selected, unread, goneCount, loading: readingSelection, machineIds, load, retry: retrySelection, forget } = useMachineSelection()
 
-const selected = ref<Machine[]>([])
 const source = ref<'inline' | 'library'>('inline')
 const shell = ref<Shell>('powershell')
 const body = ref('')
@@ -61,28 +64,25 @@ const scriptId = ref<string | null>(null)
 const context = ref<Context | null>(null)
 const timeoutSecs = ref(300)
 const pending = ref(false)
+/** Envoi tenté pendant la première lecture des appareils demandés. */
+const attempted = ref(false)
 const error = ref<string | null>(null)
 
-async function loadSelection() {
-  const ids = props.fixedMachineId ? [props.fixedMachineId] : props.initialMachineIds
-  if (!ids.length) return
-  await resolve(ids)
-  selected.value = ids.map((id) => machines.value[id]).filter((m): m is Machine => !!m)
-}
+const loadSelection = () => load(props.fixedMachineId ? [props.fixedMachineId] : props.initialMachineIds)
 
+const libraryRead = ref<'loading' | 'ready' | 'error'>('loading')
 async function loadScripts() {
-  try {
-    const { data } = await client.GET('/scripts', { params: { query: { limit: 200 } } })
-    scripts.value = data?.items ?? []
-  } catch {
-    // Bibliothèque injoignable : le mode « script en clair » reste disponible.
-    scripts.value = []
-  }
-  if (props.initialScriptId && scripts.value.some((s) => s.id === props.initialScriptId)) {
-    source.value = 'library'
-    scriptId.value = props.initialScriptId
-  }
+  libraryRead.value = 'loading'
+  const all = await readAllScripts(client)
+  // Un script cité par la relance, déjà ajouté à la liste, y reste.
+  if (all) scripts.value = [...all, ...scripts.value.filter((s) => !all.some((a) => a.id === s.id))]
+  libraryRead.value = all ? 'ready' : 'error'
+  // Script demandé : l'onglet « Bibliothèque » le montre, ou dit pourquoi il manque. Rien d'écrit n'est masqué.
+  if (!props.initialScriptId || body.value || scriptId.value) return
+  source.value = 'library'
+  if (scripts.value.some((s) => s.id === props.initialScriptId)) scriptId.value = props.initialScriptId
 }
+const scriptNotFound = computed(() => libraryRead.value === 'ready' && !!props.initialScriptId && !scripts.value.some((s) => s.id === props.initialScriptId))
 
 // Relance : exécution d'origine, script de la bibliothèque cité et appareils écartés.
 const origin = ref<Schemas['ExecutionDto'] | null>(null)
@@ -232,18 +232,20 @@ const offlineSelected = computed(() => selected.value.filter((m) => m.status !==
 const timeoutValid = computed(() => Number.isInteger(timeoutSecs.value) && timeoutSecs.value >= 1 && timeoutSecs.value <= MAX_TIMEOUT)
 const scriptValid = computed(() => (source.value === 'library' ? !!libraryScript.value : body.value.trim().length > 0))
 const canRun = computed(() => has('run_commands'))
+// Au-delà, le serveur refuse tout : dit avant l'envoi, la sélection n'est pas tronquée (#489).
+const tooMany = computed(() => machineIds.value.length > MAX_MACHINES)
 const ready = computed(
   () =>
-    canRun.value && selected.value.length > 0 && context.value !== null && scriptValid.value && parameters.value !== null && !secretMissing.value && timeoutValid.value && !pending.value && (rerunState.value === 'none' || rerunState.value === 'ready'),
+    canRun.value && machineIds.value.length > 0 && !tooMany.value && context.value !== null && scriptValid.value && parameters.value !== null && !secretMissing.value && timeoutValid.value && !pending.value && (rerunState.value === 'none' || rerunState.value === 'ready'),
 )
 
 const contextNotice = computed(() => {
   if (!context.value) return t('executions.context.required')
   const name = t(`executions.context.${context.value}`)
-  return selected.value.length > 1 ? t('executions.context.noticeMany', { context: name, count: selected.value.length }) : t('executions.context.noticeOne', { context: name })
+  return machineIds.value.length > 1 ? t('executions.context.noticeMany', { context: name, count: machineIds.value.length }) : t('executions.context.noticeOne', { context: name })
 })
 
-const primaryLabel = computed(() => (selected.value.length > 1 ? t('executions.launch.runMany', { count: selected.value.length }) : t('executions.launch.run')))
+const primaryLabel = computed(() => (machineIds.value.length > 1 ? t('executions.launch.runMany', { count: machineIds.value.length }) : t('executions.launch.run')))
 
 function launchErrorKey(code: string | undefined): string {
   switch (code) {
@@ -261,11 +263,15 @@ function launchErrorKey(code: string | undefined): string {
 }
 
 async function submit() {
+  if (readingSelection.value) {
+    attempted.value = true
+    return
+  }
   if (!ready.value || !context.value) return
   pending.value = true
   error.value = null
   const request: Schemas['NewExecutionDto'] = {
-    machine_ids: selected.value.map((m) => m.id),
+    machine_ids: machineIds.value,
     context: context.value,
     timeout_secs: timeoutSecs.value,
   }
@@ -279,7 +285,12 @@ async function submit() {
     // Relance par la bibliothèque : le script a pu changer depuis que le formulaire l'affiche.
     if (request.script_id && rerunsLibrary.value && libraryScript.value) {
       const shown = libraryScript.value
-      const { script } = await fetchLibraryScript(shown.id)
+      const { script, missing } = await fetchLibraryScript(shown.id)
+      // Non lu n'est pas supprimé : rien ne part et le formulaire reste tel quel.
+      if (!script && !missing) {
+        error.value = t('executions.rerun.notChecked')
+        return
+      }
       if (!script || script.updated_at !== shown.updated_at) {
         if (script) {
           originLibrary.value = script
@@ -332,8 +343,9 @@ const contextIcon: Record<Context, string> = { system: 'shield', logged_on_user:
       <RmmIcon name="warning" :size="18" class="text-(--warn)" />
       <span class="min-w-0 break-words">{{ t('executions.rerun.gone', { count: gone.length, names: gone.map((m) => m.hostname ?? m.id.slice(0, 8)).join(', ') }, gone.length) }}</span>
     </div>
-    <p v-if="rerunState === 'ready' && !selected.length" class="m-0 text-ui text-(--text-2)" data-test="rerun-empty">{{ t('executions.rerun.empty') }}</p>
+    <p v-if="rerunState === 'ready' && !machineIds.length" class="m-0 text-ui text-(--text-2)" data-test="rerun-empty">{{ t('executions.rerun.empty') }}</p>
 
+    <UnreadMachines :unread="unread" :gone="goneCount" :loading="readingSelection" :attempted="attempted" :fixed="!!fixedMachineId" @retry="retrySelection" @remove="forget" />
     <div v-if="!fixedMachineId" class="flex flex-col gap-2">
       <span class="rmm-label">{{ t('executions.launch.machines') }}</span>
       <MachinePicker v-model="selected" />
@@ -434,7 +446,9 @@ const contextIcon: Record<Context, string> = { system: 'shield', logged_on_user:
           <option v-for="s in scripts" :key="s.id" :value="s.id">{{ s.name }}</option>
         </select>
       </label>
-      <div v-if="!scripts.length" class="text-ui text-(--text-2)">{{ t('executions.launch.libraryEmpty') }}</div>
+      <ErrorState v-if="libraryRead === 'error'" compact :title="t('executions.launch.libraryError')" data-test="library-error" @retry="loadScripts" />
+      <div v-else-if="libraryRead === 'ready' && !scripts.length" class="text-ui text-(--text-2)">{{ t('executions.launch.libraryEmpty') }}</div>
+      <div v-if="scriptNotFound && !libraryScript" class="text-ui text-(--warn)" role="alert" data-test="script-not-found">{{ t('executions.launch.scriptNotFound') }}</div>
       <div v-if="libraryScript" class="flex flex-col gap-2">
         <div class="flex items-center gap-2 text-ui text-(--text-2)">
           <span class="rmm-pill bg-(--surface-2) text-(--text)">{{ t(`executions.shell.${libraryScript.shell}`) }}</span>
@@ -504,6 +518,11 @@ const contextIcon: Record<Context, string> = { system: 'shield', logged_on_user:
     <div v-if="offlineSelected.length" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="alert" data-test="offline-warning">
       <RmmIcon name="cloud-off" :size="18" class="text-(--warn)" />
       <span>{{ t('executions.launch.offlineWarning', { names: offlineSelected.map((m) => m.hostname).join(', '), count: offlineSelected.length }) }}</span>
+    </div>
+
+    <div v-if="tooMany" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="alert" data-test="too-many">
+      <RmmIcon name="warning" :size="18" class="text-(--warn)" />
+      <span>{{ t('executions.launch.tooMany', { max: MAX_MACHINES, n: machineIds.length }) }}</span>
     </div>
 
     <FormError :message="error" />

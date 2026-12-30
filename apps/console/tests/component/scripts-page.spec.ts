@@ -3,6 +3,9 @@
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { h as render } from 'vue'
+
+import { NuxtPage } from '#components'
 import { useRouter } from '#imports'
 import ScriptsPage from '~/pages/scripts/index.vue'
 
@@ -132,13 +135,20 @@ describe('Bibliothèque de scripts', () => {
     expect(address()).toEqual({ q: 'mem' })
   })
 
-  it('abandonne l’attente dès qu’on quitte la page', async () => {
-    const { field } = await open()
-    const stop = useRouter().beforeEach(() => pause(300))
-    await field.setValue('disque')
-    await useRouter().push('/devices')
-    await pause()
-    expect(useRouter().currentRoute.value.path).toBe('/devices')
+  // #489 : l'attente est abandonnée avant les gardes globales, donc avant la vérification de session, même
+  // lente. La page est montée par le routeur : une garde de page n'existe que sous un `RouterView`.
+  it('n’annule pas le départ quand la vérification de session tarde', async () => {
+    let slow = false
+    const stop = useRouter().beforeEach(async () => {
+      if (slow) await pause(400)
+    })
+    const w = await mount({ render: () => render(NuxtPage) }, { route: '/scripts' })
+    await waitFor(() => w.find('[data-script]').exists())
+    slow = true
+    await w.get('[data-test=script-search]').setValue('disque')
+    await useRouter().push('/executions')
+    await pause(600)
+    expect(useRouter().currentRoute.value.path).toBe('/executions')
     stop()
   })
 })

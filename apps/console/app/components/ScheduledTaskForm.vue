@@ -10,6 +10,7 @@ import { useMachineGroups } from '~/composables/useMachineGroups'
 import { apiErrorKey } from '~/utils/api-errors'
 import { CONTEXTS } from '~/utils/execution-state'
 import { browserTimeZone } from '~/utils/packages'
+import { readAllScripts } from '~/utils/script-library'
 import { CATCHUP_CHOICES, CRON_PRESETS, MAX_TIMEOUT_SECS, copyName, cronLooksValid } from '~/utils/scheduled-tasks'
 
 type Task = Schemas['ScheduledTaskDto']
@@ -42,6 +43,7 @@ const timezone = ref(source?.timezone ?? browserTimeZone())
 const catchup = ref<number>(source?.catchup_minutes ?? 24 * 60)
 const timeoutSecs = ref<number>(source?.timeout_secs ?? 600)
 const windows = ref<Schemas['MaintenanceWindowDto'][]>([])
+const windowsState = ref<'loading' | 'ready' | 'error'>('loading')
 const windowId = ref(source?.maintenance_window_id ?? '')
 const enabled = ref(props.task?.enabled ?? !props.template)
 // Suspendue ou reprise depuis la fiche : l'enregistrement du formulaire ne doit pas l'annuler.
@@ -61,21 +63,24 @@ function catchupLabel(minutes: number): string {
   return t('scheduledTasks.form.catchupMinutes', { n: minutes })
 }
 
+const libraryRead = ref<'loading' | 'ready' | 'error'>('loading')
 async function loadScripts() {
-  try {
-    const { data } = await api.GET('/scripts', { params: { query: { limit: 200 } } })
-    scripts.value = data?.items ?? []
-  } catch {
-    // Bibliothèque injoignable : la liste reste vide, le formulaire ne peut pas être envoyé.
-    scripts.value = []
-  }
+  libraryRead.value = 'loading'
+  const all = await readAllScripts(api)
+  if (all) scripts.value = all
+  libraryRead.value = all ? 'ready' : 'error'
 }
+// Le script de la tâche n'est plus dans la bibliothèque : c'est dit, et il en faut un autre.
+const scriptNotFound = computed(() => libraryRead.value === 'ready' && !!scriptId.value && !scripts.value.some((s) => s.id === scriptId.value))
+// Liste non lue : l'envoi attend, et la fenêtre déjà choisie reste à l'écran (#489).
 async function loadWindows() {
+  windowsState.value = 'loading'
   try {
     const { data } = await api.GET('/maintenance-windows', { params: { query: { limit: 200 } } })
     windows.value = data?.items ?? []
+    windowsState.value = data ? 'ready' : 'error'
   } catch {
-    windows.value = []
+    windowsState.value = 'error'
   }
 }
 async function loadSelection() {
@@ -93,9 +98,10 @@ onMounted(() => Promise.all([loadScripts(), loadWindows(), loadSelection()]))
 const problems = computed(() => {
   const list: string[] = []
   if (!name.value.trim()) list.push('name')
-  if (!scriptId.value) list.push('script')
+  if (!scriptId.value || scriptNotFound.value) list.push('script')
   if (targetMode.value === 'machines' ? machineIds.value.length === 0 : !groupId.value) list.push('target')
   if (!context.value) list.push('context')
+  if (windowsState.value !== 'ready') list.push('windows')
   if (!cronLooksValid(cron.value)) list.push('cron')
   if (!timezone.value.trim()) list.push('timezone')
   if (!Number.isInteger(timeoutSecs.value) || timeoutSecs.value < 1 || timeoutSecs.value > MAX_TIMEOUT_SECS) list.push('timeout')
@@ -149,15 +155,19 @@ async function submit() {
       <span v-if="showProblems && problems.includes('name')" class="text-small text-(--err)">{{ t('scheduledTasks.form.problems.name') }}</span>
     </label>
 
-    <label class="flex flex-col gap-1.5">
-      <span class="rmm-label">{{ t('scheduledTasks.form.script') }}</span>
-      <select v-model="scriptId" class="rmm-input cursor-pointer" data-test="script">
-        <option value="" disabled>{{ t('scheduledTasks.form.chooseScript') }}</option>
-        <option v-for="s in scripts" :key="s.id" :value="s.id">{{ s.name }} · {{ t(`executions.shell.${s.shell}`) }}</option>
-      </select>
-      <span v-if="!scripts.length" class="text-small text-(--text-2)">{{ t('executions.launch.libraryEmpty') }}</span>
-      <span v-if="showProblems && problems.includes('script')" class="text-small text-(--err)">{{ t('scheduledTasks.form.problems.script') }}</span>
-    </label>
+    <div class="flex flex-col gap-1.5">
+      <label class="flex flex-col gap-1.5">
+        <span class="rmm-label">{{ t('scheduledTasks.form.script') }}</span>
+        <select v-model="scriptId" class="rmm-input cursor-pointer" data-test="script">
+          <option value="" disabled>{{ t('scheduledTasks.form.chooseScript') }}</option>
+          <option v-for="s in scripts" :key="s.id" :value="s.id">{{ s.name }} · {{ t(`executions.shell.${s.shell}`) }}</option>
+        </select>
+        <span v-if="libraryRead === 'ready' && !scripts.length" class="text-small text-(--text-2)">{{ t('executions.launch.libraryEmpty') }}</span>
+        <span v-if="scriptNotFound" class="text-small text-(--warn)" role="alert" data-test="script-not-found">{{ t('executions.launch.scriptNotFound') }}</span>
+        <span v-if="showProblems && problems.includes('script')" class="text-small text-(--err)">{{ t('scheduledTasks.form.problems.script') }}</span>
+      </label>
+      <ErrorState v-if="libraryRead === 'error'" compact :title="t('executions.launch.libraryError')" data-test="library-error" @retry="loadScripts" />
+    </div>
 
     <div class="flex flex-col gap-2">
       <span class="rmm-label">{{ t('scheduledTasks.form.target') }}</span>
@@ -248,14 +258,19 @@ async function submit() {
         </select>
         <span class="text-small text-(--text-2)">{{ t('scheduledTasks.form.catchupHelp') }}</span>
       </label>
-      <label class="flex flex-col gap-1.5">
-        <span class="rmm-label">{{ t('scheduledTasks.form.window') }}</span>
-        <select v-model="windowId" class="rmm-input cursor-pointer" data-test="window">
-          <option value="">{{ t('scheduledTasks.form.noWindow') }}</option>
-          <option v-for="w in windows" :key="w.id" :value="w.id">{{ w.name }} · {{ w.start_time }} · {{ w.timezone }}</option>
-        </select>
-        <span class="text-small text-(--text-2)">{{ t('scheduledTasks.form.windowHelp') }}</span>
-      </label>
+      <div class="flex flex-col gap-1.5">
+        <label class="flex flex-col gap-1.5">
+          <span class="rmm-label">{{ t('scheduledTasks.form.window') }}</span>
+          <select v-model="windowId" class="rmm-input cursor-pointer" :disabled="windowsState !== 'ready'" data-test="window">
+            <option value="">{{ windowsState === 'ready' ? t('scheduledTasks.form.noWindow') : windowsState === 'loading' ? t('common.loading') : '—' }}</option>
+            <option v-if="windowsState !== 'ready' && windowId" :value="windowId">{{ t('scheduledTasks.form.savedWindow') }}</option>
+            <option v-for="w in windows" :key="w.id" :value="w.id">{{ w.name }} · {{ w.start_time }} · {{ w.timezone }}</option>
+          </select>
+          <span class="text-small text-(--text-2)">{{ t('scheduledTasks.form.windowHelp') }}</span>
+        </label>
+        <ErrorState v-if="windowsState === 'error'" compact :title="t('deployments.form.windowsError')" data-test="windows-error" @retry="loadWindows" />
+        <span v-if="showProblems && windowsState === 'loading'" class="text-small text-(--err)">{{ t('deployments.form.problems.windows') }}</span>
+      </div>
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">

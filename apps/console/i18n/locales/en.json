@@ -860,7 +860,11 @@
       "loadError": "Unable to load devices.",
       "more": "{shown} of {total} devices shown: refine the search.",
       "offline": "offline",
-      "remove": "Remove from selection"
+      "remove": "Remove from selection",
+      "unread": "{n} device could not be read: it stays targeted until you remove it. | {n} devices could not be read: they stay targeted until you remove them.",
+      "unreadFixed": "{n} device could not be read.",
+      "gone": "{n} requested device is no longer in the fleet: it was removed from the selection. | {n} requested devices are no longer in the fleet: they were removed from the selection.",
+      "waitForRead": "Sending waits until the requested devices have been read."
     },
     "launch": {
       "title": "Run a script",
@@ -886,7 +890,10 @@
       "runMany": "Run on {count} devices",
       "notAllowed": "Your role does not allow running scripts.",
       "sent": "Script sent to {sent} devices.",
-      "sentWithOffline": "Script sent to {sent} devices; {offline} offline, not run and nothing queued."
+      "sentWithOffline": "Script sent to {sent} devices; {offline} offline, not run and nothing queued.",
+      "libraryError": "The script library could not be read.",
+      "scriptNotFound": "The requested script cannot be found: it may have been deleted. Choose another one.",
+      "tooMany": "A run targets at most {max} devices and {n} are selected: nothing will be sent. Reduce the selection, or run in several batches."
     },
     "live": {
       "title": "Run progress",
@@ -1019,7 +1026,8 @@
       "missing": "The library script no longer exists: the executed text is used.",
       "unknown": "The library could not be checked: the executed text is used.",
       "changedMeanwhile": "The library script has just changed: nothing was sent. Check the version to run.",
-      "secretAgain": "Secret value to enter again."
+      "secretAgain": "Secret value to enter again.",
+      "notChecked": "The library could not be checked: nothing was sent. Try again."
     },
     "export": {
       "action": "Export results (CSV)",
@@ -1585,9 +1593,9 @@
     "updated": "Group {name} updated",
     "deleted": "Group {name} deleted",
     "delete": "Delete group",
-    "deleteHint": "Only an empty group can be deleted.",
+    "deleteHint": "Only an empty group that no scheduled task targets can be deleted.",
     "deleteTitle": "Delete group {name}?",
-    "deleteDescription": "The group must be empty: move its devices first. Enrollment tokens that lead to it will be refused.",
+    "deleteDescription": "The group must be empty and no scheduled task (even paused) may target it. Enrollment tokens that lead to it will be refused.",
     "consent": {
       "label": "Consent before remote control",
       "prompt": "Ask",
@@ -1606,7 +1614,7 @@
     },
     "errors": {
       "duplicate": "A group already has this name.",
-      "notEmpty": "This group still contains devices: move them before deleting it."
+      "notEmpty": "This group still contains devices, or a scheduled task (even paused) targets it: move the devices and change the task’s target before deleting it."
     }
   },
   "enrollment": {
@@ -2972,11 +2980,13 @@
         "target": "Choose at least one device, or a group.",
         "start": "Enter a start date and time.",
         "concurrency": "Between 1 and 1000.",
-        "attempts": "Between 1 and 10."
+        "attempts": "Between 1 and 10.",
+        "windows": "Wait for the maintenance windows to be read."
       },
       "errors": {
         "incompatible": "The server refused devices whose system does not match this content: remove them from the selection."
-      }
+      },
+      "windowsError": "Maintenance windows could not be read."
     },
     "detail": {
       "title": "Deployment",
@@ -3033,7 +3043,7 @@
     "deleted": "Window “{name}” deleted.",
     "deleteTitle": "Delete “{name}”?",
     "deleteDescription": "Finished deployments keep their history.",
-    "inUse": "An active deployment is attached to this window: cancel it or wait for it to finish.",
+    "inUse": "An active deployment or a scheduled task (even paused) uses this window: cancel the deployment or wait for it to finish, and remove the window from the task.",
     "loadError": "Could not load maintenance windows.",
     "empty": "No maintenance window. Without a window, a deployment starts at its start date.",
     "everyDay": "Every day",
@@ -3271,7 +3281,8 @@
         "threshold": "Threshold: 0 to 100 %.",
         "rollback": "Delay: 30 to 3600 seconds.",
         "deadline": "Deadline: 1 to 2160 hours."
-      }
+      },
+      "loadError": "Agent versions could not be read."
     },
     "detail": {
       "title": "Update campaign",
@@ -3955,7 +3966,8 @@
       "errors": {
         "invalid": "Settings refused by the server: check the schedule (at most one run every 5 minutes), the time zone and the delays.",
         "nameTaken": "A scheduled task already has this name."
-      }
+      },
+      "savedWindow": "Window saved on the task"
     },
     "run": "Run now",
     "resume": "Resume",

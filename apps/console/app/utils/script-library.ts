@@ -6,7 +6,10 @@
 // l'agent applique à l'exécution : `.ps1` en CRLF (avec BOM s'il n'est pas en ASCII, sans quoi
 // PowerShell 5.1 le lit dans la page de code ANSI), `.cmd` en CRLF sans BOM, `.sh` en LF.
 
+import type { Schemas } from '@rmm/api-client'
+
 import { SHELLS, type Shell } from '~/utils/execution-state'
+import type { useRmmClient } from '~/utils/rmm-client'
 
 /** Taille maximale d'un script, en octets UTF-8 (borne du serveur, `MAX_SCRIPT_BYTES`). */
 export const MAX_SCRIPT_BYTES = 256 * 1024
@@ -137,4 +140,21 @@ export function scriptFileBytes(body: string, shell: Shell): Uint8Array<ArrayBuf
   const text = shell === 'powershell' || shell === 'cmd' ? lines.replace(/\n/g, '\r\n') : lines
   const bom = shell === 'powershell' && /[^\u0000-\u007F]/.test(text) ? '\uFEFF' : ''
   return new TextEncoder().encode(`${bom}${text}`)
+}
+
+/** Toute la bibliothèque, page par page ; `null` : lecture impossible, à ne pas confondre avec une bibliothèque vide. */
+export async function readAllScripts(client: ReturnType<typeof useRmmClient>): Promise<Schemas['ScriptDto'][] | null> {
+  const all: Schemas['ScriptDto'][] = []
+  let offset: number | undefined
+  try {
+    for (;;) {
+      const { data } = await client.GET('/scripts', { params: { query: { limit: 200, offset } } })
+      if (!data) return null
+      all.push(...data.items)
+      if (data.next_offset === undefined || data.next_offset === null) return all
+      offset = data.next_offset
+    }
+  } catch {
+    return null
+  }
 }

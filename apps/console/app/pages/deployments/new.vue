@@ -11,7 +11,8 @@
 // (MachinePicker), arbitrage du brandbook du 8 décembre 2026 (#122, #133).
 import type { Schemas } from '@rmm/api-client'
 
-import { type Machine, useMachines } from '~/composables/useMachines'
+import { useMachineSelection } from '~/composables/useMachineSelection'
+import type { Machine } from '~/composables/useMachines'
 import { useMachineGroups } from '~/composables/useMachineGroups'
 import { apiErrorKey } from '~/utils/api-errors'
 import { parseIdList } from '~/utils/execution-route'
@@ -23,7 +24,7 @@ const route = useRoute()
 const toast = useToast()
 const { can, status: meStatus } = useRmmMe()
 const { groups } = useMachineGroups()
-const { machines: known, resolve } = useMachines()
+const { selected, unread, goneCount, loading: readingSelection, machineIds, load: loadSelection, retry: retrySelection, forget } = useMachineSelection()
 
 useBreadcrumbs(['nav.packages', 'deployments.new'])
 useHead({ title: () => t('deployments.new') })
@@ -77,7 +78,6 @@ watch(packageId, (id) => loadVersions(id))
 
 // Cible.
 const targetMode = ref<string>('machines')
-const selected = ref<Machine[]>([])
 const groupId = ref('')
 const targetOptions = computed(() => [
   { value: 'machines', label: t('deployments.form.targetMachines'), icon: 'devices' },
@@ -100,6 +100,7 @@ function removeIncompatible() {
 
 // Planification.
 const windows = ref<Schemas['MaintenanceWindowDto'][]>([])
+const windowsState = ref<'loading' | 'ready' | 'error'>('loading')
 const windowId = ref('')
 const selectedWindow = computed(() => windows.value.find((w) => w.id === windowId.value) ?? null)
 const startMode = ref<string>('now')
@@ -112,12 +113,15 @@ const zone = browserTimeZone()
 const concurrency = ref<number>(LIMITS.concurrency.default)
 const attempts = ref<number>(LIMITS.attempts.default)
 
+// Liste non lue : l'envoi attend, « Aucune » n'est pas un choix fait faute de mieux.
 async function loadWindows() {
+  windowsState.value = 'loading'
   try {
     const { data } = await api.GET('/maintenance-windows', { params: { query: { limit: 200 } } })
     windows.value = data?.items ?? []
+    windowsState.value = data ? 'ready' : 'error'
   } catch {
-    windows.value = []
+    windowsState.value = 'error'
   }
 }
 
@@ -134,12 +138,7 @@ watch(suggestedName, (value) => {
 }, { immediate: true })
 
 onMounted(async () => {
-  const tasks: Promise<unknown>[] = [loadPackages(), loadWindows()]
-  if (initialIds.length) {
-    tasks.push(resolve(initialIds).then(() => {
-      selected.value = initialIds.map((id) => known.value[id]).filter((m): m is Machine => !!m)
-    }))
-  }
+  const tasks: Promise<unknown>[] = [loadPackages(), loadWindows(), loadSelection(initialIds)]
   if (initialVersion) {
     tasks.push((async () => {
       try {
@@ -160,7 +159,9 @@ const problems = computed(() => {
   const list: string[] = []
   if (!name.value.trim()) list.push('name')
   if (kind.value === 'package' && !selectedVersion.value?.ready) list.push('version')
-  if (targetMode.value === 'machines' ? selected.value.length === 0 : !groupId.value) list.push('target')
+  if (targetMode.value === 'machines' ? machineIds.value.length === 0 : !groupId.value) list.push('target')
+  if (targetMode.value === 'machines' && readingSelection.value) list.push('reading')
+  if (windowsState.value !== 'ready') list.push('windows')
   if (incompatible.value.length) list.push('compatibility')
   if (startMode.value === 'later' && !localInputToIso(startLocal.value)) list.push('start')
   if (!inRange(concurrency.value, LIMITS.concurrency.min, LIMITS.concurrency.max)) list.push('concurrency')
@@ -178,7 +179,7 @@ async function submit() {
   errorText.value = null
   const common = {
     name: name.value.trim(),
-    machine_ids: targetMode.value === 'machines' ? selected.value.map((m) => m.id) : null,
+    machine_ids: targetMode.value === 'machines' ? machineIds.value : null,
     group_id: targetMode.value === 'group' ? groupId.value : null,
     maintenance_window_id: windowId.value || null,
     max_concurrency: concurrency.value,
@@ -254,7 +255,10 @@ async function submit() {
         <span class="rmm-label">{{ $t('deployments.form.target') }}</span>
         <SegmentedControl v-model="targetMode" :options="targetOptions" class="self-start" />
         <span v-if="requirementText" class="text-small text-(--text-2)" data-test="requirement">{{ $t('deployments.form.onlyCompatible', { system: requirementText }) }}</span>
-        <MachinePicker v-if="targetMode === 'machines'" v-model="selected" :os="requiredSystem" :accept="acceptMachine" />
+        <template v-if="targetMode === 'machines'">
+          <UnreadMachines :unread="unread" :gone="goneCount" :loading="readingSelection" :attempted="showProblems" @retry="retrySelection" @remove="forget" />
+          <MachinePicker v-model="selected" :os="requiredSystem" :accept="acceptMachine" />
+        </template>
         <select v-else v-model="groupId" class="rmm-input cursor-pointer" data-test="group">
           <option value="" disabled>{{ $t('deployments.form.chooseGroup') }}</option>
           <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
@@ -268,14 +272,18 @@ async function submit() {
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <label class="flex flex-col gap-1.5">
-          <span class="rmm-label">{{ $t('deployments.form.window') }}</span>
-          <select v-model="windowId" class="rmm-input cursor-pointer" data-test="window">
-            <option value="">{{ $t('deployments.form.noWindow') }}</option>
-            <option v-for="w in windows" :key="w.id" :value="w.id">{{ w.name }} · {{ w.start_time }} · {{ w.timezone }}</option>
-          </select>
-          <span class="text-small text-(--text-2)">{{ selectedWindow ? $t('deployments.form.windowHelp', { zone: selectedWindow.timezone }) : $t('deployments.form.noWindowHelp') }}</span>
-        </label>
+        <div class="flex flex-col gap-1.5">
+          <label class="flex flex-col gap-1.5">
+            <span class="rmm-label">{{ $t('deployments.form.window') }}</span>
+            <select v-model="windowId" class="rmm-input cursor-pointer" :disabled="windowsState !== 'ready'" data-test="window">
+              <option value="">{{ windowsState === 'ready' ? $t('deployments.form.noWindow') : windowsState === 'loading' ? $t('common.loading') : '—' }}</option>
+              <option v-for="w in windows" :key="w.id" :value="w.id">{{ w.name }} · {{ w.start_time }} · {{ w.timezone }}</option>
+            </select>
+            <span v-if="windowsState === 'ready'" class="text-small text-(--text-2)">{{ selectedWindow ? $t('deployments.form.windowHelp', { zone: selectedWindow.timezone }) : $t('deployments.form.noWindowHelp') }}</span>
+          </label>
+          <ErrorState v-if="windowsState === 'error'" compact :title="$t('deployments.form.windowsError')" data-test="windows-error" @retry="loadWindows" />
+          <span v-if="showProblems && windowsState === 'loading'" class="text-small text-(--err)">{{ $t('deployments.form.problems.windows') }}</span>
+        </div>
         <div class="flex flex-col gap-1.5">
           <span class="rmm-label">{{ $t('deployments.form.start') }}</span>
           <SegmentedControl v-model="startMode" :options="startOptions" class="self-start" />

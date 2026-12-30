@@ -860,7 +860,11 @@
       "loadError": "Impossible de charger les appareils.",
       "more": "{shown} appareils affichés sur {total} : précisez la recherche.",
       "offline": "hors ligne",
-      "remove": "Retirer de la sélection"
+      "remove": "Retirer de la sélection",
+      "unread": "{n} appareil n’a pas pu être lu : il reste visé tant que vous ne le retirez pas. | {n} appareils n’ont pas pu être lus : ils restent visés tant que vous ne les retirez pas.",
+      "unreadFixed": "{n} appareil n’a pas pu être lu.",
+      "gone": "{n} appareil demandé n’est plus dans le parc : il a été retiré de la sélection. | {n} appareils demandés ne sont plus dans le parc : ils ont été retirés de la sélection.",
+      "waitForRead": "L’envoi attend la fin de la lecture des appareils demandés."
     },
     "launch": {
       "title": "Exécuter un script",
@@ -886,7 +890,10 @@
       "runMany": "Exécuter sur {count} appareils",
       "notAllowed": "Votre rôle ne permet pas d’exécuter des scripts.",
       "sent": "Script envoyé à {sent} appareils.",
-      "sentWithOffline": "Script envoyé à {sent} appareils ; {offline} hors ligne, non exécuté et rien en file d’attente."
+      "sentWithOffline": "Script envoyé à {sent} appareils ; {offline} hors ligne, non exécuté et rien en file d’attente.",
+      "libraryError": "La bibliothèque de scripts n’a pas pu être lue.",
+      "scriptNotFound": "Le script demandé est introuvable : il a peut-être été supprimé. Choisissez-en un autre.",
+      "tooMany": "Un lancement vise au plus {max} appareils et {n} sont sélectionnés : rien ne sera envoyé. Réduisez la sélection, ou lancez en plusieurs fois."
     },
     "live": {
       "title": "Suivi de l’exécution",
@@ -1019,7 +1026,8 @@
       "missing": "Le script de la bibliothèque n’existe plus : la relance reprend le texte exécuté.",
       "unknown": "La bibliothèque n’a pas pu être consultée : la relance reprend le texte exécuté.",
       "changedMeanwhile": "Le script de la bibliothèque vient de changer : rien n’a été envoyé. Vérifiez la version à relancer.",
-      "secretAgain": "Valeur secrète à saisir de nouveau."
+      "secretAgain": "Valeur secrète à saisir de nouveau.",
+      "notChecked": "La bibliothèque n’a pas pu être consultée : rien n’a été envoyé. Réessayez."
     },
     "export": {
       "action": "Exporter les résultats (CSV)",
@@ -1585,9 +1593,9 @@
     "updated": "Groupe {name} modifié",
     "deleted": "Groupe {name} supprimé",
     "delete": "Supprimer le groupe",
-    "deleteHint": "Seul un groupe vide peut être supprimé.",
+    "deleteHint": "Seul un groupe vide, qu’aucune tâche planifiée ne vise, peut être supprimé.",
     "deleteTitle": "Supprimer le groupe {name} ?",
-    "deleteDescription": "Le groupe doit être vide : déplacez d’abord ses appareils. Les jetons d’enrôlement qui y mènent seront refusés.",
+    "deleteDescription": "Le groupe doit être vide et aucune tâche planifiée (même suspendue) ne doit le viser. Les jetons d’enrôlement qui y mènent seront refusés.",
     "consent": {
       "label": "Consentement avant une prise en main",
       "prompt": "Demander",
@@ -1606,7 +1614,7 @@
     },
     "errors": {
       "duplicate": "Un groupe porte déjà ce nom.",
-      "notEmpty": "Ce groupe contient encore des appareils : déplacez-les avant de le supprimer."
+      "notEmpty": "Ce groupe contient encore des appareils, ou une tâche planifiée (même suspendue) le vise : déplacez les appareils et changez la cible de la tâche avant de le supprimer."
     }
   },
   "enrollment": {
@@ -2972,11 +2980,13 @@
         "target": "Choisissez au moins un appareil, ou un groupe.",
         "start": "Indiquez une date et une heure de départ.",
         "concurrency": "Entre 1 et 1000.",
-        "attempts": "Entre 1 et 10."
+        "attempts": "Entre 1 et 10.",
+        "windows": "Attendez la lecture des fenêtres de maintenance."
       },
       "errors": {
         "incompatible": "Le serveur a refusé des appareils dont le système ne convient pas à ce contenu : retirez-les de la sélection."
-      }
+      },
+      "windowsError": "Les fenêtres de maintenance n’ont pas pu être lues."
     },
     "detail": {
       "title": "Déploiement",
@@ -3033,7 +3043,7 @@
     "deleted": "Fenêtre « {name} » supprimée.",
     "deleteTitle": "Supprimer « {name} » ?",
     "deleteDescription": "Les déploiements terminés gardent leur historique.",
-    "inUse": "Un déploiement actif est rattaché à cette fenêtre : annulez-le ou attendez sa fin.",
+    "inUse": "Un déploiement actif ou une tâche planifiée (même suspendue) utilise cette fenêtre : annulez le déploiement ou attendez sa fin, et retirez la fenêtre de la tâche.",
     "loadError": "Impossible de charger les fenêtres de maintenance.",
     "empty": "Aucune fenêtre de maintenance. Sans fenêtre, un déploiement démarre dès sa date de départ.",
     "everyDay": "Tous les jours",
@@ -3271,7 +3281,8 @@
         "threshold": "Seuil : de 0 à 100 %.",
         "rollback": "Délai : de 30 à 3600 secondes.",
         "deadline": "Échéance : de 1 à 2160 heures."
-      }
+      },
+      "loadError": "Les versions d’agents n’ont pas pu être lues."
     },
     "detail": {
       "title": "Campagne de mise à jour",
@@ -3955,7 +3966,8 @@
       "errors": {
         "invalid": "Réglage refusé par le serveur : vérifiez la récurrence (au plus un passage toutes les 5 minutes), le fuseau horaire et les délais.",
         "nameTaken": "Une tâche planifiée porte déjà ce nom."
-      }
+      },
+      "savedWindow": "Fenêtre enregistrée sur la tâche"
     },
     "run": "Lancer maintenant",
     "resume": "Reprendre",
