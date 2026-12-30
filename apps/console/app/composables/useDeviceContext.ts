@@ -9,6 +9,8 @@ export type DeviceMachine = Schemas['MachineDto']
 export interface DeviceContext {
   machine: Ref<DeviceMachine | null>
   reload: () => Promise<void>
+  /** Redémarrage depuis la fiche (#459) ; absent hors de la fiche. */
+  reboot?: { available: Readonly<Ref<boolean>>; open: () => void }
 }
 
 export const DEVICE_CONTEXT: InjectionKey<DeviceContext> = Symbol('rmm-device')

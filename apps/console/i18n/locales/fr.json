@@ -1419,6 +1419,43 @@
       "at": "inventaire du {date}",
       "none": "aucun inventaire",
       "free": "Libre : {space}"
+    },
+    "reboot": {
+      "action": "Redémarrer…",
+      "title": "Redémarrer {name} ?",
+      "description": "Les applications ouvertes seront fermées à l’échéance : le travail non enregistré est perdu.",
+      "confirm": "Redémarrer",
+      "delay": "Délai avant le redémarrage",
+      "minutes": "{n} minute | {n} minutes",
+      "message": "Message à l’utilisateur (facultatif)",
+      "messageHintWindows": "Affiché par Windows à l’utilisateur connecté.",
+      "messageHintTerminal": "Affiché seulement dans les terminaux ouverts sur l’appareil : une session graphique peut ne rien voir.",
+      "cancel": "Annuler le redémarrage",
+      "details": "Voir l’exécution",
+      "updatesHint": "Des correctifs de cette liste demandent un redémarrage pour se terminer. La console ne sait pas si l’appareil en attend déjà un.",
+      "session": {
+        "unknown": "Aucun inventaire reçu : on ne sait pas si un utilisateur a une session ouverte.",
+        "open": "Session ouverte d’après l’inventaire du {date} : {users}.",
+        "none": "Aucune session ouverte d’après l’inventaire du {date}."
+      },
+      "state": {
+        "waiting": "Redémarrage demandé : en attente de la réponse de l’appareil.",
+        "noAnswer": "L’appareil n’a pas répondu : on ne sait pas si le redémarrage est programmé.",
+        "scheduled": "Redémarrage demandé, prévu vers le {time}.",
+        "already": "Un arrêt ou un redémarrage est déjà prévu sur l’appareil : votre demande n’a rien changé.",
+        "offline": "L’appareil est hors ligne : la demande de redémarrage n’a pas été envoyée.",
+        "failed": "Le redémarrage n’a pas été programmé (code de retour : {code}).",
+        "dropped": "L’appareil est passé hors ligne avant l’échéance : on ne sait pas si le redémarrage aura lieu.",
+        "down": "Redémarrage demandé. L’appareil est hors ligne.",
+        "back": "L’appareil est revenu en ligne après la demande de redémarrage.",
+        "notSeen": "L’échéance est passée et la console n’a pas constaté de déconnexion : vérifiez sur l’appareil.",
+        "cancelling": "Annulation demandée : en attente de la réponse de l’appareil.",
+        "cancelled": "Redémarrage annulé.",
+        "tooLate": "Rien à annuler : aucun redémarrage n’est programmé. S’il vient de partir, il est trop tard pour l’arrêter.",
+        "cancelOffline": "L’appareil est hors ligne : l’annulation n’a pas été envoyée.",
+        "cancelUnknown": "L’appareil n’a pas répondu : on ne sait pas si l’annulation est arrivée à temps.",
+        "cancelFailed": "L’annulation a échoué (code de retour : {code}) : le redémarrage reste peut-être prévu."
+      }
     }
   },
   "software": {

@@ -30,3 +30,13 @@ Dans le même menu, **Télécharger** enregistre le contenu du script dans un fi
 - PowerShell : `.ps1`, fins de ligne Windows, UTF-8 avec BOM si le script contient des accents ou d’autres caractères non ASCII ;
 - cmd : `.cmd`, fins de ligne Windows, UTF-8 sans BOM. Sur un poste, lancez `chcp 65001` avant le script s’il contient des accents ;
 - sh et Bash : `.sh`, fins de ligne Unix, UTF-8 sans BOM.
+
+## Redémarrer un appareil
+
+Sur la fiche d’un appareil Windows, Linux ou macOS en ligne, ouvrez le menu **Plus d’actions** et choisissez **Redémarrer…**. Il faut le droit de lancer des scripts. Sur un appareil Windows, l’onglet **Correctifs** le propose aussi quand un correctif de la liste demande un redémarrage ; la console ne sait pas si l’appareil en attend déjà un.
+
+La confirmation nomme l’appareil, dit si une session y était ouverte au dernier inventaire et propose un délai de 1, 5 ou 15 minutes. **Le travail non enregistré est perdu** à l’échéance. Le message, facultatif (200 caractères au plus), est affiché par Windows à l’utilisateur connecté ; sous Linux et macOS, il n’apparaît que dans les terminaux ouverts.
+
+Pendant le délai, **Annuler le redémarrage** l’arrête. La demande et l’annulation sont des exécutions de script : elles figurent dans l’historique des exécutions et dans le journal d’audit.
+
+La fiche dit **Redémarrage demandé**, puis **revenu en ligne** seulement si elle a vu l’appareil se déconnecter à l’échéance puis se reconnecter. Si vous fermez la page entre-temps, elle n’affirme rien : regardez l’état de l’appareil. Sous Linux, il faut systemd.

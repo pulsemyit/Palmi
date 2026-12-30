@@ -30,3 +30,13 @@ In the same menu, **Download** saves the script content to a file. Parameters an
 - PowerShell: `.ps1`, Windows line endings, UTF-8 with BOM if the script contains accented or other non-ASCII characters;
 - cmd: `.cmd`, Windows line endings, UTF-8 without BOM. On a computer, run `chcp 65001` before the script if it contains accented characters;
 - sh and Bash: `.sh`, Unix line endings, UTF-8 without BOM.
+
+## Restart a device
+
+On the page of an online Windows, Linux or macOS device, open the **More actions** menu and choose **Restart…**. You need the right to run scripts. On a Windows device, the **Updates** tab also offers it when a listed update needs a restart; the console does not know whether the device is already waiting for one.
+
+The confirmation names the device, says whether a session was open at the last inventory and offers a delay of 1, 5 or 15 minutes. **Unsaved work is lost** when the delay ends. The optional message (200 characters at most) is shown by Windows to the signed-in user; on Linux and macOS it only appears in open terminals.
+
+During the delay, **Cancel restart** stops it. The request and the cancellation are script executions: they appear in the execution history and in the audit log.
+
+The page says **Restart requested**, then **back online** only if it saw the device disconnect at the deadline and reconnect. If you leave the page in between, it claims nothing: check the device status. Linux devices need systemd.

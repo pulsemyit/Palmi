@@ -1419,6 +1419,43 @@
       "at": "inventory of {date}",
       "none": "no inventory",
       "free": "Free: {space}"
+    },
+    "reboot": {
+      "action": "Restart…",
+      "title": "Restart {name}?",
+      "description": "Open applications will be closed when the delay ends: unsaved work is lost.",
+      "confirm": "Restart",
+      "delay": "Delay before restart",
+      "minutes": "{n} minute | {n} minutes",
+      "message": "Message to the user (optional)",
+      "messageHintWindows": "Shown by Windows to the signed-in user.",
+      "messageHintTerminal": "Shown only in terminals open on the device: a graphical session may see nothing.",
+      "cancel": "Cancel restart",
+      "details": "View execution",
+      "updatesHint": "Some updates in this list need a restart to complete. The console does not know whether the device is already waiting for one.",
+      "session": {
+        "unknown": "No inventory received: whether a user is signed in is unknown.",
+        "open": "Signed-in session according to the inventory of {date}: {users}.",
+        "none": "No signed-in session according to the inventory of {date}."
+      },
+      "state": {
+        "waiting": "Restart requested: waiting for the device to answer.",
+        "noAnswer": "The device did not answer: whether the restart is scheduled is unknown.",
+        "scheduled": "Restart requested, expected around {time}.",
+        "already": "A shutdown or restart is already scheduled on the device: your request changed nothing.",
+        "offline": "The device is offline: the restart request was not sent.",
+        "failed": "The restart was not scheduled (exit code: {code}).",
+        "dropped": "The device went offline before the deadline: whether the restart will happen is unknown.",
+        "down": "Restart requested. The device is offline.",
+        "back": "The device is back online after the restart request.",
+        "notSeen": "The deadline has passed and the console saw no disconnection: check the device.",
+        "cancelling": "Cancellation requested: waiting for the device to answer.",
+        "cancelled": "Restart cancelled.",
+        "tooLate": "Nothing to cancel: no restart is scheduled. If it has just started, it is too late to stop it.",
+        "cancelOffline": "The device is offline: the cancellation was not sent.",
+        "cancelUnknown": "The device did not answer: whether the cancellation arrived in time is unknown.",
+        "cancelFailed": "The cancellation failed (exit code: {code}): the restart may still be scheduled."
+      }
     }
   },
   "software": {
