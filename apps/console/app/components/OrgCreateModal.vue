@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // « Nouvelle organisation » (écart E2), au style des boîtes de dialogue de la maquette.
 import { authClient } from '~/utils/auth-client'
-import { authErrorKey } from '~/utils/auth-errors'
+import { authErrorKey, authExceptionKey } from '~/utils/auth-errors'
 
 const open = defineModel<boolean>('open', { default: false })
 const { t } = useI18n()
@@ -49,9 +49,13 @@ async function submit() {
       error.value = t(authErrorKey(err))
       return
     }
+    // L'organisation existe : une coupure ici ne rouvre pas la création, qui la demanderait deux fois.
     await switchOrganization(data.id)
+      .catch((e: unknown) => toast.add({ title: t(authExceptionKey(e)), color: 'error' }))
     open.value = false
     toast.add({ title: t('org.create.done', { name: data.name }), icon: 'i-material-symbols-check-circle-outline-rounded' })
+  } catch (e) {
+    error.value = t(authExceptionKey(e))
   } finally {
     pending.value = false
   }

@@ -21,6 +21,8 @@ Recorded output is capped per session: beyond the cap, the recording is marked *
 
 Only the organization’s **owners** and **administrators** replay recordings, in **Events › Terminal sessions**. Every replay is itself recorded in the audit log, with the name of the person who did it.
 
+The list can be filtered by device, member and dates. **Choose a device** searches it by name; for a deleted device, enter its full identifier.
+
 In the **Events** log, the opening and the end of a recorded terminal session carry a **Replay the session** link.
 
 ## Replaying a session

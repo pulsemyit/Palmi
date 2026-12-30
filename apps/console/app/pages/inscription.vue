@@ -9,20 +9,23 @@ import { SIGNUP_RESEND_SECONDS, signupLinkToken, type SignupInfo } from '#shared
 
 import { solveAltcha, type AltchaChallenge } from '~/utils/altcha-solver'
 import { authClient } from '~/utils/auth-client'
-import { authErrorKey } from '~/utils/auth-errors'
+import { authErrorKey, authExceptionKey } from '~/utils/auth-errors'
 import { emailProblem, focusFirstInvalid, newPasswordProblem, personNameProblem } from '~/utils/auth-validation'
-import { signupApiError } from '~/utils/signup-api'
+import { isNetworkFailure, signupApiError } from '~/utils/signup-api'
 
 definePageMeta({ layout: 'auth' })
 
 const { t } = useI18n()
 const route = useRoute()
 
+/** Adresse du compte déjà créé : après une coupure à la connexion, le nouvel essai ne le recrée pas. */
+let createdEmail: string | null = null
 /** Jeton du lien ; suivi, car un lien ouvert dans l'onglet de cette page n'en change que le fragment. */
 const token = ref(signupLinkToken(route.hash))
 watch(() => route.hash, (hash) => {
   token.value = signupLinkToken(hash) ?? token.value
 })
+watch(token, () => { createdEmail = null })
 useHead({ title: () => t(token.value ? 'signup.complete.title' : 'signup.title') })
 
 const { data: session } = await authClient.getSession()
@@ -76,7 +79,8 @@ async function show(e: unknown) {
     problems.value[field as FieldKey] = 'signup.validation.refused'
     await focusFirstInvalid(form.value)
   } else {
-    error.value = t(authErrorKey({ code, status }))
+    // `TypeError` : la connexion Better Auth, qui relance l'exception de `fetch`.
+    error.value = t(isNetworkFailure(e) ? 'errors.NETWORK' : e instanceof TypeError ? authExceptionKey(e) : authErrorKey({ code, status }))
   }
 }
 
@@ -116,8 +120,8 @@ async function complete() {
   if (!(await valid(['name', 'password']))) return
   step.value = 'sending'
   try {
-    const created = await $fetch<{ email: string }>('/api/public/signup/complete', { method: 'POST', body: { token: token.value, name: name.value.trim(), password: password.value } })
-    const { error: refused } = await authClient.signIn.email({ email: created.email, password: password.value })
+    createdEmail ??= (await $fetch<{ email: string }>('/api/public/signup/complete', { method: 'POST', body: { token: token.value, name: name.value.trim(), password: password.value } })).email
+    const { error: refused } = await authClient.signIn.email({ email: createdEmail, password: password.value })
     // Compte créé, session refusée (limite de débit) : la page de connexion prend la suite.
     await navigateTo(refused ? { path: '/login', query: { redirect: '/demarrage' } } : '/demarrage', { replace: true })
   } catch (e) {

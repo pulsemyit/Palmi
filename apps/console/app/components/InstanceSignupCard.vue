@@ -6,10 +6,10 @@
 import type { InstanceSignupStatus } from '#shared/signup'
 
 import { authClient } from '~/utils/auth-client'
-import { authErrorKey } from '~/utils/auth-errors'
+import { authErrorKey, authExceptionKey } from '~/utils/auth-errors'
 import { formatDateTime } from '~/utils/parc-format'
 import { toneClass } from '~/utils/server-status'
-import { signupApiError } from '~/utils/signup-api'
+import { isNetworkFailure, signupApiError } from '~/utils/signup-api'
 
 const PATH = '/api/console/instance/signup'
 const TONES = { closed: 'neutral', open: 'ok', suspended: 'warning' } as const
@@ -48,6 +48,9 @@ async function change(open: boolean) {
     const refusal = signupApiError(e)
     if (refusal.code === 'REAUTH_REQUIRED') {
       askIdentity()
+    } else if (isNetworkFailure(e)) {
+      // Pas de relecture : elle échouerait aussi et remplacerait la carte.
+      error.value = t('errors.NETWORK')
     } else {
       error.value = t(authErrorKey(refusal))
       // Réglage, second facteur ou état changé entre-temps : la carte montre ce que le serveur voit.
@@ -89,6 +92,9 @@ async function confirmIdentity() {
       stepUpCode.value = ''
       return
     }
+  } catch (e) {
+    stepUpError.value = t(authExceptionKey(e))
+    return
   } finally {
     stepUpBusy.value = false
   }
@@ -97,7 +103,12 @@ async function confirmIdentity() {
 }
 
 async function reconnect() {
-  await authClient.signOut()
+  try {
+    await authClient.signOut()
+  } catch (e) {
+    stepUpError.value = t(authExceptionKey(e))
+    return
+  }
   resetRmmApiToken()
   await navigateTo({ path: '/login', query: { redirect: '/server' } })
 }

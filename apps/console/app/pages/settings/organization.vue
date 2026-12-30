@@ -4,7 +4,7 @@
 // transfert de propriété) attendent leurs lots : non livrés ici.
 import { ORGANIZATION_NAME_MAX } from '#shared/signup'
 import { authClient } from '~/utils/auth-client'
-import { authErrorKey } from '~/utils/auth-errors'
+import { authErrorKey, authExceptionKey } from '~/utils/auth-errors'
 
 const { t } = useI18n()
 const toast = useToast()
@@ -37,6 +37,8 @@ async function save() {
       return
     }
     toast.add({ title: t('settings.saved'), icon: 'i-material-symbols-check-circle-outline-rounded' })
+  } catch (e) {
+    error.value = t(authExceptionKey(e))
   } finally {
     pending.value = false
   }
@@ -55,6 +57,7 @@ function openDelete() {
 async function deleteOrganization() {
   const org = activeOrganization.value.data
   if (!org || deleteConfirm.value !== org.name) return
+  deleteError.value = null
   pending.value = true
   try {
     const { error: err } = await authClient.organization.delete({ organizationId: org.id })
@@ -66,8 +69,14 @@ async function deleteOrganization() {
     toast.add({ title: t('settings.organization.deleted', { name: org.name }), icon: 'i-material-symbols-check-circle-outline-rounded' })
     resetRmmApiToken()
     const next = (organizations.value.data ?? []).find((o) => o.id !== org.id)
-    if (next) await authClient.organization.setActive({ organizationId: next.id })
+    if (next) {
+      // L'organisation est supprimée : une coupure ici se dit sans annoncer un échec de la suppression.
+      await authClient.organization.setActive({ organizationId: next.id })
+        .catch((e: unknown) => toast.add({ title: t(authExceptionKey(e)), color: 'error' }))
+    }
     await navigateTo('/users')
+  } catch (e) {
+    deleteError.value = t(authExceptionKey(e))
   } finally {
     pending.value = false
   }

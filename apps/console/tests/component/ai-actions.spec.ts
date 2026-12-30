@@ -46,6 +46,8 @@ const h = await vi.hoisted(async () => {
     closedOrgs: null as unknown as { value: string[] },
     navigations: [] as { to: unknown; options: unknown }[],
     signOuts: 0,
+    /** Réseau coupé : `verifyTotp` et `signOut` rejettent. */
+    offline: false,
   }
 })
 
@@ -73,12 +75,14 @@ vi.mock('~/utils/auth-client', () => ({
     getSession: async () => ({ data: { user: { id: 'user0000000000000000000000000001' }, session: { activeOrganizationId: h.sessionOrg } } }),
     signOut: async () => {
       h.signOuts++
+      if (h.offline) throw new TypeError('Failed to fetch')
       return { data: { success: true }, error: null }
     },
     organization: { list: async () => ({ data: h.orgs, error: null }) },
     twoFactor: {
       verifyTotp: async ({ code }: { code: string }) => {
         h.totpCodes.push(code)
+        if (h.offline) throw new TypeError('Failed to fetch')
         return h.totpResult
       },
     },
@@ -160,6 +164,7 @@ beforeEach(async () => {
   h.closedOrgs = ref([])
   h.navigations.length = 0
   h.signOuts = 0
+  h.offline = false
   h.totpCodes.length = 0
   h.totpResult = { data: { token: 't' }, error: null }
   await resetApp()
@@ -340,6 +345,47 @@ describe('écran de validation', () => {
     await waitFor(() => w.find('[data-test="open-execution"]').exists())
     expect(h.signOuts).toBe(0)
     expect(h.navigations).toHaveLength(0)
+  })
+
+  it('réseau coupé : code de confirmation puis reconnexion le disent, fenêtre ouverte et code gardé (#502)', async () => {
+    const network = 'Impossible de joindre le serveur. Vérifiez votre connexion réseau, puis réessayez.'
+    const alerts = () => [...document.body.querySelectorAll('[role="dialog"] [role="alert"]')].map((a) => a.textContent?.trim())
+    h.user.value = { id: ME, email: 'claire@exemple.fr', twoFactorEnabled: true }
+    const fake = api(action(), { 'POST /ai-actions/{id}/approve': () => fail(403, 'reauth_required') })
+    h.client = fake.client
+    const w = await mount(AiActionPage, { route: at() })
+    await waitFor(() => w.find('[data-test="approve"]').exists())
+    await w.get('[data-test="approve"]').trigger('click')
+    await waitFor(() => !!document.body.querySelector('[data-test="step-up-code"]'))
+    h.offline = true
+    const input = document.body.querySelector<HTMLInputElement>('[data-test="step-up-code"]') as HTMLInputElement
+    input.value = '123456'
+    input.dispatchEvent(new Event('input'))
+    await settle()
+    const dialog = input.closest('[role="dialog"]') as HTMLElement
+    ;([...dialog.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Confirmer et valider') as HTMLButtonElement).click()
+    await settle()
+    expect(alerts()).toEqual([network])
+    expect(input.value).toBe('123456')
+    expect(fake.callsTo('POST', '/ai-actions/{id}/approve')).toHaveLength(1)
+    ;(document.body.querySelector('[data-test="step-up-reconnect"]') as HTMLButtonElement).click()
+    await settle()
+    expect(h.signOuts).toBe(1)
+    expect(alerts()).toEqual([network])
+    expect(h.navigations).toEqual([])
+  })
+
+  it('réseau coupé : « Se reconnecter pour valider » le dit (#502)', async () => {
+    h.offline = true
+    h.client = api(action(), { 'POST /ai-actions/{id}/approve': () => fail(403, 'reauth_required') }).client
+    const w = await mount(AiActionPage, { route: at() })
+    await waitFor(() => w.find('[data-test="approve"]').exists())
+    await w.get('[data-test="approve"]').trigger('click')
+    await waitFor(() => w.find('[data-test="reauth-button"]').exists())
+    await w.get('[data-test="reauth-button"]').trigger('click')
+    await settle()
+    expect(w.text()).toContain('Impossible de joindre le serveur.')
+    expect(h.navigations).toEqual([])
   })
 
   it('« mode sudo » : session fermée après trop de codes faux → reconnexion', async () => {

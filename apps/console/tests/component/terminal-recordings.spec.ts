@@ -5,12 +5,14 @@
 import { mockNuxtImport, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useRouter } from '#imports'
+
 import TerminalRecordingCard from '~/components/TerminalRecordingCard.vue'
 import AuditPage from '~/pages/audit.vue'
 import RecordingPage from '~/pages/terminal-recordings/[id].vue'
 import RecordingsPage from '~/pages/terminal-recordings/index.vue'
 
-import { createFakeClient, fail, mount, ok, resetApp, waitFor } from './helpers'
+import { createFakeClient, fail, machine, mount, ok, resetApp, settle, waitFor } from './helpers'
 
 const h = await vi.hoisted(async () => {
   const { ref } = await import('vue')
@@ -180,6 +182,75 @@ describe('Événements › Sessions terminal', () => {
     await w.get('[data-chip="since"]').trigger('click')
     await waitFor(() => w.findAll('[data-chip]').length === 1)
     expect(w.get('[data-chip]').attributes('data-chip')).toBe('user')
+  })
+
+  describe('choix de l’appareil (#502)', () => {
+    const PC = machine(2, { hostname: 'PC-COMPTA-01' })
+    function api() {
+      return createFakeClient({
+        'GET /terminal-recordings': () => ok({ items: [RECORDING], next_offset: null }),
+        'GET /machines': (opts) => {
+          const q = (opts.params as { query: { q?: string } }).query.q ?? ''
+          const found = 'pc-compta-01'.includes(q.toLowerCase())
+          return ok({ items: found ? [PC] : [], total: found ? 1 : 0, next_offset: null })
+        },
+      })
+    }
+    type Page = Awaited<ReturnType<typeof mount>>
+    const rows = (w: Page) => w.findAll('[data-test="recording-row"]')
+    const queries = (fake: ReturnType<typeof api>) => fake.callsTo('GET', '/terminal-recordings').map((c) => c.options.params?.query?.machine_id)
+    /** Recherche d'appareils passée : la saisie est partie et la réponse est affichée. */
+    async function searched(fake: ReturnType<typeof api>, text: string) {
+      await waitFor(() => fake.callsTo('GET', '/machines').some((c) => c.options.params?.query?.q === text))
+      await settle()
+    }
+    async function pick(fake: ReturnType<typeof api>, text: string) {
+      h.client = fake.client
+      const w = await mount(RecordingsPage, { route: '/terminal-recordings' })
+      await waitFor(() => rows(w).length === 1)
+      await w.get('[data-test="filter-machine"]').trigger('click')
+      await w.get('[data-test="machine-picker"] input[type="search"]').setValue(text)
+      return w
+    }
+
+    it('par son nom : son identifiant part dans l’adresse et à l’API', async () => {
+      const fake = api()
+      const w = await pick(fake, 'compta')
+      await searched(fake, 'compta')
+      await w.get(`[data-machine-row="${PC.id}"] input`).setValue(true)
+      await waitFor(() => queries(fake).at(-1) === PC.id)
+      await waitFor(() => w.find('[data-test="machine-picker"]').exists() === false)
+      expect(w.get('[data-test="filter-machine"]').text()).toContain('PC-COMPTA-01')
+      expect(useRouter().currentRoute.value.query.machine_id).toBe(PC.id)
+      await w.get('[data-test="filter-machine-clear"]').trigger('click')
+      await waitFor(() => queries(fake).at(-1) === undefined)
+    })
+
+    it('saisie sans appareil : le dit, sans aucune session affichée', async () => {
+      const fake = api()
+      const w = await pick(fake, 'inconnu')
+      await searched(fake, 'inconnu')
+      expect(w.get('[data-test="machine-picker"]').text()).toContain('Aucun appareil ne correspond')
+      expect(rows(w)).toHaveLength(0)
+    })
+
+    it('appareil supprimé : son identifiant complet, saisi, filtre la liste', async () => {
+      const fake = api()
+      const w = await pick(fake, MACHINE)
+      await waitFor(() => queries(fake).at(-1) === MACHINE)
+      await waitFor(() => rows(w).length === 1)
+      expect(w.get('[data-test="filter-machine"]').text()).toContain('PC-COMPTA-01')
+    })
+
+    it('adresse qui ne désigne aucun appareil : le dit, rien demandé ni affiché', async () => {
+      const fake = api()
+      h.client = fake.client
+      const w = await mount(RecordingsPage, { route: '/terminal-recordings?machine_id=compta' })
+      await settle()
+      expect(w.get('[data-test="unknown-device"]').text()).toContain('compta')
+      expect(rows(w)).toHaveLength(0)
+      expect(fake.callsTo('GET', '/terminal-recordings')).toHaveLength(0)
+    })
   })
 
   it('sans view_audit : écran refusé, rien demandé', async () => {

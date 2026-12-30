@@ -26,7 +26,7 @@ import type { Schemas } from '@rmm/api-client'
 import { apiBaseUrl } from '~/utils/rmm-client'
 
 import { authClient } from '~/utils/auth-client'
-import { authErrorKey } from '~/utils/auth-errors'
+import { authErrorKey, authExceptionKey } from '~/utils/auth-errors'
 import { formatDateTime } from '~/utils/parc-format'
 import { errorCode } from '~/utils/rmm-client'
 import { userDocPath } from '~/utils/user-docs'
@@ -349,6 +349,10 @@ async function confirmStepUp() {
     }
     stepUpOpen.value = false
     resetRmmApiToken()
+  } catch (e) {
+    // Réseau coupé : la fenêtre reste ouverte, le code gardé, et rien n'est revalidé.
+    stepUpError.value = t(authExceptionKey(e))
+    return
   } finally {
     stepUpBusy.value = false
   }
@@ -356,7 +360,14 @@ async function confirmStepUp() {
 }
 
 async function reconnect() {
-  await authClient.signOut()
+  try {
+    await authClient.signOut()
+  } catch (e) {
+    const message = t(authExceptionKey(e))
+    if (stepUpOpen.value) stepUpError.value = message
+    else decisionError.value = message
+    return
+  }
   resetRmmApiToken()
   await navigateTo({ path: '/login', query: { redirect: route.fullPath } })
 }

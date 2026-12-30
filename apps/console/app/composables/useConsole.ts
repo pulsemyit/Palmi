@@ -3,7 +3,7 @@
 import { can, isInstanceAdmin as hasInstanceAdminRole, type Action, type Resource } from '#shared/access'
 
 import { authClient } from '~/utils/auth-client'
-import { authErrorKey } from '~/utils/auth-errors'
+import { authErrorKey, authExceptionKey } from '~/utils/auth-errors'
 
 export interface OrganizationSummary {
   id: string
@@ -16,6 +16,8 @@ const SHELL_FOLLOW_TIMEOUT_MS = 10_000
 
 export function useConsole() {
   const session = authClient.useSession()
+  const { $i18n } = useNuxtApp()
+  const toast = useToast()
   const organizations = authClient.useListOrganizations()
   const loadedOrganization = authClient.useActiveOrganization()
   const role = useState<string | null>('rmm-active-role', () => null)
@@ -93,7 +95,13 @@ export function useConsole() {
   }
 
   async function signOut() {
-    await authClient.signOut()
+    try {
+      await authClient.signOut()
+    } catch (e) {
+      // Réseau coupé : la session est toujours ouverte, on le dit et on reste sur la page.
+      toast.add({ title: $i18n.t(authExceptionKey(e)), color: 'error' })
+      return
+    }
     resetRmmApiToken()
     role.value = null
     await navigateTo('/login')
