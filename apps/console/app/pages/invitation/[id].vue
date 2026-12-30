@@ -3,13 +3,14 @@
 // - Destinataire sans compte : il choisit son nom et son mot de passe, puis rejoint l'organisation.
 // - Destinataire avec un compte : il se connecte (ou l'est déjà) et rejoint l'organisation.
 import { authClient } from '~/utils/auth-client'
-import { authErrorKey } from '~/utils/auth-errors'
+import { authErrorKey, authExceptionKey } from '~/utils/auth-errors'
 import { confirmProblem, focusFirstInvalid, personNameProblem, newPasswordProblem } from '~/utils/auth-validation'
 
 definePageMeta({ layout: 'auth' })
 
 interface InvitationInfo {
   email: string
+  organizationId: string
   organizationName: string
   inviterName: string
   role: string
@@ -21,7 +22,9 @@ const route = useRoute()
 const id = computed(() => String(route.params.id ?? ''))
 // Clé du lien du courriel : seule preuve de sa réception, exigée par le serveur (issue #8).
 const key = computed(() => (typeof route.query.k === 'string' ? route.query.k : ''))
-const { data: invitation, status } = await useFetch<InvitationInfo>(() => `/api/console/invitations/${encodeURIComponent(id.value)}`, { query: { k: key } })
+const { data: invitation, status, error: loadError, refresh } = await useFetch<InvitationInfo>(() => `/api/console/invitations/${encodeURIComponent(id.value)}`, { query: { k: key } })
+// « Introuvable » seulement si le serveur le dit ; toute autre erreur est une panne, à réessayer (issue #501).
+const notFound = computed(() => (loadError.value?.data as { data?: { code?: string } } | undefined)?.data?.code === 'INVITATION_NOT_FOUND')
 const session = authClient.useSession()
 
 const name = ref('')
@@ -38,12 +41,26 @@ const sameAccount = computed(() => !!invitation.value && signedInAs.value?.toLow
 async function accept() {
   const { error: err } = await authClient.organization.acceptInvitation({ invitationId: id.value })
   if (err) {
-    error.value = t(authErrorKey(err))
-    return false
+    const failure = err.code === 'INVITATION_NOT_FOUND' ? await joinedAlready() : err
+    if (failure) {
+      error.value = t(authErrorKey(failure))
+      return
+    }
   }
   resetRmmApiToken()
   await navigateTo('/users')
-  return true
+}
+
+/**
+ * L'invitation n'est plus en attente : si la personne est déjà membre, une acceptation a réussi et sa réponse s'est
+ * perdue. L'organisation est alors ouverte, et `null` rendu ; sinon, l'erreur à dire.
+ */
+async function joinedAlready(): Promise<{ code?: string; status?: number } | null> {
+  const organizationId = invitation.value?.organizationId
+  const { data, error: listError } = await authClient.organization.list()
+  if (listError) return listError
+  if (!organizationId || !data?.some((o) => o.id === organizationId)) return { code: 'INVITATION_NOT_FOUND' }
+  return (await authClient.organization.setActive({ organizationId })).error
 }
 
 async function join() {
@@ -51,6 +68,9 @@ async function join() {
   pending.value = true
   try {
     await accept()
+  } catch (e) {
+    // Réseau coupé : l'appel rejette au lieu de rendre `{ error }` (issue #502).
+    error.value = t(authExceptionKey(e))
   } finally {
     pending.value = false
   }
@@ -66,6 +86,17 @@ watch(name, () => { if (nameError.value) nameError.value = msg(personNameProblem
 watch(password, () => { if (passwordError.value) passwordError.value = msg(newPasswordProblem(password.value)) })
 watch([password, confirm], () => { if (confirmError.value) confirmError.value = msg(confirmProblem(password.value, confirm.value)) })
 
+// Étapes déjà faites : après une coupure, un nouvel essai reprend à la suivante au lieu de recréer le compte.
+// Le compte créé garde le nom et le mot de passe du premier envoi : ces champs ne se changent plus ici.
+const accountCreated = ref(false)
+let signedIn = false
+// Le compte existe avec un autre mot de passe (créé par un essai dont la réponse s'est perdue) : l'invitation relue le
+// dit, et la page propose alors de se connecter.
+const ACCOUNT_EXISTS = ['USER_ALREADY_EXISTS', 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL', 'INVALID_EMAIL_OR_PASSWORD']
+async function refused(err: { code?: string; status?: number }) {
+  error.value = t(authErrorKey(err))
+  if (err.code && ACCOUNT_EXISTS.includes(err.code)) await refresh()
+}
 async function createAccount() {
   if (!invitation.value) return
   error.value = null
@@ -83,19 +114,26 @@ async function createAccount() {
     // créer le compte ; champs hors du type du client Better Auth (le corps de /sign-up/email accepte des
     // champs en plus).
     const body = { email, name: name.value.trim(), password: password.value, invitationId: id.value, invitationKey: key.value }
-    const signUp = await authClient.signUp.email(body)
-    if (signUp.error) {
-      error.value = t(authErrorKey(signUp.error))
-      return
-    }
-    if (!signUp.data?.token) {
-      const signIn = await authClient.signIn.email({ email, password: password.value })
-      if (signIn.error) {
-        error.value = t(authErrorKey(signIn.error))
+    if (!accountCreated.value) {
+      const signUp = await authClient.signUp.email(body)
+      if (signUp.error) {
+        await refused(signUp.error)
         return
       }
+      accountCreated.value = true
+      signedIn = !!signUp.data?.token
+    }
+    if (!signedIn) {
+      const signIn = await authClient.signIn.email({ email, password: password.value })
+      if (signIn.error) {
+        await refused(signIn.error)
+        return
+      }
+      signedIn = true
     }
     await accept()
+  } catch (e) {
+    error.value = t(authExceptionKey(e))
   } finally {
     pending.value = false
   }
@@ -104,6 +142,7 @@ async function createAccount() {
 
 <template>
   <div v-if="status === 'pending'" class="text-(--text-2)">{{ $t('common.loading') }}</div>
+  <ErrorState v-else-if="!invitation && !notFound" compact primary :title="$t('invitation.loadError')" :detail="$t('invitation.loadErrorDetail')" data-test="invitation-load-error" @retry="refresh()" />
   <template v-else-if="!invitation">
     <span class="size-[52px] rounded-(--radius) bg-(--err-soft) text-(--err) grid place-items-center"><RmmIcon name="error" :size="28" /></span>
     <AuthHeading :title="$t('invitation.invalidTitle')" :subtitle="$t('invitation.invalidSubtitle')" />
@@ -135,9 +174,10 @@ async function createAccount() {
         <input
           v-model="name"
           required
+          :disabled="accountCreated"
           autocomplete="name"
           :placeholder="$t('auth.fields.namePlaceholder')"
-          class="rmm-input rmm-input--lg"
+          class="rmm-input rmm-input--lg disabled:opacity-70"
           :aria-invalid="nameError ? 'true' : undefined"
           :aria-describedby="nameError ? 'invitation-name-error' : undefined"
           data-test="invitation-name"
@@ -150,8 +190,9 @@ async function createAccount() {
           v-model="password"
           type="password"
           required
+          :disabled="accountCreated"
           autocomplete="new-password"
-          class="rmm-input rmm-input--lg"
+          class="rmm-input rmm-input--lg disabled:opacity-70"
           :aria-invalid="passwordError ? 'true' : undefined"
           :aria-describedby="passwordError ? 'invitation-password-error' : 'invitation-password-hint'"
           data-test="invitation-password"
@@ -165,16 +206,18 @@ async function createAccount() {
           v-model="confirm"
           type="password"
           required
+          :disabled="accountCreated"
           autocomplete="new-password"
-          class="rmm-input rmm-input--lg"
+          class="rmm-input rmm-input--lg disabled:opacity-70"
           :aria-invalid="confirmError ? 'true' : undefined"
           :aria-describedby="confirmError ? 'invitation-confirm-error' : undefined"
           data-test="invitation-confirm"
         >
         <FieldError id="invitation-confirm-error" :message="confirmError" />
       </label>
+      <p v-if="accountCreated" role="status" class="m-0 text-ui text-(--text-2)" data-test="invitation-account-created">{{ $t('invitation.accountCreated') }}</p>
       <FormError :message="error" />
-      <button type="submit" class="rmm-btn rmm-btn--primary rmm-btn--lg mt-1" :disabled="pending">{{ $t('invitation.createAndJoin') }}</button>
+      <button type="submit" class="rmm-btn rmm-btn--primary rmm-btn--lg mt-1" :disabled="pending">{{ $t(accountCreated ? 'invitation.join' : 'invitation.createAndJoin') }}</button>
     </form>
   </template>
 </template>

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
-import { accountPill, twoFactorKey, twoFactorState } from '../../app/utils/members'
+import { accountPill, canResendInvitation, currentInvitations, twoFactorKey, twoFactorState } from '../../app/utils/members'
 
 type Tree = { [key: string]: string | Tree }
 const load = (code: string): Tree => JSON.parse(readFileSync(new URL(`../../i18n/locales/${code}.json`, import.meta.url), 'utf8')) as Tree
@@ -39,5 +39,32 @@ describe('état du compte (#125)', () => {
     expect(accountPill('disabled', true)).toBe('disabled')
     expect(accountPill('active', false)).toBeNull()
     expect(accountPill('disabled', false)).toBeNull()
+  })
+})
+
+describe('invitations affichées (#501)', () => {
+  const NOW = Date.parse('2026-12-30T12:00:00Z')
+  const row = (id: string, email: string, expiresAt: string, status = 'pending') => ({ id, email, role: 'viewer', status, expiresAt })
+
+  it('expirée à l’échéance même ; closes et doublons écartés ; expirée d’une personne déjà membre écartée', () => {
+    const shown = currentInvitations(
+      [
+        row('a', 'a@exemple.fr', '2026-12-30T12:00:00Z'),
+        row('b', 'b@exemple.fr', '2026-12-30T12:00:01Z'),
+        row('c-1', 'c@exemple.fr', '2026-12-20T12:00:00Z'),
+        row('c-2', 'C@exemple.fr', '2027-01-05T12:00:00Z'),
+        row('d', 'd@exemple.fr', '2027-01-05T12:00:00Z', 'canceled'),
+        row('e', 'e@exemple.fr', '2026-12-01T12:00:00Z'),
+      ],
+      NOW,
+      ['E@exemple.fr'],
+    )
+    expect(shown.map((i) => [i.id, i.expired])).toEqual([['a', true], ['b', false], ['c-2', false]])
+  })
+
+  it('renvoi : tous les rôles de l’invitation doivent être attribuables', () => {
+    expect(canResendInvitation('viewer', ['admin', 'viewer'])).toBe(true)
+    expect(canResendInvitation('viewer,owner', ['admin', 'viewer'])).toBe(false)
+    expect(canResendInvitation('member', ['admin', 'viewer'])).toBe(false)
   })
 })

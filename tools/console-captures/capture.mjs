@@ -66,6 +66,10 @@ const SCRIPTS = [
 
 const SCHEDULED_TASK = { id: id(1201), name: 'Vider la file d’impression chaque lundi', script_id: id(401), script_name: 'Vider la file d’impression', machine_ids: [], group_id: id(101), context: 'system', cron: '0 7 * * 1', timezone: 'Europe/Paris', catchup_minutes: 120, timeout_secs: 300, enabled: true, created_by: 'Thomas Fontaine', created_at: ago(60 * 24 * 20), updated_at: ago(60 * 24 * 2), last_run_at: ago(35), next_run_at: later(60 * 24 * 4), maintenance_window_id: id(1101) }
 const TASK_RUNS = [['Julien Garnier', 35, counts(6, 6)], ['system:scheduled_task', 60 * 24 * 3, counts(6, 5, 0, 1)]].map(([author, minutes, results], i) => ({ ...EXECUTIONS[0], id: id(1202 + i), script: 'Stop-Service Spooler', author, scheduled_task_id: id(1201), created_at: ago(minutes), results }))
+const INVITATIONS = [
+  { id: 'exemple-1', email: 'karim.lefevre@exemple.fr', role: 'technician', status: 'pending', expiresAt: later(60 * 24 * 5) },
+  { id: 'exemple-2', email: 'nadia.roche@exemple.fr', role: 'viewer', status: 'pending', expiresAt: ago(60 * 24 * 2) },
+]
 
 /** Données fictives propres à ces captures, essayées avant celles de la landing. */
 // Correctifs du parc (#450) : correctifs et appareils inventés.
@@ -381,6 +385,20 @@ const SCREENS = [
   { key: 'mises-a-jour-agent', path: '/agent-updates', waitFor: 'text=Agent 0.9.0' },
   { key: 'audit', path: '/audit', waitFor: '[data-test=audit-row]' },
   { key: 'utilisateurs', path: '/users', waitFor: 'main >> text=admin@rmm.test' },
+  // Invitations (#501) : en attente et expirée, menu, liste non lue ; page de l'invité en panne.
+  { key: 'invitations', path: '/users', waitFor: 'text=nadia.roche@exemple.fr', mock: { '**/api/auth/organization/list-invitations*': { body: INVITATIONS } } },
+  {
+    key: 'invitations-menu',
+    path: '/users',
+    waitFor: 'text=nadia.roche@exemple.fr',
+    mock: { '**/api/auth/organization/list-invitations*': { body: INVITATIONS } },
+    prepare: async (page) => {
+      await page.locator('[data-test=invitation-actions] [data-test=more-actions]').last().click()
+      await page.locator('text=Renvoyer l’invitation').first().waitFor()
+    },
+  },
+  { key: 'invitations-non-lues', path: '/users', waitFor: '[data-test=invitations-error]', mock: { '**/api/auth/organization/list-invitations*': { status: 503, body: {} } } },
+  { key: 'invitation-panne', path: '/invitation/exemple-invitation?k=exemple', auth: false, waitFor: '[data-test=error-retry]', mock: { '**/api/console/invitations/*': { status: 503, body: {} } } },
   { key: 'enrolement', path: '/devices/enrollment', waitFor: 'text=Postes de la comptabilité' },
   { key: 'logiciels', path: '/devices/software?name=Firefox', waitFor: 'text=PC-COMPTA-02' },
   { key: 'enregistrements', path: '/terminal-recordings', waitFor: 'text=SRV-FICHIERS' },
@@ -575,6 +593,10 @@ async function newContext ({ viewport, theme, auth, blackImage }) {
 async function shoot (viewport, theme, screen, last) {
   const name = `${screen.key}-${viewport.width}-${theme.name}`
   const { context, missing } = await newContext({ viewport, theme, auth: screen.auth !== false, blackImage: screen.blackImage })
+  // Réponses de la console elle-même (hors API Rust) propres à un écran.
+  for (const [pattern, answer] of Object.entries(screen.mock ?? {})) {
+    await context.route(pattern, (route) => route.fulfill({ status: answer.status ?? 200, contentType: 'application/json', body: JSON.stringify(answer.body) }))
+  }
   const page = await context.newPage()
   const errors = []
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(`[console] ${msg.text()}`) })

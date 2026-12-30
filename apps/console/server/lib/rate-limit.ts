@@ -12,17 +12,27 @@ export interface RateLimiter {
   hit(key: string, now?: number): number | null
   /** Rend la place comptée pour `key` à l'instant `at` (celui passé à `hit`) : la requête n'a rien consommé. */
   release(key: string, at: number): void
+  /** Nombre de clés gardées en mémoire. */
+  size(): number
 }
 
 export function createRateLimiter(max: number, windowMs: number, maxKeys = 10_000): RateLimiter {
   const hits = new Map<string, number[]>()
+  let sweptAt = Number.NEGATIVE_INFINITY
+  const sweep = (now: number) => {
+    for (const [k, v] of hits) if (v.every((t) => now - t >= windowMs)) hits.delete(k)
+    sweptAt = now
+  }
   return {
+    size: () => hits.size,
     release(key, at) {
       const recent = hits.get(key)
       const index = recent?.lastIndexOf(at) ?? -1
       if (recent && index >= 0) recent.splice(index, 1)
     },
     hit(key, now = Date.now()) {
+      // Au plus un passage par fenêtre : une clé périmée part au premier appel qui suit, quelle que soit sa clé.
+      if (now - sweptAt >= windowMs) sweep(now)
       const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs)
       if (recent.length >= max) {
         hits.set(key, recent)
@@ -32,7 +42,7 @@ export function createRateLimiter(max: number, windowMs: number, maxKeys = 10_00
       hits.set(key, recent)
       if (hits.size > maxKeys) {
         // Borne mémoire : on retire d'abord les clés dont la fenêtre est écoulée, puis les plus anciennes.
-        for (const [k, v] of hits) if (v.every((t) => now - t >= windowMs)) hits.delete(k)
+        sweep(now)
         while (hits.size > maxKeys) hits.delete(hits.keys().next().value as string)
       }
       return null

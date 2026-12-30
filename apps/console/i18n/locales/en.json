@@ -492,15 +492,19 @@
     "subtitle": "{inviter} invites you to join {organization} as {role}.",
     "join": "Join the organization",
     "createAndJoin": "Create my account and join",
+    "accountCreated": "Your account has been created with this name and password, which can no longer be changed here. All that is left is to join the organization.",
     "existingAccount": "An account already exists for {email}. Sign in to accept the invitation.",
     "signIn": "Sign in",
     "otherAccount": "You are signed in as {email}, which is not the invited address. Sign out to accept this invitation.",
     "invalidTitle": "Invitation not found",
-    "invalidSubtitle": "This invitation has expired, was cancelled or was already accepted. Ask the organization administrator for a new one."
+    "invalidSubtitle": "This invitation has expired, was cancelled or was already accepted. Ask the organization administrator for a new one.",
+    "loadError": "The invitation could not be checked",
+    "loadErrorDetail": "The server did not respond or ran into an error. This says nothing about your invitation: try again in a moment."
   },
   "users": {
     "title": "Users",
     "subtitle": "{organization} · {members} · {invitations}",
+    "subtitleMembers": "{organization} · {members}",
     "you": "(you)",
     "never": "Never",
     "empty": "No member in this organization.",
@@ -533,6 +537,13 @@
       "sentMany": "{n} invitations sent",
       "sent": "Invitation sent",
       "expires": "Expires on {date}",
+      "expired": "Expired since {date}",
+      "resend": "Resend the invitation",
+      "resent": "Invitation resent to {email}",
+      "resendFailed": "Invitation for {email} not resent",
+      "mailNotSent": "Invitation created, but the email was not sent: {email} | Invitations created, but the emails were not sent: {email}",
+      "mailNotSentDetail": "The invitation is in the list. Once email sending works again, choose “Resend the invitation” in its menu.",
+      "loadError": "Invitations could not be loaded.",
       "cancel": "Cancel the invitation",
       "cancelled": "Invitation for {email} cancelled",
       "moreNamed": "Actions for the invitation of {email}"
@@ -619,6 +630,7 @@
     "account": {
       "active": "Active",
       "invited": "Invited",
+      "expired": "Expired",
       "disabled": "Disabled"
     },
     "membersCount": "{n} member | {n} members",
@@ -781,6 +793,7 @@
     "YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER": "The organization must keep at least one owner.",
     "YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER": "The organization must keep at least one owner.",
     "INVITATION_NOT_FOUND": "Invitation not found or expired.",
+    "INVITATION_RATE_LIMITED": "Too many invitations sent to this address: 3 at most in any 10-minute period. Try again in a few minutes.",
     "YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION": "This invitation is meant for another address.",
     "MEMBER_NOT_FOUND": "Member not found.",
     "ORGANIZATION_CLOSED": "This organization has been closed: it no longer accepts members and can no longer be opened.",

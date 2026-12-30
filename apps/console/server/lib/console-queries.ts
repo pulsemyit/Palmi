@@ -94,6 +94,8 @@ export async function listOrganizationMembers(pool: Pool, viewerUserId: string, 
 
 export interface InvitationInfo {
   email: string
+  /** Reconnaît l'organisation rejointe quand la réponse d'une acceptation s'est perdue. */
+  organizationId: string
   organizationName: string
   inviterName: string
   role: string
@@ -106,8 +108,8 @@ export interface InvitationInfo {
  * l'invitation n'existe pas, n'est plus en attente ou a expiré : on ne distingue pas ces cas.
  */
 export async function findPendingInvitation(pool: Pool, invitationId: string): Promise<InvitationInfo | null> {
-  const res = await pool.query<{ email: string; organizationName: string; inviterName: string; role: string; accountExists: boolean }>(
-    `select i."email", o."name" as "organizationName", u."name" as "inviterName", i."role",
+  const res = await pool.query<{ email: string; organizationId: string; organizationName: string; inviterName: string; role: string; accountExists: boolean }>(
+    `select i."email", i."organizationId", o."name" as "organizationName", u."name" as "inviterName", i."role",
             exists (select 1 from "user" x where lower(x."email") = lower(i."email")) as "accountExists"
        from "invitation" i
        join "organization" o on o."id" = i."organizationId"
