@@ -8,7 +8,7 @@ attestation de conformité ANSSI ; relecture par une personne compétente à fai
 | Code relu | `main`, commit `3daac417`, postérieur à la version 0.17.24 ; chemins et lignes cités à ce commit |
 | Binaires examinés | Release `v0.17.20`, commit `ff711e80` : agent Windows x86_64, images serveur, console et Caddy, relevés le 24 décembre 2026 (§ 9). **Les binaires de la 0.17.24 n'ont pas été relevés** ; écarts au § 1.1 |
 | Essais | Run Sève `r_p4q8yfhc67r1e50h` (§ 8) |
-| Périmètre | Console, serveur et agent Windows x86_64, en auto-hébergement seul ; Caddy et PostgreSQL décrits ici, statut ouvert ([16](16-perimetre-et-applicabilite.md) § 6). Le profil `RMM_PROFILE=cspn` n'est pas développé : rien ici ne le décrit comme livré |
+| Périmètre | Console, serveur et agent Windows x86_64, en auto-hébergement seul ; Caddy et PostgreSQL décrits ici, statut ouvert ([16](16-perimetre-et-applicabilite.md) § 6). Le profil `RMM_PROFILE=cspn` n'est pas disponible (socle seul développé) : rien ici ne le décrit comme livré |
 | Hors périmètre | Agents Linux, macOS, Android et Windows aarch64 : § 10, pour mémoire |
 
 Trois niveaux de preuve sont distingués : **lu** (code source ou paquet verrouillé), **constaté** (relevé

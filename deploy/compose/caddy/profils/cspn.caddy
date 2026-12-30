@@ -1,0 +1,4 @@
+# Profil d'instance certifié (RMM_PROFILE=cspn, ADR 0049) : INCOMPLET. La directive ci-dessous n'existe pas :
+# Caddy refuse de démarrer en la nommant, comme la console et rmm-server refusent `cspn`. Le filtre d'IP du
+# profil la remplacera ; ne pas la retirer sans lui.
+profil_cspn_incomplet

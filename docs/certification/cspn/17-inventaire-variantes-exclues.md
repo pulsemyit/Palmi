@@ -3,8 +3,8 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-VAR-001 |
-| Révision / date | 0.11 — 29 décembre 2026 : conception renvoyée à l'ADR 0049 (acceptée), Q-L et Q-M tranchées, inscription libre accordée à l'ADR 0046 (0.10 : 27 décembre ; 0.3 à 0.9 : 24 décembre ; 0.2 : 22 décembre ; 0.1 : 7 décembre) |
-| État | Inventaire statique. **Orientations et règles du profil confirmées par le commanditaire** (§2). Le profil `RMM_PROFILE=cspn` **n'existe pas dans le code** ; aucune exclusion n'est démontrée |
+| Révision / date | 0.12 — 29 décembre 2026 : lot 1 de l'ADR 0049 développé (DEV-02) (0.11, le même jour : conception renvoyée à l'ADR 0049 (acceptée), Q-L et Q-M tranchées, inscription libre accordée à l'ADR 0046 ; 0.10 : 27 décembre ; 0.3 à 0.9 : 24 décembre ; 0.2 : 22 décembre ; 0.1 : 7 décembre) |
+| État | Inventaire statique. **Orientations et règles du profil confirmées par le commanditaire** (§2). Le profil `RMM_PROFILE=cspn` **n'est pas disponible** : seul son socle est développé, et il refuse le démarrage ; aucune exclusion n'est démontrée |
 | Base examinée | `main` au commit `f0cfde5877a70d1d25459b77264baa0983cd26bd`, version déclarée 0.17.26 (révisions 0.3 à 0.9 : `bfcb4995`, 0.17.20). Les numéros de ligne valent pour ce commit. L'inscription libre (§4.1, §5.5) est relue au commit `03c67087` |
 | Suivi | [#65 — DOS-17](https://github.com/pulsemyit/Palmi/issues/65). Réutilise les correctifs de [#56](https://github.com/pulsemyit/Palmi/issues/56) (OAuth) et de [#57](https://github.com/pulsemyit/Palmi/issues/57) (faculté d'arrêt), tous deux clos |
 
@@ -166,7 +166,7 @@ Les identifiants E-01 à E-10 de la révision 0.1 sont conservés.
 
 ## 5. Comportement attendu du profil (OR-2)
 
-Tout ce paragraphe est une **spécification à développer**. Rien n'en est présent dans le code, sauf l'inscription depuis les réseaux autorisés (§5.5). La conception est fixée par l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée le 29 décembre 2026 (DM-14). Seules les conditions de publication (E-17) y restent ouvertes, en accès restreint.
+Tout ce paragraphe est une **spécification à développer**. Sont présents dans le code : l'inscription depuis les réseaux autorisés (§5.5) et le socle du profil (DEV-02), c'est-à-dire sa définition (`crates/server-core/profiles/cspn.json`, révision 1), la lecture de `RMM_PROFILE` et le refus des variables interdites. Aucune interface n'est encore fermée ; jusqu'au dernier lot, `RMM_PROFILE=cspn` refuse le démarrage (« profil incomplet »). La conception est fixée par l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée le 29 décembre 2026 (DM-14). Seules les conditions de publication (E-17) y restent ouvertes, en accès restreint.
 
 ### 5.1 Principes
 
@@ -339,7 +339,7 @@ La [cible](02-cible-de-securite.md) (révision 0.3) tient compte de ces réponse
 9. Les textes à accepter doivent convenir à un exploitant auto-hébergé : des conditions de vente n'ont pas de sens sans vente. La liste actuelle est fixe (`cgu`, `cgv`, `privacy`, `dpa`, `apps/console/shared/signup.ts`). Le choix est à poser dans cette tâche.
 10. La création du compte et celle de l'organisation restent tracées à l'audit.
 11. `install.sh check --profil cspn` ne lit pas encore l'état du bouton. La règle N10 reste : `RMM_SIGNUP_MODE` vaut `invitation` en auto-hébergement (`deploy/install.sh:846`). Une règle N17, prévue par l'ADR 0046 (§12), donnera une alerte pour l'ouverture à tous les réseaux.
-12. Aucune dépendance à `RMM_PROFILE`, qui n'existe pas encore : l'adaptation vaut pour toute instance auto-hébergée.
+12. Aucune dépendance à `RMM_PROFILE`, dont le profil n'est pas disponible : l'adaptation vaut pour toute instance auto-hébergée.
 
 **À l'entrée dans le profil (OR-3).** Les sessions nées de l'inscription se ferment comme les autres. Les comptes, organisations et preuves d'accord sont conservés.
 
@@ -425,7 +425,7 @@ Aucun n'est commencé, sauf DEV-18, dont la première livraison est faite. L'ADR
 | Id | Développement | Composants | Écarts traités |
 | --- | --- | --- | --- |
 | DEV-01 | ADR « profil d'instance » : définition, révision, cohérence entre composants, relation avec `RMM_HOSTING_MODE`, forme du marquage des jetons OAuth, versions d'agent (§5.4) : conditions de la publication (E-17), clé de signature et import de la liste (Q-L) ; décisions DM-1 à DM-14. **Fait** : [ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée ; seul C6 (E-17) reste ouvert, en accès restreint | `docs/adr/` | — |
-| DEV-02 | Lecture de `RMM_PROFILE`, valeur inconnue refusée, variables incompatibles refusées au démarrage | Console, rmm-server, CLI | E-07, E-10 |
+| DEV-02 | Lecture de `RMM_PROFILE`, valeur inconnue refusée, variables incompatibles refusées au démarrage. **Fait** (lot 1), avec la définition du profil et le choix du fichier de Caddy ; `cspn` refusé tant que le profil est incomplet | Console, rmm-server, CLI, Caddy | E-07, E-10 |
 | DEV-03 | Routes IA et `/api/console/mcp-*` non montées | rmm-server, console | E-03 |
 | DEV-04 | Page publique, liens et enrôlement Android non montés ; catalogue limité à Windows x86_64 | rmm-server, console | E-09 |
 | DEV-05 | Refus des autres systèmes et architectures à la poignée de main, audité | Passerelle, protocole | E-11 |
@@ -450,7 +450,7 @@ La partie agent de DS-06 (réglage qui n'annonce plus la capacité et refuse l'o
 
 ## 9. Essais à prévoir
 
-Statut de tous les cas : **à écrire ou à exécuter**. Ils détaillent TEST-26 et TEST-27 du [plan](08-plan-evaluation-et-recette.md) et se jouent sur l'artefact candidat, profil actif.
+Statut de tous les cas : **à écrire ou à exécuter**. P-a, P-c, 26-d et 27-a ont des tests dans le dépôt (ADR 0049, « Test réel ») ; ils restent à jouer sur l'artefact. Ils détaillent TEST-26 et TEST-27 du [plan](08-plan-evaluation-et-recette.md) et se jouent sur l'artefact candidat, profil actif.
 
 TEST-24 et TEST-25 (accès des agents IA) sont exclus du périmètre avec D-01, option A, et ne sont pas joués sur le candidat ([document 20](20-preuves-et-couverture.md), § 6). L'exclusion elle-même se prouve par TEST-26.
 

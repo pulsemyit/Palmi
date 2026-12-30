@@ -33,6 +33,9 @@ importers:
       '@rmm/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@rmm/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@rmm/user-docs':
         specifier: workspace:*
         version: link:../../packages/user-docs

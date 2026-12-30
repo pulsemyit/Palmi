@@ -1,7 +1,8 @@
 # ADR 0049 — Profil d'instance certifié (`RMM_PROFILE=cspn`)
 
 - **Statut :** **acceptée** le 29 décembre 2026. Choix C1 à C5 tranchés par le commanditaire (§ 11) ; C6 reste ouvert, en
-  accès restreint, et ne bloque que le lot 10. **Rien n'est développé** : poser la variable n'a aucun effet
+  accès restreint, et ne bloque que le lot 10. **Le profil n'est pas disponible** : seul le
+  lot 1 (socle) est développé, et poser la variable refuse le démarrage (« profil incomplet », § 10)
 - **Date :** 29 décembre 2026
 - **Issue :** #65 (CSPN **DOS-17**, épopée #61), développement DEV-01. Voisines : #63 (DS-06, partie agent), #67
   (révocation), #68 (authentification)
@@ -108,7 +109,7 @@ variable, jamais sa valeur. Chaque composant contrôle celles qu'il reçoit. `do
 Le Compose transmet à Caddy `${RMM_PROFILE:-aucun}`, et le Caddyfile importe `profils/<valeur>.caddy`, qui contient tout le
 filtre `@denied`. Lu dans Caddy 2.11.9 (`caddyconfig/caddyfile/parse.go`) : la valeur par défaut du Caddyfile ne sert que si
 la variable est **absente**, pas si elle est vide, d'où le défaut posé dans le Compose ; un fichier importé introuvable est
-une erreur. `test-proxy.sh` devra le prouver.
+une erreur. `test-proxy.sh` le prouve.
 
 **Détecter une divergence.** Les quatre lisent la même ligne de `.env`. Une divergence vient d'un conteneur non recréé ou
 d'un fichier modifié.
@@ -321,6 +322,17 @@ porte ses tests (DEV-13).
 | 12 | Écarts : calcul commun, écran, audit, contrôle | DEV-19 | 6, 11, #68 pour les durées de session | P-g à P-j |
 | 13 | Ouverture de la variable, installation et guide, campagne de bout en bout | DEV-11, fin de DEV-13 | Tous | 26-h, 27-i, TEST-26 et TEST-27 en entier |
 
+**État.**
+
+| Lot | État |
+|---|---|
+| 1 | **Développé** le 29 décembre 2026 : définition `crates/server-core/profiles/cspn.json`, révision 1, et copie dans `packages/shared/` ; `RMM_PROFILE` lue par rmm-server et ses sous-commandes, la console, sa CLI et Caddy. `complete` y vaut `false` : tant qu'il le reste, `cspn` refuse le démarrage des quatre. Aucune route n'est fermée, aucune exemption retirée |
+| 2 à 13 | À développer |
+
+- Le lot 1 classe les routes de l'API et de Nitro, et les exemptions de liste d'IP : une route ou une exemption ajoutée sans
+  décision fait échouer la CI. Pour Better Auth, il ne fixe que les chemins **exclus** ; la liste des chemins inclus vient
+  avec le lot 4. Les routes hors OpenAPI de rmm-server sont déclarées, sans contrôle automatique avant les lots 2 et 3.
+- La valeur recommandée des durées de session n'est pas fixée (`null`) : elle vient de #68.
 - Les lots 2, 3, 4 et 8 peuvent avancer en parallèle après le 1. Chaque lot a sa propre tâche.
 - Les lots 7, 8 et 11 ajoutent des tables ou des colonnes : migrations additives, une à la fois, avec l'accord du
   commanditaire.
@@ -345,15 +357,21 @@ Restent au CESTI : le code exclu laissé dans les images (Q-E) et la portée d'u
 
 ## Test réel
 
-**Aucun essai du profil : il n'existe pas.** Vérifié pour cette rédaction, par lecture seule :
+**Lot 1, tests du dépôt** (aucun essai sur un artefact candidat, aucun essai du profil actif : il ne démarre pas) :
+
+| Essai | Preuve |
+|---|---|
+| P-a, 26-d, 27-a | `crates/server/tests/demarrage.rs` (binaire, `serve` et sous-commandes), `apps/console/tests/unit/profile.spec.ts` (console et CLI), `build/console/smoke.mjs` (image de la console), `deploy/compose/caddy/test-proxy.sh` (Caddy refuse un profil inconnu, vide ou incomplet) |
+| P-c | Configuration identique sans la variable et avec une variable vide, variantes actives comprises (`crates/server/src/config.rs`, `profile.spec.ts`) ; configuration de Caddy identique avec `aucun` et sans la variable, tout le reste de `test-proxy.sh` inchangé ; suites existantes sans la variable |
+
+Vérifié pour la rédaction de cet ADR, par lecture seule :
 
 - ordre des contrôles d'un jeton de rafraîchissement, suppression de la famille et recherche du consentement, dans le
   paquet exact du fichier de verrouillage ;
 - traitement d'une variable vide et d'un import absent, dans les sources de Caddy 2.11.9 ;
 - place du contrôle d'admission, motifs de refus, droits PostgreSQL et purges, dans le code du dépôt.
 
-À prouver en premier, car la conception en dépend : le rejeu d'un jeton et d'un consentement marqués (lot 7), et le refus
-de démarrer de Caddy avec un profil inconnu (lot 5).
+À prouver en premier, car la conception en dépend : le rejeu d'un jeton et d'un consentement marqués (lot 7).
 
 ## Conséquences
 

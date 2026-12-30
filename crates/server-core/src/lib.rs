@@ -29,6 +29,7 @@ pub mod ip;
 pub mod metrics;
 pub mod page;
 pub mod password;
+pub mod profile;
 pub mod repo;
 pub mod scope;
 pub mod store;
@@ -51,4 +52,5 @@ pub use ids::{
     MaintenanceWindowId, PackageId, PackageVersionId, ScheduledTaskId, ScriptId, UpdateCampaignId,
 };
 pub use page::{Page, PageRequest};
+pub use profile::{Profile, ProfileError};
 pub use scope::{Actor, Channel, GlobalRole, OrgId, OrgRole, OrgScope, UserId};

@@ -150,6 +150,8 @@ services:
       RMM_AGENT_MAX_CONCURRENT_LARGE_MESSAGES: ${RMM_AGENT_MAX_CONCURRENT_LARGE_MESSAGES:-2}
       # Mode d'exploitation, le même que la console : self-hosted (défaut) ou hosted (service facturé).
       RMM_HOSTING_MODE: ${RMM_HOSTING_MODE:-self-hosted}
+      # Profil d'instance (ADR 0049), en développement : laisser vide, toute valeur refuse le démarrage.
+      RMM_PROFILE: ${RMM_PROFILE:-}
       # Serveur MCP (ADR 0018, POST /mcp sur l'écouteur opérateur, routé par Caddy) : lecture du parc par
       # un agent IA (Claude, ChatGPT…), jetons d'accès OAuth émis par la console. Chaque organisation
       # reste fermée aux agents IA tant qu'un owner ou un admin ne l'a pas ouverte (« Accès des agents
@@ -237,6 +239,8 @@ services:
       BETTER_AUTH_URL: ${RMM_CONSOLE_URL:-https://${RMM_CONSOLE_HOST:-console.${RMM_DOMAIN:?RMM_DOMAIN manquant}}}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET manquant (generate-secrets.sh)}
       RMM_HOSTING_MODE: ${RMM_HOSTING_MODE:-self-hosted}
+      # Profil d'instance (ADR 0049), en développement : laisser vide, toute valeur refuse le démarrage.
+      RMM_PROFILE: ${RMM_PROFILE:-}
       # Facturation configurée : les membres ajoutés par la CLI mettent aussi les sièges à jour.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
@@ -311,6 +315,8 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       # Facturation SaaS (lot 12), mode hébergé seulement : les trois sont alors exigées (docs/exploitation/facturation.md).
       RMM_HOSTING_MODE: ${RMM_HOSTING_MODE:-self-hosted}
+      # Profil d'instance (ADR 0049), en développement : laisser vide, toute valeur refuse le démarrage.
+      RMM_PROFILE: ${RMM_PROFILE:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       RMM_BILLING_PLANS: ${RMM_BILLING_PLANS:-}
@@ -366,11 +372,14 @@ services:
       RMM_AGENTS_HOST: ${RMM_AGENTS_HOST:-agents.${RMM_DOMAIN:?RMM_DOMAIN manquant}}
       # S14, première application. Liste vide = non restreint (comme la console).
       RMM_PROXY_ALLOWED_IPS: ${RMM_CONSOLE_ALLOWED_CIDRS:-0.0.0.0/0 ::/0}
+      # Fichier de caddy/profils/ importé par le Caddyfile (ADR 0049). « aucun » : produit inchangé.
+      RMM_PROFILE: ${RMM_PROFILE:-aucun}
       # Serveur MCP servi (RMM_MCP_RESOURCE posé) : /mcp et les points OAuth appelés par les serveurs
       # des clients MCP échappent à la liste ci-dessus (ADR 0018). MCP coupé : vide, aucune exemption.
       RMM_MCP_PUBLIC_PATHS: ${RMM_MCP_RESOURCE:+/mcp /.well-known/oauth-protected-resource* /.well-known/oauth-authorization-server* /.well-known/openid-configuration* /api/auth/oauth2/register /api/auth/oauth2/token /api/auth/oauth2/revoke /api/auth/jwks}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/profils:/etc/caddy/profils:ro
       # Certificats ACME (ou autorité interne) et état de Caddy.
       - caddy-data:/data
       - caddy-config:/config

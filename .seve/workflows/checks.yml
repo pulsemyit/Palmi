@@ -159,6 +159,11 @@ jobs:
             - 'apps/console/scripts/vitest-common.ts'
             - 'apps/console/i18n/locales/**'
             - 'deploy/compose/caddy/Caddyfile'
+            # Filtre d'IP importé par le Caddyfile (ADR 0049), lu par download-page-exemptions.spec.ts.
+            - 'deploy/compose/caddy/profils/aucun.caddy'
+            # Définition du profil d'instance, importée par le paquet @rmm/shared.
+            - 'packages/shared/src/**'
+            - 'packages/shared/package.json'
             - 'deploy/compose/amorcage.example.yml'
             # Lus par compose-hardening.spec.ts (issues #9, #22, #36, #37).
             - 'deploy/compose/docker-compose.yml'
@@ -178,7 +183,7 @@ jobs:
       # dès que la console change, ou les sources serveur (i18n-audit.spec.ts y relève les actions d'audit, #48).
       - name: Specs qui parcourent le code · console
         working-directory: apps/console
-        inputs: ['apps/console/**', 'crates/server*/src/**', '.gitignore', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
+        inputs: ['apps/console/**', 'packages/shared/**', 'deploy/compose/docker-compose.yml', 'deploy/compose/caddy/profils/**', 'crates/server*/src/**', '.gitignore', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
         run: pnpm exec tsx scripts/vitest-code-walkers.ts --config=vitest.config.ts tests/unit
       # Courriels (Maizzle) : le HTML engagé dans server/lib/email/compiled.generated.ts correspond aux
       # gabarits d'apps/console/emails. Compare sans écrire.
@@ -190,9 +195,9 @@ jobs:
         inputs: { add: ['.gitignore'] }
         outputs-files: ['apps/console/.nuxt', 'apps/console/.nuxtrc']
         run: pnpm --filter @rmm/console test:component
-      # Le test de version lit crates/protocol/src/lib.rs.
+      # Le test de version lit crates/protocol/src/lib.rs, celui du profil sa définition d'origine (ADR 0049).
       - name: Tests · shared
-        inputs: { add: ['crates/protocol/src/lib.rs'] }
+        inputs: { add: ['crates/protocol/src/lib.rs', 'crates/server-core/profiles/**'] }
         run: pnpm --filter @rmm/shared test
       - name: Tests · api-client
         run: pnpm --filter @rmm/api-client test
@@ -240,6 +245,8 @@ jobs:
             # passage soit enregistré.
             - 'apps/console/tsconfig.json'
             - 'crates/server-core/migrations/**'
+            - 'packages/shared/src/**'
+            - 'packages/shared/package.json'
             # Lu par fs dans roles-sql.spec.ts.
             - 'deploy/compose/postgres/roles.sql'
             - '.gitignore'
@@ -247,7 +254,7 @@ jobs:
       # éprouvée ; inscription : aucun code de server/** n'appelle la procédure d'archivage des contrats) : une unité ordinaire, refaite dès que la console ou les migrations changent.
       - name: Specs d'intégration qui parcourent le code · console
         working-directory: apps/console
-        inputs: ['apps/console/**', 'crates/server-core/migrations/**', '.gitignore', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
+        inputs: ['apps/console/**', 'packages/shared/**', 'crates/server-core/migrations/**', '.gitignore', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
         run: pnpm exec tsx scripts/vitest-code-walkers.ts --config=vitest.integration.config.ts tests/integration
 
   # Scripts de sauvegarde et de restauration (deploy/backup, CDC §7.4) : shellcheck, puis sauvegarde,

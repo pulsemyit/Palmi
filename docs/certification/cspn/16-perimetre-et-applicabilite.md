@@ -17,7 +17,7 @@ attendu est tenu par le [document 17](17-inventaire-variantes-exclues.md).
 **Une fonction inactive n'est pas réputée absente.** Son code reste dans l'image et certaines de ses routes répondent
 encore. Pour chaque exclusion, les tableaux séparent ce qui reste exposé, la preuve qui existe et la preuve qui manque.
 Aucune exclusion n'est démontrée à ce jour : le profil `RMM_PROFILE=cspn` qui doit fermer ces fonctions **n'est pas
-développé** ([#65](https://github.com/pulsemyit/Palmi/issues/65)), et aucun essai n'a été joué sur un candidat.
+disponible**, son socle seul étant développé ([#65](https://github.com/pulsemyit/Palmi/issues/65)), et aucun essai n'a été joué sur un candidat.
 
 **Origine des décisions**
 
@@ -278,7 +278,7 @@ L'option A reste la seule compatible avec l'état actuel des écarts IA et de la
 | C — Filtrage par le proxy seul | Caddy bloque les chemins des options | Le plus simple, mais une seule couche, inopérante si l'exploitant change de proxy (cas de l'instance de l'éditeur, cf. N-03). Déconseillé |
 
 **Choix retenu : A**, sous la forme d'un profil d'instance `RMM_PROFILE=cspn` : réponse de l'humain, 24 décembre 2026
-(DM-1 du [document 17](17-inventaire-variantes-exclues.md) ; DS-04 de la cible). Le profil **n'est pas développé**. Passage à B
+(DM-1 du [document 17](17-inventaire-variantes-exclues.md) ; DS-04 de la cible). Le profil **n'est pas disponible** (socle seul développé). Passage à B
 si le laboratoire l'exige (Q-01).
 
 ### D-03 — Plateformes de l'agent Windows

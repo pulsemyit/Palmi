@@ -25,16 +25,27 @@ if (help.status !== 0 || !help.stdout.includes('bootstrap --config')) fail(`admi
 const secret = spawnSync(node, [entry, 'admin', 'admin', 'create', '--email', 'a@example.com', '--password', 'x'], { encoding: 'utf8', env: { PATH: process.env.PATH } })
 if (secret.status !== 2 || !secret.stderr.includes('refusé')) fail(`admin create --password accepté : ${secret.stderr}`)
 
-const server = spawn(node, [entry], {
-  env: {
-    ...process.env,
-    PORT: '3999',
-    DATABASE_URL: 'postgres://fumee:fumee@127.0.0.1:1/fumee',
-    BETTER_AUTH_URL: 'https://console.example.com',
-    BETTER_AUTH_SECRET: 'secret-factice-de-fumee-jamais-en-production-000000',
-  },
-  stdio: 'inherit',
-})
+const serveEnv = {
+  ...process.env,
+  PORT: '3999',
+  DATABASE_URL: 'postgres://fumee:fumee@127.0.0.1:1/fumee',
+  BETTER_AUTH_URL: 'https://console.example.com',
+  BETTER_AUTH_SECRET: 'secret-factice-de-fumee-jamais-en-production-000000',
+}
+
+// Profil d'instance (ADR 0049) : la console construite s'arrête d'elle-même, sans attendre de requête.
+for (const [variables, expected] of [
+  [{ RMM_PROFILE: 'cspn' }, 'profil incomplet'],
+  [{ RMM_PROFILE: 'inconnu' }, 'RMM_PROFILE invalide'],
+  [{ RMM_PROFILE: 'cspn', RMM_MCP_RESOURCE: 'https://console.example.com/mcp' }, 'RMM_MCP_RESOURCE'],
+]) {
+  const refused = spawnSync(node, [entry], { encoding: 'utf8', timeout: 30_000, env: { ...serveEnv, ...variables } })
+  if (refused.status === 0 || refused.status === null || !`${refused.stdout}${refused.stderr}`.includes(expected)) {
+    fail(`serve avec ${Object.keys(variables).join(', ')} : code ${refused.status}, « ${expected} » attendu : ${refused.stderr}`)
+  }
+}
+
+const server = spawn(node, [entry], { env: serveEnv, stdio: 'inherit' })
 let ok = false
 for (let attempt = 0; attempt < 60 && !ok; attempt += 1) {
   await new Promise((done) => setTimeout(done, 500))

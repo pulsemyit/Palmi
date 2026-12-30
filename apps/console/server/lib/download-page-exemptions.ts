@@ -11,7 +11,7 @@
 // `/favicon.svg`, `/favicon.ico` et `/apple-touch-icon.png`). La console est une SPA : pas de `_payload.json`, et les messages i18n sont
 // dans le bundle. Restent filtrés `/api/v1/download-page` et `/download-page/regenerate` (membres),
 // `/api/auth/get-session` (la garde de navigation ne l'appelle pas sur `/d/`) et tout le reste.
-// Même liste dans le Caddyfile (`@denied`) ; à reporter à l'entrée Traefik du cluster.
+// Même liste pour Caddy (`@denied`, deploy/compose/caddy/profils/aucun.caddy) ; à reporter à l'entrée Traefik du cluster.
 
 /** Identifiant de page : 24 octets aléatoires en base64url sans remplissage (`plausible_slug` du Rust). */
 const SLUG = '[A-Za-z0-9_-]{32}'
@@ -33,7 +33,7 @@ export const DOWNLOAD_PAGE_IP_EXEMPT_PATHS: readonly string[] = ['/favicon.svg',
  * Formulaires du site public (issue #205) : `POST /api/public/lead`, appelé depuis le navigateur de
  * visiteurs inconnus, donc hors liste d'IP de l'instance. Protégé par l'origine, le champ piège, la limite
  * de débit et la validation (server/lib/lead.ts) ; sans `BREVO_API_KEY`, il répond 503. Chemin exact, aussi
- * dans le Caddyfile (`@denied`).
+ * pour Caddy (`@denied`).
  */
 export const LEAD_IP_EXEMPT_PATH = '/api/public/lead'
 /** Défi ALTCHA du même formulaire (server/lib/altcha.ts) : même exemption, même Caddyfile. */

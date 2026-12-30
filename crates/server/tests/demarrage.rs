@@ -7,8 +7,12 @@
 use std::process::Command;
 
 fn serve(vars: &[(&str, &str)]) -> std::process::Output {
+    run(&["serve"], vars)
+}
+
+fn run(args: &[&str], vars: &[(&str, &str)]) -> std::process::Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_rmm-server"));
-    command.arg("serve").env_clear();
+    command.args(args).env_clear();
     for (name, value) in vars {
         command.env(name, value);
     }
@@ -39,4 +43,39 @@ fn la_desactivation_contradictoire_est_refusee() {
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("RMM_CONSOLE_API_DISABLED"), "{stderr}");
+}
+
+/// Profil d'instance (ADR 0049, essais P-a, 26-d et 27-a) : le binaire refuse de démarrer, `serve` comme
+/// les sous-commandes, et nomme la variable sans citer sa valeur.
+#[test]
+fn le_profil_d_instance_refuse_le_demarrage_du_binaire() {
+    let cases: [(&[(&str, &str)], &str); 4] = [
+        (&[("RMM_PROFILE", "cspn")], "profil incomplet"),
+        (&[("RMM_PROFILE", "valeur-temoin")], "RMM_PROFILE invalide"),
+        (
+            &[
+                ("RMM_PROFILE", "cspn"),
+                ("RMM_MCP_RESOURCE", "valeur-temoin"),
+            ],
+            "RMM_MCP_RESOURCE interdite",
+        ),
+        (
+            &[("RMM_PROFILE", "cspn"), ("RMM_HOSTING_MODE", "hosted")],
+            "RMM_HOSTING_MODE interdite",
+        ),
+    ];
+    let commands: [&[&str]; 3] = [
+        &["serve"],
+        &["cert-fingerprint"],
+        &["purge-retention", "--dry-run"],
+    ];
+    for (vars, expected) in cases {
+        for args in commands {
+            let output = run(args, vars);
+            assert_eq!(output.status.code(), Some(1), "{args:?} {vars:?}");
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(stderr.contains(expected), "{args:?} : {stderr}");
+            assert!(!stderr.contains("valeur-temoin"), "{args:?} : {stderr}");
+        }
+    }
 }

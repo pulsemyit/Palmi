@@ -76,6 +76,7 @@ FROM scratch AS runtime
 COPY --from=paquets /racine/ /
 COPY --from=builder /out/caddy /usr/bin/caddy
 COPY caddy/Caddyfile /etc/caddy/Caddyfile
+COPY caddy/profils/ /etc/caddy/profils/
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     CADDY_VERSION=v2.11.9 \
     XDG_CONFIG_HOME=/config \
@@ -208,6 +209,12 @@ RUN set -eu; \
       echo "noms d'hôte libres (#209) : un nom par défaut reste (lignes ci-dessus)" >&2; exit 1; \
     fi; \
     docker compose -f docker-compose.yml config | grep -q 'RMM_CONSOLE_ALLOWED_CIDRS: ""'; \
+    for valeur in '' cspn; do \
+      RMM_PROFILE="$valeur" docker compose -f docker-compose.yml --profile admin config > /tmp/profil.yml; \
+      [ "$(grep -c "RMM_PROFILE: ${valeur:-\"\"}\$" /tmp/profil.yml)" = "$([ -n "$valeur" ] && echo 4 || echo 3)" ] \
+        && grep -q "RMM_PROFILE: ${valeur:-aucun}\$" /tmp/profil.yml \
+        || { echo "RMM_PROFILE=« $valeur » : attendue de rmm-server, console, console-admin et caddy (ADR 0049)" >&2; exit 1; }; \
+    done; \
     RMM_CONSOLE_ALLOWED_CIDRS="203.0.113.0/24 2001:db8::/32" docker compose -f docker-compose.yml config \
       | grep -q 'RMM_CONSOLE_ALLOWED_CIDRS: 203.0.113.0/24 2001:db8::/32 172.30.0.30/32 fd72:6d6d:0:0::30/128$'; \
     RMM_CONSOLE_ALLOWED_CIDRS="203.0.113.0/24 2001:db8::/32" docker compose -f docker-compose.yml config \

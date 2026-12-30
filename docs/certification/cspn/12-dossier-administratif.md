@@ -48,7 +48,7 @@ Ce document prépare trois démarches distinctes : la demande de certification a
 | Statut de Caddy et de PostgreSQL laissé ouvert (DS-01, DS-02) | Réponse de l'humain, 27 décembre 2026 : « Attendre l'avis du laboratoire pour Caddy et PostgreSQL ». Remplace le choix par délégation du 17 décembre | Avis du laboratoire (Q-04, § 12.2), puis décision de l'éditeur |
 | Stripe et Feedback Hub exclus | **Délégation du 17 décembre 2026** : réponse d'un agent local, pas de l'humain. La réponse du 25 décembre ne les nomme pas ; lecture retenue au document [16](16-perimetre-et-applicabilite.md) § 6 | À confirmer nommément dans la décision écrite |
 | Mise à jour automatique de l'agent hors du profil (DS-03, DS-06) | Réponse de l'humain, 24 décembre 2026 | Non développé ; question Q-06 |
-| Seuls agents Windows x86_64 admis, fonctions de l'offre hébergée exclues, mécanisme `RMM_PROFILE=cspn` (DS-04) | Réponses de l'humain, 24 décembre 2026 | **Profil non développé** : aucune exclusion n'est prouvée ([#65](https://github.com/pulsemyit/Palmi/issues/65)) |
+| Seuls agents Windows x86_64 admis, fonctions de l'offre hébergée exclues, mécanisme `RMM_PROFILE=cspn` (DS-04) | Réponses de l'humain, 24 décembre 2026 | **Profil non disponible**, socle seul développé : aucune exclusion n'est prouvée ([#65](https://github.com/pulsemyit/Palmi/issues/65)) |
 | Second facteur imposé (DS-05) | Réponse de l'humain, 24 décembre 2026 | Non développé ([#68](https://github.com/pulsemyit/Palmi/issues/68)) |
 | Versions de l'agent Windows : téléchargement et publication gardés, versions certifiées distinguées (DS-07) | Réponses de l'humain, transmises le 27 décembre 2026 | Non développé (#65) |
 | Inscription libre incluse, adaptée à l'auto-hébergement sans Stripe (DS-08) | Réponses de l'humain, transmises le 27 décembre 2026 | **En partie** : réseaux autorisés livrés dans `main` ; tous les réseaux, écart permis et signalé, à développer (RES-15) |
@@ -255,7 +255,7 @@ Avant envoi, vérifier la concordance avec le [README](../../../README.md) et le
 | Guide d'administration ([07](07-administration-utilisation.md)) | Formelle | Projet, révision 0.2, sur 0.17.24 et correctifs à livrer | Points à compléter ; parcours joués par un tiers | #72, #79 |
 | Produit, sources et paquet ([10](10-configuration-et-livraison.md)) | Formelle | **Aucun candidat.** Outil de paquet disponible, essayé sur 0.17.20 | Cinq choix faits le 25 décembre 2026 (10 § 11). Manquent : preuves de l'exploitant de Sève (10 § 9.1), canaux de remise à convenir, SBOM et fournitures crypto du candidat, gel | **#75, en cours** ; #83 |
 | Banc et comptes d'essai | Formelle | Non constitué | OS à figer, répartition des moyens (DV-09) | #78, #79 |
-| Exclusion des options ([17](17-inventaire-variantes-exclues.md)) | Appui | Révision 0.10, sur 0.17.26 : inventaire et comportement attendu ; profil non développé | Développement, essais TEST-26 et TEST-27 | #65 |
+| Exclusion des options ([17](17-inventaire-variantes-exclues.md)) | Appui | Révision 0.12, sur 0.17.26 : inventaire et comportement attendu ; profil non disponible, socle seul développé | Développement, essais TEST-26 et TEST-27 | #65 |
 | Architecture ([03](03-architecture-et-flux.md)) | Appui | Révision 0.1, encore sur 0.9.0 | Mise à jour (RES-16) | #63 |
 | Menaces ([05](05-menaces-et-risques.md)), matrice ([09](09-matrice-exigences-preuves.md)) | Appui | Révisions 0.5 et 0.4, sur 0.17.20 | Résultats d'essais | #63, #78 |
 | Plan d'essais ([08](08-plan-evaluation-et-recette.md)) | Appui | 46 cas, **aucun déclaré exécuté** | Campagne sur le candidat | #78, #82 |
@@ -298,7 +298,7 @@ R = réalise ; A = assume la décision ; C = consulté ; I = informé. Inscrire 
 | --- | --- | --- | --- | --- |
 | ADM-01 | Personnes morales, concepteur, titulaire et droits sur le code | Direction | Ouverte en partie. PULSE MYIT porte la demande : humain, 25 décembre 2026 | Fiche validée et pièces légales, hors du dépôt |
 | ADM-02 | Nom commercial et version candidate | Produit | Nom PALMI : humain, 25 décembre 2026 (D-04). Version ouverte (#83) | Décision écrite, tag et manifeste |
-| ADM-03 | Configuration Windows et variantes | Produit, sécurité | Périmètre confirmé par l'humain le 25 décembre 2026, DS-04 le 24 ; profil non développé. Caddy et PostgreSQL ouverts jusqu'à l'avis du laboratoire : humain, 27 décembre 2026 | Décision écrite, puis avis du CESTI et du CCN |
+| ADM-03 | Configuration Windows et variantes | Produit, sécurité | Périmètre confirmé par l'humain le 25 décembre 2026, DS-04 le 24 ; profil non disponible, socle seul développé. Caddy et PostgreSQL ouverts jusqu'à l'avis du laboratoire : humain, 27 décembre 2026 | Décision écrite, puis avis du CESTI et du CCN |
 | ADM-04 | IA, MCP et interfaces actives | Sécurité | Exclusion confirmée par l'humain le 25 décembre 2026, non prouvée | Décision écrite, preuves de #65, avis du CCN |
 | ADM-05 | Support de la version évaluée | Direction, produit | Ouverte en partie (#80). Du gel à la décision de certification, une branche de sécurité : humain, 25 décembre 2026 ([11](11-vulnerabilites-et-maintenance.md) § 8). Ensuite, rien n'est décidé | Politique approuvée, moyens et durée |
 | ADM-06 | Laboratoire, impartialité et devis | Direction | Ouverte ; personne n'est consulté | Déclarations du § 6.2, offre acceptée |

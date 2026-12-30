@@ -19,6 +19,7 @@ import { ConfigError, loadConfig, loadHostingMode } from '../config'
 import { cancelContractEnd, ContractError, endContract, listContracts, loadRetentionConfig, RetentionConfigError, runConsoleRetention } from '../conservation'
 import { createDataPool, createPool, dataDatabaseUrl } from '../db'
 import { createMemoryMailer } from '../mailer'
+import { loadProfile } from '../profile'
 import { createRmmAuditSink } from '../rmm-schema'
 import { closeSignup } from '../signup/state'
 import { CONSENT_MODES, ConfigFileError, loadBootstrapSpec, parseEmail, parsePersonName, parseSlug, type ConsentMode, type UserSpec } from './bootstrap-config'
@@ -219,6 +220,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
   let dataPool: pg.Pool | null = null
   let auth: Auth | null = null
   try {
+    // Profil d'instance (ADR 0049) : mêmes contrôles que la console, avant toute connexion.
+    loadProfile(io.env)
     const databaseUrl = io.env.DATABASE_URL?.trim()
     if (!databaseUrl) throw new UsageError("variable d'environnement DATABASE_URL manquante")
     if (extra.length) throw new UsageError(`argument inattendu : ${extra.join(' ')}`)

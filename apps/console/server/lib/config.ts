@@ -1,7 +1,10 @@
 // Configuration du serveur de la console, lue dans l'environnement. Module sans dépendance à Nuxt :
 // il sert aussi aux scripts (migration, amorçage) et aux tests.
+import type { Profile } from '@rmm/shared/profile'
+
 import { PRODUCT_NAME } from '../../shared/brand'
 import { ConfigError } from './config-error'
+import { loadProfile } from './profile'
 import { loadOpenSignup, loadSignupConfig, type HostedSignupConfig, type OpenSignupSettings } from './signup/config'
 import { loadOnboardingConfig, type OnboardingConfig, type OnboardingUnavailable } from './onboarding/config'
 
@@ -83,6 +86,8 @@ export interface ConsoleConfig {
    * complets n'ouvrent rien : l'ouverture, faite par un administrateur de l'instance, est en base.
    */
   openSignup: OpenSignupSettings | null
+  /** Profil d'instance certifié (`RMM_PROFILE`, ADR 0049) ; `null` : produit inchangé. */
+  profile: Profile | null
   production: boolean
 }
 
@@ -102,6 +107,7 @@ export function isLoopbackHost(hostname: string): boolean {
 
 /** Lit la configuration ; lève `ConfigError` si une valeur obligatoire manque ou est invalide. */
 export function loadConfig(env: Env = process.env): ConsoleConfig {
+  const profile = loadProfile(env)
   const baseUrl = required(env, 'BETTER_AUTH_URL').replace(/\/+$/, '')
   let parsedBaseUrl: URL
   try {
@@ -152,6 +158,7 @@ export function loadConfig(env: Env = process.env): ConsoleConfig {
     onboarding: loadOnboardingConfig(env, { baseUrl, production }),
     signup: loadSignupConfig(env, { hosted, production, smtp: smtp !== null }),
     openSignup: hosted ? null : loadOpenSignup(env, { production, smtp: smtp !== null }),
+    profile,
     production,
   }
 }

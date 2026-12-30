@@ -24,6 +24,8 @@
 #      `Referer`, ni l'en-tête de réponse `Location` (redirection de réinitialisation qui porte
 #      `?token=<jeton>`, issue #102), ni le jeton d'API rendu par `Set-Auth-Jwt`, ni le secret du
 #      rappel de signature `X-Esign-Callback-Secret` (issue #77), mais journalise bien la requête ;
+#   7. profil d'instance (RMM_PROFILE, ADR 0049) : absente ou `aucun`, même configuration ; un profil
+#      inconnu, vide ou incomplet empêche Caddy de démarrer.
 set -eu
 
 work=$(mktemp -d)
@@ -291,5 +293,26 @@ download_page_open
 echo "5 ter. MCP coupé : /mcp et les points OAuth des clients MCP sont refusés hors liste ; la page de"
 echo "       téléchargement Android reste ouverte"
 stop_proxy
+
+# --- Profil d'instance (ADR 0049) ---------------------------------------------------------------------
+# Tout ce qui précède tourne sans RMM_PROFILE : c'est le produit inchangé.
+export RMM_MCP_PUBLIC_PATHS="$MCP_PATHS" RMM_CONSOLE_HOST=console.rmm.localhost RMM_AGENTS_HOST=agents.rmm.localhost \
+  RMM_PROXY_ALLOWED_IPS="203.0.113.0/24"
+unset RMM_PROFILE
+caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile >"$work/sans.json" 2>/dev/null
+RMM_PROFILE=aucun caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile >"$work/aucun.json" 2>/dev/null
+[ -s "$work/sans.json" ] && cmp "$work/sans.json" "$work/aucun.json" || fail "RMM_PROFILE=aucun change la configuration"
+refused() {
+  # $1 : valeur de RMM_PROFILE ; $2 : texte attendu au journal. 124 ou 143 : Caddy tournait encore.
+  code=0
+  RMM_PROFILE="$1" timeout 20 caddy run --config /etc/caddy/Caddyfile --adapter caddyfile >"$work/profil.log" 2>&1 || code=$?
+  case "$code" in 0 | 124 | 143) fail "RMM_PROFILE=« $1 » : Caddy démarre (code $code)" ;; esac
+  grep -q "$2" "$work/profil.log" || { cat "$work/profil.log" >&2; fail "RMM_PROFILE=« $1 » : refus sans « $2 »"; }
+}
+refused cspn profil_cspn_incomplet
+refused CSPN 'profils/CSPN.caddy'
+refused autre 'profils/autre.caddy'
+refused '' 'profils/.caddy'
+echo "7. profil d'instance : absent ou « aucun », configuration identique ; cspn (incomplet) et inconnu refusés"
 
 echo "Caddyfile : comportement OK"

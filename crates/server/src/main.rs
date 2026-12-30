@@ -16,8 +16,8 @@
 use std::process::ExitCode;
 
 use rmm_server::admin::{self, AdminError};
-use rmm_server::config::{self, AppConfig};
-use rmm_server_core::{Database, ServerConfig};
+use rmm_server::config::{self, AppConfig, AppConfigError};
+use rmm_server_core::{Database, Profile, ServerConfig};
 use rmm_server_gateway::ServerIdentity;
 use tokio_util::sync::CancellationToken;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -57,8 +57,16 @@ fn main() -> ExitCode {
     }
 }
 
+/// Socle d'une sous-commande d'administration, lu dans l'environnement du processus.
+fn core_from_env() -> Result<ServerConfig, AppConfigError> {
+    config::core_from_lookup(|name| std::env::var(name).ok())
+}
+
 fn cert_fingerprint() -> ExitCode {
-    let files = match config::identity_from_lookup(&|name: &str| std::env::var(name).ok()) {
+    let files = Profile::from_env()
+        .map_err(AppConfigError::from)
+        .and_then(|_| config::identity_from_lookup(&|name: &str| std::env::var(name).ok()));
+    let files = match files {
         Ok(files) => files,
         Err(error) => {
             eprintln!("configuration invalide : {error}");
@@ -93,7 +101,7 @@ fn transfer_machine(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let core = match ServerConfig::from_env() {
+    let core = match core_from_env() {
         Ok(core) => core,
         Err(error) => {
             eprintln!("configuration invalide : {error}");
@@ -150,7 +158,7 @@ fn record_backup(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let core = match ServerConfig::from_env() {
+    let core = match core_from_env() {
         Ok(core) => core,
         Err(error) => {
             eprintln!("configuration invalide : {error}");
@@ -196,7 +204,7 @@ fn purge_retention(args: &[String]) -> ExitCode {
         eprintln!("{error}\n\n{}", admin::PURGE_USAGE);
         return ExitCode::from(2);
     }
-    let core = match ServerConfig::from_env() {
+    let core = match core_from_env() {
         Ok(core) => core,
         Err(error) => {
             eprintln!("configuration invalide : {error}");
@@ -255,7 +263,7 @@ fn compare_audit(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let core = match ServerConfig::from_env() {
+    let core = match core_from_env() {
         Ok(core) => core,
         Err(error) => {
             eprintln!("configuration invalide : {error}");

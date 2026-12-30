@@ -1,0 +1,318 @@
+{
+  "profile": "cspn",
+  "revision": 1,
+  "complete": false,
+  "forbiddenVariables": [
+    {
+      "name": "RMM_HOSTING_MODE",
+      "allowed": [
+        "self-hosted"
+      ],
+      "variant": "hosted"
+    },
+    {
+      "name": "RMM_MCP_RESOURCE",
+      "variant": "mcp"
+    },
+    {
+      "name": "STRIPE_SECRET_KEY",
+      "variant": "stripe"
+    },
+    {
+      "name": "STRIPE_WEBHOOK_SECRET",
+      "variant": "stripe"
+    },
+    {
+      "name": "RMM_BILLING_PLANS",
+      "variant": "stripe"
+    },
+    {
+      "name": "RMM_BILLING_STRIPE_MODE",
+      "variant": "stripe"
+    },
+    {
+      "name": "NUXT_PUBLIC_FEEDBACK_ENDPOINT",
+      "setting": "RMM_FEEDBACK_ENDPOINT",
+      "variant": "feedback"
+    },
+    {
+      "name": "NUXT_PUBLIC_FEEDBACK_PROJECT_KEY",
+      "setting": "RMM_FEEDBACK_PROJECT_KEY",
+      "variant": "feedback"
+    },
+    {
+      "name": "NUXT_PUBLIC_FEEDBACK_SCRIPT_URL",
+      "setting": "RMM_FEEDBACK_SCRIPT_URL",
+      "variant": "feedback"
+    },
+    {
+      "name": "NUXT_PUBLIC_FEEDBACK_ACTIVATION",
+      "setting": "RMM_FEEDBACK_ACTIVATION",
+      "variant": "feedback"
+    },
+    {
+      "name": "RMM_FEEDBACK_ENDPOINT",
+      "variant": "feedback"
+    },
+    {
+      "name": "RMM_FEEDBACK_PROJECT_KEY",
+      "variant": "feedback"
+    },
+    {
+      "name": "RMM_FEEDBACK_SCRIPT_URL",
+      "variant": "feedback"
+    },
+    {
+      "name": "RMM_FEEDBACK_ACTIVATION",
+      "variant": "feedback"
+    },
+    {
+      "name": "BREVO_API_KEY",
+      "variant": "site-forms"
+    },
+    {
+      "name": "RMM_ESIGN_OPENAPI_ENABLED",
+      "variant": "onboarding"
+    }
+  ],
+  "server": {
+    "operator": {
+      "included": [
+        "GET /healthz",
+        "GET /readyz",
+        "GET /api/v1/agent-releases",
+        "PUT /api/v1/agent-releases",
+        "DELETE /api/v1/agent-releases/{id}",
+        "GET /api/v1/agent-releases/{id}/file",
+        "GET /api/v1/audit",
+        "GET /api/v1/deployments",
+        "POST /api/v1/deployments",
+        "GET /api/v1/deployments/{id}",
+        "POST /api/v1/deployments/{id}/cancel",
+        "GET /api/v1/deployments/{id}/events",
+        "POST /api/v1/deployments/{id}/retry",
+        "GET /api/v1/deployments/{id}/targets",
+        "GET /api/v1/desktop-sessions/{id}/viewer",
+        "POST /api/v1/desktop-sessions/{id}/viewers",
+        "GET /api/v1/enrollment-tokens",
+        "POST /api/v1/enrollment-tokens",
+        "GET /api/v1/enrollment-tokens/{id}",
+        "POST /api/v1/enrollment-tokens/{id}/revoke",
+        "GET /api/v1/enrollment/install-info",
+        "GET /api/v1/executions",
+        "POST /api/v1/executions",
+        "GET /api/v1/executions/{id}",
+        "POST /api/v1/executions/{id}/cancel",
+        "GET /api/v1/executions/{id}/events",
+        "GET /api/v1/executions/{id}/results",
+        "GET /api/v1/features",
+        "PUT /api/v1/features",
+        "GET /api/v1/file-transfers/{id}/viewer",
+        "GET /api/v1/groups",
+        "POST /api/v1/groups",
+        "GET /api/v1/groups/{id}",
+        "PATCH /api/v1/groups/{id}",
+        "DELETE /api/v1/groups/{id}",
+        "GET /api/v1/instance/audit",
+        "GET /api/v1/instance/status",
+        "GET /api/v1/ip-allowlist",
+        "POST /api/v1/ip-allowlist",
+        "GET /api/v1/ip-allowlist/{id}",
+        "PATCH /api/v1/ip-allowlist/{id}",
+        "DELETE /api/v1/ip-allowlist/{id}",
+        "GET /api/v1/machines",
+        "GET /api/v1/machines/{id}",
+        "DELETE /api/v1/machines/{id}",
+        "POST /api/v1/machines/{id}/desktop-sessions",
+        "POST /api/v1/machines/{id}/disable",
+        "POST /api/v1/machines/{id}/enable",
+        "GET /api/v1/machines/{id}/event-logs",
+        "GET /api/v1/machines/{id}/event-logs/export",
+        "POST /api/v1/machines/{id}/file-transfers",
+        "GET /api/v1/machines/{id}/files",
+        "POST /api/v1/machines/{id}/files/delete",
+        "POST /api/v1/machines/{id}/files/directories",
+        "PUT /api/v1/machines/{id}/group",
+        "POST /api/v1/machines/{id}/help-request/close",
+        "GET /api/v1/machines/{id}/inventory",
+        "GET /api/v1/machines/{id}/software",
+        "POST /api/v1/machines/{id}/terminal-sessions",
+        "GET /api/v1/machines/{id}/windows-updates",
+        "POST /api/v1/machines/{id}/windows-updates/refresh",
+        "GET /api/v1/maintenance-windows",
+        "POST /api/v1/maintenance-windows",
+        "GET /api/v1/maintenance-windows/{id}",
+        "PATCH /api/v1/maintenance-windows/{id}",
+        "DELETE /api/v1/maintenance-windows/{id}",
+        "GET /api/v1/me",
+        "GET /api/v1/package-versions/{id}",
+        "PUT /api/v1/package-versions/{id}",
+        "DELETE /api/v1/package-versions/{id}",
+        "PUT /api/v1/package-versions/{id}/file",
+        "GET /api/v1/packages",
+        "POST /api/v1/packages",
+        "GET /api/v1/packages/{id}",
+        "PATCH /api/v1/packages/{id}",
+        "DELETE /api/v1/packages/{id}",
+        "POST /api/v1/packages/{id}/versions",
+        "GET /api/v1/scheduled-tasks",
+        "POST /api/v1/scheduled-tasks",
+        "GET /api/v1/scheduled-tasks/{id}",
+        "PUT /api/v1/scheduled-tasks/{id}",
+        "DELETE /api/v1/scheduled-tasks/{id}",
+        "GET /api/v1/scripts",
+        "POST /api/v1/scripts",
+        "GET /api/v1/scripts/{id}",
+        "PATCH /api/v1/scripts/{id}",
+        "DELETE /api/v1/scripts/{id}",
+        "GET /api/v1/software",
+        "GET /api/v1/terminal-recording",
+        "PUT /api/v1/terminal-recording",
+        "GET /api/v1/terminal-recordings",
+        "GET /api/v1/terminal-recordings/{id}",
+        "GET /api/v1/terminal-recordings/{id}/events",
+        "GET /api/v1/terminal-sessions/{id}/viewer",
+        "POST /api/v1/terminal-sessions/{id}/viewers",
+        "POST /api/v1/windows-update-deployments"
+      ],
+      "excluded": [
+        "POST /mcp",
+        "POST /api/v1/agent-download-links/{id}/revoke",
+        "GET /api/v1/agent-downloads/{token}",
+        "POST /api/v1/agent-releases/{id}/download-links",
+        "GET /api/v1/agent-update-campaigns",
+        "POST /api/v1/agent-update-campaigns",
+        "GET /api/v1/agent-update-campaigns/{id}",
+        "POST /api/v1/agent-update-campaigns/{id}/cancel",
+        "GET /api/v1/ai-access",
+        "PUT /api/v1/ai-access",
+        "GET /api/v1/ai-actions",
+        "GET /api/v1/ai-actions/{id}",
+        "POST /api/v1/ai-actions/{id}/approve",
+        "POST /api/v1/ai-actions/{id}/refuse",
+        "POST /api/v1/ai-actions/{id}/stop",
+        "GET /api/v1/billing/usage",
+        "GET /api/v1/download-page",
+        "PUT /api/v1/download-page",
+        "POST /api/v1/download-page/regenerate",
+        "GET /api/v1/download-pages/{slug}",
+        "POST /api/v1/download-pages/{slug}/link"
+      ]
+    },
+    "agent": {
+      "included": [
+        "GET /agent",
+        "GET /relay",
+        "GET /packages/{deployment}/{machine}/{token}"
+      ],
+      "excluded": [
+        "GET /packages/agent/{campaign}/{machine}/{token}"
+      ]
+    }
+  },
+  "console": {
+    "nitro": {
+      "included": [
+        "ANY /api/auth/**",
+        "GET /api/console/instance",
+        "GET /api/console/instance/signup",
+        "POST /api/console/instance/signup",
+        "GET /api/console/invitations/:id",
+        "GET /api/console/members",
+        "POST /api/console/members/:memberId/actions",
+        "GET /api/console/signup",
+        "POST /api/console/signup",
+        "GET /api/public/signup",
+        "POST /api/public/signup",
+        "GET /api/public/signup/challenge",
+        "POST /api/public/signup/complete"
+      ],
+      "excluded": [
+        "GET /.well-known/oauth-authorization-server",
+        "GET /.well-known/oauth-authorization-server/**",
+        "GET /.well-known/oauth-protected-resource",
+        "GET /.well-known/oauth-protected-resource/**",
+        "GET /.well-known/openid-configuration",
+        "GET /.well-known/openid-configuration/**",
+        "GET /api/console/mcp-clients",
+        "DELETE /api/console/mcp-clients/:clientId",
+        "GET /api/console/mcp-consent",
+        "GET /api/console/onboarding",
+        "POST /api/console/onboarding",
+        "GET /api/console/onboarding-reviews",
+        "POST /api/console/onboarding-reviews/:id",
+        "GET /api/console/onboarding/:id",
+        "POST /api/console/onboarding/:id/cancel",
+        "POST /api/console/onboarding/:id/contract",
+        "GET /api/console/onboarding/:id/documents/:kind",
+        "POST /api/console/onboarding/:id/usage",
+        "POST /api/console/onboarding/lookup",
+        "ANY /api/public/altcha-challenge",
+        "POST /api/public/esign/openapi",
+        "ANY /api/public/lead"
+      ]
+    },
+    "betterAuth": {
+      "excluded": [
+        "/api/auth/.well-known/**",
+        "/api/auth/admin/oauth2/**",
+        "/api/auth/oauth2/**",
+        "/api/auth/stripe/**",
+        "/api/auth/subscription/**"
+      ]
+    }
+  },
+  "ipExemptions": {
+    "removed": [
+      "/mcp",
+      "/.well-known/oauth-protected-resource*",
+      "/.well-known/oauth-authorization-server*",
+      "/.well-known/openid-configuration*",
+      "/api/auth/oauth2/register",
+      "/api/auth/oauth2/token",
+      "/api/auth/oauth2/revoke",
+      "/api/auth/jwks",
+      "/api/auth/stripe/webhook",
+      "/api/public/lead",
+      "/api/public/altcha-challenge",
+      "/d/{slug}",
+      "/api/v1/download-pages/{slug}",
+      "/api/v1/download-pages/{slug}/link",
+      "/api/v1/agent-downloads/{token}",
+      "/_nuxt/*",
+      "/fonts/*",
+      "/api/_nuxt_icon/*",
+      "/brand/*",
+      "/favicon.svg",
+      "/favicon.ico",
+      "/apple-touch-icon.png"
+    ],
+    "kept": [
+      "/brand/palmi-logo-email.png",
+      "/email/rmm-hub.png"
+    ]
+  },
+  "agents": [
+    {
+      "os": "windows",
+      "arch": "x86_64"
+    }
+  ],
+  "allowedDeviations": [
+    {
+      "id": "session-durations",
+      "scope": "organization",
+      "recommended": null
+    },
+    {
+      "id": "uncertified-windows-agent",
+      "scope": "machine",
+      "recommended": "certified"
+    },
+    {
+      "id": "signup-open-to-all-networks",
+      "scope": "instance",
+      "recommended": "allowed-networks"
+    }
+  ]
+}

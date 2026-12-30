@@ -15,6 +15,7 @@
 //! | `RMM_AGENT_MAX_CONCURRENT_HANDSHAKES` | `32` | poignées de main menées en parallèle |
 //! | `RMM_AGENT_MAX_CONCURRENT_LARGE_MESSAGES` | `2` | gros messages d'agents (plus de 64 Kio) analysés en même temps (1 à 64) ; les suivants attendent leur tour |
 //! | `RMM_HOSTING_MODE` | `self-hosted` | mode d'exploitation : `hosted` active le relevé quotidien des appareils facturables et sa route de lecture ; la console lit la même variable (ADR 0035) |
+//! | `RMM_PROFILE` | vide (produit inchangé) | profil d'instance certifié (ADR 0049), lu aussi par la console, sa CLI et Caddy. En cours de développement : `cspn` refuse le démarrage (« profil incomplet »), comme toute autre valeur |
 //! | `RMM_AUDIT_EXPORT_ADDRESS` | vide (désactivé) | collecteur externe du journal d'audit, `hôte` ou `hôte:port` (6514 par défaut), en syslog sur TLS (ADR 0045) |
 //! | `RMM_AUDIT_EXPORT_CA_FILE` | obligatoire avec l'adresse | autorités admises pour le certificat du collecteur (PEM) |
 //! | `RMM_AUDIT_EXPORT_CERT_FILE`, `RMM_AUDIT_EXPORT_KEY_FILE` | vides | certificat et clé présentés au collecteur (PEM), les deux ensemble |
@@ -55,7 +56,7 @@ use rmm_server_auth::{
 };
 use rmm_server_core::hosting::HOSTING_MODE_ENV;
 use rmm_server_core::ip::{IpNet, parse_cidr};
-use rmm_server_core::{HostingMode, ServerConfig};
+use rmm_server_core::{HostingMode, Profile, ProfileError, ServerConfig};
 use rmm_server_gateway::{GatewayConfig, IdentityFiles};
 use rmm_server_tasks::audit_export::{DEFAULT_PORT, PERIOD};
 use rmm_server_tasks::{AuditExportConfig, ClientIdentity, SchedulerConfig};
@@ -70,6 +71,8 @@ pub const DEFAULT_DATA_DIR: &str = "/var/lib/rmm-server";
 pub enum AppConfigError {
     #[error(transparent)]
     Core(#[from] rmm_server_core::ConfigError),
+    #[error(transparent)]
+    Profile(#[from] ProfileError),
     #[error("variable {name} invalide : {reason}")]
     Invalid { name: &'static str, reason: String },
     #[error("réglage de la passerelle : {0}")]
@@ -105,6 +108,8 @@ pub struct AppConfig {
     pub scheduler: SchedulerConfig,
     /// Mode d'exploitation (`RMM_HOSTING_MODE`), auto-hébergé par défaut.
     pub hosting: HostingMode,
+    /// Profil d'instance certifié (`RMM_PROFILE`, ADR 0049) ; absent : produit inchangé.
+    pub profile: Option<Profile>,
     /// Collecteur externe du journal d'audit (ADR 0045) ; absent : envoi désactivé.
     pub audit_export: Option<AuditExportConfig>,
 }
@@ -357,6 +362,7 @@ impl AppConfig {
 
     /// Lit la configuration à travers `lookup` (l'environnement, ou une table en test).
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, AppConfigError> {
+        let profile = Profile::from_lookup(&lookup)?;
         let core = ServerConfig::from_lookup(&lookup)?;
         let heartbeat = number(&lookup, "RMM_AGENT_HEARTBEAT_SECS", 30)?;
         let handshake_timeout = number(&lookup, "RMM_AGENT_HANDSHAKE_TIMEOUT_SECS", 15)?;
@@ -468,9 +474,18 @@ impl AppConfig {
             packages,
             scheduler,
             hosting: hosting_from_lookup(&lookup)?,
+            profile,
             audit_export,
         })
     }
+}
+
+/// Socle des sous-commandes d'administration : mêmes contrôles du profil que `serve` (ADR 0049 § 3).
+pub fn core_from_lookup(
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Result<ServerConfig, AppConfigError> {
+    Profile::from_lookup(&lookup)?;
+    Ok(ServerConfig::from_lookup(lookup)?)
 }
 
 /// Emplacement du matériel cryptographique seulement (sous-commande `cert-fingerprint`, qui n'a
@@ -868,6 +883,55 @@ mod tests {
             assert_eq!(cfg.expect("config").hosting, mode);
         }
         assert!(config(&[("DATABASE_URL", URL), ("RMM_HOSTING_MODE", "saas")]).is_err());
+    }
+
+    #[test]
+    fn sans_profil_la_configuration_est_inchangee() {
+        // Variantes exclues du profil actives : sans la variable, elles restent admises.
+        let vars = [
+            ("DATABASE_URL", URL),
+            ("RMM_HOSTING_MODE", "hosted"),
+            (
+                "RMM_CONSOLE_JWKS_URL",
+                "https://console.exemple.fr/api/auth/jwks",
+            ),
+            ("RMM_JWT_ISSUER", "https://console.exemple.fr"),
+            ("RMM_MCP_RESOURCE", "https://console.exemple.fr/mcp"),
+        ];
+        let absent = raw_config(&vars).expect("sans RMM_PROFILE");
+        assert_eq!(absent.profile, None);
+        assert!(absent.hosting.is_hosted());
+        assert!(absent.api.as_ref().is_some_and(|api| api.mcp.is_some()));
+        for empty in ["", " "] {
+            let cfg = raw_config(&[&vars[..], &[("RMM_PROFILE", empty)]].concat()).expect("vide");
+            assert_eq!(format!("{cfg:?}"), format!("{absent:?}"), "{empty:?}");
+        }
+    }
+
+    #[test]
+    fn le_profil_refuse_le_demarrage_et_les_sous_commandes() {
+        let with = |vars: &[(&'static str, &'static str)]| {
+            let vars = [&[("DATABASE_URL", URL)], vars].concat();
+            let serve = config(&vars).expect_err("serve").to_string();
+            let core = core_from_lookup(|name| {
+                let found = vars.iter().find(|(key, _)| *key == name);
+                found.map(|(_, value)| (*value).to_owned())
+            });
+            assert_eq!(core.expect_err("sous-commande").to_string(), serve);
+            serve
+        };
+        assert!(with(&[("RMM_PROFILE", "cspn")]).contains("profil incomplet"));
+        for unknown in ["CSPN", "autre"] {
+            assert!(with(&[("RMM_PROFILE", unknown)]).contains("RMM_PROFILE invalide"));
+        }
+        for (name, value) in [
+            ("RMM_MCP_RESOURCE", "https://console.exemple.fr/mcp"),
+            ("RMM_HOSTING_MODE", "hosted"),
+        ] {
+            let message = with(&[("RMM_PROFILE", "cspn"), (name, value)]);
+            assert!(message.contains(name), "{message}");
+            assert!(!message.contains("exemple.fr"), "{message}");
+        }
     }
 
     #[test]

@@ -281,7 +281,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: <adresse autorisé
 **Exemptions permanentes.** Même avec toutes les options vides, ces trois chemins et les ressources statiques
 (`/_nuxt/*`, `/fonts/*`, `/brand/*`, icônes, `/email/rmm-hub.png`) échappent à la liste d'IP. Le webhook et le
 formulaire répondent qu'ils sont inactifs ; la page `/d/…` s'affiche sans donnée. Leur retrait dans
-le profil certifié relève de [#65](https://github.com/pulsemyit/Palmi/issues/65) et **n'est pas développé** (§ 9 ;
+le profil certifié relève de [#65](https://github.com/pulsemyit/Palmi/issues/65) et **n'est pas disponible** (§ 9 ;
 [document 17](17-inventaire-variantes-exclues.md), § 4.3).
 
 Relire ensuite les adresses vues par Caddy : `docker compose logs caddy | grep -o '"remote_ip":"[^"]*"' | sort | uniq -c`
@@ -338,7 +338,7 @@ configuration, elles **n'ont encore aucun effet dans le produit** : ne rien conf
 
 | Sujet | Décision | État dans le code |
 | --- | --- | --- |
-| Profil certifié, [#65](https://github.com/pulsemyit/Palmi/issues/65) | Un profil d'instance activé explicitement (`RMM_PROFILE=cspn`) ; fonctions de l'offre hébergée toutes exclues, l'inscription libre suivant sa propre ligne ci-dessous ; règles d'activation et de sortie retenues ([document 17](17-inventaire-variantes-exclues.md), § 2) | **Rien** : aucune variable de profil n'est lue, et les exemptions du § 7.2 demeurent |
+| Profil certifié, [#65](https://github.com/pulsemyit/Palmi/issues/65) | Un profil d'instance activé explicitement (`RMM_PROFILE=cspn`) ; fonctions de l'offre hébergée toutes exclues, l'inscription libre suivant sa propre ligne ci-dessous ; règles d'activation et de sortie retenues ([document 17](17-inventaire-variantes-exclues.md), § 2) | Socle seul : `RMM_PROFILE=cspn` **refuse le démarrage** (« profil incomplet ») ; ne pas la poser. Les exemptions du § 7.2 demeurent |
 | Mise à jour automatique de l'agent, DS-06, [#63](https://github.com/pulsemyit/Palmi/issues/63) | Un réglage de l'agent qui refuse la mise à jour, et le retrait des routes de campagne et de téléchargement par l'agent côté serveur | **Rien** : la mise à jour automatique n'est pas désactivable |
 | Versions de l'agent Windows, DS-07, [#65](https://github.com/pulsemyit/Palmi/issues/65) | La console propose toutes les versions, la dernière certifiée par défaut ; l'administrateur de l'instance les publie ; l'éditeur déclare les versions certifiées par une liste signée ; un agent non certifié est accepté, avec avertissement, trace et écart affiché ([document 17](17-inventaire-variantes-exclues.md), § 5.4) | La publication est déjà réservée à l'administrateur de l'instance. **Rien** ne distingue une version certifiée : la console propose la plus récente |
 | Inscription libre, DS-08, [#63](https://github.com/pulsemyit/Palmi/issues/63) | Incluse, adaptée à l'auto-hébergement sans Stripe ; réseaux autorisés par défaut, ouverture possible par l'exploitant avec avertissement ([document 17](17-inventaire-variantes-exclues.md), § 5.5) | **Rien** : refusée hors mode hébergé (N10) |

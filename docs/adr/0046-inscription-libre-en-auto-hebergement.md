@@ -105,7 +105,7 @@ administrateur ne peut ni les relever ni les changer depuis la console.
 - **Préalable perdu après l'ouverture** (réglage retiré ou devenu invalide) : l'inscription est **suspendue**, routes
   en 404, et l'écran dit pourquoi. La console démarre quand même : l'arrêter priverait l'administrateur de l'écran qui
   sert à fermer. C'est un écart avec le cas IL-e de la note 17, qui attend un démarrage refusé.
-- Rien ne dépend de `RMM_PROFILE`, qui n'existe pas encore : la règle vaut pour toute instance auto-hébergée.
+- Rien ne dépend de `RMM_PROFILE`, dont le profil n'est pas disponible (ADR 0049) : la règle vaut pour toute instance auto-hébergée.
 
 ### 2. Aucun état commercial, aucun appel à Brevo
 

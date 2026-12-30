@@ -18,6 +18,7 @@ import { readdirSync } from 'node:fs'
 import { relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { CSPN_PROFILE } from '@rmm/shared/profile'
 import { createApp, createRouter, toWebHandler } from 'h3'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -704,6 +705,16 @@ describe('méta-tests C3 console', () => {
     const stale = Object.keys(ENDPOINTS_WITHOUT_ORG_RESOURCE).filter((p) => !exposed.includes(p))
     const unknown = [...probedEndpoints].filter((p) => !exposed.includes(p))
     expect({ unclassified, both, stale, unknown }).toEqual({ unclassified: [], both: [], stale: [], unknown: [] })
+  })
+
+  it('profil cspn (ADR 0049) : chaque chemin exclu désigne des endpoints réels, OAuth et facturation compris', () => {
+    const exposed = Object.values(auth.api as Record<string, { path?: unknown }>)
+      .map((endpoint) => endpoint?.path)
+      .filter((path): path is string => typeof path === 'string')
+    const prefixes = CSPN_PROFILE.definition.console.betterAuth.excluded.map((path) => path.replace(/^\/api\/auth/, '').replace(/\*\*$/, ''))
+    for (const prefix of prefixes) expect(exposed.some((path) => path.startsWith(prefix)), prefix).toBe(true)
+    const forgotten = exposed.filter((path) => /oauth|openid|stripe|subscription/.test(path) && !prefixes.some((prefix) => path.startsWith(prefix)))
+    expect(forgotten).toEqual([])
   })
 
   it("chaque route de server/api/** est éprouvée, ou déclarée sans ressource d'organisation", () => {

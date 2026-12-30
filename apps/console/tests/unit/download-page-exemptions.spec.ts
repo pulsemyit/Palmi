@@ -1,5 +1,5 @@
 // Page publique de téléchargement Android (ADR 0027) : la console (download-page-exemptions.ts) et Caddy
-// (`@denied` du Caddyfile) exemptent les MÊMES chemins de la liste d'IP de l'instance. Le comportement de
+// (`@denied`, profils/aucun.caddy) exemptent les MÊMES chemins de la liste d'IP de l'instance. Le comportement de
 // Caddy lui-même (chemin nettoyé avant le test) est vérifié par deploy/compose/caddy/test-proxy.sh.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -9,11 +9,11 @@ import { describe, expect, it } from 'vitest'
 import { BRAND_MARK_PATH } from '../../server/lib/email/brand-mark'
 import { DOWNLOAD_PAGE_IP_EXEMPT_PATHS, LEAD_IP_EXEMPT_PATHS, DOWNLOAD_PAGE_IP_EXEMPT_PATTERNS, DOWNLOAD_PAGE_IP_EXEMPT_PREFIXES } from '../../server/lib/download-page-exemptions'
 
-const CADDYFILE = fileURLToPath(new URL('../../../../deploy/compose/caddy/Caddyfile', import.meta.url))
+const CADDYFILE = fileURLToPath(new URL('../../../../deploy/compose/caddy/profils/aucun.caddy', import.meta.url))
 
 function deniedLines(): string[] {
   const text = readFileSync(CADDYFILE, 'utf8')
-  const block = text.slice(text.indexOf('@denied {'), text.indexOf('handle @denied'))
+  const block = text.slice(text.indexOf('@denied {'))
   return block.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('not '))
 }
 
