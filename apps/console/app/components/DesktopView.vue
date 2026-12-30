@@ -1010,6 +1010,7 @@ defineExpose({ open, terminate, leave })
           tabindex="0"
           class="fb-block block w-full h-[70vh] object-contain outline-none cursor-default bg-black"
           :aria-label="android ? t('desktop.android.canvas', { name: machine.hostname }) : t('desktop.canvas', { name: machine.hostname })"
+          data-keyboard-capture
           data-test="desktop-canvas"
           @pointermove="onPointerMove"
           @pointerdown="onPointerButton($event, true)"

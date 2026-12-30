@@ -345,7 +345,7 @@ Contenu :
 | Paramètres › Profil › Préférences | `/settings/profile` | partiel | nom, langue, thème |
 | Paramètres › Sécurité | `/settings/security` | partiel | mot de passe, 2FA, codes de secours |
 | Paramètres › Organisation › Général | `/settings/organization` | partiel | nom de l'organisation, création, suppression |
-| Recherche et palette ⌘K | — | non | écart E29 |
+| Recherche et palette ⌘K | en-tête, Ctrl+K ou ⌘K | partiel | appareils, scripts, paquets, tâches planifiées, pages ; écart E29 |
 | Serveur | `/server` | partiel | administrateur de l'instance seulement, lecture seule sauf l'inscription libre (ADR 0046) ; écarts : E22 |
 
 ## 5. Écarts
@@ -402,6 +402,6 @@ CDC exige ce que la maquette ne montre pas ; **C** = la maquette et le CDC se co
 | E26 | B | Aucun **sélecteur de langue** dans la coque (seulement Paramètres › Profil › Langue) ; le lot 1 exige FR/EN. | Langue dans les préférences (comme la maquette) **et** bouton de langue dans l'en-tête, à côté du thème. |
 | E27 | A | Directions « papier » et « signal » : propriétés du prototype, aucun contrôle dans l'interface. | Direction graphite seule (§1). |
 | E28 | B | États de chargement et d'erreur absents de presque tous les écrans. | Squelettes et messages d'erreur dans le style des états vides de la maquette. |
-| E29 | A | Recherche de l'en-tête et palette ⌘K (appareils, utilisateurs, actions). | Non livrées dans le socle : sans les écrans du parc, la palette n'aurait que la navigation. À livrer avec l'écran « Appareils ». |
+| E29 | A | Recherche de l'en-tête et palette ⌘K (appareils, utilisateurs, actions). | Livrée (#457) : appareils, scripts, paquets, tâches planifiées et pages de la console, ouverte par le bouton de l'en-tête, Ctrl+K ou ⌘K (sauf quand un terminal ou une prise en main a le clavier). Restent hors périmètre les utilisateurs et les actions directes : la palette ouvre des pages, n'exécute rien. Routes existantes : seuls les appareils sont cherchés par le serveur ; scripts, paquets et tâches sont filtrés dans la console sur leurs 200 premiers éléments, et l'écran le dit au-delà. |
 | E30 | C | Colonne « Groupes » du tableau des utilisateurs et tiroir « Groupes d'utilisateurs / d'appareils accessibles ». | Absents : les groupes de machines et les droits fins relèvent du service Rust (§4.6.2). Colonnes livrées : utilisateur, rôle, double authentification, dernière connexion. |
 | E32 | A | Aucun écran des correctifs manquants de tout le parc : la maquette ne les montre qu'appareil par appareil (issue #450). | Écran « Correctifs du parc » (`/devices/updates`, menu « ⋯ » des appareils), dans le style des listes : par correctif (regroupé par identifiant Windows Update) et par appareil (dont « sans relevé récent »), tri par gravité (non précisée après important), export CSV. Ni alerte ni notification (N1). La création d'un déploiement ne reçoit pas de sélection de correctifs : « Installer les correctifs » prévient que tous ceux en attente sur les appareils seront installés ; pour en choisir, l'écran mène à la fiche de l'appareil. Onglets de la rubrique, page par correctif et seuil de 3 jours : version suivante. |

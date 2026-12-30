@@ -3,8 +3,8 @@
 // Sous 960 px (version téléphone, brandbook v0.3, #125) : la barre devient un tiroir (`SidebarDrawer`)
 // ouvert par le bouton « Menu » de l'en-tête, dont les boutons passent à 44 px ; marges réduites à 16 px.
 // « Événements » mène au journal d'audit (`/audit`, maquette §3.7) ; « Serveur » (`/server`, lot 11) n'est
-// affiché qu'à l'administrateur de l'instance ; la recherche (⌘K) et les notifications ne sont pas livrées
-// (écarts E14, E29, docs/console).
+// affiché qu'à l'administrateur de l'instance ; les notifications ne sont pas livrées (écart E14,
+// docs/console). La recherche rapide (Ctrl+K ou ⌘K, #457) est dans l'en-tête (`QuickSearch`).
 // « Actions des agents IA » (MCP v2) : visible avec la capacité `run_commands`, avec le compteur des
 // demandes en attente de la personne dans l'organisation active.
 // « Appareils » : compteur des appareils dont l'utilisateur demande de l'aide (lot 13).
@@ -157,6 +157,8 @@ const version = useRuntimeConfig().public.appVersion
         </button>
         <HeaderCrumbs :items="headerCrumbs" />
         <div class="flex-none flex gap-1">
+          <!-- Recherche rapide (Ctrl+K, #457) : liée à l'organisation affichée, comme l'écran. -->
+          <SessionScopeBoundary :key="screenKey"><QuickSearch /></SessionScopeBoundary>
           <UDropdownMenu :items="languageItems">
             <button type="button" class="h-[44px] min-[960px]:h-[38px] px-2.5 flex items-center gap-1.5 rounded-(--radius-sm) bg-transparent text-(--text-2) cursor-pointer hover:bg-(--surface-2) hover:text-(--text)" :title="$t('header.language')">
               <RmmIcon name="translate" />

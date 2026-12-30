@@ -4075,5 +4075,39 @@
       "action": "Sign in again"
     },
     "crumb": "Get started"
+  },
+  "quickSearch": {
+    "title": "Quick search",
+    "button": "Search",
+    "open": "Quick search ({shortcut})",
+    "placeholder": "Device, script, package, task, page…",
+    "hint": "Type at least 2 characters.",
+    "searching": "Searching…",
+    "results": "Results",
+    "empty": "No results.",
+    "count": "{count} result | {count} results",
+    "more": "See {count} more result | See {count} more results",
+    "partial": "Only the first {n} items of the list were searched.",
+    "rightsError": "Your permissions could not be read: only pages are offered.",
+    "keys": "↑ ↓ choose a result · ← → choose a device page · Enter open · Esc close",
+    "groups": {
+      "devices": "Devices",
+      "scripts": "Scripts",
+      "packages": "Packages",
+      "scheduledTasks": "Scheduled tasks",
+      "pages": "Pages"
+    },
+    "actions": {
+      "open": "Details",
+      "terminal": "Terminal",
+      "desktop": "Remote control",
+      "script": "Run a script"
+    },
+    "actionNamed": {
+      "open": "Open {name}",
+      "terminal": "Open a terminal on {name}",
+      "desktop": "Take control of {name}",
+      "script": "Run a script on {name}"
+    }
   }
 }

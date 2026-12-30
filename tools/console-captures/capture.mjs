@@ -91,7 +91,12 @@ function extraRoutes (base) {
     }],
     ['GET', /^\/machines$/, (_m, query, path) => {
       const out = base.http('GET', path, query)
-      return { ...out.body, items: out.body.items.map(disable) }
+      // Recherche par nom (`q`), comme le serveur : la recherche rapide ne montre que les postes trouvés.
+      const needle = query.get('q')?.toLowerCase()
+      if (!needle) return { ...out.body, items: out.body.items.map(disable) }
+      const all = base.http('GET', path, new URLSearchParams({ limit: '200' })).body.items
+      const found = all.filter((m) => m.hostname.toLowerCase().includes(needle))
+      return { ...out.body, total: found.length, items: found.slice(0, Number(query.get('limit') ?? 25)).map(disable) }
     }],
     ['GET', /^\/machines\/([^/]+)$/, (_m, query, path) => {
       const out = base.http('GET', path, query)
@@ -230,6 +235,29 @@ const SCREENS = [
   { key: 'parc-correctifs-par-appareil', path: '/devices/updates?view=devices', waitFor: '[data-test=device-row]' },
   { key: 'parc-correctifs-sans-releve-recent', path: '/devices/updates?view=devices&scan=outdated', waitFor: '[data-test=device-row]' },
   { key: 'connexion', path: '/login', auth: false, waitFor: 'input[type=email]' },
+  // Recherche rapide (#457) : appareils et leurs actions, puis scripts et tâches.
+  {
+    key: 'recherche',
+    path: '/devices',
+    waitFor: 'text=PORTABLE-07',
+    prepare: async (page) => {
+      await page.click('[data-test=quick-search-open]')
+      await page.fill('[data-test=quick-search-input]', 'compta')
+      await page.waitForSelector('[data-test=quick-search-group-packages]')
+    },
+    settle: 800,
+  },
+  {
+    key: 'recherche-scripts',
+    path: '/devices',
+    waitFor: 'text=PORTABLE-07',
+    prepare: async (page) => {
+      await page.click('[data-test=quick-search-open]')
+      await page.fill('[data-test=quick-search-input]', 'vider')
+      await page.waitForSelector('[data-test=quick-search-group-scripts]')
+    },
+    settle: 800,
+  },
   { key: 'appareils', path: '/devices', waitFor: 'text=PORTABLE-07' },
   { key: 'appareil', path: `/devices/${M.compta2}`, waitFor: 'text=PC-COMPTA-02' },
   { key: 'correctifs', path: `/devices/${M.compta2}/updates`, waitFor: 'text=KB5048667' },

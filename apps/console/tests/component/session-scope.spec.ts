@@ -4,7 +4,7 @@
 // onglets ; `h.shell` est ce que cet onglet en a lu.
 import { mockNuxtImport, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h as vnode } from 'vue'
+import { defineComponent, h as vnode, ref } from 'vue'
 
 import { useConsole, useState, useToast } from '#imports'
 import * as rmmApi from '~/composables/useRmmApi'
@@ -46,7 +46,7 @@ function readSession() {
   h.shell.value = { data: session(h.server), error: null, isPending: false }
 }
 
-mockNuxtImport('useRmmMe', () => () => ({ canStop: () => false, can: () => false }))
+mockNuxtImport('useRmmMe', () => () => ({ canStop: () => false, can: () => false, ready: async () => {}, status: ref('success') }))
 mockNuxtImport('watchPendingAiActions', () => () => ({ count: h.none }))
 mockNuxtImport('watchHelpRequests', () => () => ({ count: h.none }))
 mockNuxtImport('useColorMode', () => () => ({ value: 'light', preference: 'light' }))
@@ -389,6 +389,23 @@ describe('session terminée pendant qu’un appel était retenu', () => {
     expect(toasts()).toHaveLength(1)
     expect(toasts()[0]).toContain('Organisation active : Clinique du Parc')
     expect(toasts()[0]).not.toContain('Vérifiez votre dernière action')
+  })
+})
+
+describe('recherche rapide (#457)', () => {
+  it('vidée et refermée au changement d’organisation', async () => {
+    await openShell({ user: 'u1', org: 'A' })
+    const input = () => document.body.querySelector<HTMLInputElement>('[data-test="quick-search-input"]')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true }))
+    await waitFor(() => input() !== null)
+    input()!.value = 'compta'
+    input()!.dispatchEvent(new Event('input', { bubbles: true }))
+    h.server = { user: 'u1', org: 'B' }
+    readSession()
+    await waitFor(() => input() === null)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true }))
+    await waitFor(() => input() !== null)
+    expect(input()!.value).toBe('')
   })
 })
 

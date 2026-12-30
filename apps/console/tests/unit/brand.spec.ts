@@ -170,6 +170,8 @@ describe('logo PALMI à la place du carré « hub » (#127)', () => {
       'app/pages/audit.vue',
       'app/pages/server/index.vue',
       'app/pages/settings/ai-agents.vue',
+      // Recherche rapide (#457) : la page « Agents IA », avec l’icône de son menu.
+      'app/utils/quick-search.ts',
     ])
   })
 })
