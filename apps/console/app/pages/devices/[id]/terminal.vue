@@ -6,10 +6,11 @@
 import { useDeviceContext } from '~/composables/useDeviceContext'
 import { apiBaseUrl } from '~/utils/rmm-client'
 import { sessionIdFromQuery } from '~/utils/terminal-session'
+import { missingCapabilityKey } from '~/utils/missing-capability'
 
 const { machine } = useDeviceContext()
 const getToken = useRmmToken()
-const { can, status } = useRmmMe()
+const { can, canStop, status } = useRmmMe()
 const route = useRoute()
 
 const apiBase = apiBaseUrl(String(useRuntimeConfig().public.rmmApiBase ?? ''), window.location.origin)
@@ -18,6 +19,6 @@ const joinSessionId = computed(() => sessionIdFromQuery(route.query.session))
 
 <template>
   <div v-if="status === 'pending' || status === 'idle'" class="rmm-card px-5 py-10 text-center text-(--text-3)">{{ $t('common.loading') }}</div>
-  <div v-else-if="!can('open_terminal')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="terminal-forbidden">{{ $t('terminal.forbidden') }}</div>
+  <div v-else-if="!can('open_terminal')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="terminal-forbidden">{{ $t(missingCapabilityKey('open_terminal', canStop, 'terminal.forbidden')) }}</div>
   <TerminalView v-else-if="machine" :key="`${machine.id}:${joinSessionId ?? ''}`" :machine="machine" :api-base="apiBase" :get-token="getToken" :join-session-id="joinSessionId" />
 </template>

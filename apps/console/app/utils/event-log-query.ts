@@ -4,6 +4,8 @@
 
 import type { operations, Schemas } from '@rmm/api-client'
 
+import { FEATURE_DISABLED_KEY } from '~/utils/missing-capability'
+
 export type EventLogName = Schemas['EventLogNameDto']
 export type EventLevel = Schemas['EventLevelDto']
 export type EventRecord = Schemas['EventRecordDto']
@@ -131,6 +133,8 @@ export function eventLogErrorKey(code: string | undefined, status: number | unde
   switch (code) {
     case 'forbidden':
       return 'events.errors.forbidden'
+    case 'feature_disabled':
+      return FEATURE_DISABLED_KEY
     case 'machine_offline':
       return 'events.errors.offline'
     case 'machine_disabled':
@@ -199,4 +203,5 @@ export const EVENT_LOG_ERROR_KEYS = [
   'events.errors.generic',
   'events.errors.logUnavailable',
   'events.errors.logUnavailableMessage',
+  FEATURE_DISABLED_KEY,
 ] as const

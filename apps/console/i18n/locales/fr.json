@@ -1354,6 +1354,7 @@
       "agentVersion": "Agent {version}",
       "remote": "Prendre la main",
       "remoteUnavailable": {
+        "featureDisabled": "Indisponible : désactivée pour l’organisation",
         "forbidden": "Indisponible : rôle sans prise en main",
         "unsupportedOs": "Indisponible : système non pris en charge",
         "agentLacksDesktop": "Indisponible : agent {os} à mettre à jour",
@@ -2154,13 +2155,14 @@
       "tooLarge": "Message trop volumineux : la connexion a été coupée.",
       "protocol": "Réponse illisible du serveur : la connexion a été coupée.",
       "disconnected": "La connexion au terminal a été coupée.",
-      "connectFailed": "Impossible de se connecter au terminal (accès refusé, adresse IP non autorisée ou session expirée).",
+      "connectFailed": "Impossible de se connecter au terminal (réseau indisponible, accès refusé, adresse IP non autorisée ou session expirée).",
       "serverClosed": "Le serveur a fermé la session."
     },
     "errors": {
       "offline": "L’appareil est hors ligne : le terminal ne peut pas s’ouvrir.",
       "disabled": "L’appareil est désactivé : le terminal ne peut pas s’ouvrir. Réactivez-le d’abord.",
       "forbidden": "Votre rôle ne permet pas d’ouvrir un terminal.",
+      "featureDisabled": "Cette fonctionnalité est désactivée pour l’organisation. Un propriétaire ou un administrateur peut la réactiver dans Paramètres › Politiques.",
       "ipNotAllowed": "Votre adresse IP n’est pas autorisée pour cette organisation.",
       "notFound": "Cet appareil n’existe pas ou n’appartient pas à l’organisation active.",
       "sessionGone": "Cette session de terminal est terminée ou n’existe pas.",
@@ -2419,6 +2421,7 @@
       "offline": "L’appareil est hors ligne : la session ne peut pas s’ouvrir.",
       "disabled": "L’appareil est désactivé : la session ne peut pas s’ouvrir. Réactivez-le d’abord.",
       "forbidden": "Votre rôle ne permet pas de prendre la main.",
+      "featureDisabled": "Cette fonctionnalité est désactivée pour l’organisation. Un propriétaire ou un administrateur peut la réactiver dans Paramètres › Politiques.",
       "ipNotAllowed": "Votre adresse IP n’est pas autorisée pour cette organisation.",
       "notFound": "Cet appareil n’existe pas ou n’appartient pas à l’organisation active.",
       "sessionGone": "Cette session est terminée ou n’existe pas.",

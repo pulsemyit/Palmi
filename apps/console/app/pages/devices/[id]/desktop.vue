@@ -6,17 +6,18 @@
 import { useDeviceContext } from '~/composables/useDeviceContext'
 import { apiBaseUrl } from '~/utils/rmm-client'
 import { agentLacksDesktop, DESKTOP_OS_FAMILIES } from '~/utils/desktop-session'
+import { missingCapabilityKey } from '~/utils/missing-capability'
 
 const { machine } = useDeviceContext()
 const getToken = useRmmToken()
-const { can, status } = useRmmMe()
+const { can, canStop, status } = useRmmMe()
 
 const apiBase = apiBaseUrl(String(useRuntimeConfig().public.rmmApiBase ?? ''), window.location.origin)
 </script>
 
 <template>
   <div v-if="status === 'pending' || status === 'idle'" class="rmm-card px-5 py-10 text-center text-(--text-3)">{{ $t('common.loading') }}</div>
-  <div v-else-if="!can('remote_control')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="desktop-forbidden">{{ $t('desktop.forbidden') }}</div>
+  <div v-else-if="!can('remote_control')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="desktop-forbidden">{{ $t(missingCapabilityKey('remote_control', canStop, 'desktop.forbidden')) }}</div>
   <div v-else-if="machine && !DESKTOP_OS_FAMILIES.includes(machine.os_family ?? '')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="desktop-unsupported-os">{{ $t('desktop.unsupportedOs') }}</div>
   <div v-else-if="agentLacksDesktop(machine)" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="desktop-agent-lacks">{{ $t('desktop.agentLacksDesktop') }}</div>
   <DesktopView v-else-if="machine" :key="machine.id" :machine="machine" :api-base="apiBase" :get-token="getToken" />

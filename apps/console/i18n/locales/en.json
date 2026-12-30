@@ -1354,6 +1354,7 @@
       "agentVersion": "Agent {version}",
       "remote": "Remote control",
       "remoteUnavailable": {
+        "featureDisabled": "Unavailable: disabled for the organization",
         "forbidden": "Not available: role without remote control",
         "unsupportedOs": "Not available: unsupported system",
         "agentLacksDesktop": "Not available: {os} agent needs an update",
@@ -2154,13 +2155,14 @@
       "tooLarge": "Message too large: the connection was cut.",
       "protocol": "Unreadable answer from the server: the connection was cut.",
       "disconnected": "The terminal connection was cut.",
-      "connectFailed": "Could not connect to the terminal (access denied, IP address not allowed or session expired).",
+      "connectFailed": "Could not connect to the terminal (network unavailable, access denied, IP address not allowed or session expired).",
       "serverClosed": "The server closed the session."
     },
     "errors": {
       "offline": "The device is offline: the terminal cannot open.",
       "disabled": "The device is disabled: the terminal cannot open. Re-enable it first.",
       "forbidden": "Your role does not allow opening a terminal.",
+      "featureDisabled": "This feature is disabled for the organization. An owner or an administrator can turn it back on in Settings › Policies.",
       "ipNotAllowed": "Your IP address is not allowed for this organization.",
       "notFound": "This device does not exist or does not belong to the active organization.",
       "sessionGone": "This terminal session has ended or does not exist.",
@@ -2419,6 +2421,7 @@
       "offline": "The device is offline: the session cannot open.",
       "disabled": "The device is disabled: the session cannot open. Re-enable it first.",
       "forbidden": "Your role does not allow taking control.",
+      "featureDisabled": "This feature is disabled for the organization. An owner or an administrator can turn it back on in Settings › Policies.",
       "ipNotAllowed": "Your IP address is not allowed for this organization.",
       "notFound": "This device does not exist or does not belong to the active organization.",
       "sessionGone": "This session has ended or does not exist.",

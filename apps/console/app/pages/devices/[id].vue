@@ -9,6 +9,7 @@ import { DEVICE_CONTEXT, type DeviceMachine as Machine } from '~/composables/use
 import { useMachineGroups } from '~/composables/useMachineGroups'
 import { apiErrorCode, apiErrorKey } from '~/utils/api-errors'
 import { agentLacksDesktop, DESKTOP_OS_FAMILIES } from '~/utils/desktop-session'
+import { FEATURE_DISABLED_KEY, missingCapabilityKey } from '~/utils/missing-capability'
 import { REBOOT_OS } from '~/utils/reboot'
 import type { MoreMenuItem } from '~/utils/more-menu'
 
@@ -17,7 +18,7 @@ const api = useRmmClient()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
-const { can } = useRmmMe()
+const { can, canStop } = useRmmMe()
 const { groups, groupName, reload: reloadGroups } = useMachineGroups()
 
 const id = computed(() => String(route.params.id ?? ''))
@@ -108,7 +109,8 @@ const tabs = computed(() =>
 const DESKTOP_TAB = TABS.find((tab) => tab.key === 'desktop')
 const remoteBlocker = computed<string | null>(() => {
   const m = machine.value
-  if (!DESKTOP_TAB || (DESKTOP_TAB.capability && !can(DESKTOP_TAB.capability))) return 'desktop.forbidden'
+  if (!DESKTOP_TAB) return 'desktop.forbidden'
+  if (DESKTOP_TAB.capability && !can(DESKTOP_TAB.capability)) return missingCapabilityKey(DESKTOP_TAB.capability, canStop, 'desktop.forbidden')
   if (DESKTOP_TAB.osFamilies && !DESKTOP_TAB.osFamilies.includes(m?.os_family ?? '')) return 'desktop.unsupportedOs'
   // Fonctions annoncées par l'agent : sans `desktop`, il refuserait (agent trop ancien).
   if (agentLacksDesktop(m)) return 'desktop.agentLacksDesktop'
@@ -119,6 +121,7 @@ const remoteBlocker = computed<string | null>(() => {
 // Motif court affiché sous le bouton désactivé (#125) : la raison se lit sans survoler l'infobulle.
 const REMOTE_REASON_SHORT: Record<string, string> = {
   'desktop.forbidden': 'forbidden',
+  [FEATURE_DISABLED_KEY]: 'featureDisabled',
   'desktop.unsupportedOs': 'unsupportedOs',
   'desktop.agentLacksDesktop': 'agentLacksDesktop',
   'desktop.errors.offline': 'offline',

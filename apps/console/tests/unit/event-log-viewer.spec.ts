@@ -296,4 +296,12 @@ describe('EventLogViewer', () => {
     expect(w.find('[data-test=event-message]').text()).toContain('Le service X')
     expect(w.find('[data-test=event-xml]').text()).toContain('<EventRecordID>1000</EventRecordID>')
   })
+
+  it('403 `feature_disabled` : « désactivée pour l’organisation », pas le rôle (#500)', async () => {
+    const fake = fakeApi([me(['read_event_logs']), route('GET', LOGS, () => errorBody(403, 'feature_disabled'))])
+    const w = mountWith(EventLogViewer, fake, { machineId: M })
+    await settle()
+    expect(w.get('[data-test=load-error]').text()).toContain('désactivée pour l’organisation')
+    expect(w.get('[data-test=load-error]').text()).not.toContain('rôle')
+  })
 })
