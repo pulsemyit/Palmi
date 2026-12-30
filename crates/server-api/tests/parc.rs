@@ -86,6 +86,37 @@ async fn p4_cent_machines_se_listent_et_se_filtrent_en_moins_de_deux_secondes() 
     app.get("/machines?status=ailleurs", &token)
         .await
         .expect(StatusCode::BAD_REQUEST);
+
+    // Filtres de nettoyage (#452) : valeurs fermées, les autres sont refusées et non ignorées.
+    for accepted in [
+        "not_seen_days=7",
+        "not_seen_days=30",
+        "not_seen_days=90",
+        "disk_free_below=5",
+        "disk_free_below=10",
+        "stale_inventory=true",
+    ] {
+        app.get(&format!("/machines?{accepted}"), &token)
+            .await
+            .expect(StatusCode::OK);
+    }
+    for refused in [
+        "not_seen_days=0",
+        "not_seen_days=8",
+        "disk_free_below=0",
+        "disk_free_below=50",
+        "stale_inventory=peut-etre",
+    ] {
+        app.get(&format!("/machines?{refused}"), &token)
+            .await
+            .expect(StatusCode::BAD_REQUEST);
+    }
+    // Sans inventaire, tout le parc est « ancien ou absent », aucun appareil n'est « presque plein ».
+    let stale = app.get("/machines?stale_inventory=true", &token).await;
+    assert_eq!(stale.json()["total"], 100);
+    assert!(stale.json()["items"][0]["inventory_summary"].is_null());
+    let full = app.get("/machines?disk_free_below=10", &token).await;
+    assert_eq!(full.json()["total"], 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

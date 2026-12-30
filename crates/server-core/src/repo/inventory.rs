@@ -1,6 +1,8 @@
 //! Inventaire : dernier instantané complet (`jsonb`) **et** colonnes interrogeables (§4.3
 //! mécanisme 12) — système sur la machine, logiciels installés dans `machine_software`.
 
+use std::collections::HashMap;
+
 use rmm_protocol::inventory::Inventory;
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -10,7 +12,7 @@ use crate::db::Database;
 use crate::error::{Error, Result};
 use crate::ids::MachineId;
 use crate::page::{Page, PageRequest};
-use crate::repo::machines::like_escape;
+use crate::repo::machines::{USABLE_VOLUMES_SQL, like_escape};
 use crate::repo::{agent_key, arch_str, os_family_str};
 use crate::scope::OrgScope;
 
@@ -80,6 +82,19 @@ pub struct SoftwareMatch {
     pub hostname: String,
     pub name: String,
     pub version: Option<String>,
+}
+
+/// Ce que la liste des machines et son export tirent du dernier inventaire (#452).
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct InventorySummary {
+    pub machine_id: Uuid,
+    pub model: Option<String>,
+    pub serial_number: Option<String>,
+    /// Volume retenu le plus plein (part de place libre la plus faible) ; absent sans volume
+    /// exploitable.
+    pub mount_point: Option<String>,
+    pub total_bytes: Option<i64>,
+    pub free_bytes: Option<i64>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -194,6 +209,40 @@ impl Database {
         }
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Résumé du dernier inventaire de ces machines de l'organisation. Lu champ par champ dans
+    /// l'instantané : un inventaire illisible donne des champs absents, jamais une erreur.
+    pub async fn inventory_summaries(
+        &self,
+        scope: &OrgScope,
+        machines: &[MachineId],
+    ) -> Result<HashMap<MachineId, InventorySummary>> {
+        if machines.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let ids: Vec<Uuid> = machines.iter().map(|m| m.0).collect();
+        let rows: Vec<InventorySummary> = sqlx::query_as(&format!(
+            "SELECT i.machine_id, \
+                    left(i.snapshot->'hardware'->>'model', 200) AS model, \
+                    left(i.snapshot->'hardware'->>'serial_number', 200) AS serial_number, \
+                    left(w.mount_point, 200) AS mount_point, \
+                    least(w.total, 9223372036854775807)::bigint AS total_bytes, \
+                    least(w.free, 9223372036854775807)::bigint AS free_bytes \
+             FROM rmm.machine_inventories i \
+             LEFT JOIN LATERAL (SELECT u.mount_point, u.total, u.free FROM ({volumes}) u \
+                  ORDER BY u.free / u.total, u.mount_point LIMIT 1) w ON true \
+             WHERE i.organization_id = $1 AND i.machine_id = ANY($2)",
+            volumes = USABLE_VOLUMES_SQL
+        ))
+        .bind(scope.org_id().as_str())
+        .bind(&ids)
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (MachineId(row.machine_id), row))
+            .collect())
     }
 
     /// Dernier inventaire complet de la machine.

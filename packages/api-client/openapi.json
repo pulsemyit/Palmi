@@ -3446,6 +3446,37 @@
             }
           },
           {
+            "name": "not_seen_days",
+            "in": "query",
+            "description": "Seulement les machines hors ligne pas vues depuis 7, 30 ou 90 jours, ou jamais vues.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "disk_free_below",
+            "in": "query",
+            "description": "Seulement les machines avec un volume à moins de 5 ou 10 % de place libre.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "stale_inventory",
+            "in": "query",
+            "description": "Seulement les machines sans inventaire ou dont l'inventaire a plus de 30 jours.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -9757,6 +9788,35 @@
           }
         }
       },
+      "InventorySummaryDto": {
+        "type": "object",
+        "description": "Matériel et stockage tirés du dernier inventaire.",
+        "properties": {
+          "fullest_volume": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VolumeDto",
+                "description": "Volume le plus plein parmi ceux qui sont retenus (ni réseau, ni amovible, ni incohérent) ;\n`null` : place libre inconnue."
+              }
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serial_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "IpAllowlistDto": {
         "type": "object",
         "description": "Liste d'IP de l'organisation, avec ce qu'elle décide pour l'appelant.",
@@ -10078,6 +10138,17 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "inventory_summary": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InventorySummaryDto",
+                "description": "Résumé du dernier inventaire. Renseigné par la liste (`GET /machines`) seulement ; `null`\nailleurs et sans inventaire."
+              }
+            ]
           },
           "ip_addresses": {
             "type": "array",
@@ -12499,6 +12570,30 @@
           "token": {
             "type": "string",
             "description": "Jeton à usage unique de la jambe spectateur, lié à cette session."
+          }
+        }
+      },
+      "VolumeDto": {
+        "type": "object",
+        "required": [
+          "mount_point",
+          "total_bytes",
+          "free_bytes"
+        ],
+        "properties": {
+          "free_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "mount_point": {
+            "type": "string",
+            "description": "Lettre de lecteur ou point de montage."
+          },
+          "total_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },

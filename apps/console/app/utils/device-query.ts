@@ -11,6 +11,11 @@ export const MAX_SELECTION = 500
 export const OS_FAMILIES = ['windows', 'linux', 'macos', 'android'] as const
 export type OsFamily = (typeof OS_FAMILIES)[number]
 export type StatusFilter = 'all' | 'online' | 'offline'
+/** Valeurs admises par l'API (`GET /machines`) pour « pas vu depuis » et « disque libre sous » (#452). */
+export const NOT_SEEN_DAYS = [7, 30, 90] as const
+export const DISK_FREE_BELOW = [5, 10] as const
+export type NotSeenDays = (typeof NOT_SEEN_DAYS)[number]
+export type DiskFreeBelow = (typeof DISK_FREE_BELOW)[number]
 
 export interface DeviceFilters {
   q: string
@@ -21,6 +26,12 @@ export interface DeviceFilters {
   disabled: boolean
   /** Seulement les appareils dont l'utilisateur demande de l'aide (lot 13). */
   help: boolean
+  /** Pas vus depuis ce nombre de jours, ou jamais (#452). */
+  notSeen: NotSeenDays | null
+  /** Un volume avec moins que ce pourcentage de place libre (#452). */
+  diskFree: DiskFreeBelow | null
+  /** Inventaire ancien ou absent (#452). */
+  stale: boolean
   page: number
   view: 'list' | 'grid'
   selected: string[]
@@ -31,6 +42,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 function one(value: LocationQuery[string] | undefined): string {
   const v = Array.isArray(value) ? value[0] : value
   return typeof v === 'string' ? v : ''
+}
+
+function allowed<T extends number>(values: readonly T[], text: string): T | null {
+  return values.find((v) => String(v) === text) ?? null
 }
 
 export function parseSelection(value: LocationQuery[string] | undefined): string[] {
@@ -58,6 +73,9 @@ export function parseDeviceQuery(query: LocationQuery): DeviceFilters {
     version: one(query.version).slice(0, 100),
     disabled: one(query.disabled) === '1',
     help: one(query.help) === '1',
+    notSeen: allowed(NOT_SEEN_DAYS, one(query.not_seen)),
+    diskFree: allowed(DISK_FREE_BELOW, one(query.disk_free)),
+    stale: one(query.stale) === '1',
     page: Number.isFinite(page) && page > 0 ? page : 1,
     view: one(query.view) === 'grid' ? 'grid' : 'list',
     selected: parseSelection(query[DEVICE_SELECTION_PARAM]),
@@ -74,6 +92,9 @@ export function toDeviceQuery(f: DeviceFilters): LocationQueryRaw {
   if (f.version) q.version = f.version
   if (f.disabled) q.disabled = '1'
   if (f.help) q.help = '1'
+  if (f.notSeen) q.not_seen = String(f.notSeen)
+  if (f.diskFree) q.disk_free = String(f.diskFree)
+  if (f.stale) q.stale = '1'
   if (f.page > 1) q.page = String(f.page)
   if (f.view === 'grid') q.view = 'grid'
   return { ...q, ...selectionQuery(f.selected) }
@@ -87,6 +108,9 @@ export interface MachineListQuery {
   agent_version?: string
   include_disabled?: boolean
   help_requested?: boolean
+  not_seen_days?: NotSeenDays
+  disk_free_below?: DiskFreeBelow
+  stale_inventory?: boolean
   limit: number
   offset: number
 }
@@ -101,6 +125,9 @@ export function toMachineQuery(f: DeviceFilters, overrides: Partial<MachineListQ
   if (f.version.trim()) q.agent_version = f.version.trim()
   if (f.disabled) q.include_disabled = true
   if (f.help) q.help_requested = true
+  if (f.notSeen) q.not_seen_days = f.notSeen
+  if (f.diskFree) q.disk_free_below = f.diskFree
+  if (f.stale) q.stale_inventory = true
   return { ...q, ...overrides }
 }
 

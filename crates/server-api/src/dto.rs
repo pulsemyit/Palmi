@@ -15,7 +15,9 @@ use rmm_server_core::repo::commands::{
 use rmm_server_core::repo::enrollment::EnrollmentToken;
 use rmm_server_core::repo::groups::{ConsentMode, MachineGroup};
 use rmm_server_core::repo::help_requests::HelpRequestRecord;
-use rmm_server_core::repo::inventory::{InventorySnapshot, SoftwareEntry, SoftwareMatch};
+use rmm_server_core::repo::inventory::{
+    InventorySnapshot, InventorySummary, SoftwareEntry, SoftwareMatch,
+};
 use rmm_server_core::repo::ip_allowlist::IpEntry;
 use rmm_server_core::repo::machines::{Machine, MachineStatus};
 use rmm_server_core::repo::scripts::{ParameterSpec, Script};
@@ -333,6 +335,46 @@ pub struct MachineDto {
     /// Demande d'aide ouverte par l'utilisateur du poste (lot 13). Renseignée par la liste
     /// (`GET /machines`) et la fiche (`GET /machines/{id}`) ; `null` ailleurs et sans demande.
     pub help_request: Option<HelpRequestDto>,
+    /// Résumé du dernier inventaire. Renseigné par la liste (`GET /machines`) seulement ; `null`
+    /// ailleurs et sans inventaire.
+    pub inventory_summary: Option<InventorySummaryDto>,
+}
+
+/// Matériel et stockage tirés du dernier inventaire.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct InventorySummaryDto {
+    pub model: Option<String>,
+    pub serial_number: Option<String>,
+    /// Volume le plus plein parmi ceux qui sont retenus (ni réseau, ni amovible, ni incohérent) ;
+    /// `null` : place libre inconnue.
+    pub fullest_volume: Option<VolumeDto>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct VolumeDto {
+    /// Lettre de lecteur ou point de montage.
+    pub mount_point: String,
+    pub total_bytes: u64,
+    pub free_bytes: u64,
+}
+
+impl From<InventorySummary> for InventorySummaryDto {
+    fn from(s: InventorySummary) -> Self {
+        let bytes = |value: Option<i64>| value.and_then(|v| u64::try_from(v).ok());
+        let fullest_volume = match (s.mount_point, bytes(s.total_bytes), bytes(s.free_bytes)) {
+            (Some(mount_point), Some(total_bytes), Some(free_bytes)) => Some(VolumeDto {
+                mount_point,
+                total_bytes,
+                free_bytes,
+            }),
+            _ => None,
+        };
+        Self {
+            model: s.model,
+            serial_number: s.serial_number,
+            fullest_volume,
+        }
+    }
 }
 
 /// Écran d'où l'utilisateur du poste a demandé de l'aide.
@@ -404,6 +446,7 @@ impl From<Machine> for MachineDto {
             logged_on_users: m.logged_on_users,
             ip_addresses: m.ip_addresses,
             help_request: None,
+            inventory_summary: None,
         }
     }
 }
@@ -431,6 +474,12 @@ pub struct MachineQuery {
     pub include_disabled: Option<bool>,
     /// Seulement les machines avec une demande d'aide ouverte.
     pub help_requested: Option<bool>,
+    /// Seulement les machines hors ligne pas vues depuis 7, 30 ou 90 jours, ou jamais vues.
+    pub not_seen_days: Option<u16>,
+    /// Seulement les machines avec un volume à moins de 5 ou 10 % de place libre.
+    pub disk_free_below: Option<u8>,
+    /// Seulement les machines sans inventaire ou dont l'inventaire a plus de 30 jours.
+    pub stale_inventory: Option<bool>,
     pub limit: Option<u32>,
     pub offset: Option<u64>,
 }

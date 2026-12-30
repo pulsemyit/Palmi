@@ -1197,7 +1197,15 @@
       "allGroups": "All groups",
       "version": "Version",
       "includeDisabled": "Include disabled",
-      "versionLabel": "Agent version"
+      "versionLabel": "Agent version",
+      "notSeen": "Not seen for",
+      "notSeenAny": "Not seen for: any",
+      "notSeenDays": "Not seen for {n} days",
+      "disk": "Free disk space",
+      "diskAny": "Disk space: any",
+      "diskBelow": "Free disk under {n}%",
+      "stale": "Old or missing inventory",
+      "inventoryHint": "Old: more than 30 days. A device with unknown free space is not assessed by the disk filter."
     },
     "view": {
       "list": "List",
@@ -1244,7 +1252,11 @@
       "agentVersion": "Agent version",
       "status": "Status",
       "lastSeen": "Last activity",
-      "enrolled": "Enrolled on"
+      "enrolled": "Enrolled on",
+      "model": "Model",
+      "serialNumber": "Serial number",
+      "freeSpace": "Free space (fullest volume)",
+      "inventoryAt": "Inventory date"
     },
     "tabs": {
       "general": "General",
@@ -1378,6 +1390,11 @@
       "closed": "Help request closed",
       "alreadyClosed": "This help request was already closed.",
       "pending": "{n} help request | {n} help requests"
+    },
+    "inventory": {
+      "at": "inventory of {date}",
+      "none": "no inventory",
+      "free": "Free: {space}"
     }
   },
   "software": {

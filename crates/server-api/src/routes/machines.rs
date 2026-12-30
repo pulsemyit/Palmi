@@ -18,6 +18,10 @@ use crate::state::ApiState;
 
 type State = axum::extract::State<ApiState>;
 
+/// Valeurs admises par les filtres « pas vu depuis » et « disque libre sous » (#452).
+const NOT_SEEN_DAYS: [u16; 3] = [7, 30, 90];
+const DISK_FREE_BELOW: [u8; 2] = [5, 10];
+
 /// Refuse (`409 machine_disabled`) un ordre vers une machine désactivée : terminal, bureau
 /// distant, journaux d'événements, Windows Update. Une exécution de commande la marque `offline`
 /// à la création de l'ordre (lot 2 critère 5).
@@ -41,6 +45,19 @@ pub(crate) async fn list_machines(
     state: State,
     ApiQuery(query): ApiQuery<MachineQuery>,
 ) -> Result<Json<MachinePageDto>, ApiError> {
+    // Valeurs fermées (#452) : un seuil arbitraire est refusé, pas ignoré.
+    if query
+        .not_seen_days
+        .is_some_and(|days| !NOT_SEEN_DAYS.contains(&days))
+    {
+        return Err(ApiError::invalid("not_seen_days : 7, 30 ou 90"));
+    }
+    if query
+        .disk_free_below
+        .is_some_and(|percent| !DISK_FREE_BELOW.contains(&percent))
+    {
+        return Err(ApiError::invalid("disk_free_below : 5 ou 10"));
+    }
     let filter = MachineFilter {
         hostname_contains: query.q.filter(|q| !q.trim().is_empty()),
         group_id: query.group_id.map(GroupId),
@@ -49,6 +66,9 @@ pub(crate) async fn list_machines(
         agent_version: query.agent_version,
         include_disabled: query.include_disabled.unwrap_or(false),
         help_requested: query.help_requested.unwrap_or(false),
+        not_seen_days: query.not_seen_days,
+        disk_free_below: query.disk_free_below,
+        stale_inventory: query.stale_inventory.unwrap_or(false),
     };
     let page = state
         .db()
@@ -57,13 +77,17 @@ pub(crate) async fn list_machines(
     let total = state.db().count_machines(&ctx.scope, &filter).await?;
     let ids: Vec<MachineId> = page.items.iter().map(|m| m.id).collect();
     let mut help = state.db().open_help_requests(&ctx.scope, &ids).await?;
+    let mut summaries = state.db().inventory_summaries(&ctx.scope, &ids).await?;
     Ok(Json(MachinePageDto {
         items: page
             .items
             .into_iter()
             .map(|machine| {
                 let request = help.remove(&machine.id);
-                with_help(machine, request)
+                let summary = summaries.remove(&machine.id);
+                let mut dto = with_help(machine, request);
+                dto.inventory_summary = summary.map(Into::into);
+                dto
             })
             .collect(),
         next_offset: page.next_offset,
