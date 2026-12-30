@@ -172,6 +172,17 @@ function extraRoutes (base) {
     // Redémarrage depuis la fiche (#459) : la demande est acceptée par l'appareil.
     ['POST', /^\/executions$/, () => ({ execution: { id: REBOOT }, dispatched: [M.accueil], offline: [], unsupported: [] })],
     ['GET', new RegExp(`^/executions/${REBOOT}/results$`), () => ({ items: [{ machine_id: M.accueil, status: 'completed', exit_code: 0 }], next_offset: null })],
+    // Logiciels d'un appareil et leur export (#503).
+    ['GET', /^\/machines\/[^/]+\/software$/, () => ({
+      items: [
+        ['7-Zip 24.08 (x64)', 'Igor Pavlov', '24.08', '20260318'],
+        ['Lecteur PDF du cabinet', 'Éditeur inventé', '24.5.1', '20261104'],
+        ['Logiciel de comptabilité (client lourd)', 'Éditeur inventé', '8.2.0', '20260922'],
+        ['Microsoft Edge', 'Microsoft Corporation', '131.0.2903.70', null],
+        ['Mozilla Firefox (x64 fr)', 'Mozilla', '134.0', '20261210'],
+      ].map(([name, publisher, version, install_date]) => ({ name, publisher, version, install_date })),
+      next_offset: null,
+    })],
     // Correctifs du parc (#450).
     ['GET', /^\/windows-updates$/, () => ({
       items: [
@@ -272,6 +283,7 @@ const SCREENS = [
   { key: 'appareils', path: '/devices', waitFor: 'text=PORTABLE-07' },
   { key: 'appareil', path: `/devices/${M.compta2}`, waitFor: 'text=PC-COMPTA-02' },
   { key: 'correctifs', path: `/devices/${M.compta2}/updates`, waitFor: 'text=KB5048667' },
+  { key: 'appareil-logiciels', path: `/devices/${M.compta2}/software`, waitFor: '[data-test=software-row]' },
   // Redémarrage depuis la fiche (#459) : confirmation, puis demande acceptée.
   { key: 'redemarrage', path: `/devices/${M.accueil}`, waitFor: 'text=PC-ACCUEIL-01', prepare: (page) => openReboot(page) },
   {
