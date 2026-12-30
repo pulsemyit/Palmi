@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 
 import { CSPN_PROFILE } from '@rmm/shared/profile'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { AI_ACTION_NOTIFIED_ACTION, aiActionMailRuns, PASS_PERIOD_MS, SETTLE_SECONDS } from '../../server/lib/ai-action-mail/notifier'
 import { agentMailName, aiActionPendingMail, type AiActionMailItem } from '../../server/lib/mail-templates'
@@ -54,6 +54,34 @@ it('aucun envoi sans serveur de courriel, ni dans le profil certifié, où les d
   const smtp = { host: 'h', port: 25, secure: false }
   expect([aiActionMailRuns({ smtp, profile: null }), aiActionMailRuns({ smtp: null, profile: null }), aiActionMailRuns({ smtp, profile: CSPN_PROFILE })]).toEqual([true, false, false])
   expect(CSPN_PROFILE.definition.console.nitro.excluded).toEqual(expect.arrayContaining(['GET /api/console/ai-action-mail', 'PUT /api/console/ai-action-mail']))
+})
+
+it('l’arrêt de la console attend la fin du passage (crochet `close` de Nitro)', async () => {
+  const stop = vi.fn(async () => {})
+  vi.useFakeTimers()
+  vi.stubGlobal('defineNitroPlugin', (plugin: unknown) => plugin)
+  vi.doMock('../../server/utils/auth', () => ({
+    serverConfig: () => ({ smtp: { host: 'h', port: 25, secure: false }, profile: null, baseUrl: 'https://console.example.test' }),
+    serverPool: () => ({}),
+    serverDataPool: () => ({}),
+    serverMailer: () => ({}),
+    serverAudit: () => ({}),
+    serverClosedOrganizations: () => ({}),
+  }))
+  vi.doMock('../../server/lib/ai-action-mail/notifier', () => ({ PASS_PERIOD_MS: 10, aiActionMailRuns: () => true, createAiActionNotifier: () => ({ pass: async () => 0, stop }) }))
+  try {
+    const hooks: Record<string, () => Promise<void>> = {}
+    const plugin = (await import('../../server/plugins/ai-action-mail')).default as unknown as (app: unknown) => void
+    plugin({ hooks: { hook: (name: string, run: () => Promise<void>) => (hooks[name] = run) } })
+    await vi.advanceTimersByTimeAsync(15)
+    await hooks.close?.()
+    expect(stop).toHaveBeenCalledOnce()
+  } finally {
+    vi.doUnmock('../../server/utils/auth')
+    vi.doUnmock('../../server/lib/ai-action-mail/notifier')
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
 })
 
 it('rôles prévenus : ceux que rmm-server laisse valider (crates/server-core/src/authz.rs)', () => {

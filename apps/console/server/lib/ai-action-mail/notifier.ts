@@ -8,8 +8,8 @@
 // 2. serveur de courriel vérifié avant toute réservation : en panne, rien n'est réservé et tout est repris plus tard ;
 // 3. par groupe, tout est relu juste avant l'envoi : demandes toujours en attente, réglages de l'organisation, personne
 //    toujours membre avec le droit de valider ;
-// 4. demandes réservées sous le plafond (clé primaire de `aiActionNotice`), PUIS courriel. Un arrêt entre les deux perd
-//    le courriel, il ne le double jamais ; la demande reste visible dans la console.
+// 4. demandes réservées sous le plafond (clé primaire de `aiActionNotice`), PUIS courriel. Un arrêt brutal entre les
+//    deux perd le courriel, il ne le double jamais ; la demande reste visible dans la console. Un arrêt normal attend.
 // Plusieurs répliques peuvent passer en même temps : la réservation les départage. Aucune connexion à la base n'est gardée
 // pendant un envoi, ni pendant qu'une autre est demandée.
 //
@@ -74,17 +74,25 @@ interface Group {
   clientId: string
 }
 
-/** Demande en attente que l'organisation laisse encore valider (mêmes réglages que rmm-server à la validation). */
+/**
+ * Demande en attente que l'organisation laisse encore valider, aux conditions de rmm-server (routes/ai_actions.rs) :
+ * « Scripts » pour toute demande (capacité RunCommands), et « Prise en main » pour un dépannage visuel (RemoteControl).
+ * Sans ligne dans `org_features`, tout est activé (ADR 0026).
+ */
 const OPEN_REQUESTS = `from rmm.ai_action_request r
   join rmm.org_ai_access a on a.org_id = r.organization_id
+  left join rmm.org_features f on f.organization_id = r.organization_id
  where r.status = 'pending' and r.expires_at > now()
-   and a.enabled and a.actions_enabled and (r.kind <> 'desktop_session' or a.desktop_enabled)`
+   and a.enabled and a.actions_enabled and coalesce(f.scripts, true)
+   and (r.kind <> 'desktop_session' or (a.desktop_enabled and coalesce(f.remote_control, true)))`
 
 export function createAiActionNotifier(deps: AiActionNotifierDeps) {
   const present = presenceProbe(deps.dataPool, 'rmm.ai_action_request')
   const settle = deps.settleSeconds ?? SETTLE_SECONDS
   const deferred = new Map<string, number>()
   let downUntil = 0
+  let stopping = false
+  let running: Promise<number> = Promise.resolve(0)
 
   async function notifiedIds(): Promise<string[]> {
     const res = await deps.authPool.query<{ id: string }>(`select "id" from "${AI_ACTION_NOTICE_TABLE}" where "createdAt" > now() - interval '${NOTIFIED_WINDOW}'`)
@@ -180,8 +188,10 @@ export function createAiActionNotifier(deps: AiActionNotifierDeps) {
   /** Vrai si un courriel est parti. `reachable` : vérifie le serveur de courriel, une fois par passage. */
   async function notify(group: Group, reachable: () => Promise<boolean>): Promise<boolean> {
     if ((deferred.get(group.userId) ?? 0) > Date.now()) return false
+    // Serveur vérifié d'abord : la vérification peut durer, et la personne être retirée pendant ce temps.
+    if (!(await reachable())) return false
     const to = await recipientOf(group)
-    if (!to || !(await reachable())) return false
+    if (!to || stopping) return false
     const open = await deps.dataPool.query<AiActionMailItem>(
       `select r.id, r.kind, cardinality(r.machine_ids) as "machines", r.expires_at as "expiresAt" ${OPEN_REQUESTS}
           and r.organization_id = $1 and r.requested_by = $2 and r.client_id = $3
@@ -215,15 +225,14 @@ export function createAiActionNotifier(deps: AiActionNotifierDeps) {
     return true
   }
 
-  /** Un passage ; rend le nombre de courriels partis. */
-  async function pass(): Promise<number> {
-    if (Date.now() < downUntil || !(await present())) return 0
+  async function run(): Promise<number> {
+    if (stopping || Date.now() < downUntil || !(await present())) return 0
     const subscribers = (await deps.authPool.query<{ id: string }>(`select "id" from "user" where "aiActionMail" is not null`)).rows.map((r) => r.id)
     if (subscribers.length === 0) return 0
     let sent = 0
     let reachable: Promise<boolean> | undefined
     for (const group of await readyGroups(subscribers)) {
-      if (sent >= MAX_MAILS_PER_PASS || Date.now() < downUntil) break
+      if (stopping || sent >= MAX_MAILS_PER_PASS || Date.now() < downUntil) break
       try {
         if (await notify(group, () => (reachable ??= mailReachable()))) sent += 1
       } catch (error) {
@@ -234,5 +243,17 @@ export function createAiActionNotifier(deps: AiActionNotifierDeps) {
     return sent
   }
 
-  return { pass }
+  /** Un passage ; rend le nombre de courriels partis. */
+  function pass(): Promise<number> {
+    running = run()
+    return running
+  }
+
+  /** Arrêt de la console : plus aucune réservation, et fin du courriel en cours, trace comprise. */
+  async function stop(): Promise<void> {
+    stopping = true
+    await running.catch((error: unknown) => console.error('[actions IA] passage en échec pendant l’arrêt', error))
+  }
+
+  return { pass, stop }
 }
