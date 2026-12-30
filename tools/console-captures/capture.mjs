@@ -64,6 +64,9 @@ const SCRIPTS = [
   { id: id(405), name: 'Espace disque des partages', description: 'Occupation des volumes du serveur de fichiers, en Go.', shell: 'bash', body: 'df -h', parameters: [], created_by: 'Julien Garnier', created_at: ago(60 * 24 * 30), updated_at: ago(60 * 24 * 30) },
 ]
 
+const SCHEDULED_TASK = { id: id(1201), name: 'Vider la file d’impression chaque lundi', script_id: id(401), script_name: 'Vider la file d’impression', machine_ids: [], group_id: id(101), context: 'system', cron: '0 7 * * 1', timezone: 'Europe/Paris', catchup_minutes: 120, timeout_secs: 300, enabled: true, created_by: 'Thomas Fontaine', created_at: ago(60 * 24 * 20), updated_at: ago(60 * 24 * 2), last_run_at: ago(35), next_run_at: later(60 * 24 * 4), maintenance_window_id: id(1101) }
+const TASK_RUNS = [['Julien Garnier', 35, counts(6, 6)], ['system:scheduled_task', 60 * 24 * 3, counts(6, 5, 0, 1)]].map(([author, minutes, results], i) => ({ ...EXECUTIONS[0], id: id(1202 + i), script: 'Stop-Service Spooler', author, scheduled_task_id: id(1201), created_at: ago(minutes), results }))
+
 /** Données fictives propres à ces captures, essayées avant celles de la landing. */
 // Correctifs du parc (#450) : correctifs et appareils inventés.
 const fleetUpdate = (key, title, kb, severity, reboot, machines, maxRevision = 200) => ({
@@ -119,12 +122,14 @@ function extraRoutes (base) {
       ],
       next_offset: null,
     })],
+    // Fiche, lancement refusé hors fenêtre et duplication (#460).
+    ['GET', /^\/scheduled-tasks\/[^/]+$/, () => SCHEDULED_TASK],
+    ['POST', /^\/scheduled-tasks\/[^/]+\/run$/, () => ({ refused: 409, body: { code: 'window_closed', message: 'fenêtre fermée', next_opening_at: later(300) } })],
     ['GET', /^\/scheduled-tasks$/, () => ({
-      items: [
-        { id: id(1201), name: 'Vider la file d’impression chaque lundi', script_id: id(401), script_name: 'Vider la file d’impression', machine_ids: [], group_id: id(101), context: 'system', cron: '0 7 * * 1', timezone: 'Europe/Paris', catchup_minutes: 120, timeout_secs: 300, enabled: true, created_by: 'Thomas Fontaine', created_at: ago(60 * 24 * 20), updated_at: ago(60 * 24 * 2), last_run_at: ago(60 * 24 * 3), next_run_at: later(60 * 24 * 4), maintenance_window_id: null },
-      ],
+      items: [SCHEDULED_TASK],
       next_offset: null,
     })],
+    ['GET', /^\/executions$/, (_m, query) => (query.get('scheduled_task_id') ? { items: TASK_RUNS, next_offset: null } : null)],
     ['GET', /^\/scripts$/, () => ({ items: SCRIPTS, next_offset: null })],
     // Listes du lot 4 (#125) : de quoi remplir chaque liste au téléphone, valeurs longues comprises.
     ['GET', /^\/executions$/, () => ({ items: EXECUTIONS, next_offset: null })],
@@ -227,6 +232,8 @@ function extraRoutes (base) {
         const match = verb === method && path.match(pattern)
         if (!match) continue
         const out = handler(match, query, path)
+        if (out === null && path === '/executions') continue
+        if (out?.refused) return { status: out.refused, body: out.body }
         return out === null ? { status: 404, body: { error: 'introuvable' } } : { body: out }
       }
       return base.http(method, path, query)
@@ -253,6 +260,12 @@ async function openRowMenu (page, test) {
   const item = page.locator(`[data-test=${test}], [role=menuitem]:has-text("Supprimer")`).first()
   await item.waitFor({ timeout: 10_000 })
   await item.hover().catch(() => {})
+}
+
+async function openRun (page) {
+  await page.click('main [data-test=more-actions]')
+  await page.locator('text=Lancer maintenant').first().click()
+  await page.waitForSelector('[role=dialog]')
 }
 
 // Écrans touchés par les lots 3 (#129, #131, #166) et 4 (#125). `auth: false` : capturé déconnecté.
@@ -344,6 +357,26 @@ const SCREENS = [
   { key: 'deploiement', path: `/deployments/${id(301)}`, waitFor: 'text=PC-COMPTA-02' },
   { key: 'paquets', path: '/packages', waitFor: 'text=Logiciel de comptabilité' },
   { key: 'taches-planifiees', path: '/scheduled-tasks', waitFor: 'text=Vider la file d’impression chaque lundi' },
+  // Lancer maintenant et dupliquer (#460).
+  { key: 'tache-fiche', path: `/scheduled-tasks/${id(1201)}`, waitFor: '[data-test=task-actions]' },
+  {
+    key: 'tache-passages',
+    path: `/scheduled-tasks/${id(1201)}`,
+    waitFor: '[data-test=task-actions]',
+    prepare: async (page) => { await page.locator('[data-execution]').last().scrollIntoViewIfNeeded() },
+  },
+  { key: 'tache-lancer', path: '/scheduled-tasks', waitFor: 'text=Vider la file d’impression chaque lundi', prepare: (page) => openRun(page) },
+  {
+    key: 'tache-lancer-refus',
+    path: '/scheduled-tasks',
+    waitFor: 'text=Vider la file d’impression chaque lundi',
+    prepare: async (page) => {
+      await openRun(page)
+      await page.click('[role=dialog] button:text-is("Lancer maintenant")')
+      await page.waitForSelector('text=Prochaine ouverture')
+    },
+  },
+  { key: 'tache-dupliquer', path: `/scheduled-tasks/new?from=${id(1201)}`, waitFor: '[data-test=name]' },
   { key: 'maintenance', path: '/maintenance-windows', waitFor: 'text=Nuit de semaine' },
   { key: 'mises-a-jour-agent', path: '/agent-updates', waitFor: 'text=Agent 0.9.0' },
   { key: 'audit', path: '/audit', waitFor: '[data-test=audit-row]' },

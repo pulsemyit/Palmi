@@ -220,6 +220,24 @@ const ROUTES: &[(&str, &str, &str, Option<Capability>)] = &[
     ),
     (
         "POST",
+        "/scheduled-tasks/{id}/run",
+        "/scheduled-tasks/{id}/run",
+        Some(RunCommands),
+    ),
+    (
+        "POST",
+        "/scheduled-tasks/{id}/suspend",
+        "/scheduled-tasks/{id}/suspend",
+        Some(RunCommands),
+    ),
+    (
+        "POST",
+        "/scheduled-tasks/{id}/resume",
+        "/scheduled-tasks/{id}/resume",
+        Some(RunCommands),
+    ),
+    (
+        "POST",
         "/machines/{id}/terminal-sessions",
         "/machines/{id}/terminal-sessions",
         Some(OpenTerminal),

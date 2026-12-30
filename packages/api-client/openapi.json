@@ -6185,6 +6185,192 @@
         }
       }
     },
+    "/scheduled-tasks/{id}/resume": {
+      "post": {
+        "tags": [
+          "exécutions"
+        ],
+        "summary": "Reprend la tâche (audité) : tout est revérifié (script, cibles, fenêtre), le prochain passage\ncalculé depuis maintenant. Aucun autre champ ne change.",
+        "operationId": "resume_scheduled_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledTaskDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scheduled-tasks/{id}/run": {
+      "post": {
+        "tags": [
+          "exécutions"
+        ],
+        "summary": "Lance maintenant un passage de la tâche (audité `scheduled_task.run`, `manual`), au nom de la\npersonne : mêmes appareils et mêmes règles qu'un passage planifié, prochain passage inchangé.\nDeux demandes rapprochées ne créent qu'un passage (`200`, `created: false`). Hors de la fenêtre de\nmaintenance de la tâche : `409 window_closed`, avec la prochaine ouverture.",
+        "operationId": "run_scheduled_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledRunDto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledRunDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WindowClosedDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scheduled-tasks/{id}/suspend": {
+      "post": {
+        "tags": [
+          "exécutions"
+        ],
+        "summary": "Suspend la tâche (audité) : plus de passage, aucun autre champ ne change, rien n'est revérifié.\nPermis au rôle seul, « scripts » coupé ou non (ADR 0026).",
+        "operationId": "suspend_scheduled_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledTaskDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/scripts": {
       "get": {
         "tags": [
@@ -12605,6 +12791,25 @@
           "current"
         ]
       },
+      "ScheduledRunDto": {
+        "type": "object",
+        "description": "Passage lancé à la main.",
+        "required": [
+          "execution_id",
+          "created"
+        ],
+        "properties": {
+          "created": {
+            "type": "boolean",
+            "description": "Faux : un passage venait d'être lancé à la main, c'est lui qui est désigné."
+          },
+          "execution_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Exécution du passage (`GET /executions/{id}`)."
+          }
+        }
+      },
       "ScheduledTaskDto": {
         "type": "object",
         "description": "Tâche planifiée : un script de la bibliothèque lancé à intervalle régulier.",
@@ -13547,6 +13752,30 @@
           "saturday",
           "sunday"
         ]
+      },
+      "WindowClosedDto": {
+        "type": "object",
+        "description": "Refus d'un lancement à la main (`409`) : `ErrorBody`, plus la prochaine ouverture quand la fenêtre\nde maintenance est fermée.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "`window_closed`, ou un autre code de refus (`no_active_machine`, `script_not_schedulable`…)."
+          },
+          "message": {
+            "type": "string"
+          },
+          "next_opening_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
       },
       "WindowsUpdateDto": {
         "type": "object",

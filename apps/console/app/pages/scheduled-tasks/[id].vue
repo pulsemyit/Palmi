@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Détail d'une tâche planifiée (issue #98) : prochain et dernier passage, modification (droit de lancer
+// Détail d'une tâche planifiée (issue #98) : prochain et dernier passage, gestes (lancer maintenant,
+// suspendre, reprendre, dupliquer, #460), modification (droit de lancer
 // des scripts), et historique de ses passages, chacun une exécution ordinaire. Toute la page, réglages
 // compris, en `max-w-read` : le formulaire contient le tableau des postes (#122, #133).
 import type { Schemas } from '@rmm/api-client'
@@ -13,7 +14,7 @@ const { t, locale } = useI18n()
 const api = useRmmClient()
 const route = useRoute()
 const toast = useToast()
-const { can } = useRmmMe()
+const { can, canStop } = useRmmMe()
 
 const id = computed(() => String(route.params.id))
 const task = ref<Task | null>(null)
@@ -42,6 +43,10 @@ async function load() {
 }
 onMounted(load)
 
+const running = ref<Task | null>(null)
+const { pending, suspend, resume } = useScheduledTaskActions((changed) => { task.value = changed })
+const authorName = await useExecutionAuthor()
+
 function onSaved(saved: Task) {
   task.value = saved
   formKey.value += 1
@@ -68,6 +73,21 @@ function onSaved(saved: Task) {
         </div>
       </div>
 
+      <div v-if="canStop('run_commands')" class="flex flex-wrap gap-2" data-test="task-actions">
+        <button v-if="can('run_commands')" type="button" class="rmm-btn rmm-btn--primary" data-test="run-task" @click="running = task">
+          <RmmIcon name="play-arrow" :size="18" />{{ $t('scheduledTasks.run') }}
+        </button>
+        <button v-if="task.enabled" type="button" class="rmm-btn" :disabled="pending" data-test="suspend-task" @click="suspend(task)">
+          <RmmIcon name="block" :size="18" />{{ $t('scheduledTasks.suspend') }}
+        </button>
+        <button v-else-if="can('run_commands')" type="button" class="rmm-btn" :disabled="pending" data-test="resume-task" @click="resume(task)">
+          <RmmIcon name="event-repeat" :size="18" />{{ $t('scheduledTasks.resume') }}
+        </button>
+        <NuxtLink v-if="can('run_commands')" :to="`/scheduled-tasks/new?from=${task.id}`" class="rmm-btn no-underline hover:no-underline" data-test="duplicate-task">
+          <RmmIcon name="content-copy" :size="18" />{{ $t('scheduledTasks.duplicate') }}
+        </NuxtLink>
+      </div>
+
       <section v-if="can('run_commands')" class="flex flex-col gap-3">
         <h2 class="rmm-h2">{{ $t('scheduledTasks.settings') }}</h2>
         <ScheduledTaskForm :key="formKey" :task="task" @saved="onSaved" />
@@ -75,8 +95,9 @@ function onSaved(saved: Task) {
 
       <section class="flex flex-col gap-3">
         <h2 class="rmm-h2">{{ $t('scheduledTasks.runs') }}</h2>
-        <ExecutionHistory :scheduled-task-id="task.id" :author-name="() => $t('scheduledTasks.author')" />
+        <ExecutionHistory :scheduled-task-id="task.id" :author-name="authorName" />
       </section>
+      <ScheduledTaskRunDialog v-model:task="running" />
     </template>
   </div>
 </template>

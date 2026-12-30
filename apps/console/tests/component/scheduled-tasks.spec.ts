@@ -1,12 +1,14 @@
 // Tâches planifiées (#464) : suspendre et supprimer restent proposés au rôle seul quand « Scripts » est
 // coupé ; un appareil que la console n'a pas pu lire reste visé, et se voit, tant que la personne ne le
-// retire pas.
+// retire pas. #460 : lancer maintenant, suspendre et reprendre par leurs routes, dupliquer.
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import RmmMoreMenu from '~/components/RmmMoreMenu.vue'
 import ScheduledTaskForm from '~/components/ScheduledTaskForm.vue'
+import TaskPage from '~/pages/scheduled-tasks/[id].vue'
 import ScheduledTasksPage from '~/pages/scheduled-tasks/index.vue'
+import NewTaskPage from '~/pages/scheduled-tasks/new.vue'
 import type { MoreMenuItem } from '~/utils/more-menu'
 import { RMM_CLIENT_KEY } from '~/utils/rmm-client'
 
@@ -14,8 +16,10 @@ import { createFakeClient, fail, GROUPS, machine, mount, ok, resetApp, waitFor }
 
 const h = await vi.hoisted(async () => {
   const { ref } = await import('vue')
-  return { client: null as unknown, can: ref<string[]>([]), canStop: ref<string[]>([]), org: ref<string | null>('org00000000000000000000000000001') }
+  return { client: null as unknown, can: ref<string[]>([]), canStop: ref<string[]>([]), org: ref<string | null>('org00000000000000000000000000001'), navigate: vi.fn() }
 })
+
+mockNuxtImport('navigateTo', () => h.navigate)
 
 mockNuxtImport('useRmmClient', () => () => h.client)
 mockNuxtImport('useRmmMe', () => () => ({ me: null, status: { value: 'success' }, can: (c: string) => h.can.value.includes(c), canStop: (c: string) => h.canStop.value.includes(c), reload: async () => {}, ready: async () => {} }))
@@ -25,6 +29,7 @@ vi.mock('~/utils/auth-client', () => ({ authClient: { getSession: async () => ({
 
 const TASK = '7c7c7c7c-0000-4000-8000-000000000001'
 const SCRIPT = '9e9e9e9e-0000-4000-8000-000000000001'
+const EXECUTION = '5e5e5e5e-0000-4000-8000-000000000001'
 const READ = machine(2)
 const UNREAD = machine(3)
 
@@ -55,6 +60,11 @@ function serve(current = task()) {
     'GET /scheduled-tasks': () => ok({ items: [current], next_offset: null }),
     'GET /scheduled-tasks/{id}': () => ok(current),
     'PUT /scheduled-tasks/{id}': (o) => ok({ ...current, ...(o.body as object) }),
+    'POST /scheduled-tasks': (o) => ok({ ...current, ...(o.body as object) }, 201),
+    'POST /scheduled-tasks/{id}/suspend': () => ok({ ...current, enabled: false, next_run_at: null }),
+    'POST /scheduled-tasks/{id}/resume': () => ok({ ...current, enabled: true }),
+    'POST /scheduled-tasks/{id}/run': () => ok({ execution_id: EXECUTION, created: true }, 201),
+    'GET /executions': () => ok({ items: [], next_offset: null }),
     'GET /groups': () => ok({ items: GROUPS, next_offset: null }),
     'GET /machines': () => ok({ items: [READ], total: 1, next_offset: null }),
     'GET /machines/{id}': (o) => ((o.params as { path: { id: string } }).path.id === READ.id ? ok(READ) : fail(503, 'unavailable')),
@@ -66,6 +76,7 @@ function serve(current = task()) {
 }
 
 beforeEach(async () => {
+  h.navigate.mockClear()
   h.can.value = ['view_machines', 'run_commands']
   h.canStop.value = ['view_machines', 'run_commands']
   await resetApp()
@@ -95,29 +106,124 @@ describe('liste des tâches planifiées', () => {
     expect((await openList()).entries()).toEqual([])
   })
 
-  it('une tâche déjà suspendue ne se suspend plus', async () => {
+  it('une tâche suspendue se reprend, ne se suspend plus', async () => {
     serve(task({ enabled: false, next_run_at: null }))
-    expect((await openList()).entries()).toEqual(['edit-task', 'delete-task'])
+    expect((await openList()).entries()).toEqual(['run-task', 'edit-task', 'duplicate-task', 'resume-task', 'delete-task'])
   })
 
-  it('suspendre renvoie la tâche telle qu’enregistrée, seule son activation change', async () => {
-    const api = serve()
+  it('une tâche active propose lancer, modifier, dupliquer, suspendre et supprimer', async () => {
+    serve()
+    expect((await openList()).entries()).toEqual(['run-task', 'edit-task', 'duplicate-task', 'suspend-task', 'delete-task'])
+  })
+
+  it('« Scripts » coupé, tâche suspendue : ni reprise ni lancement', async () => {
+    h.can.value = ['view_machines']
+    serve(task({ enabled: false, next_run_at: null }))
+    expect((await openList()).entries()).toEqual(['delete-task'])
+  })
+
+  it.each([
+    ['suspend-task', 'suspend', true],
+    ['resume-task', 'resume', false],
+  ])('%s passe par sa route, sans renvoyer la tâche', async (test, action, enabled) => {
+    const api = serve(task({ enabled }))
     const { menu } = await openList()
-    menu().find((i) => i.test === 'suspend-task')!.onSelect!()
-    await waitFor(() => api.callsTo('PUT', '/scheduled-tasks/{id}').length === 1)
-    expect(api.callsTo('PUT', '/scheduled-tasks/{id}')[0]!.options.body).toEqual({
-      name: 'Nettoyage',
-      script_id: SCRIPT,
-      group_id: null,
-      machine_ids: [READ.id, UNREAD.id],
-      context: 'system',
-      cron: '0 3 * * *',
-      timezone: 'Europe/Paris',
-      catchup_minutes: 60,
-      timeout_secs: 600,
-      maintenance_window_id: null,
-      enabled: false,
+    menu().find((i) => i.test === test)!.onSelect!()
+    await waitFor(() => api.callsTo('POST', `/scheduled-tasks/{id}/${action}`).length === 1)
+    expect(api.callsTo('PUT', '/scheduled-tasks/{id}')).toEqual([])
+  })
+})
+
+const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')
+const confirmRun = () => [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === 'Lancer maintenant')
+
+describe('lancer maintenant', () => {
+  async function openDialog(api: ReturnType<typeof serve>) {
+    const { menu } = await openList()
+    menu().find((i) => i.test === 'run-task')!.onSelect!()
+    await waitFor(() => !!confirmRun())
+    return api
+  }
+
+  it('rien ne part sans confirmation ; un double clic ne demande qu’une fois, puis l’exécution s’ouvre', async () => {
+    const api = await openDialog(serve())
+    expect(api.callsTo('POST', '/scheduled-tasks/{id}/run')).toEqual([])
+    const button = confirmRun()!
+    button.click()
+    button.click()
+    await waitFor(() => h.navigate.mock.calls.length === 1)
+    expect(api.callsTo('POST', '/scheduled-tasks/{id}/run')).toHaveLength(1)
+    expect(h.navigate).toHaveBeenCalledWith(`/executions/${EXECUTION}`)
+  })
+
+  it('hors fenêtre : la prochaine ouverture est dite et rien ne s’ouvre', async () => {
+    const api = serve()
+    api.routes['POST /scheduled-tasks/{id}/run'] = () => ({
+      error: { code: 'window_closed', message: 'fermée', next_opening_at: '2026-12-10T02:00:00Z' } as never,
+      response: new Response(null, { status: 409 }),
     })
+    await openDialog(api)
+    confirmRun()!.click()
+    await waitFor(() => !!dialog()?.textContent?.includes('Prochaine ouverture'))
+    expect(dialog()!.textContent).toContain('10 déc. 2026')
+    expect(h.navigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('fiche', () => {
+  async function openTask() {
+    const w = await mount(TaskPage, { route: `/scheduled-tasks/${TASK}` })
+    await waitFor(() => w.find('[data-test="next-run"]').exists())
+    return w
+  }
+  const actions = (w: Awaited<ReturnType<typeof openTask>>) =>
+    w.findAll('[data-test="task-actions"] [data-test]').map((e) => e.attributes('data-test'))
+
+  it('propose les gestes, au rôle seul la suspension', async () => {
+    serve()
+    expect(actions(await openTask())).toEqual(['run-task', 'suspend-task', 'duplicate-task'])
+    await resetApp()
+    h.can.value = ['view_machines']
+    serve()
+    expect(actions(await openTask())).toEqual(['suspend-task'])
+  })
+
+  it('un passage lancé à la main est marqué, pas celui du planificateur', async () => {
+    const api = serve()
+    const run = (id: string, author: string) => ({ id, author, shell: 'powershell', context: 'system', script: 'Get-Date', scheduled_task_id: TASK, created_at: '2026-12-09T02:00:00Z', results: null })
+    api.routes['GET /executions'] = () => ok({ items: [run('a1', 'u1'), run('a2', 'system:scheduled_task')], next_offset: null })
+    const w = await openTask()
+    await waitFor(() => w.findAll('[data-execution]').length === 2)
+    expect(w.get('[data-execution="a1"] [data-test="manual-run"]').text()).toBe('Lancé à la main')
+    expect(w.get('[data-execution="a1"]').text()).toContain('Vous')
+    expect(w.find('[data-execution="a2"] [data-test="manual-run"]').exists()).toBe(false)
+    expect(w.get('[data-execution="a2"]').text()).toContain('Tâche planifiée')
+  })
+
+  it('suspendue depuis la fiche, l’enregistrement du formulaire ne la réactive pas', async () => {
+    const api = serve()
+    const w = await openTask()
+    await w.get('[data-test="suspend-task"]').trigger('click')
+    await waitFor(() => w.find('[data-test="resume-task"]').exists())
+    await w.get('form').trigger('submit')
+    await waitFor(() => api.callsTo('PUT', '/scheduled-tasks/{id}').length === 1)
+    expect((api.callsTo('PUT', '/scheduled-tasks/{id}')[0]!.options.body as { enabled: boolean }).enabled).toBe(false)
+  })
+})
+
+describe('dupliquer', () => {
+  it('ouvre une copie suspendue sous un autre nom, et la crée sans toucher à l’originale', async () => {
+    const api = serve()
+    const w = await mount(NewTaskPage, { route: `/scheduled-tasks/new?from=${TASK}` })
+    await waitFor(() => w.find('[data-test="name"]').exists())
+    await waitFor(() => w.findAll('[data-test="selected-machines"] [data-machine]').length === 1)
+    expect((w.get('[data-test="name"]').element as HTMLInputElement).value).toBe('Nettoyage (copie)')
+    await w.get('form').trigger('submit')
+    await waitFor(() => api.callsTo('POST', '/scheduled-tasks').length === 1)
+    const body = api.callsTo('POST', '/scheduled-tasks')[0]!.options.body as Record<string, unknown>
+    expect(body).toMatchObject({ name: 'Nettoyage (copie)', script_id: SCRIPT, cron: '0 3 * * *', context: 'system', enabled: false })
+    expect([...(body.machine_ids as string[])].sort()).toEqual([READ.id, UNREAD.id].sort())
+    expect(api.callsTo('PUT', '/scheduled-tasks/{id}')).toEqual([])
   })
 })
 

@@ -50,7 +50,7 @@ use rmm_server_core::repo::packages::{
     NewPackage, NewPackageVersion, PackageKind, PackageUpdate, PackageVersionUpdate,
 };
 use rmm_server_core::repo::scheduled_tasks::{
-    FireOutcome, NewScheduledTask, ScheduledTargets, ScheduledTaskUpdate,
+    DispatchReport, FireOutcome, NewScheduledTask, ScheduledTargets, ScheduledTaskUpdate,
 };
 use rmm_server_core::repo::scripts::{NewScript, ScriptUpdate};
 use rmm_server_core::repo::terminal_recordings::{
@@ -3348,6 +3348,19 @@ async fn scheduled_tasks_a_reach_nothing_of_b(
             .is_empty()
     );
 
+    // « Lancer maintenant » (#460) sur la tâche de B, et envoi de son exécution : rien.
+    assert_not_found(
+        db.run_scheduled_task_now(a, task_b.id, created).await,
+        "run_scheduled_task_now",
+    );
+    assert_eq!(
+        db.dispatch_queued_commands(a, &EveryoneOnline, Some(job_b), occurrence)
+            .await
+            .expect("envoi"),
+        DispatchReport::default(),
+        "dispatch_queued_commands"
+    );
+
     // Planifier avec une ressource de B.
     let mine = ScheduledTargets::Machines(vec![machine_a]);
     for (what, attempt) in [
@@ -3639,4 +3652,34 @@ async fn contract_end_of_b_spares_a(
         .expect("fin de contrat")
         .expect("la trace de la résiliation reste");
     assert!(contract.data_purged_at.is_some());
+}
+
+/// Passerelle où tout agent est joignable et aucun ordre n'est admis : un envoi tenté se verrait.
+struct EveryoneOnline;
+
+impl rmm_server_core::AgentHub for EveryoneOnline {
+    fn is_online(&self, _agent: &rmm_protocol::ids::AgentId) -> bool {
+        true
+    }
+
+    fn send(
+        &self,
+        _agent: &rmm_protocol::ids::AgentId,
+        _message: rmm_protocol::messages::ServerMessage,
+    ) -> Result<(), rmm_server_core::DispatchError> {
+        panic!("aucun ordre ne doit partir d'une autre organisation");
+    }
+
+    fn request(
+        &self,
+        _agent: &rmm_protocol::ids::AgentId,
+        _message: rmm_protocol::messages::ServerMessage,
+        _timeout: std::time::Duration,
+    ) -> rmm_server_core::hub::ReplyFuture<'_> {
+        Box::pin(async { Err(rmm_server_core::DispatchError::NotARequest) })
+    }
+
+    fn subscribe(&self) -> tokio::sync::broadcast::Receiver<rmm_server_core::AgentEvent> {
+        tokio::sync::broadcast::channel(1).1
+    }
 }

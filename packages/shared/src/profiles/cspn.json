@@ -1,6 +1,6 @@
 {
   "profile": "cspn",
-  "revision": 5,
+  "revision": 6,
   "complete": false,
   "forbiddenVariables": [
     {
@@ -161,6 +161,9 @@
         "GET /api/v1/scheduled-tasks/{id}",
         "PUT /api/v1/scheduled-tasks/{id}",
         "DELETE /api/v1/scheduled-tasks/{id}",
+        "POST /api/v1/scheduled-tasks/{id}/resume",
+        "POST /api/v1/scheduled-tasks/{id}/run",
+        "POST /api/v1/scheduled-tasks/{id}/suspend",
         "GET /api/v1/scripts",
         "POST /api/v1/scripts",
         "GET /api/v1/scripts/{id}",

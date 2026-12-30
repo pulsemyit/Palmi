@@ -94,6 +94,26 @@ impl ScheduledTaskPageDto {
     }
 }
 
+/// Passage lancé à la main.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ScheduledRunDto {
+    /// Exécution du passage (`GET /executions/{id}`).
+    pub execution_id: Uuid,
+    /// Faux : un passage venait d'être lancé à la main, c'est lui qui est désigné.
+    pub created: bool,
+}
+
+/// Refus d'un lancement à la main (`409`) : `ErrorBody`, plus la prochaine ouverture quand la fenêtre
+/// de maintenance est fermée.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct WindowClosedDto {
+    /// `window_closed`, ou un autre code de refus (`no_active_machine`, `script_not_schedulable`…).
+    pub code: String,
+    pub message: String,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub next_opening_at: Option<OffsetDateTime>,
+}
+
 /// Tâche planifiée à créer, ou à remplacer (`PUT`) : tous les champs.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct ScheduledTaskInputDto {

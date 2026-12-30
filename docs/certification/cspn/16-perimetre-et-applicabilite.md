@@ -110,7 +110,7 @@ révision 0.2 du présent document employait une autre numérotation, abandonné
 | I-01 | TCP 443, nom de la console | **Incluse** | Seule entrée des opérateurs, filtrée par `RMM_PROXY_ALLOWED_IPS` | H, 25/12 | Routes exemptées de V-04, V-06 et V-14 |
 | I-02 | TCP 443, nom des agents, vers 8443 | **Incluse** | Seule entrée des agents ; TLS terminé par `rmm-server` | H, 25/12 | Agents d'autres systèmes |
 | I-03 | TCP 80 | **Incluse** | Publiée par le Compose (`docker-compose.yml:359`) ; comportement implicite de Caddy à constater (RES-12) | C | — |
-| I-04 | HTTP 8080, API opérateur et sondes | **Incluse, sauf `/mcp`** | 120 opérations déclarées (recompte du 30/12) ; réseau interne | H, 25/12 | V-02, V-06 et V-18 ; `/mcp` seulement si V-01 est activée |
+| I-04 | HTTP 8080, API opérateur et sondes | **Incluse, sauf `/mcp`** | 123 opérations déclarées (recompte du 30/12) ; réseau interne | H, 25/12 | V-02, V-06 et V-18 ; `/mcp` seulement si V-01 est activée |
 | I-05 | HTTP 3000, console | **Incluse** | Jointe par Caddy | H, 25/12 | V-01, V-14, V-15 |
 | I-06 | TLS 8443, `/agent`, `/relay`, `/packages/…` | **Incluse** | Canal de commande des postes | H, 25/12 | V-18, agents d'autres systèmes |
 | I-07 | HTTP 9464, métriques | **Exclue de la configuration évaluée** | Coupée par le modèle du profil (`.env.cspn.example:52`), sans authentification. Le Compose l'active par défaut (`docker-compose.yml:167`) | C | Écouteur interne si l'exploitant la réactive. Aucune preuve archivée de sa fermeture |

@@ -43,47 +43,24 @@ const deleting = ref<Task | null>(null)
 const deleteOpen = computed({ get: () => deleting.value !== null, set: (v) => { if (!v) deleting.value = null } })
 const deletePending = ref(false)
 const deleteError = ref<string | null>(null)
-// Modifier, Suspendre et Supprimer dans le « ⋯ » de la ligne (#125) : Supprimer jamais en icône seule, en
+// Les gestes d'une tâche dans le « ⋯ » de la ligne (#125, #460) : Supprimer jamais en icône seule, en
 // dernier, en rouge, confirmé par une fenêtre qui nomme la tâche. Suspendre et supprimer sont des arrêts :
 // permis au rôle seul, « Scripts » coupé ou non (ADR 0026, #464).
+const running = ref<Task | null>(null)
+const { suspend, resume } = useScheduledTaskActions(load)
 function rowMenu(task: Task): MoreMenuItem[] {
   if (!canStop('run_commands')) return []
+  const active = can('run_commands')
   return [
-    ...(can('run_commands') ? [{ label: t('scheduledTasks.edit'), icon: 'i-material-symbols-edit-outline-rounded', to: `/scheduled-tasks/${task.id}`, test: 'edit-task' }] : []),
+    ...(active ? [
+      { label: t('scheduledTasks.run'), icon: 'i-material-symbols-play-arrow-rounded', test: 'run-task', onSelect: () => { running.value = task } },
+      { label: t('scheduledTasks.edit'), icon: 'i-material-symbols-edit-outline-rounded', to: `/scheduled-tasks/${task.id}`, test: 'edit-task' },
+      { label: t('scheduledTasks.duplicate'), icon: 'i-material-symbols-content-copy-outline-rounded', to: `/scheduled-tasks/new?from=${task.id}`, test: 'duplicate-task' },
+    ] : []),
     ...(task.enabled ? [{ label: t('scheduledTasks.suspend'), icon: 'i-material-symbols-block', test: 'suspend-task', onSelect: () => suspend(task) }] : []),
+    ...(!task.enabled && active ? [{ label: t('scheduledTasks.resume'), icon: 'i-material-symbols-event-repeat-rounded', test: 'resume-task', onSelect: () => resume(task) }] : []),
     { label: t('scheduledTasks.deleteAction'), icon: 'i-material-symbols-delete-outline-rounded', danger: true, test: 'delete-task', onSelect: () => askDelete(task) },
   ]
-}
-
-const suspending = ref(false)
-/** Relit la tâche puis ne change que son activation : le serveur n'y voit qu'une suspension. */
-async function suspend(listed: Task) {
-  if (suspending.value) return
-  suspending.value = true
-  const path = { id: listed.id }
-  const failed = (error: unknown) => toast.add({ title: t('scheduledTasks.suspendError', { name: listed.name }), description: t(apiErrorKey(error)), color: 'error' })
-  try {
-    const { data: task, error: unreadable } = await api.GET('/scheduled-tasks/{id}', { params: { path } })
-    if (unreadable || !task) {
-      failed(unreadable)
-      return
-    }
-    const { name, script_id, group_id, machine_ids, context, cron, timezone, catchup_minutes, timeout_secs, maintenance_window_id } = task
-    const { error } = await api.PUT('/scheduled-tasks/{id}', {
-      params: { path },
-      body: { name, script_id, group_id, machine_ids, context, cron, timezone, catchup_minutes, timeout_secs, maintenance_window_id, enabled: false },
-    })
-    if (error) {
-      failed(error)
-      return
-    }
-    toast.add({ title: t('scheduledTasks.suspended', { name }), icon: 'i-material-symbols-check-circle-outline-rounded' })
-    await load()
-  } catch (e) {
-    failed(e)
-  } finally {
-    suspending.value = false
-  }
 }
 
 function askDelete(task: Task) {
@@ -164,5 +141,6 @@ const cols = 'grid-cols-[minmax(180px,1.3fr)_minmax(160px,1fr)_minmax(150px,1fr)
     >
       <FormError :message="deleteError" />
     </RmmModal>
+    <ScheduledTaskRunDialog v-model:task="running" />
   </div>
 </template>

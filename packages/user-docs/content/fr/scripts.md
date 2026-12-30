@@ -31,6 +31,16 @@ Dans le même menu, **Télécharger** enregistre le contenu du script dans un fi
 - cmd : `.cmd`, fins de ligne Windows, UTF-8 sans BOM. Sur un poste, lancez `chcp 65001` avant le script s’il contient des accents ;
 - sh et Bash : `.sh`, fins de ligne Unix, UTF-8 sans BOM.
 
+## Tâches planifiées
+
+Une tâche planifiée lance un script de la bibliothèque à intervalle régulier : **Scripts › Tâches planifiées**. Dans le menu **⋯** d’une ligne, et sur la fiche de la tâche :
+
+- **Lancer maintenant** : après confirmation, un passage immédiat avec les réglages de la tâche, sans décaler le prochain. Il est marqué **Lancé à la main**, avec son auteur. Il remplace les attentes du passage précédent. Hors de la fenêtre de maintenance de la tâche, rien n’est lancé et la prochaine ouverture est indiquée. Deux demandes rapprochées, même de deux personnes, ne lancent qu’un passage, sauf si le premier a été annulé, ou la tâche ou son script modifiés entre-temps. Après l’annulation d’un script déjà envoyé, attendez que l’appareil l’ait confirmée avant de relancer.
+- **Suspendre** et **Reprendre** : plus de passage, puis de nouveau. Les autres réglages ne changent pas. Suspendre annule aussi les envois en attente ; un script déjà envoyé à un appareil n’est pas arrêté. Suspendre reste possible quand la fonctionnalité Scripts est coupée.
+- **Dupliquer** : le formulaire s’ouvre prérempli, sous un autre nom et suspendu. Rien n’est enregistré avant **Créer la tâche** ; reprenez ensuite la copie pour qu’elle passe.
+
+Un script à paramètre secret, ou à paramètre sans valeur par défaut, ne se planifie pas : aucune valeur n’est conservée avec une tâche.
+
 ## Redémarrer un appareil
 
 Sur la fiche d’un appareil Windows, Linux ou macOS en ligne, ouvrez le menu **Plus d’actions** et choisissez **Redémarrer…**. Il faut le droit de lancer des scripts. Sur un appareil Windows, l’onglet **Correctifs** le propose aussi quand un correctif de la liste demande un redémarrage ; la console ne sait pas si l’appareil en attend déjà un.

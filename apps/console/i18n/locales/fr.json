@@ -974,7 +974,8 @@
       "aiOrigin": "Proposée par {client} (agent IA), validée par {person}",
       "aiOriginLink": "Voir la demande",
       "subtitleScheduled": "Lancée le {date} par",
-      "scheduledTask": "une tâche planifiée"
+      "scheduledTask": "une tâche planifiée",
+      "subtitleManual": "Passage lancé à la main le {date} par {author}, depuis"
     },
     "errors": {
       "invalid": "La demande a été refusée : vérifiez le script, l’interpréteur et le délai.",
@@ -2901,6 +2902,7 @@
       "notSentInTime": "script non envoyé avant la fin du délai de rattrapage",
       "superseded": "passage suivant de la tâche planifiée arrivé avant l’envoi : rien n’a été envoyé",
       "taskDeleted": "tâche planifiée supprimée avant l’envoi",
+      "taskSuspended": "tâche planifiée suspendue avant l’envoi",
       "disabledAtRun": "appareil désactivé au passage de la tâche planifiée",
       "campaignStopped": "campagne arrêtée : seuil d’échecs dépassé",
       "campaignDeadline": "échéance de la campagne atteinte",
@@ -3951,8 +3953,32 @@
         "timezone": "Indiquez un fuseau horaire IANA, par exemple « Europe/Paris »."
       },
       "errors": {
-        "invalid": "Réglage refusé par le serveur : vérifiez la récurrence (au plus un passage toutes les 5 minutes), le fuseau horaire et les délais."
+        "invalid": "Réglage refusé par le serveur : vérifiez la récurrence (au plus un passage toutes les 5 minutes), le fuseau horaire et les délais.",
+        "nameTaken": "Une tâche planifiée porte déjà ce nom."
       }
+    },
+    "run": "Lancer maintenant",
+    "resume": "Reprendre",
+    "duplicate": "Dupliquer",
+    "resumed": "Tâche « {name} » reprise",
+    "resumeError": "La tâche « {name} » n’a pas été reprise",
+    "resumeRefused": "Le script de la tâche demande désormais une valeur à chaque lancement, ou un réglage n’est plus admis : ouvrez la tâche pour la corriger.",
+    "resumeMissing": "Le script, le groupe, la fenêtre ou un appareil de la tâche n’existe plus : ouvrez la tâche pour la corriger.",
+    "runTitle": "Lancer « {name} » maintenant ?",
+    "runDescription": "Le script part sur les appareils de la tâche, avec ses réglages. Le prochain passage ne change pas.",
+    "runNote": "Un appareil hors ligne le reçoit s’il revient dans le délai de rattrapage. Les appareils encore en attente du passage précédent sont repris par celui-ci.",
+    "runStarted": "Passage de « {name} » lancé",
+    "runRecent": "Un passage de « {name} » venait d’être lancé : aucun autre n’a été créé",
+    "manual": "Lancé à la main",
+    "copyName": "{name} (copie)",
+    "duplicateTitle": "Dupliquer une tâche planifiée",
+    "duplicateHelp": "La copie est suspendue : relisez ses réglages, créez-la, puis reprenez-la quand elle doit passer.",
+    "duplicateError": "La tâche à dupliquer n’a pas pu être lue.",
+    "runErrors": {
+      "windowClosed": "Fenêtre de maintenance fermée : rien n’a été lancé. Prochaine ouverture : {date}.",
+      "windowClosedUnknown": "Fenêtre de maintenance fermée : rien n’a été lancé.",
+      "noActiveMachine": "Aucun appareil actif visé par la tâche : rien n’a été lancé.",
+      "notSchedulable": "Le script demande désormais une valeur à chaque lancement : la tâche ne peut pas le lancer."
     }
   },
   "legal": {
