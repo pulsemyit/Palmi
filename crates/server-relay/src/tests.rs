@@ -2285,6 +2285,113 @@ async fn un_refus_de_l_agent_avant_l_arrivee_du_spectateur_lui_est_remis() {
     assert_eq!(event.details["status"], "failed");
 }
 
+/// Même refus, mais le résultat de l'agent (canal de contrôle) double le `hello` de sa jambe : ce
+/// sont deux connexions, sans ordre entre elles. La session ne se ferme pas sur ce résultat : la
+/// jambe est admise et son `failed` parvient au spectateur (sinon : 404 à l'ouverture de sa jambe).
+#[tokio::test]
+async fn un_resultat_qui_double_la_jambe_de_l_agent_ne_ferme_pas_la_session() {
+    use rmm_protocol::files::{
+        FileTransferResult, FilesControl, FilesError, FilesErrorCode, TransferDirection,
+        TransferStatus,
+    };
+
+    let fx = fixture();
+    let spec = transfer_spec(TransferDirection::ToAgent);
+    let grant = fx
+        .relay
+        .open_transfer(&fx.scope, fx.machine, fx.agent, spec.clone())
+        .await
+        .expect("transfert ouvert");
+    let id = grant.session_id;
+    let order = fx.hub.transfer_order(id);
+    let error = FilesError::new(FilesErrorCode::CancelledByUser, "fin par l'utilisateur");
+    fx.emit(AgentMessage::FileTransferResult(FileTransferResult {
+        transfer_id: spec.transfer_id,
+        session_id: Some(id),
+        status: TransferStatus::Failed {
+            reason: error.message.clone(),
+            code: Some(error.code),
+        },
+    }));
+    // Le résultat est traité avant que la jambe ne s'annonce.
+    tokio::time::sleep(WATCH_PERIOD * 2).await;
+    assert!(
+        fx.relay.status(fx.scope.org_id(), id).is_some(),
+        "la session attend la jambe de l'agent"
+    );
+
+    let agent = fx.agent_leg();
+    agent.hello(id, LegRole::Agent, &order.relay.token);
+    agent.send(files_control(&FilesControl::Failed { error }));
+    agent.send(RelayFrame::Close("transfert terminé".into()));
+    agent.ends().await;
+
+    let mut viewer = fx.viewer_leg(&fx.scope, id);
+    viewer.hello(id, LegRole::Viewer, grant.token.expose());
+    match viewer.frame().await {
+        RelayFrame::Control(json) => assert!(matches!(
+            FilesControl::parse_from(&json, LegRole::Agent),
+            Ok(FilesControl::Failed { error }) if error.code == FilesErrorCode::CancelledByUser
+        )),
+        other => panic!("failed attendu, reçu {other:?}"),
+    }
+    assert!(matches!(viewer.frame().await, RelayFrame::Close(_)));
+    viewer.ends().await;
+    let event = fx.audited("file.upload").await;
+    assert_eq!(event.details["error_code"], "cancelled_by_user");
+    assert_eq!(event.details["agent_attached"], true);
+}
+
+/// Résultat reçu, mais la jambe de l'agent ne vient jamais (il n'a pas pu l'ouvrir) : l'attente est
+/// bornée, le spectateur déjà là reçoit la fin avec le motif du résultat, pas celui du délai.
+#[tokio::test]
+async fn un_resultat_sans_jambe_ferme_la_session_au_bout_du_delai() {
+    use rmm_protocol::files::{FileTransferResult, TransferDirection, TransferStatus};
+
+    let fx = fixture_with(RelayConfig {
+        agent_attach_timeout: Duration::from_millis(800),
+        ..config()
+    });
+    let spec = transfer_spec(TransferDirection::ToAgent);
+    let grant = fx
+        .relay
+        .open_transfer(&fx.scope, fx.machine, fx.agent, spec.clone())
+        .await
+        .expect("transfert ouvert");
+    let id = grant.session_id;
+    let mut viewer = fx.viewer_leg(&fx.scope, id);
+    viewer.hello(id, LegRole::Viewer, grant.token.expose());
+    fx.emit(AgentMessage::FileTransferResult(FileTransferResult {
+        transfer_id: spec.transfer_id,
+        session_id: Some(id),
+        status: TransferStatus::Interrupted { received: 0 },
+    }));
+    assert!(matches!(
+        viewer.frame().await,
+        RelayFrame::Close(reason) if reason == "transfert interrompu"
+    ));
+    let event = fx.audited("file.upload").await;
+    assert_eq!(event.details["reason"], "transfert interrompu");
+    assert_eq!(event.details["agent_attached"], false);
+    assert!(fx.relay.status(fx.scope.org_id(), id).is_none());
+}
+
+/// L'attente de la jambe dure 10 s au plus et ne prolonge jamais le délai de jonction.
+#[test]
+fn l_attente_de_la_jambe_apres_un_resultat_est_bornee() {
+    let started = Instant::now();
+    let now = started + Duration::from_secs(1);
+    let deadline = |timeout| crate::files::leg_deadline(started, now, timeout);
+    assert_eq!(
+        deadline(Duration::from_secs(30)),
+        now + Duration::from_secs(10)
+    );
+    assert_eq!(
+        deadline(Duration::from_secs(5)),
+        started + Duration::from_secs(5)
+    );
+}
+
 /// Sans spectateur, une session de transfert dont l'agent a fini n'attend pas indéfiniment.
 #[tokio::test]
 async fn un_transfert_fini_sans_spectateur_expire() {

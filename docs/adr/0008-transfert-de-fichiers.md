@@ -161,6 +161,11 @@ Règles sur disque (`rmm_agent::files`, module `disk`) :
   session reste alors joignable (jusqu'à `viewer_grace`) ; le spectateur qui arrive reçoit la file
   (`ready`, données, `done` ou `failed`), puis la fin. Auparavant, la session se fermait : 404 à
   l'ouverture de la jambe, ou fermeture sans motif.
+- **Un résultat reçu avant la jambe de l'agent ne ferme pas la session** : le canal de contrôle et la
+  jambe sont deux connexions sans ordre entre elles, et `FileTransferResult` peut doubler le `hello` de
+  la jambe. Le relais attend celle-ci 10 s au plus (jamais au-delà de `agent_attach_timeout`), puis
+  ferme avec le motif du résultat. Contrepartie : quand l'agent n'a pas pu ouvrir sa jambe, le
+  spectateur attend ce délai. Un ordre refusé (`Error`) ferme toujours aussitôt.
 
 ## Plafonds
 
@@ -234,7 +239,8 @@ Côté serveur (tâche serveur du lot 6) :
 - `crates/server-relay` : session `files` à spectateur unique et file sans perte, sens imposé, contrôles
   par rôle, audit `file.upload` / `file.download` (tests du relais, `src/tests.rs`, `src/leg.rs`) ;
   téléchargement fini et refus de l'agent avant l'arrivée du spectateur remis à celui-ci, expiration
-  sans spectateur, résultat de l'exécution supplantée sans effet sur la reprise ;
+  sans spectateur, résultat de l'exécution supplantée sans effet sur la reprise, résultat reçu avant la
+  jambe de l'agent (jambe admise ensuite, ou jamais venue) ;
 - `crates/server-api` : routes `GET /machines/{id}/files`, `POST …/files/directories`,
   `POST …/files/delete`, `POST …/file-transfers`, `GET /file-transfers/{id}/viewer`, capacité
   `transfer_files`, chemins vérifiés selon le système de la machine avant tout envoi, plafond

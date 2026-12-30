@@ -1129,11 +1129,19 @@ impl Relay {
         self.inner.tasks.spawn(async move {
             let mut tick = tokio::time::interval(WATCH_PERIOD);
             let mut listening = true;
+            // Résultat d'un transfert arrivé avant la jambe de l'agent : échéance et motif de fin.
+            let mut awaited_leg: Option<(Instant, String)> = None;
             loop {
                 tokio::select! {
                     () = session.closed.cancelled() => break,
                     _ = tick.tick() => {
-                        if let Some(reason) = session.expiry(&relay.inner.config, Instant::now()) {
+                        let attached = lock(&session.state).agent_attached;
+                        if let Some((deadline, reason)) = &awaited_leg
+                            && !attached
+                            && Instant::now() >= *deadline
+                        {
+                            session.close(reason.clone());
+                        } else if let Some(reason) = session.expiry(&relay.inner.config, Instant::now()) {
                             session.close(reason);
                         }
                     }
@@ -1142,13 +1150,26 @@ impl Relay {
                             if let Some(reason) = refusal_reason(&event.message, session.id) {
                                 session.close(reason);
                             }
-                            // Issue d'un transfert : retenue pour l'audit. Si la jambe de l'agent est
-                            // ouverte, c'est sa fin qui ferme la session : les trames déjà parties
-                            // (`done`) passent avant, la fin du canal de contrôle pouvant les doubler.
+                            // Issue d'un transfert : retenue pour l'audit. C'est la fin de la jambe de
+                            // l'agent qui ferme la session : les trames déjà parties (`done`, `failed`)
+                            // passent avant, le canal de contrôle pouvant les doubler. Il peut doubler
+                            // jusqu'au `hello` de la jambe : elle est alors attendue un temps borné. Un
+                            // ordre refusé, lui, n'ouvre aucune jambe : la session se ferme aussitôt.
                             if let Some(reason) = record_outcome(&session, &event.message)
                                 && !lock(&session.state).agent_attached
                             {
-                                session.close(reason);
+                                if matches!(event.message, AgentMessage::FileTransferResult(_)) {
+                                    awaited_leg.get_or_insert_with(|| {
+                                        let deadline = files::leg_deadline(
+                                            session.started,
+                                            Instant::now(),
+                                            relay.inner.config.agent_attach_timeout,
+                                        );
+                                        (deadline, reason)
+                                    });
+                                } else {
+                                    session.close(reason);
+                                }
                             }
                         }
                         Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}

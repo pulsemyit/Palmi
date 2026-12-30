@@ -25,6 +25,7 @@ use rmm_protocol::ids::{SessionId, TransferId};
 use rmm_protocol::messages::{AgentMessage, Correlation};
 use rmm_protocol::relay::RelayOpen;
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
 /// Trames de l'agent en attente vers le spectateur d'un transfert (contre-pression au-delà).
 pub(crate) const FILES_BACKLOG: usize = 64;
@@ -32,6 +33,14 @@ pub(crate) const FILES_BACKLOG: usize = 64;
 pub(crate) const FILES_AGENT_INBOX: usize = 16;
 /// Délai laissé à l'agent pour rendre `FileTransferResult` une fois la session finie.
 pub(crate) const RESULT_GRACE: Duration = Duration::from_secs(10);
+/// Délai laissé à la jambe de l'agent quand `FileTransferResult` arrive avant elle.
+pub(crate) const LEG_GRACE: Duration = Duration::from_secs(10);
+
+/// Échéance de la jambe de l'agent quand son résultat est reçu avant elle, à `now` : [`LEG_GRACE`],
+/// sans dépasser le délai de jonction de la session.
+pub(crate) fn leg_deadline(started: Instant, now: Instant, attach_timeout: Duration) -> Instant {
+    (now + LEG_GRACE).min(started + attach_timeout)
+}
 
 /// Ce que l'API demande de transférer (le relais y ajoute sa jambe).
 #[derive(Debug, Clone, PartialEq, Eq)]
