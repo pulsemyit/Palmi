@@ -49,6 +49,10 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 /// Délai maximal de toute attente : au-delà, le test échoue au lieu de pendre.
 const STEP: Duration = Duration::from_secs(20);
+/// Battement des agents : la valeur par défaut du produit. Aucun test de ce fichier ne porte sur la
+/// perte de battement ; à 1 s, trois battements manqués (3 s de silence) suffisaient à fermer la
+/// session quand le runner se figeait, et l'API répondait à raison `machine_offline`.
+const HEARTBEAT_SECS: u64 = 30;
 const ISSUER: &str = "https://console.rmm.test";
 const AUDIENCE: &str = "rmm-server";
 /// IP du technicien, listée pour son organisation ; le proxy de confiance (127.0.0.1) la met dans
@@ -220,7 +224,7 @@ impl Server {
             ("RMM_METRICS_LISTEN", format!("127.0.0.1:{metrics_port}")),
             ("RMM_DATA_DIR", data.path().display().to_string()),
             ("RMM_AGENT_TLS_HOSTNAMES", "127.0.0.1".into()),
-            ("RMM_AGENT_HEARTBEAT_SECS", "1".into()),
+            ("RMM_AGENT_HEARTBEAT_SECS", HEARTBEAT_SECS.to_string()),
             ("RMM_CONSOLE_JWKS_URL", format!("http://{jwks_addr}/jwks")),
             ("RMM_JWT_ISSUER", ISSUER.into()),
             ("RMM_JWT_AUDIENCE", AUDIENCE.into()),
@@ -1161,6 +1165,7 @@ async fn sighup_revoque_a_chaud_les_cles_de_jetons() {
     let org = organisation(&server.db).await;
     let secret = enrollment_secret(&server.db, &org).await;
     let agent = enrolled_agent(&server, &secret).await;
+    let machine = agent.machine(&server.db).await;
     let connected = |text: &str| total(text, "rmm_agents_connected", &[("os", "linux")]);
     let reads = |text: &str, verifier: &str| {
         total(
@@ -1245,6 +1250,11 @@ async fn sighup_revoque_a_chaud_les_cles_de_jetons() {
         ),
         accepted_before
     );
+    // Sa session répond encore : une requête fait l'aller-retour jusqu'à lui (l'agent Linux n'a pas
+    // de journaux d'événements et le dit).
+    let path = format!("/machines/{}/event-logs?log=system", machine.id);
+    let (_, body) = server.api("GET", &path, &fresh, None).await;
+    assert_eq!(body["code"], "agent_error", "{body}");
     let public = URL_SAFE_NO_PAD.encode(new_key.verifying_key().as_bytes());
     for text in [logs().text(), end] {
         for known in [&leaked, &fresh, &public] {
