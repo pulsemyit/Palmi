@@ -196,6 +196,18 @@ Guide : [envoi du journal d'audit](../exploitation/envoi-du-journal-d-audit.md).
   durée du journal de l'instance et part elle aussi au collecteur. Les lignes de la file restent : le collecteur
   reçoit leurs numéros avec `kind: missing`, sans trou. Le nombre compte les entrées **sans confirmation** ; un lot reçu
   juste avant l'effacement, mais pas encore confirmé, y est inclus.
+- **Entrée toujours refusée** (#447). Syslog n'a pas de refus : le collecteur coupe la connexion, comme en panne. Un lot
+  en échec est renvoyé message par message, et ceux qui échouent laissent passer les autres. Un refus ne compte que si
+  le message échoue seul, qu'un autre est ensuite confirmé, puis qu'il échoue encore ; délais dépassés, connexions et
+  négociations impossibles ne comptent pas. Au troisième passage de ce genre, l'entrée est mise de côté : gardée en file
+  avec son numéro, signalée par une métrique et par `instance.audit_export.entry_set_aside`, réessayée toutes les heures
+  et au démarrage. Aucune table ni colonne ne s'ajoute : cette trace suffit à retrouver l'entrée au démarrage. Restant en
+  file, elle suit la purge et la fin de contrat comme toute entrée en attente. Écarté : la retirer de la file, ce qui
+  l'aurait sortie du nombre inscrit à la fin de contrat. **Limite :** sans refus explicite, une panne partielle peut passer pour
+  un refus. Exemple : un collecteur réparti dont un nœud est en panne, si la même entrée tombe sur ce nœud à trois passages
+  pendant que les autres nœuds confirment. Rien n'est perdu : elle repart à l'essai horaire. Une trace de mise de côté
+  refusée à son tour n'en crée pas d'autre ; la métrique et le journal du serveur la signalent. Plus de 200 entrées refusées à la suite, sans aucune entrée acceptée entre elles, passent
+  pour une panne et retiennent les suivantes, avec l'alerte de retard.
 - **Alertes.** Le produit expose les métriques ; les règles sont proposées dans le guide (non-objectif : pas de
   supervision). Le trou de numérotation ne se constate que chez le collecteur, ou par la comparaison.
 - **Comparaison** : `rmm-server compare-audit`.
@@ -209,9 +221,15 @@ Avec un collecteur TLS de test. Références : `T` = `crates/server-tasks/tests/
 | --- | --- |
 | 1 | `T` : `essai_1_meme_echantillon_malgre_des_validations_dans_le_desordre` |
 | 2 | `T` : `essai_2_une_panne_du_collecteur_ne_perd_rien_et_se_voit`, `essai_2_un_lot_non_confirme_repart_a_l_identique`, `la_fin_de_contrat_efface_les_entrees_non_envoyees_et_garde_leur_nombre`, `la_fin_de_contrat_n_annonce_aucune_perte_si_le_collecteur_revient_avant_l_echeance`, `la_fin_de_contrat_n_annonce_aucune_perte_quand_l_envoi_est_desactive`, `la_fin_de_contrat_n_efface_rien_sans_sa_trace` |
+| 2, message toujours refusé (#447) | `T` : `une_entree_toujours_refusee_est_mise_de_cote_et_les_autres_partent`, `des_entrees_refusees_a_la_suite_n_arretent_pas_l_envoi`, `une_trace_de_mise_de_cote_refusee_n_en_cree_pas_une_autre`, `une_panne_ne_met_aucune_entree_de_cote`, `apres_une_longue_panne_sans_confirmation_la_reprise_est_immediate`, `la_fin_de_contrat_efface_et_compte_une_entree_mise_de_cote` |
 | 3 | `T` : `essai_3_une_entree_modifiee_ou_supprimee_en_base_est_signalee` |
 | 4 | `T` : `essai_4_les_traces_attendues_sont_des_deux_cotes` ; `S` : `essai_4_ce_que_l_arret_du_serveur_inscrit_arrive_au_collecteur` |
 | 5 | `T` : `essai_5_aucun_secret_temoin_n_arrive_chez_le_collecteur` |
+
+**Collecteurs courants**, essai fait une fois à la main le 30 décembre 2026 (job Sève `j_my9qrrwol4ye`), hors de la CI :
+rsyslog 8.2504 et syslog-ng 4.8.1, paquets de Debian 13, certificat client exigé. Les deux répondent au `close_notify`.
+Limite de taille relevée : un message de 1,5 Mo et les suivants arrivent, comparaison sans écart. Réglages d'origine :
+syslog-ng refuse le message, qui est mis de côté ; rsyslog le coupe et confirme, ce que seule la comparaison montre.
 
 Énoncé :
 

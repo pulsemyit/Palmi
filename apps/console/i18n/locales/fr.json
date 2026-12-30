@@ -2099,6 +2099,7 @@
         "audit_export": {
           "enabled": "Envoi du journal d’audit activé",
           "disabled": "Envoi du journal d’audit désactivé",
+          "entry_set_aside": "Envoi du journal d’audit : entrée refusée par le collecteur, mise de côté",
           "new_stream": "Envoi du journal d’audit : nouvelle suite de numéros après restauration"
         },
         "signup": {

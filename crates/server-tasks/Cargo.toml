@@ -23,6 +23,7 @@ tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sy
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 tracing = "0.1"
+uuid = "1"
 
 [dev-dependencies]
 http-body-util = "0.1"

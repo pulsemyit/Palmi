@@ -50,7 +50,8 @@ Un administrateur de l'hôte peut accéder à la mémoire et aux données du ser
 - **Ce qu'il n'apporte pas** : aucune protection contre un service compromis qui ment ou se tait avant l'envoi, ni contre une personne qui administre à la fois le serveur et le collecteur.
 - **Ce qu'il expose** : une connexion sortante (syslog sur TLS), la clé d'un certificat client s'il est utilisé, et une copie des journaux de **toutes** les organisations, texte des scripts compris, avec une durée fixée par le collecteur (B-03, B-05). Un secret écrit en dur dans un script part avec lui.
 - **Panne du collecteur** : aucune action n'est bloquée, les entrées attendent en base et la purge de rétention les épargne. À l'échéance d'une fin de contrat, la 0.17.30 garde les entrées non envoyées jusqu'à leur envoi. La **prochaine version** (déjà dans `main`, `879cd196`, pas publiée) les efface avec les autres données et inscrit leur nombre au journal de l'instance : une perte tracée, pas évitée.
-- **Limite connue** : un message que le collecteur refuse toujours retient tous les suivants ([#447](https://github.com/pulsemyit/Palmi/issues/447)).
+- **Message toujours refusé par le collecteur** : jusqu'à la 0.17.31, il retient tous les suivants. La **prochaine version** ([#447](https://github.com/pulsemyit/Palmi/issues/447)) laisse partir les autres et met l'entrée de côté : gardée en base, comptée et signalée au journal de l'instance.
+- **Limite connue** : un collecteur qui coupe un message trop grand et confirme quand même sa réception (rsyslog avec ses réglages d'origine) ne se voit qu'à la comparaison.
 
 Le service agent est conçu pour exécuter des opérations privilégiées autorisées. Le risque principal ne se résume pas à « peut exécuter une commande » : il faut vérifier qui autorise l'action, sur quelle organisation et machine, avec quelles données, pendant quelle durée et après quel retrait de droit.
 

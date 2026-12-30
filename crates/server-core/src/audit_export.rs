@@ -13,6 +13,10 @@
 //!   ([`ORGANIZATION_PENDING`], [`INSTANCE_PENDING`]). Seule exception : l'échéance d'une fin de contrat efface
 //!   toutes les entrées de l'organisation et inscrit le nombre de celles qui n'étaient pas confirmées ; leurs
 //!   lignes restent en file et partent en `missing`.
+//! - Une entrée que le collecteur refuse toujours est **mise de côté** : elle reste en file avec son numéro, donc
+//!   comptée, épargnée par la purge et effacée à la fin de contrat comme les autres, mais les suivantes partent
+//!   sans elle. L'entrée [`EXPORT_SET_ASIDE_ACTION`] du journal de l'instance est à la fois la trace et
+//!   ce qui fait retrouver ces entrées au démarrage.
 //!
 //! **Désactivé (défaut)** : les déclencheurs sont inactifs, rien n'entre en file et la purge ne regarde
 //! rien d'autre que l'âge des entrées.
@@ -41,6 +45,9 @@ pub const EXPORT_ENABLED_ACTION: &str = "instance.audit_export.enabled";
 pub const EXPORT_DISABLED_ACTION: &str = "instance.audit_export.disabled";
 /// Nouvelle suite de numéros : la base vient d'une restauration.
 pub const EXPORT_NEW_STREAM_ACTION: &str = "instance.audit_export.new_stream";
+
+/// Entrée mise de côté : le collecteur la refuse toujours alors qu'il accepte les autres.
+pub const EXPORT_SET_ASIDE_ACTION: &str = "instance.audit_export.entry_set_aside";
 
 /// Messages par lot, au plus.
 pub const BATCH_ENTRIES: i64 = 200;
@@ -147,12 +154,16 @@ struct EntryRow {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExportMessage {
     pub seq: i64,
+    pub event_id: Uuid,
     pub occurred_at: OffsetDateTime,
     /// Refus, échec ou entrée disparue.
     pub notable: bool,
     /// Objet JSON sur une ligne, en ASCII (les autres caractères sont en `\uXXXX`).
     pub body: String,
 }
+
+/// Ligne numérotée de la file : numéro, journal, entrée, identifiant, mise en file.
+type QueuedRow = (i64, String, i64, Uuid, OffsetDateTime);
 
 /// Ce qui reste à envoyer.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -411,7 +422,7 @@ impl Database {
         if !enabled {
             return Ok(false);
         }
-        let pending = self.audit_export_backlog().await?.pending;
+        let pending = self.audit_export_backlog(&[]).await?.pending;
         let mut tx = self.pool().begin().await?;
         lock_journals(&mut tx).await?;
         // Avant de couper : la désactivation est elle-même en file et sera connue du collecteur à la reprise.
@@ -552,18 +563,22 @@ impl Database {
     }
 
     /// Prochain lot à envoyer, dans l'ordre des numéros ; vide s'il ne reste rien. Un lot non confirmé est
-    /// rendu à l'identique : mêmes numéros, mêmes contenus.
-    pub async fn next_audit_export_batch(&self) -> Result<Vec<ExportMessage>> {
+    /// rendu à l'identique : mêmes numéros, mêmes contenus. Les entrées `skipped` restent en file sans occuper
+    /// de place dans le lot.
+    pub async fn next_audit_export_batch(&self, skipped: &[Uuid]) -> Result<Vec<ExportMessage>> {
         let mut tx = self.pool().begin().await?;
         // Verrou de la ligne d'état : un seul numéroteur à la fois.
         let (stream, last_seq): (Uuid, i64) =
             sqlx::query_as("SELECT stream, last_seq FROM rmm.audit_export_state FOR UPDATE")
                 .fetch_one(&mut *tx)
                 .await?;
-        let numbered_already: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM rmm.audit_export_queue WHERE seq IS NOT NULL")
-                .fetch_one(&mut *tx)
-                .await?;
+        let numbered_already: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM rmm.audit_export_queue \
+             WHERE seq IS NOT NULL AND event_id <> ALL($1)",
+        )
+        .bind(skipped)
+        .fetch_one(&mut *tx)
+        .await?;
         if numbered_already < BATCH_ENTRIES {
             let added = sqlx::query(
                 "UPDATE rmm.audit_export_queue q SET seq = $1 + n.rank \
@@ -586,13 +601,121 @@ impl Database {
         }
         tx.commit().await?;
 
-        let queued: Vec<(i64, String, i64, Uuid, OffsetDateTime)> = sqlx::query_as(
+        let queued: Vec<QueuedRow> = sqlx::query_as(
             "SELECT seq, journal, entry_id, event_id, queued_at FROM rmm.audit_export_queue \
-             WHERE seq IS NOT NULL ORDER BY seq LIMIT $1",
+             WHERE seq IS NOT NULL AND event_id <> ALL($2) ORDER BY seq LIMIT $1",
         )
         .bind(BATCH_ENTRIES)
+        .bind(skipped)
         .fetch_all(self.pool())
         .await?;
+        self.export_messages(stream, queued).await
+    }
+
+    /// Messages de ces seules entrées, relus en base : une entrée effacée entre-temps n'est pas rendue.
+    pub async fn audit_export_messages(&self, events: &[Uuid]) -> Result<Vec<ExportMessage>> {
+        let events = self.audit_export_waiting(events).await?;
+        let stream: Uuid = sqlx::query_scalar("SELECT stream FROM rmm.audit_export_state")
+            .fetch_one(self.pool())
+            .await?;
+        let queued: Vec<QueuedRow> = sqlx::query_as(
+            "SELECT seq, journal, entry_id, event_id, queued_at FROM rmm.audit_export_queue \
+             WHERE seq IS NOT NULL AND event_id = ANY($1) ORDER BY seq",
+        )
+        .bind(&events)
+        .fetch_all(self.pool())
+        .await?;
+        self.export_messages(stream, queued).await
+    }
+
+    /// Parmi `events`, les entrées encore en file dont le contenu existe encore.
+    pub async fn audit_export_waiting(&self, events: &[Uuid]) -> Result<Vec<Uuid>> {
+        if events.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(sqlx::query_scalar(
+            "SELECT q.event_id FROM rmm.audit_export_queue q WHERE q.event_id = ANY($1) \
+             AND (EXISTS (SELECT 1 FROM rmm.audit_log t WHERE t.event_id = q.event_id) \
+               OR EXISTS (SELECT 1 FROM rmm.instance_audit_log t WHERE t.event_id = q.event_id))",
+        )
+        .bind(events)
+        .fetch_all(self.pool())
+        .await?)
+    }
+
+    /// Entrées mises de côté avant ce démarrage et toujours en file, d'après leur trace.
+    pub async fn audit_export_set_aside(&self) -> Result<Vec<Uuid>> {
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT q.event_id FROM rmm.instance_audit_log i \
+             JOIN rmm.audit_export_queue q ON q.event_id::text = i.details->>'event_id' \
+             WHERE i.action = $1",
+        )
+        .bind(EXPORT_SET_ASIDE_ACTION)
+        .fetch_all(self.pool())
+        .await?)
+    }
+
+    /// Inscrit au journal de l'instance qu'une entrée est mise de côté : des identifiants et une taille, jamais
+    /// son contenu. Elle reste en file.
+    ///
+    /// Une trace refusée à son tour n'en crée pas d'autre : elle aussi serait refusée, sans fin. Seuls la métrique
+    /// et le journal du serveur la signalent, et un redémarrage la traite d'abord comme une entrée ordinaire.
+    pub async fn record_audit_export_set_aside(
+        &self,
+        message: &ExportMessage,
+        attempts: u32,
+        stage: &str,
+    ) -> Result<()> {
+        let mut tx = self.pool().begin().await?;
+        let (stream, journal, entry_id, organization): (Uuid, String, i64, Option<String>) =
+            sqlx::query_as(
+                "SELECT s.stream, q.journal, q.entry_id, t.organization_id \
+                 FROM rmm.audit_export_state s CROSS JOIN rmm.audit_export_queue q \
+                 LEFT JOIN rmm.audit_log t ON t.event_id = q.event_id WHERE q.event_id = $1",
+            )
+            .bind(message.event_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        let is_trace: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM rmm.instance_audit_log WHERE event_id = $1 AND action = $2)",
+        )
+        .bind(message.event_id)
+        .bind(EXPORT_SET_ASIDE_ACTION)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !is_trace {
+            audit(
+                &mut tx,
+                AuditEvent::new(EXPORT_SET_ASIDE_ACTION)
+                    .target("audit_export", "collector")
+                    .details(json!({
+                        "event_id": message.event_id,
+                        "journal": journal,
+                        "id": entry_id,
+                        "organization_id": organization,
+                        "stream": stream,
+                        "seq": message.seq,
+                        "size_bytes": message.body.len(),
+                        "attempts": attempts,
+                        "stage": stage,
+                    })),
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        tracing::error!(
+            event_id = %message.event_id, journal, entry_id, seq = message.seq,
+            size_bytes = message.body.len(), attempts, stage,
+            "envoi du journal d'audit : entrée toujours refusée par le collecteur, mise de côté"
+        );
+        Ok(())
+    }
+
+    async fn export_messages(
+        &self,
+        stream: Uuid,
+        queued: Vec<QueuedRow>,
+    ) -> Result<Vec<ExportMessage>> {
         let mut contents: HashMap<Uuid, (OffsetDateTime, bool, Map<String, Value>)> =
             HashMap::new();
         for journal in Journal::ALL {
@@ -641,6 +764,7 @@ impl Database {
                     });
                 ExportMessage {
                     seq,
+                    event_id,
                     occurred_at,
                     notable,
                     body: numbered(content, stream, seq),
@@ -664,14 +788,15 @@ impl Database {
         Ok(())
     }
 
-    /// Ce qui attend d'être envoyé, et depuis quand.
-    pub async fn audit_export_backlog(&self) -> Result<ExportBacklog> {
+    /// Ce qui attend d'être envoyé, et depuis quand, sans les entrées `set_aside`.
+    pub async fn audit_export_backlog(&self, set_aside: &[Uuid]) -> Result<ExportBacklog> {
         let (pending, oldest): (i64, Option<OffsetDateTime>) = sqlx::query_as(
-            "SELECT (SELECT count(*) FROM rmm.audit_export_queue) \
+            "SELECT (SELECT count(*) FROM rmm.audit_export_queue WHERE event_id <> ALL($1)) \
                + (SELECT coalesce(sum(to_id - next_id + 1), 0)::bigint FROM rmm.audit_export_ranges), \
-             least((SELECT min(queued_at) FROM rmm.audit_export_queue), \
+             least((SELECT min(queued_at) FROM rmm.audit_export_queue WHERE event_id <> ALL($1)), \
                    (SELECT min(added_at) FROM rmm.audit_export_ranges))",
         )
+        .bind(set_aside)
         .fetch_one(self.pool())
         .await?;
         Ok(ExportBacklog { pending, oldest })
@@ -690,17 +815,19 @@ impl Database {
             sqlx::query_as("SELECT stream, last_seq FROM rmm.audit_export_state")
                 .fetch_one(self.pool())
                 .await?;
-        let first_pending: Option<i64> =
-            sqlx::query_scalar("SELECT min(seq) FROM rmm.audit_export_queue")
-                .fetch_one(self.pool())
-                .await?;
-        let confirmed = first_pending.map_or(last_seq, |seq| seq - 1);
         let received = collected
             .streams
             .get(&stream)
             .and_then(|seqs| seqs.keys().next_back().copied())
             .unwrap_or(0);
-        result.confirmed_after_file = (confirmed - received).max(0);
+        // Une entrée mise de côté peut attendre derrière des numéros déjà confirmés : on compte, au lieu de
+        // s'arrêter au premier numéro en file.
+        let waiting_after: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM rmm.audit_export_queue WHERE seq > $1")
+                .bind(received)
+                .fetch_one(self.pool())
+                .await?;
+        result.confirmed_after_file = (last_seq - received - waiting_after).max(0);
 
         let mut unseen: HashSet<Uuid> = collected.entries.keys().copied().collect();
         for journal in Journal::ALL {
