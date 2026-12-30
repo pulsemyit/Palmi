@@ -369,4 +369,83 @@ describe('TerminalView', () => {
     expect(socket.frames().filter(([t]) => t === 2)).toEqual([])
     expect(xterm.FakeTerminal.last?.disposed).toBe(true)
   })
+
+  it('403 `feature_disabled` : « désactivée pour l’organisation », pas le rôle (#500)', async () => {
+    const w = mountView(fakeApi([openRoute(() => errorBody(403, 'feature_disabled'))]))
+    await settle()
+    await openSession(w)
+    expect(w.get('[role="alert"]').text()).toBe('Cette fonctionnalité est désactivée pour l’organisation. Un propriétaire ou un administrateur peut la réactiver dans Paramètres › Politiques.')
+  })
+
+  /** Session ouverte, avec de la sortie à l'écran, puis coupée. */
+  async function droppedSession(viewers: () => Response) {
+    const api = fakeApi([openRoute(), route('POST', `/terminal-sessions/${SESSION}/viewers`, viewers)])
+    const w = mountView(api)
+    await settle()
+    await openSession(w)
+    FakeSocket.last().open()
+    FakeSocket.last().receive(bytes(0, 'sortie avant coupure'))
+    FakeSocket.last().drop(1006)
+    await settle(2)
+    return { api, w }
+  }
+
+  async function rejoin(w: ReturnType<typeof mountView>) {
+    await w.get('[data-test="terminal-rejoin"]').trigger('click')
+    await settle()
+  }
+
+  function expectKept(w: ReturnType<typeof mountView>) {
+    expect(w.find('[data-test="terminal-setup"]').exists()).toBe(false)
+    expect(xterm.FakeTerminal.last?.written).toEqual(['sortie avant coupure'])
+    expect(w.find('[data-test="terminal-rejoin"]').exists()).toBe(true)
+  }
+
+  it.each([
+    [
+      'réseau pas revenu',
+      () => {
+        throw new TypeError('Failed to fetch')
+      },
+    ],
+    ['serveur indisponible (503)', () => errorBody(503, 'relay_busy')],
+    ['trop de demandes (429)', () => errorBody(429, 'rate_limited')],
+    ['passerelle en erreur (502)', () => new Response('Bad Gateway', { status: 502 })],
+  ])('reconnexion ratée, %s : écran, session et « Se reconnecter » restent (#500)', async (_name, respond) => {
+    let calls = 0
+    const { api, w } = await droppedSession(() => (++calls === 1 ? respond() : json(viewerAccess('second-jeton'), 201)))
+    await rejoin(w)
+    expectKept(w)
+    expect(w.get('[data-test="terminal-end"]').text()).toContain('La connexion au terminal a été coupée.')
+    // Une seule demande par clic : aucune reconnexion en boucle.
+    expect(api.calls('POST', `/terminal-sessions/${SESSION}/viewers`)).toHaveLength(1)
+    expect(FakeSocket.instances).toHaveLength(1)
+    // Le clic suivant reprend la même session, sur un écran repartant à neuf.
+    await rejoin(w)
+    FakeSocket.last().open()
+    await settle(2)
+    expect(w.get('[data-test="terminal-status"]').text()).toBe('Connecté')
+    expect(xterm.FakeTerminal.last?.written).toEqual([])
+    expect(xterm.FakeTerminal.last?.options.disableStdin).toBe(false)
+  })
+
+  it('reconnexion ratée, WebSocket qui ne s’ouvre pas : écran et « Se reconnecter » restent (#500)', async () => {
+    const { w } = await droppedSession(() => json(viewerAccess('second-jeton'), 201))
+    await rejoin(w)
+    FakeSocket.last().drop(1006)
+    await settle(2)
+    expectKept(w)
+    expect(FakeSocket.instances).toHaveLength(2)
+  })
+
+  it.each([
+    [404, 'not_found', 'Cette session de terminal est terminée ou n’existe pas.'],
+    [403, 'forbidden', 'Votre rôle ne permet pas d’ouvrir un terminal.'],
+  ])('reconnexion refusée (%i) : session abandonnée (#500)', async (status, code, message) => {
+    const { w } = await droppedSession(() => errorBody(status, code))
+    await rejoin(w)
+    expect(w.get('[role="alert"]').text()).toBe(message)
+    expect(w.find('[data-test="terminal-setup"]').exists()).toBe(true)
+    expect(w.find('[data-test="terminal-rejoin"]').exists()).toBe(false)
+  })
 })

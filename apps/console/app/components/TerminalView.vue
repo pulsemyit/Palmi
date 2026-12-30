@@ -154,7 +154,8 @@ function resetTerminal() {
   }
 }
 
-async function connect(access: ViewerAccess) {
+/** Reconnexion : l'écran d'avant la coupure reste tant que la nouvelle jambe n'est pas ouverte. */
+async function connect(access: ViewerAccess, rejoining = false) {
   let jwt: string
   try {
     jwt = await props.getToken()
@@ -173,6 +174,7 @@ async function connect(access: ViewerAccess) {
     createSocket: props.createSocket,
     handlers: {
       onOpen: () => {
+        if (rejoining) resetTerminal()
         phase.value = 'live'
         term.value?.focus()
       },
@@ -223,27 +225,37 @@ async function open() {
 async function join(sessionId: string) {
   setupError.value = null
   phase.value = 'opening'
-  resetTerminal()
   const known = session.value?.id === sessionId ? session.value : null
   session.value = known ?? { id: sessionId, shell: null, context: null }
   try {
     const instance = await ensureTerminal()
     if (!instance) return
     const { data, error, response } = await client.POST('/terminal-sessions/{id}/viewers', { params: { path: { id: sessionId } } })
-    if (!data) {
+    if (data) {
+      recorded.value = data.recorded === true
+      await connect(data, true)
+    } else if (response.status >= 500 || response.status === 429) {
+      keepForRetry()
+    } else {
+      // Le serveur refuse, ou la session est finie : elle est abandonnée.
       end.value = null
-      setupError.value = t(`terminal.errors.${openErrorKey(response?.status, errorCode(error), true)}`)
+      setupError.value = t(`terminal.errors.${openErrorKey(response.status, errorCode(error), true)}`)
       session.value = null
       phase.value = 'setup'
-      return
     }
-    recorded.value = data.recorded === true
-    await connect(data)
   } catch {
-    setupError.value = t('terminal.errors.generic')
-    session.value = null
-    phase.value = 'setup'
+    keepForRetry()
   }
+}
+
+/**
+ * Reconnexion ratée sans réponse du serveur sur la session (réseau, serveur indisponible) : il la garde
+ * un moment. L'écran et « Se reconnecter » restent ; la nouvelle tentative attend un clic.
+ */
+function keepForRetry() {
+  if (unmounted) return
+  end.value = { reason: 'disconnected', exitCode: null, canRejoin: true }
+  phase.value = 'ended'
 }
 
 function newSession() {

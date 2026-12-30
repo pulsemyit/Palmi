@@ -4,16 +4,17 @@
 // toute façon).
 import { useDeviceContext } from '~/composables/useDeviceContext'
 import { apiBaseUrl } from '~/utils/rmm-client'
+import { missingCapabilityKey } from '~/utils/missing-capability'
 
 const { machine } = useDeviceContext()
 const getToken = useRmmToken()
-const { can, status } = useRmmMe()
+const { can, canStop, status } = useRmmMe()
 
 const apiBase = apiBaseUrl(String(useRuntimeConfig().public.rmmApiBase ?? ''), window.location.origin)
 </script>
 
 <template>
   <div v-if="status === 'pending' || status === 'idle'" class="rmm-card px-5 py-10 text-center text-(--text-3)">{{ $t('common.loading') }}</div>
-  <div v-else-if="!can('transfer_files')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="files-forbidden">{{ $t('files.forbidden') }}</div>
+  <div v-else-if="!can('transfer_files')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="files-forbidden">{{ $t(missingCapabilityKey('transfer_files', canStop, 'files.forbidden')) }}</div>
   <FileBrowser v-else-if="machine" :key="machine.id" :machine="machine" :api-base="apiBase" :get-token="getToken" />
 </template>

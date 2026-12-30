@@ -157,7 +157,7 @@ export function reasonFromCloseFrame(reason: string): EndReason {
   return 'serverClosed'
 }
 
-const REJOINABLE: ReadonlySet<EndReason> = new Set<EndReason>(['slowViewer', 'disconnected', 'tooLarge', 'protocol'])
+const REJOINABLE: ReadonlySet<EndReason> = new Set<EndReason>(['slowViewer', 'disconnected', 'connectFailed', 'tooLarge', 'protocol'])
 
 /** Ce dont la connexion a besoin d'un WebSocket (le vrai, ou un faux dans les tests). */
 export interface WebSocketLike {
@@ -328,7 +328,7 @@ export function connectViewer(options: ConnectOptions): TerminalViewer {
 }
 
 /** Erreur d'ouverture d'une session ou d'ajout d'un spectateur → clé `terminal.errors.<clé>`. */
-export const OPEN_ERROR_KEYS = ['offline', 'disabled', 'forbidden', 'ipNotAllowed', 'notFound', 'sessionGone', 'busy', 'invalid', 'aiSessionOpen', 'generic'] as const
+export const OPEN_ERROR_KEYS = ['offline', 'disabled', 'forbidden', 'ipNotAllowed', 'featureDisabled', 'notFound', 'sessionGone', 'busy', 'invalid', 'aiSessionOpen', 'generic'] as const
 export type OpenErrorKey = (typeof OPEN_ERROR_KEYS)[number]
 
 export function openErrorKey(status: number | undefined, code: string | undefined, joining = false): OpenErrorKey {
@@ -338,6 +338,8 @@ export function openErrorKey(status: number | undefined, code: string | undefine
   if (code === 'ai_session_open') return 'aiSessionOpen'
   if (code === 'machine_offline' || status === 409) return 'offline'
   if (code === 'ip_not_allowed') return 'ipNotAllowed'
+  // Fonctionnalité coupée par l'organisation (403 aussi) : le rôle n'est pas en cause (ADR 0026).
+  if (code === 'feature_disabled') return 'featureDisabled'
   if (status === 403 || code === 'forbidden') return 'forbidden'
   if (status === 404 || code === 'not_found') return joining ? 'sessionGone' : 'notFound'
   if (status === 503 || code === 'relay_busy') return 'busy'

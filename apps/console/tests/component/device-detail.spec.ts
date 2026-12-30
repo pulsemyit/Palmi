@@ -19,11 +19,11 @@ import { createFakeClient, fail, GROUPS, machine, mount, ok, resetApp, waitFor }
 
 const h = await vi.hoisted(async () => {
   const { ref } = await import('vue')
-  return { client: null as unknown, capabilities: ref<string[]>([]), meStatus: ref('success'), org: ref<string | null>('org00000000000000000000000000001') }
+  return { client: null as unknown, capabilities: ref<string[]>([]), roleOnly: ref<string[]>([]), meStatus: ref('success'), org: ref<string | null>('org00000000000000000000000000001') }
 })
 
 mockNuxtImport('useRmmClient', () => () => h.client)
-mockNuxtImport('useRmmMe', () => () => ({ me: null, status: h.meStatus, can: (c: string) => h.capabilities.value.includes(c), reload: async () => {}, ready: async () => {} }))
+mockNuxtImport('useRmmMe', () => () => ({ me: null, status: h.meStatus, can: (c: string) => h.capabilities.value.includes(c), canStop: (c: string) => h.capabilities.value.includes(c) || h.roleOnly.value.includes(c), reload: async () => {}, ready: async () => {} }))
 mockNuxtImport('useConsole', () => () => ({ activeOrganizationId: h.org, allowed: () => true }))
 vi.mock('~/utils/auth-client', () => ({ authClient: { getSession: async () => ({ data: { user: { id: 'u1' }, session: {} } }) } }))
 // xterm.js n'a pas de rendu dans happy-dom : doublure minimale (le terminal lui-même est couvert par
@@ -79,6 +79,7 @@ function api() {
 
 beforeEach(async () => {
   h.capabilities.value = ['view_machines', 'manage_machines']
+  h.roleOnly.value = []
   await resetApp()
 })
 afterEach(async () => {
@@ -413,6 +414,34 @@ describe('Détail d’un appareil', () => {
     h.client = api().client
     const w = await mount(ScriptsTab, { route: `/devices/${M.id}/scripts`, ...context() })
     await waitFor(() => w.find('[data-test="scripts-forbidden"]').exists())
+  })
+
+  // #500 : le rôle donne la capacité, l'organisation a coupé la fonctionnalité (ADR 0026).
+  const FEATURE_OFF = 'Cette fonctionnalité est désactivée pour l’organisation. Un propriétaire ou un administrateur peut la réactiver dans Paramètres › Politiques.'
+
+  it('« Prendre la main », fonctionnalité coupée : la raison ne met pas le rôle en cause', async () => {
+    h.roleOnly.value = ['remote_control']
+    h.client = api().client
+    const w = await mount(DevicePage, { route: `/devices/${M.id}` })
+    await waitFor(() => w.find('[data-test="hostname"]').exists())
+    expect(w.get('[data-test="remote-control"]').attributes('title')).toBe(FEATURE_OFF)
+    expect(w.get('[data-test="remote-reason"]').text()).toBe('Indisponible : désactivée pour l’organisation')
+    // Aucun droit ne change : l'onglet reste masqué.
+    expect(w.find('[data-test="tab-desktop"]').exists()).toBe(false)
+  })
+
+  it.each([
+    ['Bureau', DesktopTab, 'desktop', 'remote_control', 'desktop-forbidden'],
+    ['Terminal', TerminalTab, 'terminal', 'open_terminal', 'terminal-forbidden'],
+    ['Fichiers', FilesTab, 'files', 'transfer_files', 'files-forbidden'],
+    ['Scripts', ScriptsTab, 'scripts', 'run_commands', 'scripts-forbidden'],
+    ['Journaux', EventsTab, 'events', 'read_event_logs', 'events-forbidden'],
+  ])('onglet %s, fonctionnalité coupée : « désactivée pour l’organisation »', async (_name, Tab, sub, capability, test) => {
+    h.roleOnly.value = [capability]
+    h.client = api().client
+    const w = await mount(Tab, { route: `/devices/${M.id}/${sub}`, ...context() })
+    await waitFor(() => w.find(`[data-test="${test}"]`).exists())
+    expect(w.get(`[data-test="${test}"]`).text()).toBe(FEATURE_OFF)
   })
 
   it('suppression : le dialogue dit que l’historique est conservé, puis l’appel part et retour au parc', async () => {

@@ -21,6 +21,7 @@ const h = await vi.hoisted(async () => {
     client: null as unknown,
     uploader: null as unknown,
     capabilities: ref<string[]>([]),
+    roleOnly: ref<string[]>([]),
     meStatus: ref('success'),
     org: ref<string | null>('org00000000000000000000000000001'),
   }
@@ -28,7 +29,7 @@ const h = await vi.hoisted(async () => {
 
 mockNuxtImport('useRmmClient', () => () => h.client)
 mockNuxtImport('usePackageUploader', () => () => h.uploader)
-mockNuxtImport('useRmmMe', () => () => ({ me: null, status: h.meStatus, can: (c: string) => h.capabilities.value.includes(c), reload: async () => {}, ready: async () => {} }))
+mockNuxtImport('useRmmMe', () => () => ({ me: null, status: h.meStatus, can: (c: string) => h.capabilities.value.includes(c), canStop: (c: string) => h.capabilities.value.includes(c) || h.roleOnly.value.includes(c), reload: async () => {}, ready: async () => {} }))
 mockNuxtImport('useConsole', () => () => ({ activeOrganizationId: h.org, allowed: () => true }))
 vi.mock('~/utils/auth-client', () => ({ authClient: { getSession: async () => ({ data: { user: { id: 'u1' }, session: {} } }) } }))
 
@@ -279,6 +280,18 @@ describe('Création d’un paquet', () => {
     const list = await mount(PackagesPage, { route: '/packages' })
     await waitFor(() => list.findAll('[data-test="package-row"]').length === 1)
     expect(list.find('[data-test="new-package"]').exists()).toBe(false)
+  })
+})
+
+describe('Dépôt d’un paquet, fonctionnalité coupée (#500)', () => {
+  it('le rôle permet de gérer le dépôt : « désactivée pour l’organisation », formulaire refusé', async () => {
+    h.capabilities.value = ['view_machines']
+    h.roleOnly.value = ['manage_packages']
+    h.client = createFakeClient({}).client
+    const w = await mount(NewPackagePage, { route: '/packages/new' })
+    expect(w.get('[data-test="forbidden"]').text()).toBe('Cette fonctionnalité est désactivée pour l’organisation. Un propriétaire ou un administrateur peut la réactiver dans Paramètres › Politiques.')
+    expect(w.find('form').exists()).toBe(false)
+    h.roleOnly.value = []
   })
 })
 

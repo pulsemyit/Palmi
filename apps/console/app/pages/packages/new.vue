@@ -7,12 +7,13 @@
 import type { Schemas } from '@rmm/api-client'
 
 import { apiErrorKey } from '~/utils/api-errors'
+import { missingCapabilityKey } from '~/utils/missing-capability'
 import { emptyVersionDraft, needsFile, versionBody, versionProblems, type VersionDraft } from '~/utils/packages'
 
 const { t } = useI18n()
 const api = useRmmClient()
 const toast = useToast()
-const { can, status: meStatus } = useRmmMe()
+const { can, canStop, status: meStatus } = useRmmMe()
 
 useBreadcrumbs(['nav.packages', 'packages.new'])
 useHead({ title: () => t('packages.new') })
@@ -101,7 +102,7 @@ async function create() {
       <p class="m-0 text-(--text-2)">{{ $t('packages.newSubtitle') }}</p>
     </div>
 
-    <div v-if="meStatus === 'success' && !can('manage_packages')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="forbidden">{{ $t('packages.forbidden') }}</div>
+    <div v-if="meStatus === 'success' && !can('manage_packages')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="forbidden">{{ $t(missingCapabilityKey('manage_packages', canStop, 'packages.forbidden')) }}</div>
 
     <template v-else>
       <RmmStepper :steps="steps" :current="step" :reachable="reachable" @select="goTo" />

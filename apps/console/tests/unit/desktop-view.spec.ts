@@ -727,6 +727,12 @@ describe('DesktopView', () => {
     await ip.get('[data-test="open-desktop"]').trigger('click')
     await settle()
     expect(ip.text()).toContain('Your IP address is not allowed')
+
+    // #500 : fonctionnalité coupée par l'organisation, le rôle n'est pas en cause.
+    const off = mountView(fakeApi([route('POST', `/machines/${MACHINE_ID}/desktop-sessions`, () => errorBody(403, 'feature_disabled'))]))
+    await off.get('[data-test="open-desktop"]').trigger('click')
+    await settle()
+    expect(off.text()).toContain('Cette fonctionnalité est désactivée pour l’organisation.')
   })
 })
 
