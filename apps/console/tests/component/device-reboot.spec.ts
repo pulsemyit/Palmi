@@ -16,11 +16,11 @@ import { createFakeClient, GROUPS, machine, mount, ok, resetApp, settle, waitFor
 
 const h = await vi.hoisted(async () => {
   const { ref } = await import('vue')
-  return { client: null as unknown, capabilities: ref<string[]>([]) }
+  return { client: null as unknown, capabilities: ref<string[]>([]), roleCapabilities: ref<string[]>([]) }
 })
 
 mockNuxtImport('useRmmClient', () => () => h.client)
-mockNuxtImport('useRmmMe', () => () => ({ me: null, status: ref('success'), can: (c: string) => h.capabilities.value.includes(c), canStop: (c: string) => h.capabilities.value.includes(c), reload: async () => {}, ready: async () => {} }))
+mockNuxtImport('useRmmMe', () => () => ({ me: null, status: ref('success'), can: (c: string) => h.capabilities.value.includes(c), canStop: (c: string) => h.capabilities.value.includes(c) || h.roleCapabilities.value.includes(c), reload: async () => {}, ready: async () => {} }))
 mockNuxtImport('useConsole', () => () => ({ activeOrganizationId: ref('org00000000000000000000000000001'), allowed: () => true }))
 vi.mock('~/utils/auth-client', () => ({ authClient: { getSession: async () => ({ data: { user: { id: 'u1' }, session: {} } }) } }))
 
@@ -50,6 +50,7 @@ function api(world: Partial<World> = {}) {
 
 beforeEach(async () => {
   h.capabilities.value = ['view_machines', 'run_commands']
+  h.roleCapabilities.value = []
   await resetApp()
 })
 afterEach(async () => {
@@ -164,6 +165,48 @@ describe('confirmation et demande', () => {
     await waitFor(() => phase() === 'already')
     expect(body('reboot-banner')!.textContent).toContain('déjà prévu')
     expect(body('reboot-cancel')).not.toBeNull()
+  })
+
+  it('seconde demande refusée « déjà prévu » : garde le suivi du redémarrage déjà prévu', async () => {
+    const fake = api()
+    // La première demande est acceptée, l'appareil refuse la seconde.
+    fake.routes['GET /executions/{id}/results'] = (opts) =>
+      ok({ items: [{ machine_id: M.id, status: 'completed', exit_code: (opts.params as { path: { id: string } }).path.id === 'e2' ? 1190 : 0 }], next_offset: null })
+    const { open } = await reboot()
+    await submit(open, { delay: '5' })
+    await waitFor(() => phase() === 'scheduled')
+    const due = body('reboot-banner')!.textContent!.match(/prévu vers le (.+?)\./)![1]!
+    await submit(open, { delay: '15' })
+    await waitFor(() => !!body('reboot-banner')!.textContent?.includes('votre demande n’a rien changé'))
+    await waitFor(() => phase() === 'scheduled')
+    await settle(30)
+    expect(phase()).toBe('scheduled')
+    expect(body('reboot-execution')!.getAttribute('href')).toBe('/executions/e1')
+    // L'échéance reste celle de la première demande, et le refus de la seconde est dit.
+    expect(body('reboot-banner')!.textContent).toContain(`prévu vers le ${due}.`)
+    expect(body('reboot-banner')!.textContent).toContain('votre demande n’a rien changé')
+    expect(body('reboot-cancel')).not.toBeNull()
+  })
+
+  it('« Scripts » coupé : un redémarrage prévu par la console s’annule toujours, au rôle seul', async () => {
+    h.capabilities.value = ['view_machines']
+    h.roleCapabilities.value = ['run_commands']
+    const history = [{ id: 'e0', script: rebootCommand('windows', 5, '').script, created_at: new Date().toISOString() }]
+    const fake = api({ history })
+    await reboot()
+    await waitFor(() => !!body('reboot-cancel'))
+    body('reboot-cancel')!.click()
+    await waitFor(() => phase() === 'cancelled')
+    expect(fake.callsTo('POST', '/executions').map((call) => call.options.body)).toEqual([
+      { machine_ids: [M.id], context: 'system', ...cancelCommand('windows'), timeout_secs: 60 },
+    ])
+    await resetApp()
+    // Sans le rôle : ni suivi ni annulation.
+    h.roleCapabilities.value = []
+    api({ history })
+    await reboot()
+    await settle(30)
+    expect(body('reboot-banner')).toBeNull()
   })
 
   it('hors ligne à l’envoi : la demande n’est pas partie', async () => {

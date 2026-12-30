@@ -83,7 +83,7 @@ Gardes communes : une requête n'agit que sur l'organisation **active** ; l'orga
 ### 2.3 Fonctions conditionnelles
 
 - **Six interrupteurs par organisation**, tous activés par défaut : prise en main, terminal, scripts, fichiers, paquets, journaux d'événements ([ADR 0026](../../adr/0026-fonctionnalites-par-organisation.md)). Ils s'appliquent à tous les rôles, propriétaire compris. Le refus est `403 feature_disabled` ; un refus de rôle est `403 forbidden`.
-- **Couper empêche de lancer, jamais d'arrêter** : annuler une exécution, un déploiement ou une demande IA, suspendre ou supprimer une tâche planifiée restent permis au rôle qui en a la capacité.
+- **Couper empêche de lancer, jamais d'arrêter** : annuler une exécution, un déploiement ou une demande IA, suspendre ou supprimer une tâche planifiée, annuler un redémarrage prévu depuis la fiche d'un appareil restent permis au rôle qui en a la capacité. Pour ce dernier cas, le serveur n'accepte que le script d'annulation fixe de la console, tant que le redémarrage est prévu.
 - **Rien n'est annulé d'office** : un déploiement déjà créé se poursuit après la coupure. Une tâche planifiée saute ses passages tant que « Scripts » est coupé.
 - **Liste d'IP** de l'organisation : contrôlée avant le rôle. **Accès IA** : coupé par défaut ; à laisser coupé dans le profil proposé.
 

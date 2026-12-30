@@ -172,6 +172,8 @@ jobs:
             # Lu par compose-cspn.spec.ts (issue #71).
             - 'deploy/compose/.env.cspn.example'
             - 'apps/console/public/fonts/**'
+            # Annulations de redémarrage reconnues par le serveur, lues par reboot.spec.ts (#505).
+            - 'crates/server-api/src/reboot/**'
             # Pages de l'aide, chargées par `import.meta.glob` (utils/user-docs.ts) : invisibles au suivi des imports.
             # Sans les tests du paquet : l'un d'eux liste des dossiers (noms des voisins gardés pour toute spec).
             - 'packages/user-docs/content/**'

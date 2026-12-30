@@ -201,6 +201,13 @@ describe('scripts Windows', () => {
 })
 
 describe('message et historique', () => {
+  // Le serveur n'accepte, « Scripts » coupé, que ces textes exacts (ADR 0026, #505).
+  it('les scripts d’annulation sont ceux que le serveur reconnaît', () => {
+    for (const [os, file] of [['windows', 'cancel-windows.ps1'], ['linux', 'cancel-linux.sh'], ['macos', 'cancel-macos.sh']] as const) {
+      expect(cancelCommand(os).script).toBe(readFileSync(new URL(`../../../../crates/server-api/src/reboot/${file}`, import.meta.url), 'utf8'))
+    }
+  })
+
   it('fins de ligne unifiées, contrôles retirés, longueur bornée par caractère', () => {
     expect(cleanMessage(' a\r\nb\rc\u0000\u001b\td ')).toBe('a\nb\nc\td')
     expect(Array.from(cleanMessage('🙂'.repeat(500)))).toHaveLength(200)
