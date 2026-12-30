@@ -182,8 +182,8 @@ const inviteCount = computed(() => allInviteEmails.value.filter((e) => EMAIL_RE.
 
 /** Le serveur le dit quand l'invitation est créée mais que son courriel n'est pas parti. */
 const mailNotSent = (data: unknown) => (data as { mailSent?: boolean } | null | undefined)?.mailSent === false
-function toastMailNotSent(emails: string[]) {
-  toast.add({ title: t('users.invite.mailNotSent', { email: emails.join(', ') }, emails.length), description: t('users.invite.mailNotSentDetail'), color: 'error' })
+function toastMailNotSent(emails: string[], detail = 'users.invite.mailNotSentDetail') {
+  toast.add({ title: t('users.invite.mailNotSent', { email: emails.join(', ') }, emails.length), description: t(detail), color: 'error' })
 }
 
 async function sendInvites() {
@@ -194,6 +194,8 @@ async function sendInvites() {
   try {
     const sent: string[] = []
     const unsent: string[] = []
+    // Adresses déjà invitées, lues avant l'envoi : la nouvelle invitation rend leur lien caduc.
+    const invited = new Set(invitations.value.map((i) => i.email.toLowerCase()))
     let needsIdentity = false
     for (const email of inviteEmails.value) {
       let err
@@ -217,7 +219,10 @@ async function sendInvites() {
     // Invitation créée, courriel parti ou non : la refaire d'ici n'apporterait rien, elle se renvoie depuis la liste.
     inviteEmails.value = inviteEmails.value.filter((e) => !sent.includes(e) && !unsent.includes(e))
     if (sent.length) toast.add({ title: sent.length > 1 ? t('users.invite.sentMany', { n: sent.length }) : t('users.invite.sentOne', { email: sent[0] }), icon: 'i-material-symbols-check-circle-outline-rounded' })
-    if (unsent.length) toastMailNotSent(unsent)
+    const replaced = unsent.filter((e) => invited.has(e.toLowerCase()))
+    const first = unsent.filter((e) => !replaced.includes(e))
+    if (first.length) toastMailNotSent(first)
+    if (replaced.length) toastMailNotSent(replaced, 'users.invite.mailNotSentResendDetail')
     if (!inviteError.value && !needsIdentity) inviteOpen.value = false
     await loadInvitations()
     if (needsIdentity) askIdentity(sendInvites)
@@ -258,7 +263,7 @@ async function resendInvitation(inv: InvitationRow, organizationId = invitations
       return
     }
     if (mailNotSent(data)) {
-      toastMailNotSent([inv.email])
+      toastMailNotSent([inv.email], 'users.invite.mailNotSentResendDetail')
       await loadInvitations()
       return
     }

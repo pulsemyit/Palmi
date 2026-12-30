@@ -14,6 +14,8 @@ vi.mock('../../app/utils/event-log-query', () => ({ saveBlob: (blob: Blob, name:
 
 const EXEC = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 const SCRIPT = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+const TASK = '99999999-9999-4999-8999-999999999999'
+const WINDOW = '88888888-8888-4888-8888-888888888888'
 const uuid = (n: number) => `${n.toString(16).padStart(8, '0')}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`
 
 const machine = (n: number) => ({
@@ -74,9 +76,12 @@ interface Options {
   exec?: ReturnType<typeof execution>
   script?: () => ReturnType<typeof libraryScript> | null
   capabilities?: string[]
+  /** Tâche planifiée d'origine et sa fenêtre de maintenance, telles que l'API les rend (`null` : en échec). */
+  task?: { maintenance_window_id?: string | null } | null
+  window?: { next_opening_at: string | null } | null
 }
 
-function api({ results = [], park = [], exec = execution(), script, capabilities = ['view_machines', 'run_commands'] }: Options) {
+function api({ results = [], park = [], exec = execution(), script, capabilities = ['view_machines', 'run_commands'], task, window }: Options) {
   const posted: Record<string, unknown>[] = []
   const fake = fakeApi([
     me(capabilities),
@@ -94,6 +99,9 @@ function api({ results = [], park = [], exec = execution(), script, capabilities
       return json({ items: park.slice(offset, offset + limit), total: park.length, next_offset: offset + limit < park.length ? offset + limit : null })
     }),
     route('GET', '/scripts', () => json({ items: [], next_offset: null })),
+    route('GET', `/scheduled-tasks/${TASK}`, () => (task ? json({ id: TASK, name: 'Nettoyage', ...task }) : errorBody(task === null ? 500 : 404, task === null ? 'internal' : 'not_found'))),
+    route('GET', `/maintenance-windows/${WINDOW}`, () =>
+      window ? json({ id: WINDOW, name: 'Nuits de semaine', timezone: 'Europe/Paris', duration_minutes: 120, ...window }) : errorBody(500, 'internal')),
     route('GET', `/scripts/${SCRIPT}`, () => {
       const found = script?.()
       return found ? json(found) : errorBody(404, 'not_found')
@@ -283,6 +291,98 @@ describe('formulaire de lancement prérempli', () => {
     await w.get('form').trigger('submit')
     await settle()
     expect(fake.posted[0]).toMatchObject({ script_id: SCRIPT })
+  })
+
+  const scheduled = { results: [result(1, 'offline')], park: [machine(1)], exec: execution({ scheduled_task_id: TASK }), task: { maintenance_window_id: WINDOW } }
+  const inMinutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString()
+
+  it('passage planifié, fenêtre fermée : la nomme, dit que la relance part tout de suite, et la laisse possible (#520)', async () => {
+    const { fake, w } = await launcher({ ...scheduled, window: { next_opening_at: inMinutes(90) } })
+    const notice = w.get('[data-test=rerun-window-closed]').text()
+    expect(notice).toContain('Nuits de semaine')
+    expect(notice).toContain('part tout de suite')
+    // Le secret est redemandé à toute relance : sans lui, rien ne part, fenêtre ou non.
+    await w.findAll('[data-test=inline-parameter-value]')[1]!.setValue('k')
+    await w.get('form').trigger('submit')
+    await settle()
+    expect(fake.posted).toHaveLength(1)
+  })
+
+  it('passage planifié, fenêtre ouverte ou tâche sans fenêtre : aucun avertissement', async () => {
+    for (const options of [{ window: { next_opening_at: inMinutes(-30) } }, { task: { maintenance_window_id: null } }, { task: undefined }]) {
+      const { w } = await launcher({ ...scheduled, ...options })
+      expect(w.find('[data-test=rerun-window-closed]').exists()).toBe(false)
+      expect(w.find('[data-test=rerun-window-unread]').exists()).toBe(false)
+      expect(w.find('[data-test=rerun-notice]').exists()).toBe(true)
+      w.unmount()
+    }
+  })
+
+  it('passage planifié, tâche ou fenêtre illisible : le dit sans bloquer la relance', async () => {
+    for (const options of [{ task: null }, { window: null }]) {
+      const { w } = await launcher({ ...scheduled, ...options })
+      expect(w.get('[data-test=rerun-window-unread]').text()).toContain('part tout de suite')
+      await w.findAll('[data-test=inline-parameter-value]')[1]!.setValue('k')
+      expect(w.get('[data-test=run]').attributes('disabled')).toBeUndefined()
+      w.unmount()
+    }
+  })
+
+  it('formulaire resté ouvert : la fenêtre est relue quand l’ouverture connue est passée, une seule fois (#520)', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    try {
+      const t0 = Date.parse('2026-12-07T10:00:00Z')
+      vi.setSystemTime(t0)
+      const at = (minutes: number) => new Date(t0 + minutes * 60_000).toISOString()
+      /** Horloge portée à `minutes` après le départ, puis un battement du formulaire. */
+      const tick = async (minutes: number) => {
+        vi.setSystemTime(t0 + minutes * 60_000)
+        vi.advanceTimersByTime(30_000)
+        await settle()
+      }
+      let opening = at(60)
+      let reads = 0
+      let down = false
+      const window = {
+        duration_minutes: 1440,
+        get next_opening_at() {
+          reads++
+          if (down) throw new TypeError('network')
+          return opening
+        },
+      }
+      const { w } = await launcher({ ...scheduled, window })
+      const closed = () => w.find('[data-test=rerun-window-closed]').exists()
+      expect([closed(), reads]).toEqual([true, 1])
+
+      // Fermée puis ouverte : calculé sur place, sans relecture.
+      await tick(61)
+      expect([closed(), reads]).toEqual([false, 1])
+
+      // Fenêtre de 24 h chaque jour : à la fin de l'ouverture connue, la suivante a commencé.
+      opening = at(60 + 1440)
+      await tick(61 + 1440)
+      expect([closed(), reads]).toEqual([false, 2])
+
+      // Réponse inchangée après la fin : une relecture, pas davantage.
+      await tick(61 + 2880)
+      await tick(62 + 2880)
+      expect([closed(), reads]).toEqual([true, 3])
+      w.unmount()
+
+      // Relecture en échec : dite, sans nouvelle tentative.
+      opening = at(62 + 2880)
+      const second = await launcher({ ...scheduled, window })
+      reads = 0
+      down = true
+      await tick(63 + 4320)
+      await tick(64 + 4320)
+      expect(second.w.find('[data-test=rerun-window-unread]').exists()).toBe(true)
+      expect(reads).toBe(1)
+      second.w.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('ne préremplit rien d’une exécution que l’organisation ne voit pas', async () => {

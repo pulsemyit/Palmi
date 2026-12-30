@@ -15,7 +15,16 @@
 // - crates/server-core/src/repo/maintenance.rs : window_deleted ;
 // - crates/server-tasks/src/scheduler.rs : `Plan::Unservable`, fichier non servable ;
 // - crates/server-core/src/hub.rs : `DispatchError` (envoi impossible) ;
-// - crates/server-core/src/repo/agent_updates.rs : arrêt et expiration d'une campagne.
+// - crates/server-core/src/repo/agent_updates.rs : machines écartées, annulées ou remises à l'ancien
+//   binaire, arrêt et expiration d'une campagne ;
+// - crates/server-core/src/repo/commands.rs : exécutions closes sans fin rapportée.
+// tests/unit/deployment-events.spec.ts relève, dans les sources de server-core et server-tasks, les motifs
+// écrits sous ces formes, et échoue si l'un n'est pas traduit : constantes `*_REASON` et `*_DECLINED` ;
+// SQL `reason = '…'`, `failure_reason = '…'` et leurs `CASE … THEN/ELSE '…'` ; `Unservable("…")`,
+// `TargetOutcome::failure("…")`, `Some("…")`, `.then_some("…")`, `unwrap_or("…")` ; erreurs fixes
+// `#[error("…")]` de hub.rs. NE SONT PAS relevés, donc à ajouter ici à la main : les textes composés
+// (`format!`, `#[error]` avec `{}`), un littéral écrit autrement (`let` à part, bras de `match`, argument
+// d'un `bind` ou d'un appel) et les textes de crates/protocol ou de l'agent.
 // Le jour où l'API portera des codes structurés, ce module n'aura plus qu'à lire ces codes.
 import { DEPLOYMENT_EVENT_KINDS } from '~/utils/packages'
 
@@ -56,6 +65,9 @@ const FIXED_REASONS: Readonly<Record<string, string>> = {
   "machine hors ligne jusqu'à l'échéance du déploiement": 'offlineUntilDeadline',
   'échéance du déploiement dépassée avant le démarrage': 'deadlineBeforeStart',
   'machine hors ligne': 'offline',
+  "cet ordre ne porte pas d'identifiant de requête": 'orderWithoutRequestId',
+  "délai d'installation dépassé sur le poste": 'installTimedOut',
+  "fichier téléchargé altéré (taille ou empreinte) : rien n'a été exécuté": 'fileAltered',
   "pas de réponse de l'agent dans le délai": 'agentTimeout',
   "connexion de l'agent fermée avant la réponse": 'agentDisconnected',
   "correctifs Windows : la machine n'est pas sous Windows": 'notWindowsUpdates',
@@ -88,6 +100,18 @@ const FIXED_REASONS: Readonly<Record<string, string>> = {
   "tâche planifiée supprimée avant l'envoi": 'taskDeleted',
   "tâche planifiée suspendue avant l'envoi": 'taskSuspended',
   'machine désactivée au passage de la tâche planifiée': 'disabledAtRun',
+  // Campagnes de mise à jour des agents (crates/server-core/src/repo/agent_updates.rs).
+  "campagne close avant la remise de l'ordre": 'campaignClosedBeforeOrder',
+  'campagne annulée': 'campaignCancelled',
+  "version retirée par l'administrateur de l'instance": 'versionWithdrawn',
+  'déjà à la version cible': 'alreadyTargetVersion',
+  "l'agent ne se met pas à jour par la console (installé depuis Google Play, hors service, ou construit sans clé de mise à jour)": 'selfUpdateDeclined',
+  'aucun binaire publié pour ce système et cette architecture': 'noBinary',
+  "le nouvel agent ne s'est pas connecté : ancien binaire remis": 'rolledBack',
+  // Transfert d'une machine et exécutions closes par le serveur (deployments.rs, commands.rs).
+  'machine transférée vers une autre organisation': 'machineTransferred',
+  "session de l'agent terminée avant la fin de l'exécution : résultat inconnu": 'sessionLost',
+  "aucune fin d'exécution rapportée par l'agent dans le délai (marge comprise)": 'noEndResult',
 }
 
 /** Clés de traduction des motifs fixes (vérifiées dans les deux langues). */
@@ -141,6 +165,8 @@ export function translateReason(reason: string, t: Translate): string {
   }
   const expired = /^échéance atteinte : (\d+) machine\(s\) non terminée\(s\) closes$/.exec(text)
   if (expired) return t('deployments.reasons.campaignExpired', { n: Number(expired[1]) })
+  const updates = /^(\d+) correctif\(s\) en échec : ([\s\S]*)$/.exec(text)
+  if (updates) return t('deployments.reasons.updatesFailed', { n: Number(updates[1]), ids: updates[2] ?? '' })
   return reason
 }
 

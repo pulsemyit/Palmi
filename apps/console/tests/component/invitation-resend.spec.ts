@@ -128,6 +128,34 @@ describe('renvoyer', () => {
     expect(h.invited).toHaveLength(1)
   })
 
+  it('courriel du renvoi non parti : dit aussi que l’ancien lien ne fonctionne plus (#520)', async () => {
+    lists(row('echue', -1))
+    const w = await open()
+    h.invite = async () => ({ data: { mailSent: false }, error: null })
+    entry(w, 'echue@', 'more-resend-invitation')!.onSelect!()
+    await waitFor(() => h.toasts.length === 1)
+    expect(h.toasts[0]).toMatchObject({ color: 'error', description: expect.stringContaining('L’ancien lien ne fonctionne plus') })
+  })
+
+  it('formulaire « Inviter », courriel non parti : l’ancien lien n’est dit caduc que pour une adresse déjà invitée (#520)', async () => {
+    lists(row('attente', 3))
+    const w = await open()
+    h.invite = async () => ({ data: { mailSent: false }, error: null })
+    await w.get('[data-test="page-head"] button').trigger('click')
+    await waitFor(() => !!document.body.querySelector('input[type="email"]'))
+    const input = document.body.querySelector<HTMLInputElement>('input[type="email"]')!
+    input.value = 'Attente@exemple.fr, nouvelle@exemple.fr'
+    input.dispatchEvent(new Event('input'))
+    input.dispatchEvent(new Event('blur'))
+    await settle()
+    const send = [...document.body.querySelectorAll('button')].find((b) => b.textContent?.includes('Envoyer 2 invitations'))!
+    send.click()
+    await waitFor(() => h.toasts.length === 2)
+    const toastFor = (email: string) => h.toasts.find((t) => t.title?.includes(email))!
+    expect(toastFor('nouvelle@exemple.fr').description).not.toContain('L’ancien lien')
+    expect(toastFor('Attente@exemple.fr').description).toContain('L’ancien lien ne fonctionne plus')
+  })
+
   it('refus du serveur et réseau coupé : dits, la ligne reste', async () => {
     lists(row('echue', -1))
     const w = await open()

@@ -2,6 +2,9 @@
 // deployments.rs, maintenance.rs ; crates/server-tasks/src/scheduler.rs ; crates/server-core/src/hub.rs)
 // est rendu en français et en anglais avec ses valeurs ; un texte ou un code inconnu reste lisible,
 // jamais une clé de traduction brute.
+import { readdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
 import { describe, expect, it } from 'vitest'
 import { createI18n } from 'vue-i18n'
 
@@ -141,5 +144,67 @@ describe('motifs d’échec des machines', () => {
   it('motif rédigé par l’agent : affiché tel quel', () => {
     const { t } = translator('en')
     expect(translateReason('code de retour non reconnu comme un succès', t)).toBe('code de retour non reconnu comme un succès')
+  })
+})
+
+/**
+ * Motifs fixes relevés dans les sources du serveur, sous les formes que liste l'en-tête de
+ * app/utils/deployment-events.ts (qui dit aussi ce qui n'est pas relevé).
+ */
+function serverReasons(): string[] {
+  const root = resolve(process.cwd(), '../../crates')
+  const rust = (text: string) => text.replace(/\\\r?\n\s*/g, '')
+  const found: string[] = []
+  for (const crate of ['server-core', 'server-tasks']) {
+    const dir = resolve(root, crate, 'src')
+    for (const name of readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((n) => n.endsWith('.rs'))) {
+      // Les modules d'essai écrivent des motifs inventés.
+      const source = readFileSync(resolve(dir, name), 'utf8').split('#[cfg(test)]')[0]!
+      const all = (pattern: RegExp) => [...source.matchAll(pattern)].map((m) => rust(m[1]!))
+      found.push(...all(/const \w*(?:REASON|DECLINED)\w*: &str\s*=\s*"((?:[^"\\]|\\[\s\S])*)"/g))
+      const sql = (r: string) => r.replace(/''/g, "'")
+      found.push(...all(/\b(?:failure_)?reason = '((?:[^']|'')+)'/g).map(sql))
+      for (const [, branches] of source.matchAll(/\b(?:failure_)?reason = CASE\b([\s\S]*?)\bEND\b/g)) {
+        found.push(...[...rust(branches!).matchAll(/\b(?:THEN|ELSE) '((?:[^']|'')+)'/g)].map((m) => sql(m[1]!)))
+      }
+      found.push(...all(/(?:Unservable\(|TargetOutcome::failure\()\s*"((?:[^"\\]|\\[\s\S])*)"/g))
+      // Une phrase (avec une espace) donnée à `Some`, `.then_some` ou `unwrap_or`.
+      found.push(...all(/(?:\bSome|\bthen_some|\bunwrap_or)\(\s*"([^"{}]* [^"{}]*)"(?:\s*\.(?:to_owned|to_string|into)\(\))?,?\s*\)/g))
+      if (name === 'hub.rs') found.push(...all(/#\[error\("([^"{}]+)"\)\]/g))
+    }
+  }
+  return [...new Set(found)]
+}
+
+describe('motifs écrits par le serveur (#520)', () => {
+  const reasons = serverReasons()
+
+  it('le relevé des sources trouve les motifs connus', () => {
+    // Un motif au moins par forme relevée.
+    expect(reasons).toEqual(expect.arrayContaining([
+      "campagne close avant la remise de l'ordre",
+      'campagne annulée',
+      'déjà à la version cible',
+      'machine transférée vers une autre organisation',
+      "délai d'installation dépassé sur le poste",
+      "fichier téléchargé altéré (taille ou empreinte) : rien n'a été exécuté",
+      "correctifs Windows : la machine n'est pas sous Windows",
+      "machine hors ligne jusqu'à l'échéance du déploiement",
+      'échéance du déploiement dépassée avant le démarrage',
+      "cet ordre ne porte pas d'identifiant de requête",
+    ]))
+    expect(reasons.length).toBeGreaterThan(25)
+  })
+
+  it.each(reasons)('« %s » est traduit', (reason) => {
+    const { t, missing } = translator('en')
+    expect(translateReason(reason, t)).not.toBe(reason)
+    expect(missing).toEqual([])
+  })
+
+  it('correctifs en échec : le nombre et les identifiants sont gardés', () => {
+    const { t, missing } = translator('en')
+    expect(translateReason('2 correctif(s) en échec : KB1, KB2', t)).toBe('Failed updates (2): KB1, KB2')
+    expect(missing).toEqual([])
   })
 })
