@@ -326,6 +326,7 @@ L'alignement des textes publics (CDC, README, site, guides) sur ces formulations
 | `GET /.well-known/oauth-protected-resource[/mcp]`, `/.well-known/oauth-authorization-server[/…]`, `/.well-known/openid-configuration[/…]` | Publique | **404 `MCP_DISABLED` sans `RMM_MCP_RESOURCE`** | `server/routes/.well-known/`, `server/lib/mcp-handlers.ts:62-90` |
 | `GET /api/console/mcp-consent` | Session et requête signée HMAC | — | `server/lib/mcp-handlers.ts:120-154` |
 | `GET /api/console/mcp-clients`, `DELETE /api/console/mcp-clients/:clientId` | Session ; clients de l'appelant seulement ; suppression auditée | — | `server/lib/mcp-handlers.ts:161-205` |
+| `GET, PUT /api/console/ai-action-mail` | Session ; réglage du compte de l'appelant seulement ; écriture : même origine | Courriel d'une demande d'agent IA à valider, désactivé par défaut ; exclue du profil certifié | `server/lib/ai-action-mail/setting.ts` |
 | `GET /api/console/members` | Session et organisation active, appartenance relue | — | `server/lib/console-handlers.ts:21-34` |
 | `POST /api/console/members/:memberId/actions` | Owner ou admin de l'organisation active, jamais sur soi-même ; moins de 15 minutes depuis la connexion ou un code TOTP pour les actions sensibles ; audité, refus compris | Désactiver, réactiver, exiger ou réinitialiser le TOTP, exiger un nouveau mot de passe, envoyer un lien, déconnecter (ADR 0038) | `server/lib/member-admin.ts` |
 | `GET /api/console/invitations/:id` | **Publique** (lien porteur de capacité) | — | `server/lib/console-handlers.ts:42-50` |

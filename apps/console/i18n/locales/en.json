@@ -131,6 +131,23 @@
       "next": "Any instance administrator can close it, on the “Server” screen, in the “Open sign-up” card.",
       "action": "View open sign-up",
       "unexpected": "Weren’t expecting this? Close sign-up, then check with this person that they really opened it."
+    },
+    "aiAction": {
+      "subject": "An AI agent request awaits your approval",
+      "subjectSeveral": "{count} AI agent requests await your approval",
+      "preheader": "Nothing runs without your approval in the console.",
+      "eyebrow": "AI agent actions",
+      "unnamed": "unnamed",
+      "kind": {
+        "execution": "script execution (target devices: {count})",
+        "desktop_session": "visual troubleshooting session (target devices: {count})"
+      },
+      "intro": "The AI agent “{agent}” awaits your approval: {requests}.",
+      "introSeveral": "The AI agent “{agent}” awaits your approval for {count} requests: {requests}.",
+      "next": "The request expires at {time} UTC, {minutes} min after this message was sent.",
+      "nextSeveral": "The first one expires at {time} UTC, {minutes} min after this message was sent. The others are in the “AI agent actions” menu.",
+      "action": "Open the request",
+      "note": "The link opens the request, it approves nothing. To stop receiving these messages: Settings › Profile."
     }
   },
   "languages": {
@@ -628,6 +645,15 @@
     "profile": {
       "title": "Profile",
       "description": "Visible to organization members and in audit logs."
+    },
+    "aiActionMail": {
+      "title": "Email notifications",
+      "description": "This choice applies to your account, in all your organizations.",
+      "label": "AI agent requests to approve",
+      "hint": "An email when an AI agent awaits your approval, in the language displayed when you turn this on. It contains neither the script nor the device names.",
+      "unavailable": "Unavailable: no mail server is configured on this instance. The instance administrator can add one.",
+      "loadError": "Could not load your notifications",
+      "saveError": "The setting was not saved. Try again."
     },
     "preferences": {
       "title": "Preferences",
@@ -1926,7 +1952,8 @@
         "approved": "AI agent action approved",
         "refused": "AI agent action refused",
         "expired": "AI agent action expired",
-        "cancelled": "AI agent action withdrawn"
+        "cancelled": "AI agent action withdrawn",
+        "notified": "AI agent request notified by email"
       },
       "mcp": {
         "tool_call": "Tool call by an AI agent",

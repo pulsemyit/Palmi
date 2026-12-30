@@ -141,6 +141,13 @@ rebrancher).
    `execution_results`). L'exécution affiche « Proposée par <application> (agent IA), validée par
    <personne> ».
 
+**Être prévenu par courriel.** Paramètres › Profil › « Demandes des agents IA à valider », désactivé par
+défaut, pour votre compte seul. Le courriel part moins d'une minute après la demande, si vous êtes toujours
+membre avec le droit de valider. Il donne le type, le nom de l'agent, le nombre d'appareils, l'échéance et le
+lien ; jamais le script, les paramètres, la justification ni un nom de machine. Les demandes rapprochées d'un
+même agent sont regroupées, avec 10 courriels par heure au plus. Il faut un serveur de courriel (`SMTP_HOST`) ;
+sinon le réglage est indisponible. Voir l'ADR 0022, révision du 29 décembre 2026.
+
 Outils d'action : `execution_propose`, `action_get`, `actions_list`, `action_cancel` (retire une demande
 en attente), `execution_cancel` (interrompt une exécution issue d'une de vos demandes validées). Refus
 propres : `ai_actions_disabled`, `insufficient_scope`, `too_many_pending` (10 demandes en attente),
@@ -239,6 +246,7 @@ l'identifiant du client OAuth ; la page Audit le filtre (« Agents IA ») :
 | `operator_ip.denied` | outil du dépannage visuel appelé depuis une adresse que la liste d'IP de l'organisation n'admet pas (outil, adresse) |
 | `ai_action.proposed` | proposition : script intégral, justification, machines, empreinte |
 | `ai_action.approved` / `refused` / `expired` / `cancelled` | décision ou fin d'une demande |
+| `ai_action.notified` | courriel envoyé à la personne, ou échec (`MAIL_NOT_SENT`) : une entrée par demande, sans son contenu |
 | `command.run` / `command.cancel` | exécution et interruption, avec `ai_action_request_id` ; `command.run` porte le texte intégral du script pour **toutes** les exécutions, console comprise |
 | `ai_access.update` | réglage changé (ancien et nouveau `enabled`, `actions_enabled`, `desktop_enabled`) |
 | `desktop.ai_session.open` / `close` / `stop` | session de dépannage : ouverture (machine, durée, consentement), fin (motif, durée, nombre d'actions), arrêt depuis la console |

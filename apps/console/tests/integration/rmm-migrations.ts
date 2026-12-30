@@ -17,6 +17,14 @@ const MIGRATIONS: [file: string, table: string][] = [
   ['0032_releve_appareils.up.sql', 'rmm.device_usage_daily'],
 ]
 
+/** Demandes des agents IA (issue #163) : seulement pour la suite qui les demande. */
+const AI_ACTIONS: typeof MIGRATIONS = [
+  ['0003_commandes.up.sql', 'rmm.command_jobs'],
+  ['0015_acces_agents_ia.up.sql', 'rmm.org_ai_access'],
+  ['0016_actions_agents_ia.up.sql', 'rmm.ai_action_request'],
+  ['0028_parametres_scripts.up.sql', 'rmm.ai_action_request.parameters'],
+]
+
 function migration(file: string): string {
   return readFileSync(new URL(`../../../../crates/server-core/migrations/${file}`, import.meta.url), 'utf8')
 }
@@ -33,10 +41,14 @@ async function ensureAppendOnlyFunction(pool: pg.Pool): Promise<void> {
   await pool.query(fn)
 }
 
-export async function applyRmmMigrations(pool: pg.Pool): Promise<void> {
+export async function applyRmmMigrations(pool: pg.Pool, aiActions = false): Promise<void> {
   await pool.query('create schema if not exists rmm')
-  for (const [file, table] of MIGRATIONS) {
-    const present = await pool.query<{ ok: boolean }>(`select to_regclass($1) is not null as ok`, [table])
+  for (const [file, name] of aiActions ? [...MIGRATIONS, ...AI_ACTIONS] : MIGRATIONS) {
+    const [schema, table, column] = name.split('.')
+    const present = await pool.query<{ ok: boolean }>(
+      `select exists (select 1 from information_schema.columns where table_schema = $1 and table_name = $2 and ($3::text is null or column_name = $3)) as ok`,
+      [schema, table, column ?? null],
+    )
     if (present.rows[0]?.ok) continue
     if (file.startsWith('0009')) await ensureAppendOnlyFunction(pool)
     await pool.query(migration(file))

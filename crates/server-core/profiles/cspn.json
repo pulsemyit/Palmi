@@ -1,6 +1,6 @@
 {
   "profile": "cspn",
-  "revision": 4,
+  "revision": 5,
   "complete": false,
   "forbiddenVariables": [
     {
@@ -241,6 +241,8 @@
         "GET /.well-known/oauth-protected-resource/**",
         "GET /.well-known/openid-configuration",
         "GET /.well-known/openid-configuration/**",
+        "GET /api/console/ai-action-mail",
+        "PUT /api/console/ai-action-mail",
         "GET /api/console/mcp-clients",
         "DELETE /api/console/mcp-clients/:clientId",
         "GET /api/console/mcp-consent",

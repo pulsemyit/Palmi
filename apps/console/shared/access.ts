@@ -102,6 +102,17 @@ export function can<R extends Resource>(role: string | null | undefined, resourc
   })
 }
 
+/**
+ * Le rôle permet-il de valider une demande d'agent IA ? Capacités `RunCommands` et `RemoteControl` de rmm-server
+ * (`crates/server-core/src/authz.rs`), données aux mêmes rôles : un essai compare les deux. rmm-server reste seul
+ * juge à la validation ; ceci dit seulement qui prévenir.
+ */
+export function canDecideAiAction(role: string | null | undefined): boolean {
+  return AI_ACTION_DECIDERS.some((r) => hasRole(role, r))
+}
+
+const AI_ACTION_DECIDERS = ['owner', 'admin', 'technician'] as const satisfies readonly OrgRole[]
+
 /** Rôles qu'un membre peut attribuer : seul un propriétaire peut nommer un propriétaire. */
 export function assignableRoles(actorRole: string | null | undefined): OrgRole[] {
   if (!can(actorRole, 'member', 'update') && !can(actorRole, 'invitation', 'create')) return []

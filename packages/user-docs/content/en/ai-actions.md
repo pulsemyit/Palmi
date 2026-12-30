@@ -10,6 +10,16 @@ Only the person the agent acts for can approve or refuse their request. Other me
 
 The request expires 15 minutes after it was proposed. The remaining time is shown at the top of the screen.
 
+## Get notified by email
+
+In **Settings › Profile**, turn on **AI agent requests to approve** to receive an email when a request is waiting for you. This setting is off by default and applies only to you.
+
+- The email says which agent the request comes from, its type, the number of devices and when it expires. It never contains the script or the device names.
+- The link opens the request: it approves nothing.
+- Several requests made close together by the same agent arrive in one email. You receive at most 10 emails per hour: beyond that, check **AI agent actions**.
+
+If the setting is unavailable, the instance has no mail server: ask its administrator.
+
 ## Read the screen before approving
 
 Read everything, in this order:

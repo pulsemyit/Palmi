@@ -157,7 +157,8 @@ Windows et une machine Linux) reste à jouer sur l'instance de recette.
   l'audit `command.run` le dirait.
 - Le dépannage visuel (spec §10) réutilise la demande : complément ci-dessous.
 - Pistes ouvertes, hors de cette décision : validation par un second membre (« quatre yeux »), extension
-  aux déploiements de paquets et aux correctifs, notification d'une demande en attente.
+  aux déploiements de paquets et aux correctifs. La notification d'une demande en attente est tranchée par la
+  révision du 29 décembre 2026.
 
 ## Complément (lot B) : dépannage visuel par session validée
 
@@ -602,3 +603,59 @@ envoi du contrat refusés, rien n'est écrit ni envoyé au prestataire ; approba
 l'administrateur pendant sa session, permise une fois la session close. `tests/unit/ai-session-guard.spec.ts` :
 inventaire des routes Nitro d'écriture (chacune gardée ou listée en exception), échec fermé, audit.
 
+
+## Révision du 29 décembre 2026 : prévenir la personne par courriel (issue #163)
+
+### Contexte
+
+Une demande expire en 15 minutes. La personne ne l'apprend que par le lien donné par l'agent IA ou par le badge du
+menu, console ouverte. La demande naît dans rmm-server (schéma `rmm`) ; les comptes, les adresses et l'envoi des
+courriels sont dans la console (schéma `auth`), avec deux rôles PostgreSQL étanches (ADR 0031).
+
+### Options
+
+| | Qui détecte, qui envoie | Plusieurs répliques | Redémarrage | Courrier en panne |
+|---|---|---|---|---|
+| **A. La console relève les demandes en attente** (retenue) | console, console | clé primaire, et verrou le temps de la réservation | rien à reprendre : la table des demandes fait foi | rien n'est réservé, repris au passage suivant |
+| B. rmm-server appelle la console à la création | rmm-server, console | une seule reçoit l'appel | appel perdu : il faut un relevé en plus | file de reprise à écrire ; l'appel peut retarder la demande |
+| C. rmm-server envoie | rmm-server, rmm-server | verrou à écrire | file à écrire | second client SMTP, et accès aux comptes que l'ADR 0031 interdit |
+| D. `LISTEN/NOTIFY` | console, console | toutes reçoivent | notification perdue : il faut un relevé en plus | comme A |
+
+B et D exigent de toute façon le relevé de A. A seul suffit, ne change rien dans rmm-server et laisse la demande
+ignorer le courrier : une panne ne peut ni la bloquer ni la retarder.
+
+### Décision
+
+- **Relevé** toutes les 10 secondes par la console (`server/lib/ai-action-mail/notifier.ts`), sur chaque réplique ; la réservation les départage.
+  Un courriel part quand la plus ancienne demande du groupe a 15 secondes : environ 25 secondes au plus en temps normal.
+- **Regroupement** par organisation, personne et agent IA. **Plafond** : 10 courriels par personne et par heure ;
+  au-delà, les demandes attendent une place et restent visibles dans la console.
+- **Une seule fois** : l'identifiant de la demande est la clé primaire de `auth."aiActionNotice"`, écrite AVANT l'envoi.
+  Un arrêt entre les deux perd le courriel, il ne le double pas. Le serveur SMTP est vérifié avant toute réservation.
+  Un refus temporaire explicite (4xx) rend la réservation ; un refus définitif ou une issue inconnue ne se renvoie pas.
+- **Destinataire** : la personne pour qui l'agent agit, elle seule. Tout est relu juste avant l'envoi : demande en
+  attente, réglages de l'organisation, organisation non résiliée, membre actif de CETTE organisation avec un rôle qui
+  peut valider, compte ni bloqué ni à sécuriser, adresse vérifiée.
+- **Contenu** : type, nom de l'agent IA, nombre d'appareils, échéance, lien. Le script, les paramètres, la
+  justification et les noms de machine ne sont même pas lus. Le nom de l'agent est choisi par l'application : 60
+  caractères, sans balise, saut de ligne, caractère invisible ni adresse cliquable, et absent de l'objet.
+- **Le lien ouvre la demande et ne valide rien** : session, règles du § 5 et confirmation récente restent exigées.
+- **Réglage par personne**, dans son profil, **désactivé par défaut** (`user."aiActionMail"`, langue des courriels).
+  Sans serveur de courriel, il est indisponible et dit pourquoi.
+- **Connexions** : la réservation est une courte transaction sur une seule connexion, rendue avant l'envoi.
+- **Profil certifié** (ADR 0049) : les deux routes du réglage sont exclues, et aucun courriel ne part.
+- **Trace** : `ai_action.notified` au journal de l'organisation, une entrée par demande.
+- **Schéma** : une colonne facultative et une table, dans `auth`, par la migration de Better Auth. Une version
+  antérieure les ignore.
+
+Limite assumée : une demande déposée pendant une panne qui dure plus que ses 15 minutes n'est jamais signalée.
+
+### Test réel
+
+`apps/console/tests/integration/ai-action-mail.spec.ts`, sur PostgreSQL avec les migrations de rmm-server : contenu
+interdit absent, droits et cloisonnement, trois passages concurrents pour un seul courriel, regroupement, plafond,
+pannes. `tests/unit/ai-action-mail.spec.ts` compare les rôles prévenus à la table de `authz.rs`.
+
+### Suites possibles, hors de cette décision
+
+Notification du navigateur, webhook, rappel avant expiration.

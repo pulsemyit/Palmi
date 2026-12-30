@@ -23,6 +23,7 @@ import { createApp, createRouter, toWebHandler } from 'h3'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { createAiActionMailSettingChangeHandler, createAiActionMailSettingHandler } from '../../server/lib/ai-action-mail/setting'
 import { createMemoryAuditSink } from '../../server/lib/audit'
 import { createAuth, type Auth } from '../../server/lib/auth'
 import type { BillingPlan } from '../../server/lib/config'
@@ -110,7 +111,7 @@ async function probe(client: Client, method: 'GET' | 'POST', path: string, body?
 }
 
 /** Appel à une route Nitro de la console, retenu pour le méta-test. */
-async function probeRoute(client: Client, routeFile: string, url: string, method: 'GET' | 'DELETE' | 'POST' = 'GET', body?: unknown): Promise<Resp> {
+async function probeRoute(client: Client, routeFile: string, url: string, method: 'GET' | 'DELETE' | 'POST' | 'PUT' = 'GET', body?: unknown): Promise<Resp> {
   probedRoutes.add(routeFile)
   const res = await client.send(nitro, method, url, body)
   assertNoDataOfB(`${method} ${url}`, res)
@@ -208,6 +209,10 @@ beforeAll(async () => {
   const setting = { auth: () => auth, pool: () => pool, audit: () => createMemoryAuditSink(), mailer: createMemoryMailer, baseUrl: () => BASE_URL, settings: () => ({ problems: [], config: null, networks: [] }) }
   router.get('/api/console/instance/signup', createSignupSettingHandler(setting))
   router.post('/api/console/instance/signup', createSignupSettingChangeHandler(setting))
+  // Courriel des demandes d'agent IA (issue #163) : réglage de la personne de la session.
+  const aiMail = { auth: () => auth, pool: () => pool, baseUrl: () => BASE_URL, smtpConfigured: () => true }
+  router.get('/api/console/ai-action-mail', createAiActionMailSettingHandler(aiMail))
+  router.put('/api/console/ai-action-mail', createAiActionMailSettingChangeHandler(aiMail))
   const app = createApp()
   app.use(router)
   const web = toWebHandler(app)
@@ -490,6 +495,15 @@ describe("C3 console : l'organisation A n'atteint aucune ressource de B", () => 
     expect((await probeRoute(anonymous, 'console/instance/signup.get.ts', '/api/console/instance/signup')).status).toBe(401)
     expect((await probeRoute(anonymous, 'console/instance/signup.post.ts', '/api/console/instance/signup', 'POST', { open: true })).status).toBe(401)
 
+    // Courriel des demandes d'agent IA : le compte de la session, jamais celui qu'une requête désignerait.
+    const mailPath = '/api/console/ai-action-mail'
+    const target = { userId: users['tech-b'], organizationId: orgs.b }
+    expect((await probeRoute(alice, 'console/ai-action-mail.put.ts', mailPath, 'PUT', { enabled: true, ...target })).status).toBe(200)
+    expect((await probeRoute(alice, 'console/ai-action-mail.get.ts', `${mailPath}?userId=${users['tech-b']}`)).json).toEqual({ enabled: true, available: true })
+    expect((await pool.query(`select "id" from "user" where "aiActionMail" is not null and "id" = any($1)`, [Object.values(users)])).rows).toEqual([{ id: users['owner-a'] }])
+    expect((await probeRoute(anonymous, 'console/ai-action-mail.get.ts', mailPath)).status).toBe(401)
+    expect((await probeRoute(anonymous, 'console/ai-action-mail.put.ts', mailPath, 'PUT', { enabled: true })).status).toBe(401)
+
     // Lien à capacité (destinataire non connecté) : une invitation de B annulée, inconnue ou mal formée
     // est introuvable, sans distinguer ces cas. Une invitation EN ATTENTE n'est lisible qu'avec la clé du
     // lien du courriel (`k`, invitation-key.ts) : l'identifiant seul, connu de celui qui invite, ne
@@ -684,6 +698,9 @@ const ROUTES: Record<string, { probed: true } | { withoutOrgResource: string }> 
   // Ouverture de l'inscription (ADR 0046) : administrateur de l'instance seulement.
   'console/instance/signup.get.ts': { probed: true },
   'console/instance/signup.post.ts': { probed: true },
+  // Courriel des demandes d'agent IA (issue #163) : réglage de la PERSONNE de la session.
+  'console/ai-action-mail.get.ts': { probed: true },
+  'console/ai-action-mail.put.ts': { probed: true },
   'public/altcha-challenge.ts': { withoutOrgResource: 'point public sans session : émet un défi de preuve de travail signé, ne lit aucune donnée (apps/console/server/lib/altcha.ts)' },
 }
 

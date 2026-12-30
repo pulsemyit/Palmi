@@ -131,6 +131,23 @@
       "next": "Tout administrateur de l’instance peut la fermer, dans l’écran « Serveur », carte « Inscription libre ».",
       "action": "Voir l’inscription libre",
       "unexpected": "Vous n’attendiez pas cette ouverture ? Fermez l’inscription, puis vérifiez auprès de cette personne que l’ouverture vient bien d’elle."
+    },
+    "aiAction": {
+      "subject": "Une demande d’agent IA attend votre validation",
+      "subjectSeveral": "{count} demandes d’agent IA attendent votre validation",
+      "preheader": "Rien ne s’exécute sans votre validation dans la console.",
+      "eyebrow": "Actions des agents IA",
+      "unnamed": "sans nom",
+      "kind": {
+        "execution": "exécution d’un script (appareils visés : {count})",
+        "desktop_session": "session de dépannage visuel (appareils visés : {count})"
+      },
+      "intro": "L’agent IA « {agent} » attend votre validation : {requests}.",
+      "introSeveral": "L’agent IA « {agent} » attend votre validation pour {count} demandes : {requests}.",
+      "next": "La demande expire à {time} UTC, {minutes} min après l’envoi de ce message.",
+      "nextSeveral": "La première expire à {time} UTC, {minutes} min après l’envoi de ce message. Les autres sont dans le menu « Actions des agents IA ».",
+      "action": "Ouvrir la demande",
+      "note": "Le lien ouvre la demande, il ne valide rien. Pour ne plus recevoir ces messages : Paramètres › Profil."
     }
   },
   "languages": {
@@ -628,6 +645,15 @@
     "profile": {
       "title": "Profil",
       "description": "Visible par les membres de l’organisation et dans les journaux d’audit."
+    },
+    "aiActionMail": {
+      "title": "Notifications par e-mail",
+      "description": "Ce choix vaut pour votre compte, dans toutes vos organisations.",
+      "label": "Demandes des agents IA à valider",
+      "hint": "Un e-mail quand un agent IA attend votre validation, dans la langue affichée au moment où vous l’activez. Il ne contient ni le script ni le nom des appareils.",
+      "unavailable": "Indisponible : aucun serveur de courriel n’est configuré sur cette instance. L’administrateur de l’instance peut en ajouter un.",
+      "loadError": "Impossible de charger vos notifications",
+      "saveError": "Le réglage n’a pas été enregistré. Réessayez."
     },
     "preferences": {
       "title": "Préférences",
@@ -1926,7 +1952,8 @@
         "approved": "Action d’un agent IA validée",
         "refused": "Action d’un agent IA refusée",
         "expired": "Action d’un agent IA expirée",
-        "cancelled": "Action d’un agent IA retirée"
+        "cancelled": "Action d’un agent IA retirée",
+        "notified": "Demande d’un agent IA signalée par e-mail"
       },
       "mcp": {
         "tool_call": "Appel d’outil par un agent IA",
