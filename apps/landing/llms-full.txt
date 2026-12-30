@@ -714,7 +714,7 @@ Sa limite : le journal attribue les actions des utilisateurs. Il ne protège pa
 
 - Conservation : 365 jours par défaut, réglable par l’exploitant
 
-- Export : Pas d’export du journal d’audit à ce jour
+- Export : En CSV depuis la console, avec les filtres affichés : toutes les pages, 50 000 entrées au plus
 
 ---
 
@@ -945,7 +945,7 @@ Demander à rejoindre la liste d’attente SaaSNous contacter
 
 ## Peut-on passer de l’un à l’autre ?
 
-C’est le même logiciel des deux côtés. En fin de contrat hébergé, les conditions générales de vente prévoient la remise des données exportables aux formats existants : la liste des appareils en CSV, et les journaux d’événements Windows en CSV ou JSON, appareil par appareil. Le journal d’audit, les enregistrements de terminal et l’inventaire détaillé ne s’exportent pas.
+C’est le même logiciel des deux côtés. En fin de contrat hébergé, les conditions générales de vente prévoient la remise des données exportables aux formats existants : la liste des appareils en CSV, et les journaux d’événements Windows en CSV ou JSON, appareil par appareil. Le journal d’audit de l’organisation s’exporte en CSV depuis la console ; les enregistrements de terminal et l’inventaire détaillé ne s’exportent pas.
 
 ---
 
@@ -4995,7 +4995,7 @@ Its limit: the log attributes users’ actions. It does not protect against an a
 
 - Retention : 365 days by default, set by the operator
 
-- Export : No audit log export at this time
+- Export : As CSV from the console, with the filters on screen: every page, up to 50,000 entries
 
 ---
 
@@ -5226,7 +5226,7 @@ Request to join the SaaS waitlistContact us
 
 ## Can you switch from one to the other?
 
-It is the same software on both sides. At the end of a hosted contract, the terms of sale provide for handing over the data that can be exported in the existing formats: the device list as CSV, and Windows event logs as CSV or JSON, device by device. The audit log, terminal recordings and detailed inventory cannot be exported.
+It is the same software on both sides. At the end of a hosted contract, the terms of sale provide for handing over the data that can be exported in the existing formats: the device list as CSV, and Windows event logs as CSV or JSON, device by device. The organization’s audit log can be exported as CSV from the console; terminal recordings and detailed inventory cannot be exported.
 
 ---
 

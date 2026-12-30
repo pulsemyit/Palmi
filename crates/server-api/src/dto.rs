@@ -2,6 +2,7 @@
 //! donc du client TypeScript : les types internes (`rmm-server-core`, `rmm-protocol`) n'y
 //! apparaissent jamais directement.
 
+use std::collections::HashMap;
 use std::net::IpAddr;
 
 use rmm_protocol::command::{ExecContext, OutputStream, Shell};
@@ -1597,6 +1598,31 @@ pub struct AuditQuery {
     pub via: Option<String>,
     pub limit: Option<u32>,
     pub offset: Option<u64>,
+}
+
+/// Mots affichés par la console, à écrire dans l'export CSV du journal d'audit à la place des codes.
+/// Le serveur ne lit ni les traductions ni les noms des membres (ADR 0031) : sans eux, le fichier
+/// porte les codes et les identifiants.
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+pub struct AuditExportLabelsDto {
+    /// En-têtes des colonnes, dans l'ordre du fichier : les onze, ou aucun.
+    #[serde(default)]
+    pub columns: Vec<String>,
+    /// Action en clair, par code (`machine.disable`).
+    #[serde(default)]
+    pub actions: HashMap<String, String>,
+    /// Nom d'un membre, par identifiant.
+    #[serde(default)]
+    pub actors: HashMap<String, String>,
+    /// Nom des auteurs qui ne sont pas des personnes, par genre (`system`, `agent`).
+    #[serde(default)]
+    pub actor_kinds: HashMap<String, String>,
+    /// Type de cible, par code (`machine`).
+    #[serde(default)]
+    pub target_kinds: HashMap<String, String>,
+    /// Résultat, par code (`success`, `failure`, `denied`).
+    #[serde(default)]
+    pub outcomes: HashMap<String, String>,
 }
 
 // ---------------------------------------------------------------- accès des agents IA

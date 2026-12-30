@@ -2004,7 +2004,8 @@
         }
       },
       "audit": {
-        "denials_throttled": "Repeated denials grouped"
+        "denials_throttled": "Repeated denials grouped",
+        "export": "Audit log exported"
       },
       "deployment": {
         "create": "Deployment created",
@@ -2085,7 +2086,32 @@
     },
     "replay": "Replay the session",
     "targetIdLabel": "Target identifier",
-    "eventIdLabel": "Event identifier"
+    "eventIdLabel": "Event identifier",
+    "export": {
+      "button": "Export (CSV)",
+      "busy": "Exporting…",
+      "hint": "Every page of the filter, up to {max} entries.",
+      "columns": {
+        "date": "Date (UTC)",
+        "actor": "Actor",
+        "actorId": "Actor identifier",
+        "action": "Action",
+        "code": "Action code",
+        "targetKind": "Target type",
+        "target": "Target",
+        "targetId": "Target identifier",
+        "outcome": "Outcome",
+        "ip": "IP address",
+        "details": "Details"
+      },
+      "errors": {
+        "export_too_many_records": "More than {max} entries match: no file was produced. Narrow the period (“From” and “To” filters).",
+        "export_too_large": "The file would be too large: no file was produced. Narrow the period (“From” and “To” filters).",
+        "export_in_progress": "An audit log export is already running for this organization. Try again in a moment.",
+        "exports_busy": "Too many exports are running. Try again in a few minutes.",
+        "export_timeout": "The export exceeded its maximum duration. Narrow the period."
+      }
+    }
   },
   "terminal": {
     "forbidden": "Your role does not allow opening a terminal on this device.",

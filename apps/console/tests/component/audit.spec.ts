@@ -5,8 +5,16 @@ import { mockNuxtImport, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AuditPage from '~/pages/audit.vue'
+import { AUDIT_EXPORT_MAX } from '~/utils/audit-export'
 
-import { createFakeClient, mount, ok, resetApp, waitFor } from './helpers'
+import { createFakeClient, fail, mount, ok, resetApp, waitFor } from './helpers'
+
+// `saveBlob` doublé : cliquer un lien `blob:` ferait naviguer happy-dom.
+const saved = vi.hoisted(() => [] as { blob: Blob; name: string }[])
+vi.mock('~/utils/event-log-query', async (original) => ({
+  ...(await original<typeof import('~/utils/event-log-query')>()),
+  saveBlob: (blob: Blob, name: string) => saved.push({ blob, name }),
+}))
 
 const h = await vi.hoisted(async () => {
   const { ref } = await import('vue')
@@ -26,6 +34,7 @@ const ENTRIES = [
 ]
 
 beforeEach(async () => {
+  saved.length = 0
   h.capabilities.value = ['view_audit']
   await resetApp()
 })
@@ -167,11 +176,53 @@ describe('Journal d’audit', () => {
     expect(others).not.toContain('Restart-Service')
   })
 
+  it('« Exporter (CSV) » envoie les filtres affichés, sans pagination, avec les mots de l’écran', async () => {
+    const fake = createFakeClient({
+      'GET /audit': () => ok({ items: [], next_offset: null }),
+      'POST /audit/export': () => ok(new Blob(['csv'])),
+    })
+    h.client = fake.client
+    const w = await mount(AuditPage, { route: '/audit?family=command&outcome=failure&via=mcp&target_kind=machine&target_id=m1&actor=u1&since=2026-11-01&offset=50' })
+    await waitFor(() => w.find('[data-test="empty"]').exists())
+    expect(w.get('[data-test="audit-export-hint"]').text()).toContain(AUDIT_EXPORT_MAX.toLocaleString('fr'))
+    await w.get('[data-test="audit-export"]').trigger('click')
+    await waitFor(() => saved.length === 1)
+    expect(saved[0]!.name).toMatch(/^audit-\d{4}-\d{2}-\d{2}\.csv$/)
+    const [call] = fake.callsTo('POST', '/audit/export')
+    const query = call!.options.params!.query!
+    expect(query).toMatchObject({ action: 'command.', outcome: 'failure', via: 'mcp', target_kind: 'machine', target_id: 'm1', actor_id: 'u1' })
+    expect(query.since).toBeDefined()
+    expect(query).not.toHaveProperty('limit')
+    expect(query).not.toHaveProperty('offset')
+    const body = call!.options.body as { columns: string[]; actions: Record<string, string>; actors: Record<string, string>; outcomes: Record<string, string> }
+    expect(body.columns).toHaveLength(11)
+    expect(body.actions['machine.disable']).toBe('Appareil désactivé')
+    expect(body.actions['eventlog.security.read']).toBe('Journal Sécurité consulté')
+    expect(body.outcomes.failure).toBe('Échec')
+    expect(body.actors.user0000000000000000000000000001).toBe('Claire Morel')
+  })
+
+  it('au-delà de la limite : le dit, propose de réduire la période, sans fichier', async () => {
+    h.client = createFakeClient({
+      'GET /audit': () => ok({ items: [], next_offset: null }),
+      'POST /audit/export': () => fail(422, 'export_too_many_records'),
+    }).client
+    const w = await mount(AuditPage, { route: '/audit' })
+    await waitFor(() => w.find('[data-test="empty"]').exists())
+    await w.get('[data-test="audit-export"]').trigger('click')
+    await waitFor(() => w.find('[data-test="audit-export-error"]').exists())
+    const text = w.get('[data-test="audit-export-error"]').text()
+    expect(text).toContain(AUDIT_EXPORT_MAX.toLocaleString('fr'))
+    expect(text).toContain('Réduisez la période')
+    expect(saved).toHaveLength(0)
+  })
+
   it('sans la capacité view_audit : écran refusé', async () => {
     h.capabilities.value = ['view_machines']
     h.client = createFakeClient({}).client
     const w = await mount(AuditPage, { route: '/audit' })
     expect(w.find('[data-test="forbidden"]').exists()).toBe(true)
+    expect(w.find('[data-test="audit-export"]').exists()).toBe(false)
     expect(w.findAll('[data-test="audit-row"]')).toHaveLength(0)
   })
 })

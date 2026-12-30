@@ -1234,6 +1234,178 @@
         }
       }
     },
+    "/audit/export": {
+      "post": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Exporte en CSV le journal d'audit de l'organisation : toutes les entrées que retiennent les\nfiltres de `GET /audit` (`limit` et `offset` sont sans effet), du plus récent au plus ancien.",
+        "description": "Au-delà de 50 000 entrées ou du volume maximal d'un export, rien n'est rendu (`422`) : un fichier\nn'est jamais coupé. L'export est lui-même inscrit au journal (`audit.export`), réussi ou non ;\nsans cette trace, aucun fichier n'est rendu.",
+        "operationId": "export_audit",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "description": "Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target_kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OutcomeDto"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Début (RFC 3339, inclus).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Fin (RFC 3339, exclue).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "via",
+            "in": "query",
+            "description": "Canal : `mcp` pour les seules entrées des agents IA (`details.via`). Sans effet sur le\njournal de l'instance.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditExportLabelsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Fichier CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/billing/usage": {
       "get": {
         "tags": [
@@ -7777,6 +7949,69 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "AuditExportLabelsDto": {
+        "type": "object",
+        "description": "Mots affichés par la console, à écrire dans l'export CSV du journal d'audit à la place des codes.\nLe serveur ne lit ni les traductions ni les noms des membres (ADR 0031) : sans eux, le fichier\nporte les codes et les identifiants.",
+        "properties": {
+          "actions": {
+            "type": "object",
+            "description": "Action en clair, par code (`machine.disable`).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "actor_kinds": {
+            "type": "object",
+            "description": "Nom des auteurs qui ne sont pas des personnes, par genre (`system`, `agent`).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "actors": {
+            "type": "object",
+            "description": "Nom d'un membre, par identifiant.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "En-têtes des colonnes, dans l'ordre du fichier : les onze, ou aucun."
+          },
+          "outcomes": {
+            "type": "object",
+            "description": "Résultat, par code (`success`, `failure`, `denied`).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "target_kinds": {
+            "type": "object",
+            "description": "Type de cible, par code (`machine`).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },

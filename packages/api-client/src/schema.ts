@@ -329,6 +329,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exporte en CSV le journal d'audit de l'organisation : toutes les entrées que retiennent les
+         *     filtres de `GET /audit` (`limit` et `offset` sont sans effet), du plus récent au plus ancien.
+         * @description Au-delà de 50 000 entrées ou du volume maximal d'un export, rien n'est rendu (`422`) : un fichier
+         *     n'est jamais coupé. L'export est lui-même inscrit au journal (`audit.export`), réussi ou non ;
+         *     sans cette trace, aucun fichier n'est rendu.
+         */
+        post: operations["export_audit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/usage": {
         parameters: {
             query?: never;
@@ -1961,6 +1984,35 @@ export interface components {
             source_ip?: string | null;
             target_id?: string | null;
             target_kind?: string | null;
+        };
+        /**
+         * @description Mots affichés par la console, à écrire dans l'export CSV du journal d'audit à la place des codes.
+         *     Le serveur ne lit ni les traductions ni les noms des membres (ADR 0031) : sans eux, le fichier
+         *     porte les codes et les identifiants.
+         */
+        AuditExportLabelsDto: {
+            /** @description Action en clair, par code (`machine.disable`). */
+            actions?: {
+                [key: string]: string;
+            };
+            /** @description Nom des auteurs qui ne sont pas des personnes, par genre (`system`, `agent`). */
+            actor_kinds?: {
+                [key: string]: string;
+            };
+            /** @description Nom d'un membre, par identifiant. */
+            actors?: {
+                [key: string]: string;
+            };
+            /** @description En-têtes des colonnes, dans l'ordre du fichier : les onze, ou aucun. */
+            columns?: string[];
+            /** @description Résultat, par code (`success`, `failure`, `denied`). */
+            outcomes?: {
+                [key: string]: string;
+            };
+            /** @description Type de cible, par code (`machine`). */
+            target_kinds?: {
+                [key: string]: string;
+            };
         };
         AuditPageDto: {
             items: components["schemas"]["AuditEntryDto"][];
@@ -4747,6 +4799,88 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_audit: {
+        parameters: {
+            query?: {
+                /** @description Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`). */
+                action?: string;
+                actor_id?: string;
+                target_kind?: string;
+                target_id?: string;
+                outcome?: components["schemas"]["OutcomeDto"];
+                /** @description Début (RFC 3339, inclus). */
+                since?: string;
+                /** @description Fin (RFC 3339, exclue). */
+                until?: string;
+                /**
+                 * @description Canal : `mcp` pour les seules entrées des agents IA (`details.via`). Sans effet sur le
+                 *     journal de l'instance.
+                 */
+                via?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuditExportLabelsDto"];
+            };
+        };
+        responses: {
+            /** @description Fichier CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };

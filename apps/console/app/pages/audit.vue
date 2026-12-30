@@ -14,13 +14,15 @@
 import type { Schemas } from '@rmm/api-client'
 
 import { apiErrorKey } from '~/utils/api-errors'
+import { AUDIT_EXPORT_MAX, auditExportErrorKey, auditExportLabels, toAuditExportQuery } from '~/utils/audit-export'
 import { AUDIT_FAMILIES, AUDIT_OUTCOMES, AUDIT_TARGET_KINDS, auditFamily, auditRecordingId, parseAuditQuery, toAuditApiQuery, toAuditRouteQuery, type AuditFilters } from '~/utils/audit-query'
+import { saveBlob } from '~/utils/event-log-query'
 import type { FilterChip } from '~/utils/filter-chips'
 import { formatDate, formatTime } from '~/utils/parc-format'
 
 type Entry = Schemas['AuditEntryDto']
 
-const { t, te, locale } = useI18n()
+const { t, te, tm, locale } = useI18n()
 const api = useRmmClient()
 const route = useRoute()
 const router = useRouter()
@@ -101,13 +103,18 @@ watch(() => JSON.stringify(toAuditApiQuery(filters.value)), () => void load(), {
 
 // Noms des membres (acteurs) : liste de l'organisation servie par la console ; à défaut, l'identifiant.
 const members = ref<Record<string, string>>({})
-onMounted(async () => {
+async function loadMembers() {
   try {
     const list = await $fetch<{ userId: string; name: string; email: string }[]>('/api/console/members')
     members.value = Object.fromEntries(list.map((m) => [m.userId, m.name || m.email]))
   } catch {
     members.value = {}
   }
+}
+// L'export attend les noms : le fichier ne doit pas porter des identifiants faute d'avoir patienté.
+let membersLoaded: Promise<void> = Promise.resolve()
+onMounted(() => {
+  membersLoaded = loadMembers()
 })
 
 // Noms des postes visés (#125, point 8) : lus une fois par machine (`GET /machines/{id}`) ; une machine
@@ -148,6 +155,34 @@ function actionLabel(action: string): string {
   const key = `audit.actions.${action}`
   return te(key) ? t(key) : action
 }
+
+// Export CSV (#453) : filtres affichés, toutes les pages, fichier fabriqué par le serveur.
+const exporting = ref(false)
+const exportError = ref<string | null>(null)
+async function exportCsv() {
+  exporting.value = true
+  exportError.value = null
+  try {
+    await membersLoaded
+    const { data, error } = await api.POST('/audit/export', {
+      params: { query: toAuditExportQuery(filters.value) },
+      body: auditExportLabels({ t, te, tm }, members.value),
+      parseAs: 'blob',
+    })
+    if (!data) {
+      exportError.value = t(auditExportErrorKey(error) ?? apiErrorKey(error), { max: AUDIT_EXPORT_MAX.toLocaleString(locale.value) })
+      return
+    }
+    saveBlob(data as unknown as Blob, `audit-${new Date().toISOString().slice(0, 10)}.csv`)
+  } catch (e) {
+    exportError.value = t(apiErrorKey(e))
+  } finally {
+    exporting.value = false
+  }
+}
+watch(filters, () => {
+  exportError.value = null
+})
 
 const FAMILY_ICONS: Record<string, string> = {
   machine: 'computer',
@@ -206,9 +241,17 @@ function otherDetails(e: Entry): Record<string, unknown> | null {
 
 <template>
   <div class="flex flex-col gap-6">
-    <div class="flex flex-col gap-1.5">
-      <h1 class="rmm-h1">{{ $t('audit.title') }}</h1>
-      <p class="m-0 text-(--text-2)">{{ $t('audit.subtitle') }}</p>
+    <div class="flex items-start justify-between gap-3 flex-wrap">
+      <div class="flex flex-col gap-1.5">
+        <h1 class="rmm-h1">{{ $t('audit.title') }}</h1>
+        <p class="m-0 text-(--text-2)">{{ $t('audit.subtitle') }}</p>
+      </div>
+      <div v-if="can('view_audit')" class="flex flex-col gap-1.5 items-start min-[960px]:items-end max-sm:w-full">
+        <button type="button" class="rmm-btn max-sm:w-full justify-center" :disabled="exporting" :aria-busy="exporting" aria-describedby="audit-export-hint" data-test="audit-export" @click="exportCsv">
+          <RmmIcon name="download" :size="18" />{{ $t(exporting ? 'audit.export.busy' : 'audit.export.button') }}
+        </button>
+        <span id="audit-export-hint" class="text-small text-(--text-3)" data-test="audit-export-hint">{{ $t('audit.export.hint', { max: AUDIT_EXPORT_MAX.toLocaleString(locale) }) }}</span>
+      </div>
     </div>
 
     <AuditTabs active="journal" />
@@ -278,6 +321,8 @@ function otherDetails(e: Entry): Record<string, unknown> | null {
     </div>
 
     <FilterChips :chips="filterChips" @remove="removeFilter" />
+
+    <p v-if="exportError" role="alert" class="m-0 px-4 py-3 rounded-(--radius-sm) bg-(--err-soft) text-(--err)" data-test="audit-export-error">{{ exportError }}</p>
 
     <div v-if="meStatus === 'success' && !can('view_audit')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="forbidden">{{ $t('parc.forbidden') }}</div>
     <ErrorState v-else-if="state === 'error'" card :title="$t('audit.loadError')" :detail="errorText" data-test="load-error" @retry="load" />

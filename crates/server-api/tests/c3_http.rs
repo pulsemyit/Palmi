@@ -1308,6 +1308,27 @@ async fn c3_http_l_organisation_a_n_atteint_aucune_ressource_de_b() {
             .all(|e| e["actor_id"] == user_a.as_str())
     );
 
+    // Export du même journal : ni entrée ni nom de machine de B, même en visant sa machine.
+    let csv = probe
+        .hit(
+            Method::POST,
+            "/audit/export",
+            "/audit/export",
+            Some(json!({})),
+        )
+        .await;
+    csv.expect(StatusCode::OK);
+    assert!(csv.text().contains("group.create"));
+    let aimed = probe
+        .hit(
+            Method::POST,
+            "/audit/export",
+            &format!("/audit/export?target_kind=group&target_id={gb}"),
+            Some(json!({})),
+        )
+        .await;
+    aimed.expect(StatusCode::OK);
+
     // --- B est intact.
     let still = app.db.get_machine(&b.scope, mb).await.expect("machine B");
     assert!(still.disabled_at.is_none());

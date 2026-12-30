@@ -576,7 +576,7 @@ async fn collect_records(
     (records, None)
 }
 
-fn export_busy(busy: ExportBusy) -> ApiError {
+pub(crate) fn export_busy(busy: ExportBusy) -> ApiError {
     match busy {
         ExportBusy::Machine => ApiError::new(
             StatusCode::CONFLICT,
@@ -632,9 +632,17 @@ pub(crate) struct ExportSlots {
     busy: Mutex<Busy>,
 }
 
+/// Ce qu'un export en cours occupe : une machine (journaux Windows) ou le journal d'audit d'une
+/// organisation. Les deux comptent dans les mêmes places par organisation et pour l'instance.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum SlotKey {
+    Machine(MachineId),
+    Audit(OrgId),
+}
+
 #[derive(Debug, Default)]
 struct Busy {
-    machines: HashSet<MachineId>,
+    keys: HashSet<SlotKey>,
     orgs: HashMap<OrgId, usize>,
 }
 
@@ -664,19 +672,29 @@ impl ExportSlots {
         org: &OrgId,
         machine: MachineId,
     ) -> Result<ExportSlot<'_>, ExportBusy> {
+        self.acquire(org, SlotKey::Machine(machine))
+    }
+
+    /// Réserve l'export du journal d'audit d'une organisation : un seul à la fois par organisation.
+    pub(crate) fn try_acquire_audit(&self, org: &OrgId) -> Result<ExportSlot<'_>, ExportBusy> {
+        self.acquire(org, SlotKey::Audit(org.clone()))
+    }
+
+    /// `ExportBusy::Machine` : la même ressource (machine ou journal d'audit) est déjà exportée.
+    fn acquire(&self, org: &OrgId, key: SlotKey) -> Result<ExportSlot<'_>, ExportBusy> {
         {
             let mut busy = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
-            if busy.machines.contains(&machine) {
+            if busy.keys.contains(&key) {
                 return Err(ExportBusy::Machine);
             }
-            if busy.machines.len() >= self.total {
+            if busy.keys.len() >= self.total {
                 return Err(ExportBusy::Instance);
             }
             let org_count = busy.orgs.get(org).copied().unwrap_or(0);
             if org_count >= self.per_org {
                 return Err(ExportBusy::Organization);
             }
-            busy.machines.insert(machine);
+            busy.keys.insert(key.clone());
             busy.orgs.insert(org.clone(), org_count + 1);
         }
         // Le jeton n'est construit qu'une fois la réservation faite et le verrou rendu : un jeton
@@ -684,7 +702,7 @@ impl ExportSlots {
         Ok(ExportSlot {
             slots: self,
             org: org.clone(),
-            machine,
+            key,
         })
     }
 }
@@ -694,7 +712,7 @@ impl ExportSlots {
 pub(crate) struct ExportSlot<'a> {
     slots: &'a ExportSlots,
     org: OrgId,
-    machine: MachineId,
+    key: SlotKey,
 }
 
 impl Drop for ExportSlot<'_> {
@@ -704,7 +722,7 @@ impl Drop for ExportSlot<'_> {
             .busy
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        busy.machines.remove(&self.machine);
+        busy.keys.remove(&self.key);
         if let Some(count) = busy.orgs.get_mut(&self.org) {
             *count = count.saturating_sub(1);
             if *count == 0 {
@@ -759,7 +777,7 @@ pub(crate) const CSV_COLUMNS: [&str; 13] = [
 /// signes après un point-virgule, une tabulation ou un saut de ligne dans la valeur : la règle vaut
 /// quel que soit le séparateur du tableur. Le JSON, lui, garde la valeur exacte. Même règle que
 /// `csvCell` de la console.
-fn csv_field(value: &str) -> String {
+pub(crate) fn csv_field(value: &str) -> String {
     let blank = |c: char| c.is_whitespace() || c == '\u{feff}';
     let mut guarded = String::with_capacity(value.len() + 2);
     if value.starts_with(['\t', '\r'])
@@ -876,8 +894,17 @@ mod tests {
         drop(a1);
         let b2 = slots.try_acquire(&b, machine()).expect("place rendue");
         drop((a2, b1, b2));
+        // Journal d'audit : un par organisation, dans les mêmes places que les machines.
+        let audit = slots.try_acquire_audit(&a).expect("audit de A");
+        assert_eq!(slots.try_acquire_audit(&a).err(), Some(ExportBusy::Machine));
+        let other = slots.try_acquire(&a, machine()).expect("machine de A");
+        assert_eq!(
+            slots.try_acquire(&a, machine()).err(),
+            Some(ExportBusy::Organization)
+        );
+        drop((audit, other));
         let busy = slots.busy.lock().unwrap_or_else(PoisonError::into_inner);
-        assert!(busy.machines.is_empty() && busy.orgs.is_empty(), "{busy:?}");
+        assert!(busy.keys.is_empty() && busy.orgs.is_empty(), "{busy:?}");
     }
 
     fn record() -> EventRecord {

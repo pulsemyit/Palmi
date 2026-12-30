@@ -38,7 +38,7 @@ pub mod store;
 mod db_tests;
 
 pub use audit::{
-    AuditEntry, AuditEvent, AuditFilter, InstanceAuditEntry, InstanceAuditor, Outcome,
+    AuditEntry, AuditEvent, AuditExport, AuditFilter, InstanceAuditEntry, InstanceAuditor, Outcome,
 };
 pub use authz::{Capability, Decision, decide};
 pub use config::{ConfigError, DatabaseConfig, ServerConfig};

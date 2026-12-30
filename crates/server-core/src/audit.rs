@@ -108,6 +108,67 @@ pub struct AuditFilter {
     pub via: Option<String>,
 }
 
+/// Sélection filtrée du journal d'une organisation, commune à la liste et à l'export : les
+/// paramètres `$1` à `$10`, puis l'ordre. `LIMIT` et `OFFSET` restent à l'appelant.
+macro_rules! org_audit_sql {
+    ($tail:literal) => {
+        concat!(
+            "SELECT id, event_id, organization_id, occurred_at, actor_kind, actor_id, action, \
+             target_kind, target_id, outcome, host(source_ip) AS source_ip, details \
+             FROM rmm.audit_log WHERE organization_id = $1 \
+             AND ($2::text IS NULL OR action = $2) \
+             AND ($3::text IS NULL OR action LIKE $3 ESCAPE '\\') \
+             AND ($4::text IS NULL OR actor_id = $4) \
+             AND ($5::text IS NULL OR target_kind = $5) \
+             AND ($6::text IS NULL OR target_id = $6) \
+             AND ($7::text IS NULL OR outcome = $7) \
+             AND ($8::timestamptz IS NULL OR occurred_at >= $8) \
+             AND ($9::timestamptz IS NULL OR occurred_at < $9) \
+             AND ($10::text IS NULL OR details->>'via' = $10) \
+             ORDER BY occurred_at DESC, id DESC",
+            $tail
+        )
+    };
+}
+
+/// Lie les paramètres `$1` à `$10` de `org_audit_sql!`.
+fn bind_org_filter<'q>(
+    query: sqlx::query::QueryAs<'q, sqlx::Postgres, AuditRow, sqlx::postgres::PgArguments>,
+    scope: &'q OrgScope,
+    filter: &'q AuditFilter,
+) -> sqlx::query::QueryAs<'q, sqlx::Postgres, AuditRow, sqlx::postgres::PgArguments> {
+    let action_prefix = filter
+        .action
+        .as_deref()
+        .filter(|a| a.ends_with('.'))
+        .map(|a| format!("{}%", crate::repo::machines::like_escape(a)));
+    let action_exact = filter.action.as_deref().filter(|a| !a.ends_with('.'));
+    query
+        .bind(scope.org_id().as_str())
+        .bind(action_exact)
+        .bind(action_prefix)
+        .bind(filter.actor_id.as_deref())
+        .bind(filter.target_kind.as_deref())
+        .bind(filter.target_id.as_deref())
+        .bind(filter.outcome.map(Outcome::as_str))
+        .bind(filter.since)
+        .bind(filter.until)
+        .bind(filter.via.as_deref())
+}
+
+/// Résultat d'une lecture pour l'export : tout ce que le filtre retient, ou rien.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AuditExport {
+    Entries(Vec<AuditEntry>),
+    /// Plus d'entrées que la limite : aucune n'est rendue, jamais une liste coupée.
+    TooManyRecords,
+    /// Volume des entrées au-delà de la borne d'octets.
+    TooLarge,
+}
+
+/// Volume forfaitaire d'une entrée hors de ses détails (dates, identifiants, action, adresse).
+const ENTRY_FIXED_BYTES: i64 = 256;
+
 /// Entrée lue dans le journal.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AuditEntry {
@@ -291,27 +352,51 @@ impl Database {
         filter: &AuditFilter,
         page: PageRequest,
     ) -> Result<Page<AuditEntry>> {
+        let rows: Vec<AuditRow> = bind_org_filter(
+            sqlx::query_as(org_audit_sql!(" LIMIT $11 OFFSET $12")),
+            scope,
+            filter,
+        )
+        .bind(page.sql_limit())
+        .bind(page.sql_offset())
+        .fetch_all(self.pool())
+        .await?;
+        let entries = rows
+            .into_iter()
+            .map(AuditEntry::try_from)
+            .collect::<Result<Vec<_>>>()?;
+        Ok(page.into_page(entries))
+    }
+
+    /// Toutes les entrées que le filtre retient, du plus récent au plus ancien, pour l'export :
+    /// au plus `max_records` entrées et `max_bytes` octets, sinon rien. Le compte et la lecture
+    /// voient le même instantané (transaction `REPEATABLE READ`) : une entrée écrite pendant
+    /// l'export n'en fait ni manquer ni doubler une autre.
+    pub async fn export_audit(
+        &self,
+        scope: &OrgScope,
+        filter: &AuditFilter,
+        max_records: u32,
+        max_bytes: usize,
+    ) -> Result<AuditExport> {
+        let mut tx = self.pool().begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(&mut *tx)
+            .await?;
+        // Mesure avant lecture : la mémoire reste bornée quel que soit le volume des détails.
+        // La ligne en trop (`max_records + 1`) signale le dépassement.
         let action_prefix = filter
             .action
             .as_deref()
             .filter(|a| a.ends_with('.'))
             .map(|a| format!("{}%", crate::repo::machines::like_escape(a)));
         let action_exact = filter.action.as_deref().filter(|a| !a.ends_with('.'));
-        let rows: Vec<AuditRow> = sqlx::query_as(
-            "SELECT id, event_id, organization_id, occurred_at, actor_kind, actor_id, action, target_kind, \
-             target_id, outcome, host(source_ip) AS source_ip, details \
-             FROM rmm.audit_log WHERE organization_id = $1 \
-             AND ($2::text IS NULL OR action = $2) \
-             AND ($3::text IS NULL OR action LIKE $3 ESCAPE '\\') \
-             AND ($4::text IS NULL OR actor_id = $4) \
-             AND ($5::text IS NULL OR target_kind = $5) \
-             AND ($6::text IS NULL OR target_id = $6) \
-             AND ($7::text IS NULL OR outcome = $7) \
-             AND ($8::timestamptz IS NULL OR occurred_at >= $8) \
-             AND ($9::timestamptz IS NULL OR occurred_at < $9) \
-             AND ($12::text IS NULL OR details->>'via' = $12) \
-             ORDER BY occurred_at DESC, id DESC LIMIT $10 OFFSET $11",
-        )
+        let (records, details_bytes): (i64, i64) = sqlx::query_as(concat!(
+            "SELECT count(*), coalesce(sum(octet_length(selected.details::text)), 0)::bigint \
+             FROM (",
+            org_audit_sql!(" LIMIT $11"),
+            ") AS selected"
+        ))
         .bind(scope.org_id().as_str())
         .bind(action_exact)
         .bind(action_prefix)
@@ -321,16 +406,45 @@ impl Database {
         .bind(filter.outcome.map(Outcome::as_str))
         .bind(filter.since)
         .bind(filter.until)
-        .bind(page.sql_limit())
-        .bind(page.sql_offset())
         .bind(filter.via.as_deref())
-        .fetch_all(self.pool())
+        .bind(i64::from(max_records) + 1)
+        .fetch_one(&mut *tx)
         .await?;
+        if records > i64::from(max_records) {
+            return Ok(AuditExport::TooManyRecords);
+        }
+        let bytes = details_bytes.saturating_add(records.saturating_mul(ENTRY_FIXED_BYTES));
+        if usize::try_from(bytes).unwrap_or(usize::MAX) > max_bytes {
+            return Ok(AuditExport::TooLarge);
+        }
+        let rows: Vec<AuditRow> =
+            bind_org_filter(sqlx::query_as(org_audit_sql!(" LIMIT $11")), scope, filter)
+                .bind(i64::from(max_records))
+                .fetch_all(&mut *tx)
+                .await?;
+        tx.commit().await?;
         let entries = rows
             .into_iter()
             .map(AuditEntry::try_from)
             .collect::<Result<Vec<_>>>()?;
-        Ok(page.into_page(entries))
+        Ok(AuditExport::Entries(entries))
+    }
+
+    /// Noms des machines de l'organisation parmi `ids`, retirées du parc comprises : la cible des
+    /// entrées exportées.
+    pub async fn audit_machine_names(
+        &self,
+        scope: &OrgScope,
+        ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, String>> {
+        let rows: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT id, hostname FROM rmm.machines WHERE organization_id = $1 AND id = ANY($2)",
+        )
+        .bind(scope.org_id().as_str())
+        .bind(ids)
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows.into_iter().collect())
     }
 
     /// Supprime, toutes organisations confondues et dans le journal de l'instance, les entrées plus

@@ -709,7 +709,7 @@ export const FR = {
           ['Sessions liées', 'Les sessions terminal enregistrées se relisent depuis le journal'],
           ['Consultations', 'La simple consultation n’est en général pas inscrite, par exemple la lecture à l’écran d’un journal Windows autre que Security ou ForwardedEvents'],
           ['Conservation', '365 jours par défaut, réglable par l’exploitant'],
-          ['Export', 'Pas d’export du journal d’audit à ce jour']
+          ['Export', 'En CSV depuis la console, avec les filtres affichés : toutes les pages, 50 000 entrées au plus']
         ], 'Consultation du journal d’audit')
       }
     ]
@@ -950,7 +950,7 @@ export const FR = {
       {
         title: 'Peut-on passer de l’un à l’autre ?',
         alt: true,
-        body: prose('<p>C’est le même logiciel des deux côtés. En fin de contrat hébergé, les conditions générales de vente prévoient la remise des données exportables aux formats existants : la liste des appareils en CSV, et les journaux d’événements Windows en CSV ou JSON, appareil par appareil. Le journal d’audit, les enregistrements de terminal et l’inventaire détaillé ne s’exportent pas.</p>')
+        body: prose('<p>C’est le même logiciel des deux côtés. En fin de contrat hébergé, les conditions générales de vente prévoient la remise des données exportables aux formats existants : la liste des appareils en CSV, et les journaux d’événements Windows en CSV ou JSON, appareil par appareil. Le journal d’audit de l’organisation s’exporte en CSV depuis la console ; les enregistrements de terminal et l’inventaire détaillé ne s’exportent pas.</p>')
       }
     ]
   },

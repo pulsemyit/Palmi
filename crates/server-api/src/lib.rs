@@ -219,6 +219,7 @@ fn api_router(profile: Option<&Profile>) -> OpenApiRouter<ApiState> {
         .routes(routes!(files::open_file_transfer))
         .routes(routes!(files::file_transfer_viewer))
         .routes(routes!(audit::list_audit))
+        .routes(routes!(audit::export_audit))
         .routes(routes!(audit::list_instance_audit))
         // Écran « Serveur » de la console (lot 11) : état de l'instance, administrateur seul.
         .routes(routes!(instance::get_instance_status))

@@ -292,6 +292,7 @@ const ROUTES: &[(&str, &str, &str, Option<Capability>)] = &[
         Some(TransferFiles),
     ),
     ("GET", "/audit", "/audit", Some(ViewAudit)),
+    ("POST", "/audit/export", "/audit/export", Some(ViewAudit)),
     (
         "GET",
         "/ip-allowlist",
@@ -711,6 +712,7 @@ fn body_for(method: &str, template: &str) -> Option<Value> {
         ("POST", "/ip-allowlist") => Some(json!({ "cidr": "203.0.113.0/24", "label": "test" })),
         ("PATCH", "/ip-allowlist/{id}") => Some(json!({ "label": "maj" })),
         ("PUT", "/ai-access") => Some(json!({ "enabled": false })),
+        ("POST", "/audit/export") => Some(json!({})),
         ("PUT", "/terminal-recording") => Some(json!({ "enabled": true })),
         ("PUT", "/features") => Some(json!({
             "remote_control": true,

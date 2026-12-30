@@ -58,8 +58,9 @@ use rmm_server_core::repo::terminal_recordings::{
 };
 use rmm_server_core::store::StoredFile;
 use rmm_server_core::{
-    AuditEvent, AuditFilter, Database, GroupId, MachineId, MaintenanceWindowId, OrgFeatures, OrgId,
-    OrgRole, OrgScope, PackageId, PackageVersionId, PageRequest, UpdateCampaignId, UserId,
+    AuditEvent, AuditExport, AuditFilter, Database, GroupId, MachineId, MaintenanceWindowId,
+    OrgFeatures, OrgId, OrgRole, OrgScope, PackageId, PackageVersionId, PageRequest,
+    UpdateCampaignId, UserId,
 };
 use time::{Duration, OffsetDateTime};
 
@@ -854,6 +855,41 @@ async fn c3_l_organisation_a_ne_voit_ni_ne_modifie_aucune_ressource_de_b() {
             "list_audit_filtered (témoin B) {filter:?}"
         );
     }
+    // Export (#453) : même sélection que la liste, et les noms de machines restent ceux de A.
+    let filter = AuditFilter {
+        target_id: Some(machine_b.to_string()),
+        ..AuditFilter::default()
+    };
+    assert_eq!(
+        db.export_audit(&a, &filter, 1_000, usize::MAX)
+            .await
+            .expect("export A"),
+        AuditExport::Entries(Vec::new()),
+        "export_audit"
+    );
+    assert!(
+        matches!(
+            db.export_audit(&b, &filter, 1_000, usize::MAX)
+                .await
+                .expect("export B"),
+            AuditExport::Entries(entries) if !entries.is_empty()
+        ),
+        "export_audit (témoin B)"
+    );
+    assert!(
+        db.audit_machine_names(&a, &[machine_b.0])
+            .await
+            .expect("noms vus de A")
+            .is_empty(),
+        "audit_machine_names"
+    );
+    assert_eq!(
+        db.audit_machine_names(&b, &[machine_b.0])
+            .await
+            .expect("noms vus de B")
+            .len(),
+        1
+    );
     covered.insert("audit_log");
 
     // --- B est intact : aucune tentative de A ne l'a modifié.
