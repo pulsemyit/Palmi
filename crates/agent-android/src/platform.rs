@@ -19,6 +19,10 @@
 //! 4. fin par le technicien, par l'utilisateur (bulle, notification : motif « fermée par
 //!    l'utilisateur du poste »), par Android (partage arrêté) ou **au verrouillage du téléphone**
 //!    ([`Shared::screen_locked`], ADR 0020) : dès ce signal, plus aucun geste ni aucune image.
+//!
+//! Le serveur n'ouvre qu'une session de bureau par machine : un nouvel ordre prouve qu'il ne connaît
+//! plus la précédente (redémarrage), que rien d'autre ne libérait avant ses délais. Elle cède alors sa
+//! place ([`Shared::begin`], #47). Une perte de réseau seule ne coupe rien.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -112,6 +116,8 @@ impl Live {
 struct Hub {
     machine: SessionMachine,
     signals: Option<(u64, mpsc::UnboundedSender<Signal>)>,
+    /// Jeton du canal de la session en cours.
+    cancel: Option<CancellationToken>,
     live: Option<Live>,
 }
 
@@ -178,15 +184,69 @@ impl Shared {
         lock(&self.hub).machine.input_allowed()
     }
 
-    fn begin(&self, view_only: bool, signals: mpsc::UnboundedSender<Signal>) -> Result<u64, Busy> {
+    /// Nouvelle demande, dont le canal s'arrête par `cancel` ; rend son numéro. Une session encore en
+    /// cours est perdue pour le serveur, qui n'en ouvre qu'une par machine : elle est libérée, et
+    /// l'application en est prévenue avant de recevoir la nouvelle demande.
+    fn begin(
+        &self,
+        view_only: bool,
+        signals: mpsc::UnboundedSender<Signal>,
+        cancel: CancellationToken,
+    ) -> Result<u64, Busy> {
         let mut hub = lock(&self.hub);
+        self.release_lost(&mut hub);
         let request = hub.machine.request(view_only)?;
         hub.signals = Some((request, signals));
+        hub.cancel = Some(cancel);
         Ok(request)
+    }
+
+    /// Libère la session en cours, s'il y en a une, sans attendre la fin de sa tâche (sa jambe du
+    /// relais peut être bloquée sur un réseau perdu).
+    fn release_lost(&self, hub: &mut Hub) {
+        let phase = hub.machine.phase();
+        let Some(request) = hub.machine.current() else {
+            return;
+        };
+        tracing::warn!(
+            request,
+            "prise en main inconnue du serveur : libérée pour la nouvelle demande"
+        );
+        if let Some(live) = hub.live.take() {
+            live.stop.cancel();
+        }
+        if let Some(cancel) = hub.cancel.take() {
+            cancel.cancel();
+        }
+        hub.signals = None;
+        hub.machine.end(request);
+        self.host.send(match phase {
+            Phase::Idle | Phase::Asking { .. } => HostEvent::SessionCancelled { request },
+            // Accordée : l'application a pu démarrer la capture, seule cette fin l'arrête.
+            Phase::Starting { .. } | Phase::Live { .. } => HostEvent::SessionEnded {
+                request,
+                reason: EndReason::Technician,
+            },
+        });
+    }
+
+    /// Remet à l'application un événement de la session `request`, si elle est encore en cours. Sous
+    /// le verrou : jamais après ceux de la session qui l'a remplacée (la remise est asynchrone côté
+    /// Java, qui ne rappelle pas le cœur d'ici).
+    fn announce(&self, request: u64, event: HostEvent) {
+        let hub = lock(&self.hub);
+        if hub.machine.current() == Some(request) {
+            self.host.send(event);
+        }
     }
 
     fn go_live(&self, live: Live) {
         let mut hub = lock(&self.hub);
+        // Remplacée entre le début de la capture et l'ouverture de la session.
+        if hub.machine.current() != Some(live.request) {
+            live.stop.cancel();
+            return;
+        }
         // Contrôle demandé mais impossible : le navigateur le dit dès l'ouverture.
         if !hub.machine.view_only() && !self.control_available() {
             live.announce_control(false);
@@ -221,6 +281,7 @@ impl Shared {
         hub.machine.end(request);
         if hub.signals.as_ref().is_some_and(|(r, _)| *r == request) {
             hub.signals = None;
+            hub.cancel = None;
         }
         if hub
             .live
@@ -432,13 +493,17 @@ impl AndroidPlatform {
         params: DesktopParams,
         context: ChannelContext,
     ) -> Result<(), ChannelRefusal> {
+        // Ordre déjà annulé par le serveur : il ne prend la place d'aucune session.
+        if context.cancel.is_cancelled() {
+            return Ok(());
+        }
         let (tx, mut signals) = mpsc::unbounded_channel();
-        let request =
-            self.shared
-                .begin(params.view_only, tx)
-                .map_err(|busy| ChannelRefusal::Failed {
-                    detail: busy.to_string(),
-                })?;
+        let request = self
+            .shared
+            .begin(params.view_only, tx, context.cancel.clone())
+            .map_err(|busy| ChannelRefusal::Failed {
+                detail: busy.to_string(),
+            })?;
         let _guard = SessionGuard {
             shared: &self.shared,
             request,
@@ -448,12 +513,15 @@ impl AndroidPlatform {
             name => name.to_owned(),
         };
         tracing::info!(session_id = %relay.session_id, request, view_only = params.view_only, "prise en main demandée");
-        self.host().send(HostEvent::SessionRequest {
+        self.shared.announce(
             request,
-            operator,
-            view_only: params.view_only,
-            timeout_secs: ASK_TIMEOUT.as_secs(),
-        });
+            HostEvent::SessionRequest {
+                request,
+                operator,
+                view_only: params.view_only,
+                timeout_secs: ASK_TIMEOUT.as_secs(),
+            },
+        );
 
         let view_only = match wait_signal(&mut signals, ASK_TIMEOUT, &context.cancel).await {
             Waited::Signal(Signal::Answered(Outcome::Accepted { view_only })) => view_only,
@@ -463,11 +531,13 @@ impl AndroidPlatform {
             }
             Waited::Timeout => {
                 tracing::info!(request, "prise en main sans réponse : refus automatique");
-                self.host().send(HostEvent::SessionCancelled { request });
+                self.shared
+                    .announce(request, HostEvent::SessionCancelled { request });
                 return Err(ChannelRefusal::ConsentTimeout);
             }
             Waited::Cancelled => {
-                self.host().send(HostEvent::SessionCancelled { request });
+                self.shared
+                    .announce(request, HostEvent::SessionCancelled { request });
                 return Ok(());
             }
         };
@@ -480,11 +550,13 @@ impl AndroidPlatform {
                 }
                 Waited::Signal(Signal::Answered(_)) => {}
                 Waited::Timeout => {
-                    self.host().send(HostEvent::SessionCancelled { request });
+                    self.shared
+                        .announce(request, HostEvent::SessionCancelled { request });
                     return Err(ChannelRefusal::ConsentTimeout);
                 }
                 Waited::Cancelled => {
-                    self.host().send(HostEvent::SessionCancelled { request });
+                    self.shared
+                        .announce(request, HostEvent::SessionCancelled { request });
                     return Ok(());
                 }
             }
@@ -529,8 +601,8 @@ impl AndroidPlatform {
             screen_locked: Arc::clone(&screen_locked),
         });
         tracing::info!(session_id = %relay.session_id, request, view_only, "prise en main ouverte");
-        self.host()
-            .send(HostEvent::SessionStarted { request, view_only });
+        self.shared
+            .announce(request, HostEvent::SessionStarted { request, view_only });
 
         let controls = tokio::spawn(route_controls(
             controls_rx,
@@ -559,8 +631,8 @@ impl AndroidPlatform {
             EndReason::Technician
         };
         tracing::info!(request, ?reason, "prise en main terminée");
-        self.host()
-            .send(HostEvent::SessionEnded { request, reason });
+        self.shared
+            .announce(request, HostEvent::SessionEnded { request, reason });
         result
     }
 
@@ -881,7 +953,9 @@ mod tests {
     /// Session ouverte (accordée, capture démarrée) ; rend le numéro de la demande.
     fn open(shared: &Shared, answer: Answer) -> u64 {
         let (tx, _rx) = mpsc::unbounded_channel();
-        let request = shared.begin(false, tx).expect("demande");
+        let request = shared
+            .begin(false, tx, CancellationToken::new())
+            .expect("demande");
         shared.answer(request, answer);
         shared.capture_started(540, 1200);
         request
@@ -891,9 +965,9 @@ mod tests {
     async fn les_signaux_de_java_suivent_la_demande() {
         let (shared, _host) = shared();
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let request = shared.begin(false, tx).expect("demande");
-        let (busy_tx, _busy_rx) = mpsc::unbounded_channel();
-        assert_eq!(shared.begin(false, busy_tx), Err(Busy));
+        let request = shared
+            .begin(false, tx, CancellationToken::new())
+            .expect("demande");
         let cancel = CancellationToken::new();
 
         shared.answer(request + 1, Answer::Allow); // réponse périmée
@@ -914,11 +988,168 @@ mod tests {
         assert_eq!(shared.phase(), Phase::Idle);
     }
 
+    /// Ordre de prise en main du serveur ; rend le jeton du canal et la tâche qui le sert.
+    fn order(
+        platform: &Arc<AndroidPlatform>,
+    ) -> (
+        CancellationToken,
+        tokio::task::JoinHandle<Result<(), ChannelRefusal>>,
+    ) {
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(serve(Arc::clone(platform), cancel.clone()));
+        (cancel, task)
+    }
+
+    async fn serve(
+        platform: Arc<AndroidPlatform>,
+        cancel: CancellationToken,
+    ) -> Result<(), ChannelRefusal> {
+        let relay = RelayOpen {
+            session_id: rmm_protocol::ids::SessionId::new_random(),
+            kind: rmm_protocol::relay::ChannelKind::Desktop,
+            url: "wss://127.0.0.1:9/relay".into(),
+            token: "jeton".into(),
+        };
+        let params = ChannelParams::Desktop(DesktopParams {
+            consent: rmm_protocol::relay::ConsentMode::Ask,
+            operator_name: "Lucie".into(),
+            view_only: false,
+        });
+        let context = ChannelContext {
+            connector: PinnedConnector::new([0; 32], Duration::from_secs(1)).expect("connecteur"),
+            cancel,
+            outbox: Outbox::channel().0,
+            origin: CloseOrigin::default(),
+        };
+        platform.open_channel(relay, params, context).await
+    }
+
+    /// Événements remis à l'application, une fois l'un d'eux reconnu par `wanted`.
+    async fn events_until(host: &FakeHost, wanted: impl Fn(&HostEvent) -> bool) -> Vec<HostEvent> {
+        let mut seen = Vec::new();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !seen.iter().any(&wanted) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                seen.extend(host.take());
+            }
+        })
+        .await
+        .expect("événement attendu dans le délai");
+        seen
+    }
+
+    fn requested(event: &HostEvent) -> Option<u64> {
+        match event {
+            HostEvent::SessionRequest { request, .. } => Some(*request),
+            _ => None,
+        }
+    }
+
+    /// Issue #47 : le serveur a redémarré pendant que le téléphone rejoignait la session. Rien ne l'a
+    /// annulée ; la demande suivante est présentée au lieu d'être refusée, avant comme après l'accord.
+    #[tokio::test]
+    async fn une_demande_perdue_par_le_serveur_laisse_la_place_a_la_suivante() {
+        for accepted in [false, true] {
+            let (shared, host) = shared();
+            let platform = Arc::new(play_platform(&shared));
+            let (_, lost) = order(&platform);
+            let seen = events_until(&host, |event| requested(event).is_some()).await;
+            let old = seen.iter().find_map(requested).expect("demande");
+            if accepted {
+                shared.answer(old, Answer::Allow);
+            }
+
+            let (cancel, next) = order(&platform);
+            let seen = events_until(&host, |event| requested(event).is_some()).await;
+            let released = if accepted {
+                HostEvent::SessionEnded {
+                    request: old,
+                    reason: EndReason::Technician,
+                }
+            } else {
+                HostEvent::SessionCancelled { request: old }
+            };
+            assert_eq!(seen[0], released, "libérée avant la nouvelle demande");
+            let new = requested(&seen[1]).expect("nouvelle demande présentée");
+            assert_ne!(new, old);
+            // La tâche de la session perdue finit sans rien dire à l'application ni libérer l'autre.
+            assert_eq!(lost.await.expect("tâche"), Ok(()));
+            assert!(host.take().is_empty());
+            assert!(matches!(shared.phase(), Phase::Asking { request, .. } if request == new));
+
+            cancel.cancel();
+            assert_eq!(next.await.expect("tâche"), Ok(()));
+            assert_eq!(shared.phase(), Phase::Idle);
+        }
+    }
+
+    /// Issue #47 : même chose avec la capture en cours et une jambe du relais qui ne finit pas.
+    #[tokio::test]
+    async fn une_session_ouverte_perdue_par_le_serveur_est_arretee_pour_la_suivante() {
+        let (shared, host) = shared();
+        let old = open(&shared, Answer::Allow);
+        let (frames_tx, _frames_rx) = mpsc::channel(4);
+        let stop = CancellationToken::new();
+        shared.go_live(Live {
+            request: old,
+            frames: frames_tx,
+            stop: stop.clone(),
+            cancel: CancellationToken::new(),
+            origin: CloseOrigin::default(),
+            capture_lost: Arc::new(AtomicBool::new(false)),
+            screen_locked: Arc::new(AtomicBool::new(false)),
+        });
+        host.take();
+
+        let platform = Arc::new(play_platform(&shared));
+        let (cancel, next) = order(&platform);
+        let seen = events_until(&host, |event| requested(event).is_some()).await;
+        assert_eq!(
+            seen[0],
+            HostEvent::SessionEnded {
+                request: old,
+                reason: EndReason::Technician
+            }
+        );
+        let new = requested(&seen[1]).expect("nouvelle demande présentée");
+        assert!(stop.is_cancelled(), "capture arrêtée");
+        assert!(!shared.input_allowed());
+        // Fin tardive de l'ancienne tâche : sans effet sur la nouvelle demande.
+        shared.announce(
+            old,
+            HostEvent::SessionEnded {
+                request: old,
+                reason: EndReason::Technician,
+            },
+        );
+        shared.finish(old);
+        assert!(host.take().is_empty());
+        assert!(matches!(shared.phase(), Phase::Asking { request, .. } if request == new));
+        cancel.cancel();
+        assert_eq!(next.await.expect("tâche"), Ok(()));
+    }
+
+    /// Un ordre que le serveur a déjà annulé ne coupe pas la session en cours.
+    #[tokio::test]
+    async fn un_ordre_deja_annule_ne_coupe_pas_la_session_en_cours() {
+        let (shared, host) = shared();
+        let current = open(&shared, Answer::Allow);
+        host.take();
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let served = serve(Arc::new(play_platform(&shared)), cancel).await;
+        assert_eq!(served, Ok(()));
+        assert!(host.take().is_empty());
+        assert!(matches!(shared.phase(), Phase::Live { request, .. } if request == current));
+    }
+
     #[tokio::test(start_paused = true)]
     async fn sans_reponse_l_attente_expire_et_l_annulation_l_interrompt() {
         let (shared, _host) = shared();
         let (tx, mut rx) = mpsc::unbounded_channel();
-        shared.begin(false, tx).expect("demande");
+        shared
+            .begin(false, tx, CancellationToken::new())
+            .expect("demande");
         let cancel = CancellationToken::new();
         assert_eq!(
             wait_signal(&mut rx, ASK_TIMEOUT, &cancel).await,
@@ -935,7 +1166,9 @@ mod tests {
     async fn un_dialogue_de_capture_refuse_ou_interrompu_est_signale() {
         let (shared, _host) = shared();
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let request = shared.begin(false, tx).expect("demande");
+        let request = shared
+            .begin(false, tx, CancellationToken::new())
+            .expect("demande");
         let cancel = CancellationToken::new();
         shared.answer(request, Answer::Allow);
         wait_signal(&mut rx, Duration::from_secs(1), &cancel).await;
@@ -1182,7 +1415,9 @@ mod tests {
         // L'écran 3c fait déverrouiller avant le dialogue de capture : ce n'est pas une fin.
         let (shared, _host) = shared();
         let (tx, _rx) = mpsc::unbounded_channel();
-        let request = shared.begin(false, tx).expect("demande");
+        let request = shared
+            .begin(false, tx, CancellationToken::new())
+            .expect("demande");
         shared.answer(request, Answer::Allow);
         shared.screen_locked();
         assert!(matches!(shared.phase(), Phase::Starting { .. }));

@@ -465,6 +465,19 @@ sécurité du 04/12/2026 (issues #86 et #87).
 Java) ; recette sur téléphone réel à faire (verrouillage par le bouton marche et par délai, avec et
 sans accessibilité, Android 14 et 15/16).
 
+## Prise en main perdue par le serveur (#47, 29/12/2026)
+
+Quand le serveur redémarrait avant l'arrivée de l'image, le téléphone gardait la demande jusqu'à ses
+délais (30 s de réponse, puis 120 s de capture) et refusait toute nouvelle prise en main. Le serveur
+n'ouvre qu'une session de bureau par machine : **un nouvel ordre prouve qu'il ne connaît plus la
+précédente**. Elle est alors libérée (capture arrêtée, écrans fermés), puis la nouvelle demande est
+présentée ; l'utilisateur redonne son accord. Ni le protocole ni le serveur ne changent, et une perte de
+réseau ne coupe rien : sans nouvel ordre, la session en cours continue. Un délai sans spectateur n'a pas
+été retenu : il aurait coupé des sessions valides.
+
+**Test réel** : tests du cœur sous Linux (demande, accord, capture en cours). À faire sur téléphone réel :
+redémarrer le serveur pendant la demande, le dialogue de capture et la session, puis reprendre la main.
+
 ## Sources (relevées le 30/11/2026)
 
 - Android : developer.android.com/media/grow/media-projection ;
