@@ -105,9 +105,10 @@ Sauf mention « sans compte », ces routes gardent leurs contrôles habituels : 
 | Interface | Référence | État, variante coupée |
 | --- | --- | --- |
 | `GET /api/console/mcp-consent`, `GET /api/console/mcp-clients`, `DELETE /api/console/mcp-clients/:clientId` | `mcp-handlers.ts:121,162,176` | Montées, session requise |
+| `GET/PUT /api/console/ai-action-mail` (courriel d'une demande d'agent IA à valider) | `apps/console/server/lib/ai-action-mail/setting.ts` | Montées, session requise ; réglage personnel désactivé par défaut. Dans le profil : routes en 404 et aucun envoi |
 | `GET/PUT /api/v1/ai-access` | `crates/server-api/src/lib.rs:174` | Montées |
 | `GET /api/v1/ai-actions`, `GET …/{id}`, `POST …/{id}/{approve,refuse,stop}` | `crates/server-api/src/lib.rs:180-184` | Montées |
-| Écran « Agents IA », carte « Accès des agents IA », menu et pages `/ai-actions`, page `/consent` | `SettingsShell.vue:22` ; `policies.vue:280` ; `layouts/default.vue:45` | Affichés ; le compteur des actions interroge l'API chaque minute |
+| Écran « Agents IA », carte « Accès des agents IA », carte « Notifications par e-mail » du profil, menu et pages `/ai-actions`, page `/consent` | `SettingsShell.vue:22` ; `policies.vue:280` ; `AiActionMailCard.vue` ; `layouts/default.vue:45` | Affichés ; le compteur des actions interroge l'API chaque minute |
 | `GET /api/v1/download-pages/{slug}`, `POST …/{slug}/link` | `crates/server-api/src/lib.rs:237-238` | Montées, sans compte ; 404 si la page est coupée |
 | `POST /api/v1/agent-releases/{id}/download-links`, `POST /api/v1/agent-download-links/{id}/revoke`, `GET /api/v1/agent-downloads/{jeton}` | `crates/server-api/src/routes/agent_updates.rs:359,403,432` | Montées ; le téléchargement se fait par jeton, sans compte |
 | Page `/d/<identifiant>` et enrôlement Android par QR | `apps/console/app/pages/d/[slug].vue` ; `EnrollmentCreateModal.vue:24` | Servis |
@@ -166,7 +167,7 @@ Les identifiants E-01 à E-10 de la révision 0.1 sont conservés.
 
 ## 5. Comportement attendu du profil (OR-2)
 
-Tout ce paragraphe est une **spécification à développer**. Sont présents dans le code : l'inscription depuis les réseaux autorisés (§5.5) et le socle du profil (DEV-02), c'est-à-dire sa définition (`crates/server-core/profiles/cspn.json`, révision 4), la lecture de `RMM_PROFILE` et le refus des variables interdites, ainsi que la fermeture des variantes exclues dans rmm-server (lot 2 : DEV-12, et DEV-03 et DEV-04 pour ce composant), le refus des agents hors profil par la passerelle (lot 3 : DEV-05) et la fermeture des routes exclues de la console (lot 4 : DEV-06, et DEV-03 et DEV-04 pour ce composant). Le profil n'étant pas disponible, rien n'est encore fermé sur une instance ; jusqu'au dernier lot, `RMM_PROFILE=cspn` refuse le démarrage (« profil incomplet »). La conception est fixée par l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée le 29 décembre 2026 (DM-14). Seules les conditions de publication (E-17) y restent ouvertes, en accès restreint.
+Tout ce paragraphe est une **spécification à développer**. Sont présents dans le code : l'inscription depuis les réseaux autorisés (§5.5) et le socle du profil (DEV-02), c'est-à-dire sa définition (`crates/server-core/profiles/cspn.json`, révision 5), la lecture de `RMM_PROFILE` et le refus des variables interdites, ainsi que la fermeture des variantes exclues dans rmm-server (lot 2 : DEV-12, et DEV-03 et DEV-04 pour ce composant), le refus des agents hors profil par la passerelle (lot 3 : DEV-05) et la fermeture des routes exclues de la console (lot 4 : DEV-06, et DEV-03 et DEV-04 pour ce composant). Le profil n'étant pas disponible, rien n'est encore fermé sur une instance ; jusqu'au dernier lot, `RMM_PROFILE=cspn` refuse le démarrage (« profil incomplet »). La conception est fixée par l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée le 29 décembre 2026 (DM-14). Seules les conditions de publication (E-17) y restent ouvertes, en accès restreint.
 
 ### 5.1 Principes
 

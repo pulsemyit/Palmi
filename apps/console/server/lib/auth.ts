@@ -43,6 +43,7 @@ import type { Mailer } from './mailer'
 import { assertConsentAddressAllowed, authorizationCodeUser, MCP_CONSENT_IP_REFUSAL_CODES } from './mcp-consent-ip'
 import { revokeOAuthTokensOfUser } from './mcp-tokens'
 import { assertMcpRegistration, isOpenOAuthPath, MCP_ACCESS_TOKEN_TTL_SECONDS, MCP_OAUTH_SCOPES, MCP_RATE_LIMITS, MCP_REFRESH_TOKEN_TTL_SECONDS, normalizeMcpRegistration } from './mcp-oauth'
+import { aiActionMailSchemaPlugin } from './ai-action-mail/schema'
 import { onboardingSchemaPlugin } from './onboarding/schema'
 import { sendPublicMail, type PublicMailGate } from './signup/mail-limit'
 import { signupSchemaPlugin } from './signup/schema'
@@ -1385,6 +1386,8 @@ export function buildAuthOptions(deps: AuthDeps) {
       onboardingSchemaPlugin(),
       // Inscription libre (ADR 0035) : schéma seul, identique que l'inscription soit ouverte ou fermée.
       signupSchemaPlugin(),
+      // Courriel des demandes d'agent IA (issue #163) : schéma seul, routes et envoi dans server/lib/ai-action-mail/.
+      aiActionMailSchemaPlugin(),
     ],
   } satisfies BetterAuthOptions
 }

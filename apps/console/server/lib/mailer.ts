@@ -19,10 +19,13 @@ export interface MailMessage {
 
 export interface Mailer {
   send(message: MailMessage): Promise<void>
+  /** Vérifie que le serveur SMTP répond et accepte les identifiants ; absent hors SMTP. */
+  verify?(): Promise<void>
 }
 
 export interface MailTransport {
   sendMail(message: MailMessage & { from: string }): Promise<unknown>
+  verify?(): Promise<unknown>
 }
 
 export interface Logger {
@@ -60,6 +63,9 @@ export function createMailer(options: MailerOptions): Mailer {
     return {
       async send(message) {
         await transport.sendMail({ ...message, from: options.from })
+      },
+      async verify() {
+        await transport.verify?.()
       },
     }
   }

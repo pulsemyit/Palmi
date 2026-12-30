@@ -32,6 +32,7 @@
 
 import type { Pool, PoolClient } from 'pg'
 
+import { AI_ACTION_NOTICE_TABLE } from './ai-action-mail/schema'
 import type { AuditSink } from './audit'
 import { isInternalOrganization } from './billing'
 import { LEGAL_ACCEPTANCE_TABLE, SIGNUP_LEDGER_TABLE, SIGNUP_PENDING_TABLE, SIGNUP_SETTING_TABLE } from './signup/schema'
@@ -122,6 +123,8 @@ export const AUTH_TABLE_FATES: Readonly<Record<string, AuthTableFate>> = {
   // Inscription libre : adresse à vérifier (validité du lien) et registre des plafonds (24 heures).
   [SIGNUP_PENDING_TABLE]: 'expired',
   [SIGNUP_LEDGER_TABLE]: 'expired',
+  // Demandes d'agent IA déjà signalées par courriel (issue #163) : 24 heures.
+  [AI_ACTION_NOTICE_TABLE]: 'expired',
 }
 
 /** Conservation du contrat signé et de sa preuve, après la fin du contrat (décision du 19/12/2026). */
@@ -423,6 +426,8 @@ export interface ConsoleRetentionReport {
   expiredSignups: number
   /** Lignes du registre des plafonds d'inscription, supprimées après 24 heures. */
   signupLedger: number
+  /** Demandes d'agent IA signalées par courriel, oubliées après 24 heures. */
+  aiActionNotices: number
   /** Preuves de consentement dont la conservation (5 ans après la fin du contrat) est échue. */
   expiredAcceptances: number
   /** Onboardings de structure jamais aboutis supprimés (issue #253). */
@@ -458,7 +463,7 @@ export async function runConsoleRetention(deps: RetentionDeps): Promise<ConsoleR
     const got = await lock.query<{ ok: boolean }>('select pg_try_advisory_lock($1) as ok', [RETENTION_LOCK_KEY])
     if (!got.rows[0]?.ok) return null
     try {
-      const report: ConsoleRetentionReport = { dryRun, expiredSessions: 0, expiredVerifications: 0, expiredSignups: 0, signupLedger: 0, expiredAcceptances: 0, abandonedOnboardings: 0, expiredArchives: 0, organizations: [], errors: 0 }
+      const report: ConsoleRetentionReport = { dryRun, expiredSessions: 0, expiredVerifications: 0, expiredSignups: 0, signupLedger: 0, aiActionNotices: 0, expiredAcceptances: 0, abandonedOnboardings: 0, expiredArchives: 0, organizations: [], errors: 0 }
 
       const sessions = `from "session" where "expiresAt" < now() - make_interval(days => $1)`
       const verifications = `from "verification" where "expiresAt" < now()`
@@ -512,6 +517,14 @@ export async function runConsoleRetention(deps: RetentionDeps): Promise<ConsoleR
           : ((await deps.authPool.query(`delete ${acceptances}`)).rowCount ?? 0)
       }
 
+      // Courriels des demandes d'agent IA : le registre ne sert plus une fois la demande expirée et le plafond horaire passé.
+      if ((await deps.authPool.query<{ ok: boolean }>(`select to_regclass($1) is not null as ok`, [`"${AI_ACTION_NOTICE_TABLE}"`])).rows[0]?.ok) {
+        const notices = `from "${AI_ACTION_NOTICE_TABLE}" where "createdAt" < now() - interval '24 hours'`
+        report.aiActionNotices = dryRun
+          ? Number((await deps.authPool.query<{ n: string }>(`select count(*) as n ${notices}`)).rows[0]?.n ?? 0)
+          : ((await deps.authPool.query(`delete ${notices}`)).rowCount ?? 0)
+      }
+
       const present = await deps.dataPool.query<{ ok: boolean }>(`select to_regclass($1) is not null as ok`, [`${schema}.organization_contracts`])
       const pending = present.rows[0]?.ok
         ? (await deps.dataPool.query<{ id: string }>(`select organization_id as id from ${schema}.organization_contracts where data_purged_at is not null and accounts_purged_at is null order by data_purged_at`)).rows
@@ -525,7 +538,7 @@ export async function runConsoleRetention(deps: RetentionDeps): Promise<ConsoleR
         }
       }
 
-      if (report.expiredSessions > 0 || report.expiredVerifications > 0 || report.expiredSignups > 0 || report.signupLedger > 0 || report.expiredAcceptances > 0 || report.abandonedOnboardings > 0 || report.expiredArchives > 0 || report.organizations.length > 0 || report.errors > 0) {
+      if (report.expiredSessions > 0 || report.expiredVerifications > 0 || report.expiredSignups > 0 || report.signupLedger > 0 || report.aiActionNotices > 0 || report.expiredAcceptances > 0 || report.abandonedOnboardings > 0 || report.expiredArchives > 0 || report.organizations.length > 0 || report.errors > 0) {
         await deps.audit.record({
           occurredAt: new Date().toISOString(),
           action: 'instance.retention.purge',
@@ -541,6 +554,7 @@ export async function runConsoleRetention(deps: RetentionDeps): Promise<ConsoleR
             expiredVerifications: String(report.expiredVerifications),
             expiredSignups: String(report.expiredSignups),
             signupLedger: String(report.signupLedger),
+            aiActionNotices: String(report.aiActionNotices),
             expiredAcceptances: String(report.expiredAcceptances),
             abandonedOnboardings: String(report.abandonedOnboardings),
             expiredArchives: String(report.expiredArchives),

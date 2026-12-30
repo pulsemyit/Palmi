@@ -10,6 +10,16 @@ Seule la personne pour qui l’agent agit peut valider ou refuser sa demande. Le
 
 La demande expire 15 minutes après la proposition. Le temps restant est affiché en haut de l’écran.
 
+## Être prévenu par e-mail
+
+Dans **Paramètres › Profil**, activez **Demandes des agents IA à valider** pour recevoir un e-mail quand une demande vous attend. Ce réglage est désactivé par défaut et ne vaut que pour vous.
+
+- L’e-mail dit de quel agent vient la demande, son type, le nombre d’appareils et son heure d’expiration. Le script et le nom des appareils n’y figurent jamais.
+- Le lien ouvre la demande : il ne valide rien.
+- Plusieurs demandes rapprochées d’un même agent arrivent dans un seul e-mail. Vous recevez 10 e-mails par heure au plus : au-delà, consultez **Actions des agents IA**.
+
+Si le réglage est indisponible, l’instance n’a pas de serveur de courriel : voyez avec son administrateur.
+
 ## Lire l’écran avant de valider
 
 Lisez tout, dans cet ordre :

@@ -95,6 +95,7 @@ function cancel() {
         <SegmentedControl v-model="theme" @pick="theme = $event" :options="[{ value: 'light', label: $t('settings.preferences.light'), icon: 'light-mode' }, { value: 'dark', label: $t('settings.preferences.dark'), icon: 'dark-mode' }]" />
       </SettingsRow>
     </SettingsCard>
+    <AiActionMailCard />
     <div class="flex justify-end gap-2.5">
       <button type="button" class="rmm-btn" @click="cancel">{{ $t('common.cancel') }}</button>
       <button type="button" class="rmm-btn rmm-btn--primary" :disabled="pending || !name.trim()" @click="save">{{ $t('settings.saveChanges') }}</button>

@@ -10,6 +10,7 @@ import type { AuditSink } from '../audit'
 import { isBanned } from '../auth'
 import { signupOpenedMail, type MailLocale } from '../mail-templates'
 import type { Mailer } from '../mailer'
+import { within } from '../within'
 import type { SignupSettingActor } from './state'
 
 export const SIGNUP_NOTIFIED_ACTION = 'instance.signup.notified'
@@ -52,18 +53,6 @@ async function recipientsOf(pool: Pick<Pool, 'query'>): Promise<Recipient[]> {
 export async function administratorEmails(pool: Pick<Pool, 'query'>, ids: string[]): Promise<string[]> {
   if (!ids.length) return []
   return (await recipientsOf(pool)).filter((user) => ids.includes(user.id)).map((user) => user.email)
-}
-
-async function within(ms: number, sending: Promise<void>): Promise<void> {
-  let timer: NodeJS.Timeout | undefined
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`envoi non confirmé après ${ms} ms`)), ms)
-  })
-  try {
-    await Promise.race([sending, late])
-  } finally {
-    clearTimeout(timer)
-  }
 }
 
 /** Rend les comptes non prévenus, `null` si leur liste est illisible. Ne lève jamais : l'inscription est déjà ouverte. */

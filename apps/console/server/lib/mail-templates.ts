@@ -176,3 +176,60 @@ export function accountNoticeMail(locale: MailLocale, kind: AccountNoticeKind, t
     }),
   }
 }
+
+/** Demande signalée par courriel : rien d'autre de la demande n'est lu ni transmis (issue #163). */
+export interface AiActionMailItem {
+  id: string
+  kind: 'execution' | 'desktop_session'
+  machines: number
+  expiresAt: Date
+}
+
+const AGENT_NAME_MAX = 60
+
+/**
+ * Nom d'un agent IA pour un courriel : saisie libre de l'application à son inscription, donc une donnée. Lettres,
+ * chiffres et ponctuation courante seulement (ni guillemet, ni saut de ligne, ni caractère invisible), 60 caractères au
+ * plus, et aucun point devant une lettre : un logiciel de messagerie ferait d'« exemple.com » un lien.
+ */
+export function agentMailName(raw: string | null | undefined): string {
+  const clean = (raw ?? '')
+    .normalize('NFKC')
+    .replace(/[^\p{L}\p{M}\p{N} ().'’&+_-]/gu, ' ')
+    .replace(/\.(?=\p{L})/gu, ' ')
+    .replace(/ +/g, ' ')
+    .trim()
+  const chars = [...clean]
+  return chars.length > AGENT_NAME_MAX ? `${chars.slice(0, AGENT_NAME_MAX - 1).join('').trimEnd()}…` : clean
+}
+
+/**
+ * Une ou plusieurs demandes d'un même agent IA attendent la validation de la personne (issue #163). Seulement le nom de
+ * l'agent, le type, le nombre d'appareils et l'échéance ; le lien ouvre la première demande à expirer et ne valide rien.
+ * `items` : au moins une demande, la première à expirer en tête.
+ */
+export function aiActionPendingMail(locale: MailLocale, to: string, agentName: string | null | undefined, items: readonly AiActionMailItem[], link: { baseUrl: string; organizationId: string }, now = Date.now()): MailMessage {
+  const e = MESSAGES[locale].emails
+  const m = e.aiAction
+  const first = items[0]
+  if (!first) throw new Error('courriel sans demande')
+  const several = items.length > 1
+  const url = `${link.baseUrl}/ai-actions/${encodeURIComponent(first.id)}?org=${encodeURIComponent(link.organizationId)}`
+  const requests = items.map((item) => fmt(m.kind[item.kind], { count: String(item.machines) })).join(' ; ')
+  const params = {
+    agent: agentMailName(agentName) || m.unnamed,
+    count: String(items.length),
+    requests,
+    time: first.expiresAt.toISOString().slice(11, 16),
+    minutes: String(Math.max(1, Math.floor((first.expiresAt.getTime() - now) / 60_000))),
+  }
+  const intro = fmt(several ? m.introSeveral : m.intro, params)
+  const next = fmt(several ? m.nextSeveral : m.next, params)
+  const subject = fmt(several ? m.subjectSeveral : m.subject, params)
+  return {
+    to,
+    subject,
+    text: text([e.hello, intro, next], { label: m.action, url }, [m.note]),
+    html: fillEmail('account-notice', { ...commonVars(locale, url), preheader: m.preheader, eyebrow: m.eyebrow, title: subject, greeting: e.hello, intro, next, action: m.action, unexpected: m.note }),
+  }
+}

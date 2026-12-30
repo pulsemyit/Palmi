@@ -224,6 +224,11 @@ function extraRoutes (base) {
   }
 }
 
+/** Profil : la carte du courriel des demandes d'agent IA est sous le pli. */
+async function showAiActionMail (page) {
+  await page.locator('[data-test=ai-action-mail]').evaluate((el) => (el.closest('section') ?? el).scrollIntoView({ block: 'center' }))
+}
+
 /** Ouvre le menu « ⋯ » de la première ligne et pointe l'entrée de suppression. */
 async function openReboot (page) {
   await page.click('main [data-test=more-actions]')
@@ -317,6 +322,9 @@ const SCREENS = [
     prepare: async (page) => { await page.locator('[data-test=retire-version]').first().click(); await page.waitForSelector('[role=dialog]') },
   },
   { key: 'organisation', path: '/settings/organization', waitFor: 'text=Données et propriété' },
+  // Courriel des demandes d'agent IA (#163) : le serveur de captures n'a pas de SMTP, l'état disponible est simulé.
+  { key: 'profil', path: '/settings/profile', waitFor: '[data-test=ai-action-mail]', setup: (page) => page.route('**/api/console/ai-action-mail', (route) => route.fulfill({ json: { enabled: true, available: true } })), prepare: showAiActionMail },
+  { key: 'profil-sans-courriel', path: '/settings/profile', waitFor: '[data-test=ai-action-mail]', prepare: showAiActionMail },
   // Lot 4 (#125, #166 § 6) : toutes les listes au téléphone.
   { key: 'executions', path: '/executions', waitFor: 'text=ipconfig /flushdns' },
   { key: 'scripts', path: '/scripts', waitFor: 'text=Espace disque des partages' },
@@ -529,6 +537,7 @@ async function shoot (viewport, theme, screen, last) {
   page.on('response', (res) => { if (res.status() >= 400 && !res.url().includes('/api/v1/')) errors.push(`[http ${res.status()}] ${res.url()}`) })
   const lines = []
   try {
+    if (screen.setup) await screen.setup(page)
     await page.goto(`${values.base}${screen.path}`)
     await page.evaluate(() => document.fonts.ready)
     if (screen.waitFor) await page.waitForSelector(screen.waitFor, { timeout: 20_000 })
