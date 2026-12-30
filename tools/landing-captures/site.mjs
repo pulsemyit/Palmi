@@ -35,7 +35,9 @@ const PAGES = {
     ['fonctionnalites', '/fonctionnalites/'], ['bureau-a-distance', '/fonctionnalites/bureau-a-distance/'],
     ['faq', '/faq/'], ['404', '/page-absente/'], ['msp', '/msp/'], ['securite', '/securite/'],
     ['plan-du-site', '/plan-du-site/'], ['en-remote-desktop', '/en/features/remote-desktop/'],
-    ['journaux-windows', '/fonctionnalites/journaux-windows/'], ['en-windows-event-logs', '/en/features/windows-event-logs/']
+    ['journaux-windows', '/fonctionnalites/journaux-windows/'], ['en-windows-event-logs', '/en/features/windows-event-logs/'],
+    ['inventaire', '/fonctionnalites/inventaire/'], ['en-inventory', '/en/features/inventory/'],
+    ['deploiement', '/fonctionnalites/deploiement-logiciels/'], ['en-deployment', '/en/features/software-deployment/']
   ]
 }
 

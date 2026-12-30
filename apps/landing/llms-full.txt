@@ -76,39 +76,99 @@ Systèmes et versions de l’agent : voir l’agent PALMI.
 # Inventaire du parc : chaque appareil, son matériel, ses logiciels.
 URL: {{SITE_URL}}/fonctionnalites/inventaire/
 
-PALMI tient l’inventaire de chaque appareil enrôlé : système, matériel, disques, réseau et logiciels installés, remontés par l’agent. La console retrouve en une recherche les appareils qui ont un logiciel donné, dans une version donnée.
+Pour lister les logiciels installés sur des ordinateurs distants, installez l’agent PALMI sur chacun. La console affiche la liste de chaque appareil et retrouve ceux qui ont un logiciel donné. Les listes concernent Windows, macOS et Linux, pas Android.
+
+## Comment lister les logiciels installés sur des ordinateurs distants ?
+
+- 1. Installer l’agent : L’agent s’installe sur chaque ordinateur. Il envoie son inventaire au serveur quand il s’y connecte.
+
+- 2. Lire la liste d’un appareil : La fiche de l’appareil a un onglet des logiciels. Un filtre cherche dans le nom, l’éditeur et la version.
+
+- 3. Chercher sur tout le parc : « Quels appareils ont ce logiciel ? » : saisissez son nom exact, sans tenir compte des majuscules. La version est facultative.
+
+Tous les rôles de l’organisation peuvent lire ces listes, lecture seule comprise. Chaque organisation ne voit que ses appareils.
+
+## Que contient la liste, selon le système ?
+
+- Windows : Les programmes installés pour toute la machine, en 64 et 32 bits : nom, version, éditeur et date, quand Windows les fournit : Les installations propres à un utilisateur et les applications du Microsoft Store peuvent manquer. Les mises à jour ne sont pas listées
+
+- macOS : Les applications du dossier Applications et les paquets installés par le programme d’installation (leur identifiant sert de nom) : Les applications des dossiers personnels et celles livrées avec macOS
+
+- Linux : Les paquets dpkg (Debian, Ubuntu) ou rpm (Rocky Linux, AlmaLinux, Fedora) : Ce qui est installé sans dpkg ni rpm
+
+- Android : Aucune liste de logiciels : La fiche garde le matériel et l’état du téléphone
 
 ## Que contient la fiche d’un appareil ?
 
-- Système : Nom d’hôte, domaine, système d’exploitation (nom, version, build, architecture), heure de démarrage, utilisateurs connectés
+- Système : Nom d’hôte, système (nom, version, build, architecture). Sur ordinateur : heure de démarrage et utilisateurs connectés ; domaine sous Windows et Linux, quand il existe
 
-- Matériel : Fabricant, modèle, numéro de série, processeur, cœurs et threads, mémoire
+- Matériel : Fabricant, modèle, processeur, cœurs, mémoire ; numéro de série sur ordinateur
 
-- Disques : Point de montage, système de fichiers, espace total et libre
+- Disques : Point de montage, espace total et libre
 
-- Réseau : Interfaces, adresses MAC et adresses IP
+- Réseau : Sur ordinateur : interfaces, adresses MAC et adresses IP
 
-- Logiciels : Nom, version, éditeur et date d’installation de chaque logiciel installé
+- Téléphones et tablettes : Batterie, niveau de correctif de sécurité, réseau utilisé
 
-- Téléphones et tablettes : Informations propres au mobile : batterie, niveau de correctif de sécurité, réseau
+Une information que le système ne donne pas reste vide.
 
-## Comment retrouver un logiciel sur le parc ?
+## De quand date la liste ?
 
-- Recherche par logiciel et par version : Quels appareils ont tel logiciel, et dans quelle version : nom exact (casse indifférente), version facultative.
+- À la connexion de l’agent : L’agent envoie son inventaire à chaque connexion au serveur, par exemple après un redémarrage de l’ordinateur.
 
-- Logiciels d’un appareil : La liste des logiciels de chaque appareil, filtrable par nom, éditeur ou version.
+- Après un déploiement : Après l’installation réussie d’un paquet par PALMI, le serveur redemande l’inventaire.
 
-- Export CSV : La liste des appareils s’exporte en CSV.
+- Date affichée : La fiche donne la date de l’inventaire. Un logiciel ajouté à la main ensuite peut attendre la prochaine connexion. Un appareil hors ligne garde sa dernière liste.
 
 ## Comment le parc est-il organisé ?
 
 - Une organisation par client : Chaque organisation ne voit que ses appareils. Voir la page Prestataires et MSP.
 
-- Groupes d’appareils : Les appareils se rangent par groupe ; un groupe sert de cible aux scripts, aux tâches planifiées et règle le consentement à la prise en main.
+- Groupes d’appareils : Les appareils se rangent par groupe ; un groupe sert de cible aux déploiements, aux scripts et aux tâches planifiées, et règle le consentement à la prise en main.
 
 - Un appareil retiré garde son historique : La suppression est logique : nom d’hôte et historique restent consultables.
 
 - Qui voit, qui gère : Tous les rôles voient les appareils ; seuls propriétaires et administrateurs gèrent appareils et groupes.
+
+## Quelles sont les limites ?
+
+- Pas d’export des logiciels : L’export CSV porte sur la liste des appareils. La liste des logiciels ne s’exporte pas depuis la console.
+
+- Un logiciel à la fois : Il n’y a pas de rapport de tous les logiciels du parc. La recherche de la console demande le nom exact.
+
+- Pas d’historique ni d’alerte : Chaque inventaire remplace le précédent. PALMI ne signale pas un logiciel ajouté ou retiré.
+
+- Pas de gestion des licences : PALMI ne compte pas les licences et ne désinstalle pas un logiciel.
+
+- 5 000 logiciels au plus : Au-delà, sur un même appareil, le nouvel inventaire n’est pas enregistré.
+
+## Et avec les outils de Microsoft ?
+
+Pour des ordinateurs Windows, les outils de Microsoft peuvent suffire.
+
+- PowerShell : Invoke-Command exécute une commande sur plusieurs ordinateurs. Elle peut y lire la clé de registre Uninstall, qui alimente la liste des programmes installés. Microsoft précise qu’aucune méthode ne garantit de trouver toutes les applications. Il faut activer la communication à distance et avoir les droits sur chaque ordinateur.
+
+- Évitez la classe Win32_Product : Microsoft indique qu’elle peut être lente et a des effets secondaires.
+
+- winget : winget list affiche les applications de l’ordinateur où la commande tourne. Elle n’a pas d’option pour en viser un autre, et la commande winget n’est pas prise en charge sous le compte système.
+
+- Intune : le rapport des applications découvertes liste les logiciels des appareils inscrits, avec une actualisation qui peut prendre sept jours. Sur un appareil personnel, les applications non gérées ne sont pas collectées. Une licence Intune est requise.
+
+Pour un relevé ponctuel sur quelques postes d’un réseau déjà géré, PowerShell suffit. Si vos appareils sont déjà dans Intune, commencez par son rapport. PALMI sert à lire ces listes dans la console où vous gérez aussi vos postes, Windows, macOS et Linux.
+
+## Questions fréquentes
+
+### Faut-il ouvrir un port sur les ordinateurs ?
+
+Pas pour l’inventaire. C’est l’agent qui ouvre la connexion vers le serveur.
+
+### Peut-on trouver les postes qui ont une ancienne version ?
+
+Oui, version par version : saisissez le nom du logiciel et la version exacte. La recherche ne compare pas les numéros.
+
+### Que se passe-t-il si l’ordinateur est éteint ?
+
+Sa dernière liste connue reste affichée, avec sa date.
 
 ---
 
@@ -318,31 +378,115 @@ Chaque passage est une exécution ordinaire : sortie, code de retour et durée 
 # Déploiement de logiciels : publier un paquet, suivre chaque appareil.
 URL: {{SITE_URL}}/fonctionnalites/deploiement-logiciels/
 
-PALMI installe un logiciel sur un ensemble d’appareils Windows ou Linux et suit le résultat appareil par appareil. Les paquets MSI, EXE silencieux, winget, .deb et .rpm sont pris en charge, et un déploiement peut attendre une fenêtre de maintenance.
+Pour déployer un logiciel à distance avec PALMI, créez un paquet, choisissez des appareils ou un groupe, puis suivez le résultat appareil par appareil. La fonction installe sur Windows et Linux. Elle ne concerne ni macOS ni Android.
+
+## Comment déployer un logiciel à distance ?
+
+- 1. Créer le paquet : Nom, type d’installation, version. Vous déposez le fichier sur le serveur, ou vous donnez l’identifiant winget.
+
+- 2. Choisir les appareils : Des appareils un à un, 1 000 au plus, ou un groupe. La liste du groupe est arrêtée à la création du déploiement.
+
+- 3. Choisir le moment : Tout de suite ou à une date, dans une fenêtre de maintenance si vous le voulez.
+
+- 4. Régler le rythme : 10 installations à la fois et une tentative par appareil, par défaut. Jusqu’à 10 tentatives.
 
 ## Quels types de paquets ?
 
-- MSI : Windows : Fichier .msi déposé sur le serveur, installé sans interface (msiexec /qn, sans redémarrage)
+- MSI : Windows : Fichier .msi déposé sur le serveur, installé sans interface (msiexec /qn /norestart)
 
-- EXE silencieux : Windows : Fichier .exe déposé sur le serveur, lancé avec ses arguments silencieux
+- EXE silencieux : Windows : Fichier .exe déposé sur le serveur, lancé avec les arguments que vous donnez
 
-- winget : Windows : Téléchargé par l’appareil depuis la source winget, par identifiant exact
+- winget : Windows : Téléchargé par l’appareil depuis une source winget, par identifiant exact, installé pour toute la machine
 
 - .deb : Debian, Ubuntu : Fichier déposé sur le serveur, installé par apt-get sans interaction
 
 - .rpm : Rocky Linux, AlmaLinux, Fedora : Fichier déposé sur le serveur, installé par dnf sans interaction
 
-Codes de succès par défaut : 0, et 3010 (redémarrage requis). Les paquets macOS ne sont pas proposés par la console.
+- L’agent installe avec les droits du système. Un installeur EXE doit donc se dérouler sans aucune fenêtre.
+
+- Avant de lancer un fichier, l’agent vérifie sa taille et son empreinte.
+
+- winget vient avec App Installer. Il peut manquer sur Windows Server avant 2025, sur les éditions LTSC ou sur un poste d’où il a été retiré. Sans lui, le déploiement échoue.
+
+- PALMI lance la commande winget avec les droits du système. Microsoft ne prend pas en charge cet usage. Essayez sur un appareil avant un déploiement large.
+
+- Codes de succès par défaut : 0, et 3010 (redémarrage requis).
+
+- Par défaut, un fichier fait 4 Gio au plus et le dépôt d’une organisation 50 Gio. L’exploitant du serveur peut changer ces limites.
+
+- Les paquets macOS ne sont pas proposés par la console.
 
 ## Comment suit-on un déploiement ?
 
-- Appareil par appareil : Chaque appareil a son état : en attente, en cours, réussi, réussi avec redémarrage requis, échec, hors ligne, annulé ou sans objet.
+- Appareil par appareil : En attente, en cours, réussi, réussi avec redémarrage requis, échec, hors ligne, annulé ou sans objet.
 
-- Reprendre les échecs : Les appareils à reprendre se relancent sans refaire les réussites.
+- Pourquoi un échec : La console montre le code de retour et la fin du journal de l’installeur.
 
-- Dans une fenêtre de maintenance : Un déploiement rattaché à une fenêtre ne démarre que dans ses plages horaires.
+- Appareil éteint : Il est attendu jusqu’à l’échéance, 7 jours après le début depuis la console. Il est ensuite marqué hors ligne.
 
-- Rôles autorisés : Propriétaire, administrateur et technicien.
+- Reprendre les échecs : Les appareils en échec ou hors ligne se relancent sans refaire les réussites.
+
+## Peut-on annuler un déploiement ?
+
+- En attente : Il ne recevra rien
+
+- Windows, téléchargement en cours : Rien n’est lancé
+
+- Windows, EXE en cours : L’installeur et les programmes qu’il a lancés sont arrêtés. Une partie confiée à un service de Windows peut se terminer
+
+- Windows, MSI ou winget en cours : L’installeur est arrêté, mais un service de Windows peut encore finir ou défaire l’opération
+
+- Linux, avant le lancement d’apt-get ou de dnf : Rien n’est lancé
+
+- Linux, apt-get ou dnf lancé : L’installation va à son terme
+
+- Agent trop ancien : L’installation en cours se poursuit
+
+Annuler ne désinstalle rien. Un déploiement annulé ne se relance pas : créez-en un nouveau.
+
+## Qui peut faire quoi ?
+
+- Voir les paquets et les déploiements : Propriétaire, administrateur, technicien et lecture seule
+
+- Créer un paquet, déployer, relancer, annuler : Propriétaire, administrateur et technicien
+
+Le journal d’audit garde les créations de déploiement, les relances et les annulations. Une organisation peut désactiver les paquets et les correctifs ; l’annulation reste alors possible.
+
+## Quelles sont les limites ?
+
+- Ni désinstallation, ni retour arrière : PALMI installe. Il n’a pas d’action pour désinstaller ou revenir à la version d’avant.
+
+- Pas de mise à jour automatique : Un déploiement ne se répète pas et ne suit pas les nouvelles versions.
+
+- Groupe figé : Un appareil ajouté au groupe après la création ne reçoit pas le paquet.
+
+- Redémarrage : PALMI ne redémarre pas l’appareil de lui-même. Un installeur EXE ou un script de paquet peut le faire.
+
+## Et avec les outils de Microsoft ?
+
+- Stratégie de groupe, dans un domaine Active Directory : elle installe un paquet MSI au démarrage de l’ordinateur, depuis un dossier partagé. Pour des MSI sur des postes du domaine, elle suffit souvent.
+
+- PowerShell : vous pouvez copier le fichier sur l’ordinateur distant, puis lancer l’installeur en attendant sa fin (-Wait). Par défaut, l’ordinateur distant ne transmet pas vos identifiants à un partage tiers. Le suivi et les reprises restent à votre charge.
+
+- winget : il installe des logiciels sur l’ordinateur où il tourne. Microsoft indique que sa ligne de commande n’est pas prise en charge sous le compte système.
+
+- Intune : il déploie des applications Win32, MSI ou du Microsoft Store, suit l’état par appareil et peut désinstaller une application qu’il a installée. Les appareils doivent y être inscrits, avec les licences requises. Si c’est déjà le cas, il suffit souvent, et il désinstalle, ce que PALMI ne fait pas.
+
+PALMI sert à déployer et à suivre les installations depuis la console où vous gérez déjà vos postes, Windows et Linux.
+
+## Questions fréquentes
+
+### Peut-on installer un logiciel sans que la personne le voie ?
+
+Les paquets sont installés sans interaction : msiexec sans interface, winget silencieux, apt-get et dnf sans question. Pour un EXE, ce sont vos arguments qui le rendent silencieux.
+
+### Faut-il un partage réseau ?
+
+Non. L’agent télécharge le fichier depuis le serveur PALMI. Un paquet winget vient de sa source winget.
+
+### Que se passe-t-il si l’ordinateur est éteint ?
+
+Le déploiement l’attend jusqu’à son échéance. Ensuite, l’appareil est marqué hors ligne et peut être relancé.
 
 ---
 
@@ -4213,39 +4357,99 @@ Agent systems and versions: see the PALMI agent.
 # Fleet inventory: each device, its hardware, its software.
 URL: {{SITE_URL}}/en/features/inventory/
 
-PALMI keeps the inventory of each enrolled device: system, hardware, disks, network and installed software, reported by the agent. The console finds, in one search, the devices that have a given program in a given version.
+To list installed software on remote computers, install the PALMI agent on each of them. The console shows the list of each device and finds those that have a given program. Software lists cover Windows, macOS and Linux, not Android.
+
+## How do you list installed software on remote computers?
+
+- 1. Install the agent : The agent is installed on each computer. It sends its inventory to the server when it connects.
+
+- 2. Read the list of one device : The device page has a software tab. A filter searches the name, publisher and version.
+
+- 3. Search the whole fleet : “Which devices have this program?”: enter its exact name, in any letter case. The version is optional.
+
+Every role of the organization can read these lists, read-only included. Each organization sees only its own devices.
+
+## What does the list contain on each system?
+
+- Windows : Programs installed for the whole machine, 64-bit and 32-bit: name, version, publisher and date, when Windows provides them : Per-user installations and Microsoft Store apps may be missing. Updates are not listed
+
+- macOS : Apps in the Applications folder and packages installed by the installer (their identifier is used as the name) : Apps in personal folders and those shipped with macOS
+
+- Linux : dpkg packages (Debian, Ubuntu) or rpm packages (Rocky Linux, AlmaLinux, Fedora) : Anything installed without dpkg or rpm
+
+- Android : No software list : The device page keeps the hardware and phone status
 
 ## What does a device record contain?
 
-- System : Host name, domain, operating system (name, version, build, architecture), boot time, signed-in users
+- System : Host name, system (name, version, build, architecture). On computers: boot time and signed-in users; domain on Windows and Linux, when there is one
 
-- Hardware : Manufacturer, model, serial number, processor, cores and threads, memory
+- Hardware : Manufacturer, model, processor, cores, memory; serial number on computers
 
-- Disks : Mount point, file system, total and free space
+- Disks : Mount point, total and free space
 
-- Network : Interfaces, MAC addresses and IP addresses
+- Network : On computers: interfaces, MAC addresses and IP addresses
 
-- Software : Name, version, publisher and install date of each installed program
+- Phones and tablets : Battery, security patch level, network in use
 
-- Phones and tablets : Mobile-specific information: battery, security patch level, network
+Information that the system does not give stays empty.
 
-## How do you find a program across the fleet?
+## How current is the list?
 
-- Search by program and version : Which devices have a given program, and in which version: exact name (case-insensitive), optional version.
+- When the agent connects : The agent sends its inventory each time it connects to the server, for example after the computer restarts.
 
-- Software on a device : The program list of each device, filterable by name, publisher or version.
+- After a deployment : After PALMI installs a package successfully, the server asks for the inventory again.
 
-- CSV export : The device list can be exported as CSV.
+- Date shown : The device page gives the date of the inventory. A program added by hand afterwards may wait for the next connection. An offline device keeps its last list.
 
 ## How is the fleet organized?
 
 - One organization per customer : Each organization sees only its own devices. See the MSP page.
 
-- Device groups : Devices are sorted into groups; a group is a target for scripts and scheduled tasks, and sets consent to remote control.
+- Device groups : Devices are sorted into groups; a group is a target for deployments, scripts and scheduled tasks, and sets consent to remote control.
 
 - A removed device keeps its history : Removal is soft: host name and history stay available.
 
 - Who sees, who manages : Every role sees devices; only owners and administrators manage devices and groups.
+
+## What are the limits?
+
+- No software export : The CSV export covers the device list. The software list cannot be exported from the console.
+
+- One program at a time : There is no report of all the software in the fleet. The console search needs the exact name.
+
+- No history, no alert : Each inventory replaces the previous one. PALMI does not flag a program added or removed.
+
+- No licence management : PALMI does not count licences and does not uninstall software.
+
+- 5,000 programs at most : Above that, on one device, the new inventory is not saved.
+
+## What about the Microsoft tools?
+
+For Windows computers, the Microsoft tools may be enough.
+
+- PowerShell: Invoke-Command runs a command on several computers. It can read the Uninstall registry key there, which feeds the list of installed programs. Microsoft notes that no method is guaranteed to find every application. You need to enable remoting and have the rights on each computer.
+
+- Avoid the Win32_Product class: Microsoft says it can be slow and has side effects.
+
+- winget: winget list shows the apps of the computer where the command runs. It has no option to target another one, and the winget command line is not supported in the system context.
+
+- Intune: the discovered apps report lists the software of enrolled devices, and can take seven days to refresh. On a personal device, unmanaged apps are not collected. An Intune licence is required.
+
+For a one-off check on a few computers of a network you already manage, PowerShell is enough. If your devices are already in Intune, start with its report. PALMI lets you read these lists in the console where you also manage your computers, Windows, macOS and Linux.
+
+## Frequently asked questions
+
+### Do you need to open a port on the computers?
+
+Not for the inventory. The agent opens the connection to the server.
+
+### Can you find the computers that have an old version?
+
+Yes, one version at a time: enter the program name and the exact version. The search does not compare numbers.
+
+### What if the computer is off?
+
+Its last known list stays on screen, with its date.
 
 ---
 
@@ -4455,31 +4659,115 @@ Each run is an ordinary execution: output, exit code and duration per device, an
 # Software deployment: publish a package, track every device.
 URL: {{SITE_URL}}/en/features/software-deployment/
 
-PALMI installs software on a set of Windows or Linux devices and tracks the result device by device. MSI, silent EXE, winget, .deb and .rpm packages are supported, and a deployment can wait for a maintenance window.
+To deploy software remotely with PALMI, create a package, choose devices or a group, then follow the result device by device. The feature installs on Windows and Linux. It does not cover macOS or Android.
+
+## How do you deploy software remotely?
+
+- 1. Create the package : Name, installation type, version. You upload the file to the server, or give the winget identifier.
+
+- 2. Choose the devices : Devices one by one, 1,000 at most, or a group. The group list is fixed when the deployment is created.
+
+- 3. Choose the time : Now or on a date, within a maintenance window if you want.
+
+- 4. Set the pace : 10 installations at once and one attempt per device, by default. Up to 10 attempts.
 
 ## Which package types?
 
-- MSI : Windows : .msi file uploaded to the server, installed without UI (msiexec /qn, no restart)
+- MSI : Windows : .msi file uploaded to the server, installed without UI (msiexec /qn /norestart)
 
-- Silent EXE : Windows : .exe file uploaded to the server, run with its silent arguments
+- Silent EXE : Windows : .exe file uploaded to the server, run with the arguments you give
 
-- winget : Windows : Downloaded by the device from the winget source, by exact identifier
+- winget : Windows : Downloaded by the device from a winget source, by exact identifier, installed for the whole machine
 
 - .deb : Debian, Ubuntu : File uploaded to the server, installed by apt-get non-interactively
 
 - .rpm : Rocky Linux, AlmaLinux, Fedora : File uploaded to the server, installed by dnf non-interactively
 
-Default success codes: 0, and 3010 (restart required). macOS packages are not offered by the console.
+- The agent installs with system rights. An EXE installer must therefore run without any window.
+
+- Before running a file, the agent checks its size and hash.
+
+- winget comes with App Installer. It may be missing on Windows Server before 2025, on LTSC editions or on a computer where it was removed. Without it, the deployment fails.
+
+- PALMI runs the winget command with system rights. Microsoft does not support this use. Try it on one device before a wide deployment.
+
+- Default success codes: 0, and 3010 (restart required).
+
+- By default, a file is 4 GiB at most and the repository of an organization 50 GiB. The server operator can change these limits.
+
+- macOS packages are not offered by the console.
 
 ## How do you track a deployment?
 
-- Device by device : Each device has its state: pending, running, succeeded, succeeded with restart required, failed, offline, cancelled or not applicable.
+- Device by device : Pending, running, succeeded, succeeded with restart required, failed, offline, cancelled or not applicable.
 
-- Retry failures : Devices to retry are run again without redoing the successes.
+- Why it failed : The console shows the exit code and the end of the installer log.
 
-- Within a maintenance window : A deployment attached to a window starts only within its time slots.
+- Device turned off : It is waited for until the deadline, 7 days after the start from the console. It is then marked offline.
 
-- Allowed roles : Owner, administrator and technician.
+- Retry failures : Failed or offline devices are run again without redoing the successes.
+
+## Can you cancel a deployment?
+
+- Pending : It will receive nothing
+
+- Windows, download in progress : Nothing is run
+
+- Windows, EXE running : The installer and the programs it started are stopped. A part handed to a Windows service may still finish
+
+- Windows, MSI or winget running : The installer is stopped, but a Windows service may still finish or undo the operation
+
+- Linux, before apt-get or dnf starts : Nothing is run
+
+- Linux, apt-get or dnf started : The installation runs to the end
+
+- Agent too old : The running installation continues
+
+Cancelling uninstalls nothing. A cancelled deployment cannot be run again: create a new one.
+
+## Who can do what?
+
+- See packages and deployments : Owner, administrator, technician and read-only
+
+- Create a package, deploy, retry, cancel : Owner, administrator and technician
+
+The audit log keeps deployment creations, retries and cancellations. An organization can turn packages and updates off; cancelling stays possible.
+
+## What are the limits?
+
+- No uninstall, no rollback : PALMI installs. It has no action to uninstall or go back to the previous version.
+
+- No automatic updating : A deployment does not repeat and does not follow new versions.
+
+- Fixed group : A device added to the group after creation does not get the package.
+
+- Restart : PALMI does not restart a device on its own. An EXE installer or a package script may do it.
+
+## What about the Microsoft tools?
+
+- Group Policy, in an Active Directory domain: it installs an MSI package when the computer starts, from a shared folder. For MSI files on domain computers, it is often enough.
+
+- PowerShell: you can copy the file to the remote computer, then run the installer and wait for it (-Wait). By default, the remote computer does not pass your credentials on to a third share. Tracking and retries are up to you.
+
+- winget: it installs software on the computer where it runs. Microsoft says its command line is not supported in the system context.
+
+- Intune: it deploys Win32, MSI or Microsoft Store apps, tracks the status of each device and can uninstall an app it installed. Devices must be enrolled in it, with the required licences. If that is already your case, it is often enough, and it uninstalls, which PALMI does not.
+
+PALMI lets you deploy and follow installations from the console where you already manage your computers, Windows and Linux.
+
+## Frequently asked questions
+
+### Can software be installed without the user seeing it?
+
+Packages are installed without interaction: msiexec without UI, silent winget, apt-get and dnf without questions. For an EXE, your arguments are what make it silent.
+
+### Do you need a network share?
+
+No. The agent downloads the file from the PALMI server. A winget package comes from its winget source.
+
+### What if the computer is off?
+
+The deployment waits for it until its deadline. Then the device is marked offline and can be run again.
 
 ---
 

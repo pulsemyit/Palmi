@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Déploiement de logiciels MSI, EXE, winget, .deb et .rpm · PALMI</title>
-<meta name="description" content="Déployer des paquets MSI, EXE silencieux, winget, .deb et .rpm sur un parc Windows et Linux, dans vos fenêtres de maintenance, suivis appareil par appareil.">
+<title>Déployer un logiciel à distance (MSI, EXE, winget) · PALMI</title>
+<meta name="description" content="Déployer un logiciel à distance avec PALMI : paquets MSI, EXE, winget, .deb et .rpm, suivi par appareil, limites de l’annulation et outils de Microsoft.">
 <meta name="theme-color" content="#2b0e34">
 <!-- Page générée par site/generer.mjs (issue #178) : se modifie dans site/, jamais ici. -->
 <link rel="canonical" href="{{SITE_URL}}/fonctionnalites/deploiement-logiciels/">
@@ -16,16 +16,16 @@
 <meta property="og:locale" content="fr_FR">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:url" content="{{SITE_URL}}/fonctionnalites/deploiement-logiciels/">
-<meta property="og:title" content="Déploiement de logiciels MSI, EXE, winget, .deb et .rpm · PALMI">
-<meta property="og:description" content="Déployer des paquets MSI, EXE silencieux, winget, .deb et .rpm sur un parc Windows et Linux, dans vos fenêtres de maintenance, suivis appareil par appareil.">
+<meta property="og:title" content="Déployer un logiciel à distance (MSI, EXE, winget) · PALMI">
+<meta property="og:description" content="Déployer un logiciel à distance avec PALMI : paquets MSI, EXE, winget, .deb et .rpm, suivi par appareil, limites de l’annulation et outils de Microsoft.">
 <meta property="og:image" content="{{SITE_URL}}/partage/palmi-fr.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="PALMI, Vos infrastructures, en main. Logiciel libre sous AGPL-3.0.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Déploiement de logiciels MSI, EXE, winget, .deb et .rpm · PALMI">
-<meta name="twitter:description" content="Déployer des paquets MSI, EXE silencieux, winget, .deb et .rpm sur un parc Windows et Linux, dans vos fenêtres de maintenance, suivis appareil par appareil.">
+<meta name="twitter:title" content="Déployer un logiciel à distance (MSI, EXE, winget) · PALMI">
+<meta name="twitter:description" content="Déployer un logiciel à distance avec PALMI : paquets MSI, EXE, winget, .deb et .rpm, suivi par appareil, limites de l’annulation et outils de Microsoft.">
 <meta name="twitter:image" content="{{SITE_URL}}/partage/palmi-fr.png">
 <meta name="twitter:image:alt" content="PALMI, Vos infrastructures, en main. Logiciel libre sous AGPL-3.0.">
 <link rel="icon" href="/palmi-tuile.svg" type="image/svg+xml">
@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="/palmi.css">
 <link rel="stylesheet" href="/site.css">
 <script src="/site.js" defer></script>
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"{{SITE_URL}}/#editeur","name":"Pulse myIT","legalName":"PULSE MYIT","url":"https://www.pulsemyit.fr","email":"hello@pulsemyit.fr","sameAs":["https://github.com/pulsemyit","https://github.com/pulsemyit/Palmi"],"address":{"@type":"PostalAddress","streetAddress":"38 route de Saint-Hilaire","postalCode":"44190","addressLocality":"Clisson","addressCountry":"FR"}},{"@type":"WebSite","@id":"{{SITE_URL}}/#site","url":"{{SITE_URL}}/","name":"PALMI","inLanguage":["fr","en"],"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":"SoftwareApplication","@id":"{{SITE_URL}}/#palmi","name":"PALMI","url":"{{SITE_URL}}/","description":"Console libre (AGPL-3.0) d’administration et de prise en main à distance du parc : bureau distant, terminal, scripts, déploiements, correctifs et journaux Windows, journal d’audit, organisation par organisation.","applicationCategory":"BusinessApplication","applicationSubCategory":"Administration et prise en main à distance du parc","operatingSystem":"Windows, Linux, macOS, Android","license":"https://www.gnu.org/licenses/agpl-3.0.html","isAccessibleForFree":true,"softwareVersion":"{{VERSION}}","offers":[{"@type":"Offer","name":"Libre (auto-hébergé)","price":"0.00","priceCurrency":"EUR","url":"{{SITE_URL}}/tarifs/","availability":"https://schema.org/InStock"},{"@type":"Offer","name":"SaaS (ouverture prévue)","price":"2.29","priceCurrency":"EUR","url":"{{SITE_URL}}/tarifs/","priceSpecification":{"@type":"UnitPriceSpecification","price":"2.29","priceCurrency":"EUR","valueAddedTaxIncluded":false,"unitText":"par appareil et par mois"}}],"featureList":["Inventaire du parc","Agent et enrôlement","Bureau à distance","Terminal à distance","Transfert de fichiers","Scripts","Tâches planifiées","Déploiement de logiciels","Correctifs Windows","Fenêtres de maintenance","Journaux Windows","Journal d’audit","Agents IA"],"publisher":{"@id":"{{SITE_URL}}/#editeur"},"sameAs":["https://github.com/pulsemyit/Palmi"]},{"@type":"SoftwareSourceCode","@id":"{{SITE_URL}}/#code","name":"PALMI","codeRepository":"https://github.com/pulsemyit/Palmi","license":"https://www.gnu.org/licenses/agpl-3.0.html","targetProduct":{"@id":"{{SITE_URL}}/#palmi"},"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":"WebPage","@id":"{{SITE_URL}}/fonctionnalites/deploiement-logiciels/","url":"{{SITE_URL}}/fonctionnalites/deploiement-logiciels/","name":"Déploiement de logiciels MSI, EXE, winget, .deb et .rpm · PALMI","description":"Déployer des paquets MSI, EXE silencieux, winget, .deb et .rpm sur un parc Windows et Linux, dans vos fenêtres de maintenance, suivis appareil par appareil.","inLanguage":"fr","isPartOf":{"@id":"{{SITE_URL}}/#site"},"about":{"@id":"{{SITE_URL}}/#palmi"},"datePublished":"2026-12-11","dateModified":"2026-12-13","breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Accueil","item":"{{SITE_URL}}/"},{"@type":"ListItem","position":2,"name":"Fonctionnalités","item":"{{SITE_URL}}/fonctionnalites/"},{"@type":"ListItem","position":3,"name":"Déploiement de logiciels","item":"{{SITE_URL}}/fonctionnalites/deploiement-logiciels/"}]}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"{{SITE_URL}}/#editeur","name":"Pulse myIT","legalName":"PULSE MYIT","url":"https://www.pulsemyit.fr","email":"hello@pulsemyit.fr","sameAs":["https://github.com/pulsemyit","https://github.com/pulsemyit/Palmi"],"address":{"@type":"PostalAddress","streetAddress":"38 route de Saint-Hilaire","postalCode":"44190","addressLocality":"Clisson","addressCountry":"FR"}},{"@type":"WebSite","@id":"{{SITE_URL}}/#site","url":"{{SITE_URL}}/","name":"PALMI","inLanguage":["fr","en"],"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":"SoftwareApplication","@id":"{{SITE_URL}}/#palmi","name":"PALMI","url":"{{SITE_URL}}/","description":"Console libre (AGPL-3.0) d’administration et de prise en main à distance du parc : bureau distant, terminal, scripts, déploiements, correctifs et journaux Windows, journal d’audit, organisation par organisation.","applicationCategory":"BusinessApplication","applicationSubCategory":"Administration et prise en main à distance du parc","operatingSystem":"Windows, Linux, macOS, Android","license":"https://www.gnu.org/licenses/agpl-3.0.html","isAccessibleForFree":true,"softwareVersion":"{{VERSION}}","offers":[{"@type":"Offer","name":"Libre (auto-hébergé)","price":"0.00","priceCurrency":"EUR","url":"{{SITE_URL}}/tarifs/","availability":"https://schema.org/InStock"},{"@type":"Offer","name":"SaaS (ouverture prévue)","price":"2.29","priceCurrency":"EUR","url":"{{SITE_URL}}/tarifs/","priceSpecification":{"@type":"UnitPriceSpecification","price":"2.29","priceCurrency":"EUR","valueAddedTaxIncluded":false,"unitText":"par appareil et par mois"}}],"featureList":["Inventaire du parc","Agent et enrôlement","Bureau à distance","Terminal à distance","Transfert de fichiers","Scripts","Tâches planifiées","Déploiement de logiciels","Correctifs Windows","Fenêtres de maintenance","Journaux Windows","Journal d’audit","Agents IA"],"publisher":{"@id":"{{SITE_URL}}/#editeur"},"sameAs":["https://github.com/pulsemyit/Palmi"]},{"@type":"SoftwareSourceCode","@id":"{{SITE_URL}}/#code","name":"PALMI","codeRepository":"https://github.com/pulsemyit/Palmi","license":"https://www.gnu.org/licenses/agpl-3.0.html","targetProduct":{"@id":"{{SITE_URL}}/#palmi"},"publisher":{"@id":"{{SITE_URL}}/#editeur"}},{"@type":["WebPage","FAQPage"],"@id":"{{SITE_URL}}/fonctionnalites/deploiement-logiciels/","url":"{{SITE_URL}}/fonctionnalites/deploiement-logiciels/","name":"Déployer un logiciel à distance (MSI, EXE, winget) · PALMI","description":"Déployer un logiciel à distance avec PALMI : paquets MSI, EXE, winget, .deb et .rpm, suivi par appareil, limites de l’annulation et outils de Microsoft.","inLanguage":"fr","isPartOf":{"@id":"{{SITE_URL}}/#site"},"about":{"@id":"{{SITE_URL}}/#palmi"},"datePublished":"2026-12-11","dateModified":"2026-12-29","breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Accueil","item":"{{SITE_URL}}/"},{"@type":"ListItem","position":2,"name":"Fonctionnalités","item":"{{SITE_URL}}/fonctionnalites/"},{"@type":"ListItem","position":3,"name":"Déploiement de logiciels","item":"{{SITE_URL}}/fonctionnalites/deploiement-logiciels/"}]},"mainEntity":[{"@type":"Question","name":"Peut-on installer un logiciel sans que la personne le voie ?","acceptedAnswer":{"@type":"Answer","text":"Les paquets sont installés sans interaction : msiexec sans interface, winget silencieux, apt-get et dnf sans question. Pour un EXE, ce sont vos arguments qui le rendent silencieux."}},{"@type":"Question","name":"Faut-il un partage réseau ?","acceptedAnswer":{"@type":"Answer","text":"Non. L’agent télécharge le fichier depuis le serveur PALMI. Un paquet winget vient de sa source winget."}},{"@type":"Question","name":"Que se passe-t-il si l’ordinateur est éteint ?","acceptedAnswer":{"@type":"Answer","text":"Le déploiement l’attend jusqu’à son échéance. Ensuite, l’appareil est marqué hors ligne et peut être relancé."}}]}]}</script>
 </head>
 <body class="inner">
 <a class="skip" href="#contenu">Aller au contenu</a>
@@ -81,34 +81,125 @@
     <p class="sub">MSI, EXE, winget, .deb et .rpm, suivis appareil par appareil.</p>
   </div>
 </section>
-<div class="wrap"><div class="bref"><span class="kick">En bref</span><p class="lede">PALMI installe un logiciel sur un ensemble d’appareils Windows ou Linux et suit le résultat appareil par appareil. Les paquets MSI, EXE silencieux, winget, .deb et .rpm sont pris en charge, et un déploiement peut attendre une fenêtre de maintenance.</p><p class="maj">Mis à jour le <time datetime="2026-12-13">13 décembre 2026</time></p></div></div>
+<div class="wrap"><div class="bref"><span class="kick">En bref</span><p class="lede">Pour déployer un logiciel à distance avec PALMI, créez un paquet, choisissez des appareils ou un groupe, puis suivez le résultat appareil par appareil. La fonction installe sur Windows et Linux. Elle ne concerne ni macOS ni Android.</p><p class="maj">Mis à jour le <time datetime="2026-12-29">29 décembre 2026</time></p></div></div>
 
 <section class="s">
+  <div class="wrap">
+<div class="head"><div><h2>Comment déployer un logiciel à distance ?</h2></div></div>
+<ul class="points">
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-inventory-2"/></svg><div><b>1. Créer le paquet</b><span>Nom, type d’installation, version. Vous déposez le fichier sur le serveur, ou vous donnez l’identifiant winget.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-computer"/></svg><div><b>2. Choisir les appareils</b><span>Des appareils un à un, 1 000 au plus, ou un groupe. La liste du groupe est arrêtée à la création du déploiement.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-policy"/></svg><div><b>3. Choisir le moment</b><span>Tout de suite ou à une date, dans une fenêtre de maintenance si vous le voulez.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-rocket-launch"/></svg><div><b>4. Régler le rythme</b><span>10 installations à la fois et une tentative par appareil, par défaut. Jusqu’à 10 tentatives.</span></div></li>
+</ul>
+  </div>
+</section>
+
+<section class="s alt">
   <div class="wrap">
 <div class="head"><div><h2>Quels types de paquets ?</h2></div></div>
 <table class="tbl"><caption class="sr">Types de paquets pris en charge</caption>
 <thead><tr><th scope="col">Type</th><th scope="col">Système</th><th scope="col">Installation</th></tr></thead>
 <tbody>
-<tr><th scope="row">MSI</th><td>Windows</td><td>Fichier .msi déposé sur le serveur, installé sans interface (msiexec /qn, sans redémarrage)</td></tr>
-<tr><th scope="row">EXE silencieux</th><td>Windows</td><td>Fichier .exe déposé sur le serveur, lancé avec ses arguments silencieux</td></tr>
-<tr><th scope="row">winget</th><td>Windows</td><td>Téléchargé par l’appareil depuis la source winget, par identifiant exact</td></tr>
+<tr><th scope="row">MSI</th><td>Windows</td><td>Fichier .msi déposé sur le serveur, installé sans interface (msiexec /qn /norestart)</td></tr>
+<tr><th scope="row">EXE silencieux</th><td>Windows</td><td>Fichier .exe déposé sur le serveur, lancé avec les arguments que vous donnez</td></tr>
+<tr><th scope="row">winget</th><td>Windows</td><td>Téléchargé par l’appareil depuis une source winget, par identifiant exact, installé pour toute la machine</td></tr>
 <tr><th scope="row">.deb</th><td>Debian, Ubuntu</td><td>Fichier déposé sur le serveur, installé par apt-get sans interaction</td></tr>
 <tr><th scope="row">.rpm</th><td>Rocky Linux, AlmaLinux, Fedora</td><td>Fichier déposé sur le serveur, installé par dnf sans interaction</td></tr>
 </tbody></table><div class="prose">
-<p>Codes de succès par défaut : 0, et 3010 (redémarrage requis). Les paquets macOS ne sont pas proposés par la console.</p>
+<ul>
+<li>L’agent installe avec les droits du système. Un installeur EXE doit donc se dérouler sans aucune fenêtre.</li>
+<li>Avant de lancer un fichier, l’agent vérifie sa taille et son empreinte.</li>
+<li>winget vient avec App Installer. Il peut manquer sur Windows Server avant 2025, sur les éditions LTSC ou sur un poste d’où il a été retiré. Sans lui, le déploiement échoue.</li>
+<li>PALMI lance la commande winget avec les droits du système. <a href="https://learn.microsoft.com/fr-fr/windows/package-manager/winget/troubleshooting" rel="noopener">Microsoft ne prend pas en charge cet usage</a>. Essayez sur un appareil avant un déploiement large.</li>
+<li>Codes de succès par défaut : 0, et 3010 (redémarrage requis).</li>
+<li>Par défaut, un fichier fait 4 Gio au plus et le dépôt d’une organisation 50 Gio. L’exploitant du serveur peut changer ces limites.</li>
+<li>Les paquets macOS ne sont pas proposés par la console.</li>
+</ul>
+</div>
+  </div>
+</section>
+
+<section class="s">
+  <div class="wrap">
+<div class="head"><div><h2>Comment suit-on un déploiement ?</h2></div></div>
+<ul class="points">
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-check-circle"/></svg><div><b>Appareil par appareil</b><span>En attente, en cours, réussi, réussi avec redémarrage requis, échec, hors ligne, annulé ou sans objet.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-receipt-long"/></svg><div><b>Pourquoi un échec</b><span>La console montre le code de retour et la fin du journal de l’installeur.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-computer"/></svg><div><b>Appareil éteint</b><span>Il est attendu jusqu’à l’échéance, 7 jours après le début depuis la console. Il est ensuite marqué hors ligne.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-sync"/></svg><div><b>Reprendre les échecs</b><span>Les appareils en échec ou hors ligne se relancent sans refaire les réussites.</span></div></li>
+</ul>
+  </div>
+</section>
+
+<section class="s alt">
+  <div class="wrap">
+<div class="head"><div><h2>Peut-on annuler un déploiement ?</h2></div></div>
+<table class="tbl"><caption class="sr">Effet réel d’une annulation</caption>
+<thead><tr><th scope="col">Situation de l’appareil</th><th scope="col">Effet de l’annulation</th></tr></thead>
+<tbody>
+<tr><th scope="row">En attente</th><td>Il ne recevra rien</td></tr>
+<tr><th scope="row">Windows, téléchargement en cours</th><td>Rien n’est lancé</td></tr>
+<tr><th scope="row">Windows, EXE en cours</th><td>L’installeur et les programmes qu’il a lancés sont arrêtés. Une partie confiée à un service de Windows peut se terminer</td></tr>
+<tr><th scope="row">Windows, MSI ou winget en cours</th><td>L’installeur est arrêté, mais un service de Windows peut encore finir ou défaire l’opération</td></tr>
+<tr><th scope="row">Linux, avant le lancement d’apt-get ou de dnf</th><td>Rien n’est lancé</td></tr>
+<tr><th scope="row">Linux, apt-get ou dnf lancé</th><td>L’installation va à son terme</td></tr>
+<tr><th scope="row">Agent trop ancien</th><td>L’installation en cours se poursuit</td></tr>
+</tbody></table><div class="prose">
+<p>Annuler ne désinstalle rien. Un déploiement annulé ne se relance pas : créez-en un nouveau.</p>
+</div>
+  </div>
+</section>
+
+<section class="s">
+  <div class="wrap">
+<div class="head"><div><h2>Qui peut faire quoi ?</h2></div></div>
+<table class="tbl"><caption class="sr">Droits sur le déploiement</caption>
+<thead><tr><th scope="col">Action</th><th scope="col">Qui peut le faire</th></tr></thead>
+<tbody>
+<tr><th scope="row">Voir les paquets et les déploiements</th><td>Propriétaire, administrateur, technicien et lecture seule</td></tr>
+<tr><th scope="row">Créer un paquet, déployer, relancer, annuler</th><td>Propriétaire, administrateur et technicien</td></tr>
+</tbody></table><div class="prose">
+<p>Le <a href="/fonctionnalites/journal-d-audit/">journal d’audit</a> garde les créations de déploiement, les relances et les annulations. Une organisation peut désactiver les paquets et les correctifs ; l’annulation reste alors possible.</p>
 </div>
   </div>
 </section>
 
 <section class="s alt">
   <div class="wrap">
-<div class="head"><div><h2>Comment suit-on un déploiement ?</h2></div></div>
+<div class="head"><div><h2>Quelles sont les limites ?</h2></div></div>
 <ul class="points">
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-check-circle"/></svg><div><b>Appareil par appareil</b><span>Chaque appareil a son état : en attente, en cours, réussi, réussi avec redémarrage requis, échec, hors ligne, annulé ou sans objet.</span></div></li>
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-sync"/></svg><div><b>Reprendre les échecs</b><span>Les appareils à reprendre se relancent sans refaire les réussites.</span></div></li>
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-policy"/></svg><div><b>Dans une fenêtre de maintenance</b><span>Un déploiement rattaché à une fenêtre ne démarre que dans ses plages horaires.</span></div></li>
-<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-vpn-key"/></svg><div><b>Rôles autorisés</b><span>Propriétaire, administrateur et technicien.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-history"/></svg><div><b>Ni désinstallation, ni retour arrière</b><span>PALMI installe. Il n’a pas d’action pour désinstaller ou revenir à la version d’avant.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-system-update-alt"/></svg><div><b>Pas de mise à jour automatique</b><span>Un déploiement ne se répète pas et ne suit pas les nouvelles versions.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-apartment"/></svg><div><b>Groupe figé</b><span>Un appareil ajouté au groupe après la création ne reçoit pas le paquet.</span></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="/icones.svg#i-policy"/></svg><div><b>Redémarrage</b><span>PALMI ne redémarre pas l’appareil de lui-même. Un installeur EXE ou un script de paquet peut le faire.</span></div></li>
 </ul>
+  </div>
+</section>
+
+<section class="s">
+  <div class="wrap">
+<div class="head"><div><h2>Et avec les outils de Microsoft ?</h2></div></div>
+<div class="prose">
+<ul>
+<li><strong>Stratégie de groupe</strong>, dans un domaine Active Directory : elle <a href="https://learn.microsoft.com/fr-fr/troubleshoot/windows-server/group-policy/use-group-policy-to-install-software" rel="noopener">installe un paquet MSI au démarrage de l’ordinateur</a>, depuis un dossier partagé. Pour des MSI sur des postes du domaine, elle suffit souvent.</li>
+<li><strong>PowerShell</strong> : vous pouvez <a href="https://learn.microsoft.com/fr-fr/powershell/module/microsoft.powershell.management/copy-item" rel="noopener">copier le fichier sur l’ordinateur distant</a>, puis <a href="https://learn.microsoft.com/fr-fr/powershell/module/microsoft.powershell.management/start-process" rel="noopener">lancer l’installeur en attendant sa fin</a> (<code>-Wait</code>). Par défaut, l’ordinateur distant <a href="https://learn.microsoft.com/fr-fr/powershell/scripting/security/remoting/ps-remoting-second-hop" rel="noopener">ne transmet pas vos identifiants à un partage tiers</a>. Le suivi et les reprises restent à votre charge.</li>
+<li><strong>winget</strong> : il <a href="https://learn.microsoft.com/fr-fr/windows/package-manager/winget/" rel="noopener">installe des logiciels sur l’ordinateur où il tourne</a>. Microsoft indique que sa ligne de commande <a href="https://learn.microsoft.com/fr-fr/windows/package-manager/winget/troubleshooting" rel="noopener">n’est pas prise en charge sous le compte système</a>.</li>
+<li><strong>Intune</strong> : il déploie des <a href="https://learn.microsoft.com/fr-fr/intune/app-management/deployment/" rel="noopener">applications Win32, MSI ou du Microsoft Store</a>, <a href="https://learn.microsoft.com/fr-fr/intune/app-management/monitor-assignments" rel="noopener">suit l’état par appareil</a> et peut <a href="https://learn.microsoft.com/fr-fr/intune/app-management/deployment/assign-groups" rel="noopener">désinstaller une application qu’il a installée</a>. Les appareils doivent y être inscrits, avec les <a href="https://learn.microsoft.com/fr-fr/intune/fundamentals/licensing" rel="noopener">licences requises</a>. Si c’est déjà le cas, il suffit souvent, et il désinstalle, ce que PALMI ne fait pas.</li>
+</ul>
+<p>PALMI sert à déployer et à suivre les installations depuis la console où vous gérez déjà vos postes, Windows et Linux.</p>
+</div>
+  </div>
+</section>
+
+<section class="s alt">
+  <div class="wrap">
+<div class="head"><div><h2>Questions fréquentes</h2></div></div>
+<div class="qa">
+<details><summary><h3>Peut-on installer un logiciel sans que la personne le voie ?</h3></summary><div><p>Les paquets sont installés sans interaction : msiexec sans interface, winget silencieux, apt-get et dnf sans question. Pour un EXE, ce sont vos arguments qui le rendent silencieux.</p></div></details>
+<details><summary><h3>Faut-il un partage réseau ?</h3></summary><div><p>Non. L’agent télécharge le fichier depuis le serveur PALMI. Un paquet winget vient de sa source winget.</p></div></details>
+<details><summary><h3>Que se passe-t-il si l’ordinateur est éteint ?</h3></summary><div><p>Le déploiement l’attend jusqu’à son échéance. Ensuite, l’appareil est marqué hors ligne et peut être relancé.</p></div></details>
+</div>
   </div>
 </section>
 
