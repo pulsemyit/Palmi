@@ -1417,6 +1417,16 @@
       "limited": "List limited to 5,000 programs: the device may have more.",
       "empty": "No software reported by the inventory.",
       "neverCollected": "No inventory received from this device: its software is unknown.",
+      "export": "Export (CSV)",
+      "csv": {
+        "filename": "software",
+        "device": "Device",
+        "inventoryAt": "Inventory date",
+        "name": "Name",
+        "publisher": "Publisher",
+        "version": "Version",
+        "installed": "Installation date"
+      },
       "noMatch": "No software matches this search.",
       "loadError": "Could not load the software.",
       "columns": {

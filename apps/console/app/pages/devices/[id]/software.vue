@@ -6,6 +6,8 @@ import type { Schemas } from '@rmm/api-client'
 
 import { useDeviceContext } from '~/composables/useDeviceContext'
 import { apiErrorKey } from '~/utils/api-errors'
+import { deviceSoftwareCsv, softwareFileName, softwareInstallDate } from '~/utils/device-software'
+import { saveBlob } from '~/utils/event-log-query'
 import { formatDate } from '~/utils/parc-format'
 
 type Software = Schemas['SoftwareDto']
@@ -21,17 +23,23 @@ const items = ref<Software[]>([])
 const state = ref<'pending' | 'success' | 'error'>('pending')
 const errorText = ref<string | null>(null)
 const search = ref('')
+// Appareil et date d'inventaire des lignes lues, pour l'export : la fiche peut être rechargée après elles.
+const listed = ref<{ hostname: string; inventory_at?: string | null } | null>(null)
+let reading = 0
 
 async function load() {
   const m = machine.value
   if (!m) return
   state.value = 'pending'
+  // Une lecture dépassée (autre appareil affiché entre-temps) n'écrit plus rien.
+  const current = ++reading
   try {
     const all: Software[] = []
     let offset: number | null = 0
     while (offset !== null && all.length < MAX_ITEMS) {
       const from: number = offset
       const { data, error } = await api.GET('/machines/{id}/software', { params: { path: { id: m.id }, query: { limit: 200, offset: from } } })
+      if (current !== reading) return
       if (error || !data) {
         state.value = 'error'
         errorText.value = t(apiErrorKey(error))
@@ -41,8 +49,10 @@ async function load() {
       offset = data.next_offset ?? null
     }
     items.value = all.sort((a, b) => a.name.localeCompare(b.name))
+    listed.value = { hostname: m.hostname, inventory_at: m.inventory_at }
     state.value = 'success'
   } catch (e) {
+    if (current !== reading) return
     state.value = 'error'
     errorText.value = t(apiErrorKey(e))
   }
@@ -57,10 +67,15 @@ const filtered = computed(() => {
 
 function installDate(value: string | null | undefined): string {
   if (!value) return ''
-  // Le registre Windows donne souvent AAAAMMJJ : on l'affiche comme une date si c'en est une.
-  const m = /^(\d{4})(\d{2})(\d{2})$/.exec(value)
-  const date = m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : new Date(value)
-  return Number.isNaN(date.getTime()) ? value : formatDate(date, locale.value)
+  const date = softwareInstallDate(value)
+  return date ? formatDate(date, locale.value) : value
+}
+
+function exportCsv() {
+  if (!listed.value) return
+  const header = ['device', 'inventoryAt', 'name', 'publisher', 'version', 'installed'].map((k) => t(`devices.software.csv.${k}`))
+  const csv = deviceSoftwareCsv(listed.value, filtered.value, header)
+  saveBlob(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }), softwareFileName(t('devices.software.csv.filename'), listed.value.hostname))
 }
 </script>
 
@@ -73,6 +88,9 @@ function installDate(value: string | null | undefined): string {
         <RmmIcon name="filter-list" :size="18" />
         <input v-model="search" class="flex-1 min-w-0 border-none bg-transparent outline-none text-(--text) text-ui" :placeholder="$t('devices.software.search')" :aria-label="$t('devices.software.search')" data-test="software-search">
       </label>
+      <button v-if="state === 'success' && items.length" type="button" class="rmm-btn" :disabled="!filtered.length" data-test="software-export" @click="exportCsv">
+        <RmmIcon name="download" :size="18" />{{ $t('devices.software.export') }}
+      </button>
     </div>
     <p v-if="state === 'success' && items.length >= SOFTWARE_LIMIT" class="m-0 text-ui text-(--text-2)" data-test="software-limited">{{ $t('devices.software.limited') }}</p>
     <ErrorState v-if="state === 'error'" card :title="$t('devices.software.loadError')" :detail="errorText" data-test="load-error" @retry="load" />

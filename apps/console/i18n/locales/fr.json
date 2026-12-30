@@ -1417,6 +1417,16 @@
       "limited": "Liste limitée à 5 000 logiciels : l’appareil peut en compter davantage.",
       "empty": "Aucun logiciel remonté par l’inventaire.",
       "neverCollected": "Aucun inventaire reçu de cet appareil : ses logiciels ne sont pas connus.",
+      "export": "Exporter (CSV)",
+      "csv": {
+        "filename": "logiciels",
+        "device": "Appareil",
+        "inventoryAt": "Date de l’inventaire",
+        "name": "Nom",
+        "publisher": "Éditeur",
+        "version": "Version",
+        "installed": "Date d’installation"
+      },
       "noMatch": "Aucun logiciel ne correspond à cette recherche.",
       "loadError": "Impossible de charger les logiciels.",
       "columns": {

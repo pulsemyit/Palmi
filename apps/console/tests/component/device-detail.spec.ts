@@ -563,6 +563,46 @@ describe('Détail d’un appareil', () => {
     expect(w.get('[data-test="empty"]').text()).toBe('Aucun logiciel ne correspond à cette recherche.')
   })
 
+  it('onglet Logiciels : exporte en CSV ce que la recherche affiche (#503)', async () => {
+    h.client = api().client
+    const blobs: Blob[] = []
+    const names: string[] = []
+    const url = vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => {
+      blobs.push(b as Blob)
+      return 'blob:logiciels'
+    })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download)
+    })
+    const w = await mount(SoftwareTab, { route: `/devices/${M.id}/software`, global: { provide: { [DEVICE_CONTEXT as symbol]: { machine: ref({ ...M, inventory_at: '2026-11-27T09:00:00Z' }), reload: async () => {} } } } })
+    await waitFor(() => w.findAll('[data-test="software-row"]').length === 3)
+    await w.get('[data-test="software-search"]').setValue('mozilla')
+    await w.get('[data-test="software-export"]').trigger('click')
+    expect(names).toEqual([`logiciels-${M.hostname}.csv`])
+    expect(await blobs[0]!.text()).toContain(`Appareil,Date de l’inventaire,Nom,Éditeur,Version,Date d’installation\r\n${M.hostname},2026-11-27T09:00:00Z,Mozilla Firefox (x64 fr),Mozilla,128.0.3,2026-10-12`)
+    expect((await blobs[0]!.text()).split('\r\n')).toHaveLength(2)
+    await w.get('[data-test="software-search"]').setValue('introuvable')
+    expect(w.get('[data-test="software-export"]').attributes('disabled')).toBeDefined()
+    url.mockRestore()
+    click.mockRestore()
+  })
+
+  it('onglet Logiciels : pas d’export tant que la liste n’est pas lue, ni si sa lecture échoue (#503)', async () => {
+    const pending = api()
+    pending.routes['GET /machines/{id}/software'] = () => new Promise(() => {})
+    h.client = pending.client
+    const w = await mount(SoftwareTab, { route: `/devices/${M.id}/software`, ...context() })
+    expect(w.find('[data-test="software-export"]').exists()).toBe(false)
+
+    const broken = api()
+    broken.routes['GET /machines/{id}/software'] = (opts) =>
+      (opts.params as { query: { offset: number } }).query.offset === 0 ? ok({ items: SOFTWARE, next_offset: 200 }) : fail(500, 'internal')
+    h.client = broken.client
+    const w2 = await mount(SoftwareTab, { route: `/devices/${M.id}/software`, ...context() })
+    await waitFor(() => w2.find('[data-test="load-error"]').exists())
+    expect(w2.find('[data-test="software-export"]').exists()).toBe(false)
+  })
+
   it('onglet Logiciels : aucun logiciel et aucun inventaire reçu ne disent pas la même chose (#338)', async () => {
     const show = async (inventory_at: string | null) => {
       const fake = api()
