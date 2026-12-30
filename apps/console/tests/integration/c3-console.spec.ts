@@ -175,6 +175,7 @@ beforeAll(async () => {
       pool: () => pool,
       info: () => ({ version: 'test', production: false, smtpConfigured: false, billingConfigured: true, mcpEnabled: false }),
       tls: async () => ({ host: 'localhost', validTo: null, validFrom: null, issuer: null, trusted: null, error: 'not_https' as const }),
+      checkProxyProfile: async () => {},
     }),
   )
   // Onboarding d'une structure (issue #253) : mêmes fabriques que server/api/console/onboarding/**.

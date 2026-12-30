@@ -1,6 +1,6 @@
 // Profil d'instance certifié dans la console (ADR 0049, lot 4) : Better Auth réel sur PostgreSQL, profil posé dans la
 // configuration, MCP et Stripe volontairement configurés, car le profil prime. Essais 26-a, 27-b, 27-h et IL-c de
-// la note 17, sans compte puis connecté. Les exemptions de liste d'IP et les écrans relèvent des lots 5 et 6.
+// la note 17, sans compte puis connecté. Exemptions de liste d'IP : tests/unit/profile-routes.spec.ts ; les écrans relèvent du lot 6.
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 
 import { CSPN_PROFILE } from '@rmm/shared/profile'

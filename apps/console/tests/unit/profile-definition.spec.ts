@@ -67,6 +67,22 @@ describe('définition du profil cspn', () => {
     expect([...ipExemptions.kept].sort()).toEqual([BRAND_MARK_PATH, EMAIL_LOGO_PATH].sort())
   })
 
+  it('Caddy dans le profil : mêmes exemptions et même révision que la définition (27-j)', () => {
+    const text = readFileSync(file('../../../../deploy/compose/caddy/profils/cspn.caddy'), 'utf8')
+    const lines = text.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'))
+    expect(lines).toEqual([
+      `request_header X-Rmm-Profile cspn/${CSPN_PROFILE.definition.revision}`,
+      '@denied {',
+      'not remote_ip {$RMM_PROXY_ALLOWED_IPS}',
+      `not path ${ipExemptions.kept.join(' ')}`,
+      '}',
+      // Retirée au dernier lot, avec `complete: false`.
+      ...(CSPN_PROFILE.definition.complete ? [] : ['profil_cspn_incomplet']),
+    ])
+    // Chemins exacts : la console les compare tels quels.
+    expect(ipExemptions.kept.filter((path) => /[*{]/.test(path))).toEqual([])
+  })
+
   it('chaque chemin exempté par Caddy sans profil est classé', () => {
     const text = readFileSync(file('../../../../deploy/compose/caddy/profils/aucun.caddy'), 'utf8')
     const compose = readFileSync(file('../../../../deploy/compose/docker-compose.yml'), 'utf8')

@@ -17,6 +17,10 @@ pub const PROFILE_ENV: &str = "RMM_PROFILE";
 /// Seule valeur admise de [`PROFILE_ENV`].
 pub const CSPN: &str = "cspn";
 
+/// En-tête où Caddy pose son profil et sa révision ([`Profile::label`]) ; absent sans profil. À ne lire que
+/// venant d'un proxy de confiance.
+pub const PROXY_PROFILE_HEADER: &str = "x-rmm-profile";
+
 const CSPN_DEFINITION: &str = include_str!("../profiles/cspn.json");
 
 /// Démarrage refusé. Le message nomme une variable, jamais sa valeur.
@@ -143,6 +147,11 @@ impl Profile {
                 .map(|byte| format!("{byte:02x}"))
                 .collect(),
         })
+    }
+
+    /// Profil et révision, `cspn/<révision>` : la forme de [`PROXY_PROFILE_HEADER`].
+    pub fn label(&self) -> String {
+        format!("{}/{}", self.definition.profile, self.definition.revision)
     }
 
     /// Lit l'environnement du processus.

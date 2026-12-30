@@ -1,4 +1,17 @@
-# Profil d'instance certifié (RMM_PROFILE=cspn, ADR 0049) : INCOMPLET. La directive ci-dessous n'existe pas :
-# Caddy refuse de démarrer en la nommant, comme la console et rmm-server refusent `cspn`. Le filtre d'IP du
-# profil la remplacera ; ne pas la retirer sans lui.
+# Filtre d'IP du profil d'instance certifié (RMM_PROFILE=cspn, ADR 0049 § 3). Révision et exemptions sont celles de
+# crates/server-core/profiles/cspn.json : test profile-definition.spec.ts de la console, comportement dans
+# test-proxy.sh.
+
+# Profil et révision de Caddy, comparés aux leurs par la console et rmm-server. Remplace toute valeur du client.
+request_header X-Rmm-Profile cspn/6
+
+# S14 : liste d'IP de l'instance, sur l'adresse de la socket. Seules exemptions : les deux images des courriels,
+# chargées par le webmail du destinataire (chemins exacts). RMM_MCP_PUBLIC_PATHS n'est pas lue ici.
+@denied {
+	not remote_ip {$RMM_PROXY_ALLOWED_IPS}
+	not path /brand/palmi-logo-email.png /email/rmm-hub.png
+}
+
+# Profil INCOMPLET (ADR 0049 § 10). La directive ci-dessous n'existe pas : Caddy refuse de démarrer en la nommant,
+# comme la console et rmm-server refusent `cspn`. À retirer avec `complete: false`, au dernier lot.
 profil_cspn_incomplet

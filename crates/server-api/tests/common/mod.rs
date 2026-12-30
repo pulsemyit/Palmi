@@ -625,6 +625,16 @@ pub async fn profile_app() -> TestApp {
     .await
 }
 
+/// Instance auto-hébergée derrière [`PROXY`], avec ou sans profil.
+pub async fn profile_app_with_proxy(profile: Option<Profile>) -> TestApp {
+    app_with(
+        TrustedProxies::parse(PROXY).expect("proxy"),
+        HostingMode::default(),
+        profile,
+    )
+    .await
+}
+
 pub async fn app_with_proxy() -> TestApp {
     app_with(
         TrustedProxies::parse(PROXY).expect("proxy"),

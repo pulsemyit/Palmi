@@ -2,6 +2,9 @@
 # Caddyfile (ADR 0049 § 3), qui répond 403 à ce que `@denied` désigne. Chaque chemin exempté ici est classé
 # dans crates/server-core/profiles/cspn.json (test profile-definition.spec.ts de la console).
 
+# En-tête réservé à Caddy (profil et révision, ADR 0049 § 3) : une valeur envoyée par le client est retirée.
+request_header -X-Rmm-Profile
+
 # S14, première application : liste d'IP de l'instance, sur l'adresse de la socket (Caddy est le
 # premier saut : il ne fait confiance à aucun X-Forwarded-For entrant).
 # Exceptions :

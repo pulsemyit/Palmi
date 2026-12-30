@@ -6,7 +6,11 @@
 //! historique, ni seuil, ni alerte ; la collecte continue reste à Prometheus
 //! (docs/exploitation/observabilite.md).
 
+use std::net::SocketAddr;
+
 use axum::Json;
+use axum::extract::ConnectInfo;
+use axum::http::HeaderMap;
 use rmm_server_core::{Database, InstanceAuditor, metrics};
 use time::OffsetDateTime;
 
@@ -36,10 +40,13 @@ fn int(value: impl TryInto<i64>) -> i64 {
 pub(crate) async fn get_instance_status(
     Need(ctx, _): Need<need::Authenticated>,
     state: axum::extract::State<ApiState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
 ) -> Result<Json<InstanceStatusDto>, ApiError> {
     ctx.require_instance_admin(&state).await?;
     let auditor = InstanceAuditor::from_verified_global_role(ctx.global_role)
         .ok_or_else(ApiError::forbidden)?;
+    crate::proxy_profile::check(&state, peer.ip(), &headers).await;
     let snapshot = state.db().instance_snapshot(&auditor).await?;
     let config = state.config();
     let now = OffsetDateTime::now_utc();

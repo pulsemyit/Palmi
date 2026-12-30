@@ -1,6 +1,6 @@
 // Routes fermées par le profil d'instance certifié (ADR 0049, lot 4) : vrais intergiciels 00.ip-filter.ts et
 // 00.profile.ts, dans l'ordre de Nitro, puis un gestionnaire qui note ce qui l'atteint. Le profil est posé à la
-// place de `loadProfile`, qui le refuse tant qu'il est incomplet. Essais 26-a, 27-b, 27-h et IL-c de la note 17.
+// place de `loadProfile`, qui le refuse tant qu'il est incomplet. Essais 26-a, 27-b, 27-c, 27-h, 27-j et IL-c de la note 17.
 import { once } from 'node:events'
 import { createServer, request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -19,6 +19,11 @@ const REFUSED = '192.0.2.9'
 const ORIGIN = 'https://site.example.test'
 const KEY = 'k'.repeat(32)
 const { nitro, betterAuth } = CSPN_PROFILE.definition.console
+const { ipExemptions } = CSPN_PROFILE.definition
+/** Un chemin concret par exemption retirée. `/mcp` ne passe pas par la console (Caddy l'envoie à rmm-server). */
+const REMOVED = ipExemptions.removed
+  .filter((path) => path !== '/mcp')
+  .map((path) => path.replace('{slug}', 'a'.repeat(32)).replace('{token}', `rmm_apk_${'a'.repeat(43)}`).replace('/*', '/exemple').replace('*', ''))
 
 let server: Server | undefined
 let reached: string[] = []
@@ -106,6 +111,19 @@ describe('sans profil : produit inchangé (P-c)', () => {
   })
 })
 
+describe('exemptions de liste d’IP sans profil : inchangées (P-c)', () => {
+  it('chaque chemin exempté reste atteint depuis une adresse non admise, le reste en 403', async () => {
+    vi.stubEnv('RMM_MCP_RESOURCE', 'https://console.example.test/mcp')
+    const port = await start(null)
+    const exempt = [...REMOVED, ...ipExemptions.kept]
+    expect(exempt).toHaveLength(ipExemptions.removed.length + ipExemptions.kept.length - 1)
+    for (const path of exempt) expect((await call(port, 'GET', path, { ip: REFUSED })).status, path).not.toBe(403)
+    // Les formulaires ont leur vrai gestionnaire ; les autres atteignent celui qui note.
+    expect(reached).toEqual(exempt.filter((path) => !FORMS.includes(path)).map((path) => `GET ${path}`))
+    for (const path of ['/', '/login', '/api/auth/get-session', '/api/auth/stripe/exemple']) expect((await call(port, 'GET', path, { ip: REFUSED })).status, path).toBe(403)
+  })
+})
+
 describe('profil cspn', () => {
   it('chaque route exclue : 404 avant tout traitement (26-a, 27-b, 27-h)', async () => {
     const port = await start(CSPN_PROFILE)
@@ -161,15 +179,27 @@ describe('profil cspn', () => {
     expect(reached).toEqual([])
   })
 
-  it('adresse non admise : 403, sauf sur les chemins encore exemptés de la liste d’IP (27-b)', async () => {
+  it('adresse non admise : 403 sur toute route exclue, webhook Stripe et page Android compris (27-b, 27-c)', async () => {
     const port = await start(CSPN_PROFILE)
-    for (const path of ['/api/auth/subscription/list', '/api/auth/subscription/upgrade', '/api/auth/billing/overview']) {
-      expect((await call(port, 'POST', path)).status, path).toBe(404)
-      expect((await call(port, 'POST', path, { ip: REFUSED })).status, path).toBe(403)
+    for (const [method, path] of EXCLUDED) {
+      expect((await call(port, method, path)).status, `${method} ${path}`).toBe(404)
+      expect((await call(port, method, path, { ip: REFUSED })).status, `${method} ${path}`).toBe(403)
     }
-    // Les exemptions des variantes exclues se retirent au lot 5 (DEV-07) : 404 d'ici là, jamais servi.
-    for (const path of ['/api/auth/stripe/webhook', ...FORMS]) expect((await call(port, 'POST', path, { ip: REFUSED })).status, path).toBe(404)
+    expect(EXCLUDED).toContainEqual(['POST', '/api/auth/stripe/exemple'])
+    expect((await call(port, 'POST', '/api/auth/stripe/webhook')).status).toBe(404)
+    expect((await call(port, 'POST', '/api/auth/stripe/webhook', { ip: REFUSED })).status).toBe(403)
     expect(reached).toEqual([])
+  })
+
+  it('exemptions de liste d’IP : celles que garde la définition, et elles seules, MCP configuré compris (27-j)', async () => {
+    vi.stubEnv('RMM_MCP_RESOURCE', 'https://console.example.test/mcp')
+    const port = await start(CSPN_PROFILE)
+    for (const path of [...REMOVED, '/', '/inscription', '/api/public/signup', '/brand/palmi-logo-email.png/x', '/email/../login']) {
+      expect((await call(port, 'GET', path, { ip: REFUSED })).status, path).toBe(403)
+    }
+    expect(reached).toEqual([])
+    for (const path of ipExemptions.kept) expect((await call(port, 'GET', path, { ip: REFUSED })).status, path).toBe(200)
+    expect(reached).toEqual(ipExemptions.kept.map((path) => `GET ${path}`))
   })
 
   it('formulaires du site fermés, clé ALTCHA posée pour l’inscription ; un défi ne sert qu’à son usage (27-h, IL-c)', async () => {

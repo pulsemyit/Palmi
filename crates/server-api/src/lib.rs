@@ -34,6 +34,7 @@ pub mod dto_terminal_recordings;
 pub mod error;
 mod export_body;
 pub mod mcp;
+mod proxy_profile;
 mod reboot;
 mod routes;
 pub mod state;

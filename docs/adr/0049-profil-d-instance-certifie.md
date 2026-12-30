@@ -332,7 +332,8 @@ porte ses tests (DEV-13).
 | 2 | **Développé** le 30 décembre 2026 : rmm-server ne monte que les routes déclarées incluses ; une route oubliée par la définition répond 404. IA, serveur MCP, page et liens Android, campagnes et usage facturable ne sont donc pas montés, ni `/packages/agent/…` ; le planificateur de campagnes ne tourne pas, et une campagne en base reste telle quelle jusqu'à sa préparation (lot 7). Le catalogue ne montre et ne sert que Windows x86_64 ; le retrait reste possible pour toute version (C5). `PUT /agent-releases` est inchangée (lot 10). Définition inchangée |
 | 3 | **Développé** le 30 décembre 2026 : contrôle dans `crates/server-gateway/src/handshake.rs`, à partir de la liste `agents` de la définition, transmise par rmm-server. Définition inchangée par ce lot. Sans profil, admission inchangée |
 | 4 | **Développé** le 30 décembre 2026 : intergiciel de la console placé juste après le filtre d'IP (`apps/console/server/lib/profile-routes.ts`), 404 avant tout traitement, refus par défaut sous `/api` et `/.well-known`. Better Auth ne garde du fournisseur OAuth et de Stripe que le schéma des tables. Page publique `/d/<identifiant>` en 404. Définition en révision 3 : chemins Better Auth inclus, `/api/auth/billing/**` exclu, route des icônes incluse. Sans profil, aucune route n'est examinée |
-| 5 à 13 | À développer |
+| 5 | **Développé** le 30 décembre 2026 : dans le profil, Caddy (`profils/cspn.caddy`) et la console n'exemptent de la liste d'IP que les deux images des courriels, liste `kept` de la définition ; hors liste, le webhook Stripe, la page Android et les formulaires répondent 403. Caddy pose `X-Rmm-Profile` (profil et révision) et retire celui du client, y compris sans profil. À l'ouverture de l'écran « Serveur », la console et rmm-server le comparent chacun à leur profil : une divergence s'inscrit au journal de l'instance (`instance.profile.diverged`), une fois par service, de nouveau après un redémarrage. Si la console et rmm-server divergent, l'un des deux diverge aussi de Caddy. L'affichage relève du lot 6, la marque du lot 7, l'exemption de l'inscription ouverte à tous les réseaux de l'ADR 0046. `profils/cspn.caddy` refuse toujours de démarrer (`profil_cspn_incomplet`). Définition inchangée : toute nouvelle révision se reporte dans ce fichier, un test l'exige |
+| 6 à 13 | À développer |
 
 - Le lot 1 classe les routes de l'API et de Nitro, et les exemptions de liste d'IP : une route ou une exemption ajoutée sans
   décision fait échouer la CI. Le lot 4 y ajoute les chemins de Better Auth **inclus** : un endpoint apporté par un greffon ou
@@ -396,10 +397,20 @@ profil, sur les mêmes données) :
 | Essai | Preuve |
 |---|---|
 | 26-a (console) | `apps/console/tests/integration/profile-routes.spec.ts` : chaque point OAuth et de découverte en 404, sans compte puis connecté, aucun client créé ; clés publiques et jeton d'API conservés. `/mcp` relève de rmm-server (lot 2) |
-| 27-b | Même fichier : webhook et facturation en 404, aucun appel à Stripe. `apps/console/tests/unit/profile-routes.spec.ts` : 403 depuis une adresse non admise pour la facturation. **Reste au lot 5** : le webhook garde son exemption de liste d'IP et répond 404, pas encore 403 |
+| 27-b | Même fichier : webhook et facturation en 404, aucun appel à Stripe. `apps/console/tests/unit/profile-routes.spec.ts` : 403 depuis une adresse non admise pour toute route exclue, webhook compris depuis le lot 5 |
 | 27-h | Les deux fichiers : formulaires, onboarding et callback en 404, `ALTCHA_HMAC_KEY` et `BREVO_API_KEY` posées |
 | IL-c | Les deux fichiers : inscription ouverte, son défi admis, celui des formulaires refusé et l'inverse ; routes des formulaires en 404 |
 | Produit inchangé sans la variable | Toute route, incluse ou exclue, atteint son gestionnaire ; mêmes endpoints de Better Auth et mêmes tables ; suites existantes inchangées |
+
+**Lot 5, tests du dépôt** (console : profil construit dans la configuration ; Caddy : vrai fichier du profil, sans la seule
+directive qui le déclare incomplet, devant des services simulés) :
+
+| Essai | Preuve |
+|---|---|
+| 27-j | `apps/console/tests/unit/profile-definition.spec.ts` : exemptions et révision de `cspn.caddy` égales à la définition. `profile-routes.spec.ts` : vrai filtre de la console, 403 sur chaque exemption retirée, MCP configuré compris. `deploy/compose/caddy/test-proxy.sh`, point 8 : mêmes refus dans le vrai Caddy. L'exemption de l'inscription n'existe pas encore |
+| 27-b, 27-c (403) | `profile-routes.spec.ts` et `test-proxy.sh` : webhook Stripe, page et liens Android en 403 depuis une adresse non admise |
+| P-b | `crates/server-api/tests/profil_divergence.rs` et `apps/console/tests/unit/proxy-profile.spec.ts` : Caddy sans profil ou d'une autre révision, service sans profil ; une entrée, en-tête lu du seul proxy de confiance. `test-proxy.sh` : le client ne choisit pas l'en-tête. L'affichage reste au lot 6 |
+| Produit inchangé sans la variable | `profile-routes.spec.ts` : chaque exemption toujours servie hors liste ; `test-proxy.sh`, points 1 à 7 ; aucune entrée sans profil des deux côtés |
 
 Vérifié pour la rédaction de cet ADR, par lecture seule :
 

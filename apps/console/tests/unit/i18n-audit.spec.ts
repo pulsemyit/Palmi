@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { IMPERSONATION_REFUSAL_ACTION } from '../../server/lib/audit'
+import { PROFILE_DIVERGED_ACTION } from '../../server/lib/proxy-profile'
 import { SIGNUP_NOTIFIED_ACTION } from '../../server/lib/signup/open-notice'
 import { SIGNUP_CONFIGURED_ACTION } from '../../server/lib/signup/state'
 
@@ -104,6 +105,8 @@ describe('libellés des événements d’audit', () => {
     expect(actions.filter((a) => !has(tree, `audit.actions.${a}`))).toEqual([])
     // Émise par la console, pas par les crates : écriture refusée sous l'identité d'un membre (#72).
     expect(has(tree, `audit.actions.${IMPERSONATION_REFUSAL_ACTION}`)).toBe(true)
+    // Émise aussi par rmm-server : même nom (ADR 0049).
+    expect(actions).toContain(PROFILE_DIVERGED_ACTION)
     // Inscription libre (ADR 0035, ADR 0046).
     for (const action of [SIGNUP_CONFIGURED_ACTION, SIGNUP_NOTIFIED_ACTION, 'instance.signup.capacity_reached', 'organization.self_service_created']) {
       expect([action, has(tree, `audit.actions.${action}`)]).toEqual([action, true])

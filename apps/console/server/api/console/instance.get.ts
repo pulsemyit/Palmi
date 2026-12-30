@@ -1,7 +1,9 @@
 // Ce que la console sait de l'instance (écran « Serveur ») : version, comptes, certificat TLS public.
 // Administrateur de l'instance seulement. Voir server/lib/instance-info.ts.
 import { createInstanceInfoHandler, probeTlsCertificate, type TlsCertificateInfo } from '../../lib/instance-info'
-import { serverAuth, serverConfig, serverPool } from '../../utils/auth'
+import { loadIpFilterConfig } from '../../lib/ip-filter'
+import { createProxyProfileCheck } from '../../lib/proxy-profile'
+import { serverAudit, serverAuth, serverConfig, serverPool } from '../../utils/auth'
 
 // Le certificat change au plus quelques fois par trimestre : une lecture toutes les 10 minutes suffit.
 const TLS_TTL_MS = 10 * 60 * 1000
@@ -13,6 +15,8 @@ function tls(): Promise<TlsCertificateInfo> {
   }
   return tlsCache.info
 }
+
+let proxyProfile: ReturnType<typeof createProxyProfileCheck> | undefined
 
 export default createInstanceInfoHandler({
   auth: serverAuth,
@@ -28,4 +32,8 @@ export default createInstanceInfoHandler({
     }
   },
   tls,
+  checkProxyProfile: (event) => {
+    proxyProfile ??= createProxyProfileCheck({ profile: serverConfig().profile, trustedProxies: loadIpFilterConfig().trustedProxies, audit: serverAudit })
+    return proxyProfile(event)
+  },
 })

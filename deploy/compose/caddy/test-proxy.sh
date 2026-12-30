@@ -25,7 +25,9 @@
 #      `?token=<jeton>`, issue #102), ni le jeton d'API rendu par `Set-Auth-Jwt`, ni le secret du
 #      rappel de signature `X-Esign-Callback-Secret` (issue #77), mais journalise bien la requête ;
 #   7. profil d'instance (RMM_PROFILE, ADR 0049) : absente ou `aucun`, même configuration ; un profil
-#      inconnu, vide ou incomplet empêche Caddy de démarrer.
+#      inconnu, vide ou incomplet empêche Caddy de démarrer ;
+#   8. filtre du profil `cspn`, sans la directive qui le déclare incomplet : seules les images des courriels
+#      échappent à la liste ; l'en-tête X-Rmm-Profile est posé par Caddy, jamais choisi par le client.
 set -eu
 
 work=$(mktemp -d)
@@ -65,6 +67,7 @@ cat > "$work/backends" <<'EOF'
 	}
 }
 :3000 {
+	header X-Vu-Profil "[{http.request.header.X-Rmm-Profile}]"
 	# Comme Better Auth : le lien du courriel redirige vers la page avec le jeton en requête (#102).
 	@reset path /api/auth/reset-password/*
 	redir @reset "/reset-password?token={http.request.uri.path.3}" 302
@@ -75,6 +78,7 @@ cat > "$work/backends" <<'EOF'
 	respond "console xff={http.request.header.X-Forwarded-For} path={http.request.uri.path}"
 }
 :8080 {
+	header X-Vu-Profil "[{http.request.header.X-Rmm-Profile}]"
 	respond "operateur xff={http.request.header.X-Forwarded-For} path={http.request.uri.path}"
 }
 EOF
@@ -84,11 +88,12 @@ pids="$pids $!"
 # Chemins exemptés quand le serveur MCP est servi (valeur posée par docker-compose.yml).
 MCP_PATHS="/mcp /.well-known/oauth-protected-resource* /.well-known/oauth-authorization-server* /.well-known/openid-configuration* /api/auth/oauth2/register /api/auth/oauth2/token /api/auth/oauth2/revoke /api/auth/jwks"
 
+CADDYFILE=/etc/caddy/Caddyfile
 start_proxy() {
   # $1 : liste d'IP de l'instance (séparées par des espaces) ; $2 : chemins MCP exemptés (vide : MCP coupé)
   RMM_MCP_PUBLIC_PATHS="${2-}" RMM_CONSOLE_HOST=console.rmm.localhost RMM_AGENTS_HOST=agents.rmm.localhost \
   RMM_SERVER_UPSTREAM=127.0.0.1 RMM_CONSOLE_UPSTREAM=127.0.0.1:3000 RMM_PROXY_ALLOWED_IPS="$1" \
-    caddy run --config /etc/caddy/Caddyfile --adapter caddyfile >"$work/proxy.log" 2>&1 &
+    caddy run --config "$CADDYFILE" --adapter caddyfile >"$work/proxy.log" 2>&1 &
   proxy=$!
   pids="$pids $proxy"
   for _ in $(seq 1 60); do
@@ -106,6 +111,15 @@ get() {
   # $1 : chemin ; écrit « code corps »
   curl -sk --resolve console.rmm.localhost:443:127.0.0.1 -H 'X-Forwarded-For: 198.51.100.66' \
     -w ' %{http_code}' "https://console.rmm.localhost$1"
+}
+
+profile_seen() {
+  # $1 : profil attendu par les deux services ; le client en annonce un autre, deux fois.
+  for path in / /api/v1/machines; do
+    seen=$(curl -sk --resolve console.rmm.localhost:443:127.0.0.1 -o /dev/null -D - -H 'X-Rmm-Profile: forge/1' \
+      -H 'x-rmm-profile: forge/2' "https://console.rmm.localhost$path" | tr -d '\r' | grep -i '^x-vu-profil:' || true)
+    [ "${seen#*: }" = "[$1]" ] || fail "$path : profil transmis « $seen », « [$1] » attendu"
+  done
 }
 
 # --- Liste ouverte ---------------------------------------------------------------------------------
@@ -151,6 +165,7 @@ for path in /mcpx /mcp/x; do
   body=$(get "$path")
   case "$body" in "console "*) ;; *) fail "$path ne doit pas aller à l'écouteur opérateur : « $body »" ;; esac
 done
+profile_seen ""
 echo "2-3. console : routes console et /api/v1, X-Forwarded-For posé par le proxy (valeur du client écrasée)"
 
 secret="jeton-temoin-$(openssl rand -hex 8)"
@@ -314,5 +329,39 @@ refused CSPN 'profils/CSPN.caddy'
 refused autre 'profils/autre.caddy'
 refused '' 'profils/.caddy'
 echo "7. profil d'instance : absent ou « aucun », configuration identique ; cspn (incomplet) et inconnu refusés"
+
+# --- Filtre du profil cspn ------------------------------------------------------------------------------
+# Le profil est incomplet et refuse de démarrer (ci-dessus) : copie sans la seule directive qui le dit.
+mkdir "$work/cspn"
+cp -R /etc/caddy/Caddyfile /etc/caddy/profils "$work/cspn/"
+sed '/^profil_cspn_incomplet$/d' /etc/caddy/profils/cspn.caddy >"$work/cspn/profils/cspn.caddy"
+CADDYFILE="$work/cspn/Caddyfile"
+export RMM_PROFILE=cspn
+start_proxy "0.0.0.0/0 ::/0" "$MCP_PATHS"
+profile_seen "$(sed -n 's/^request_header X-Rmm-Profile //p' /etc/caddy/profils/cspn.caddy)"
+stop_proxy
+# Hors liste, chemins MCP posés à dessein : le profil prime.
+start_proxy "203.0.113.0/24 2001:db8::/32" "$MCP_PATHS"
+for path in /brand/palmi-logo-email.png /email/rmm-hub.png; do
+  body=$(get "$path")
+  case "$body" in "console xff=127.0.0.1 path=$path 200") ;; *) fail "cspn, $path hors liste : « $body »" ;; esac
+done
+for path in / /login /inscription /api/v1/machines /api/public/signup /api/auth/stripe/webhook \
+  /mcp /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp \
+  /.well-known/oauth-authorization-server/api/auth /.well-known/openid-configuration \
+  /api/auth/oauth2/register /api/auth/oauth2/token /api/auth/oauth2/revoke /api/auth/jwks \
+  /api/public/lead /api/public/altcha-challenge "/d/$SLUG" "/api/v1/download-pages/$SLUG" \
+  "/api/v1/download-pages/$SLUG/link" "/api/v1/agent-downloads/$APK" /_nuxt/entry.js /fonts/Geist-400.woff2 \
+  /api/_nuxt_icon/material-symbols.json /brand/PALMI_logo_couleur.svg /favicon.svg /favicon.ico \
+  /apple-touch-icon.png /brand/palmi-logo-email.png/x /email/rmm-hub.pngx /email/../login; do
+  code=$(curl -sk --path-as-is --resolve console.rmm.localhost:443:127.0.0.1 -o /dev/null -w '%{http_code}' \
+    "https://console.rmm.localhost$path")
+  [ "$code" = 403 ] || fail "cspn, hors liste, $path : code $code au lieu de 403"
+done
+seen=$(openssl s_client -connect 127.0.0.1:443 -servername agents.rmm.localhost </dev/null 2>/dev/null \
+  | openssl x509 -noout -fingerprint -sha256)
+[ "$seen" = "$expected" ] || fail "cspn : agents doit rester ouvert hors liste"
+stop_proxy
+echo "8. filtre cspn : hors liste, seules les images des courriels passent ; profil et révision posés par Caddy"
 
 echo "Caddyfile : comportement OK"

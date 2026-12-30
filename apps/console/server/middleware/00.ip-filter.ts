@@ -8,6 +8,7 @@ import { DOWNLOAD_PAGE_IP_EXEMPT_PATHS, LEAD_IP_EXEMPT_PATHS, DOWNLOAD_PAGE_IP_E
 import { createIpFilterHandler } from '../lib/ip-filter-handler'
 import { loadIpFilterConfig, organizationCheckApplies, type OrgIpAllowlist } from '../lib/ip-filter'
 import { mcpIpExemptions } from '../lib/mcp-oauth'
+import { loadProfile } from '../lib/profile'
 import { serverAuth, serverClosedOrganizations, serverOrgIpAllowlist } from '../utils/auth'
 
 // Routes laissées hors de la liste de l'organisation active : elles ne lisent aucune donnée de
@@ -43,14 +44,22 @@ function lazyOrgAllowlist(): OrgIpAllowlist {
 //
 // Formulaires du site public (#205) : `/api/public/lead`, appelé depuis les navigateurs des visiteurs du site ;
 // voir `download-page-exemptions.ts`, même exemption dans le Caddyfile.
+//
+// Profil d'instance certifié (ADR 0049) : seuls les chemins exacts `kept` de sa définition sont exemptés, comme
+// dans profils/cspn.caddy. Aucune des exemptions ci-dessus n'y est lue.
+const PROFILE = loadProfile()
 const MCP = mcpIpExemptions()
 const EXEMPT_PATHS = new Set(['/api/auth/stripe/webhook', BRAND_MARK_PATH, ...LEAD_IP_EXEMPT_PATHS, ...MCP.paths, ...DOWNLOAD_PAGE_IP_EXEMPT_PATHS])
 
 export default createIpFilterHandler({
   config: loadIpFilterConfig(),
-  exemptPaths: EXEMPT_PATHS,
-  exemptPrefixes: [...MCP.prefixes, ...DOWNLOAD_PAGE_IP_EXEMPT_PREFIXES],
-  exemptPatterns: DOWNLOAD_PAGE_IP_EXEMPT_PATTERNS,
+  ...(PROFILE
+    ? { exemptPaths: new Set(PROFILE.definition.ipExemptions.kept) }
+    : {
+        exemptPaths: EXEMPT_PATHS,
+        exemptPrefixes: [...MCP.prefixes, ...DOWNLOAD_PAGE_IP_EXEMPT_PREFIXES],
+        exemptPatterns: DOWNLOAD_PAGE_IP_EXEMPT_PATTERNS,
+      }),
   // Listes par organisation : table `rmm.ip_allowlist_entries` des services Rust, lue dès qu'elle existe.
   orgAllowlist: lazyOrgAllowlist(),
   // Organisation résiliée (issue #234, rmm.organization_contracts) : fermée dès la fin de contrat. Les

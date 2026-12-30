@@ -2128,6 +2128,9 @@
           "configured": "Open sign-up opened, closed or changed",
           "notified": "Email about opening sign-up",
           "capacity_reached": "Open sign-up limit reached"
+        },
+        "profile": {
+          "diverged": "Instance profile differs between a service and Caddy"
         }
       },
       "organization": {

@@ -190,6 +190,8 @@ struct Inner {
     exports: Arc<crate::routes::eventlogs::ExportSlots>,
     /// Dépôts de fichiers de paquets en cours : octets réservés et nombre (#281).
     uploads: Arc<crate::routes::packages::UploadSlots>,
+    /// Divergence de profil avec Caddy déjà inscrite (ADR 0049).
+    noted_divergence: Arc<crate::proxy_profile::NotedDivergence>,
 }
 
 impl ApiState {
@@ -226,6 +228,7 @@ impl ApiState {
                 uploads: Arc::new(crate::routes::packages::UploadSlots::new(
                     UploadLimits::default(),
                 )),
+                noted_divergence: Arc::default(),
             }),
         }
     }
@@ -289,6 +292,10 @@ impl ApiState {
 
     pub fn hub(&self) -> &Arc<dyn AgentHub> {
         &self.inner.hub
+    }
+
+    pub(crate) fn noted_divergence(&self) -> &crate::proxy_profile::NotedDivergence {
+        &self.inner.noted_divergence
     }
 
     pub(crate) fn trusted_proxies(&self) -> &TrustedProxies {

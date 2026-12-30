@@ -8,7 +8,7 @@
 
 import { connect, type PeerCertificate } from 'node:tls'
 
-import { createError, defineEventHandler, getRequestHeaders } from 'h3'
+import { createError, defineEventHandler, getRequestHeaders, type H3Event } from 'h3'
 import type { Pool } from 'pg'
 
 import { isInstanceAdmin } from '../../shared/access'
@@ -131,6 +131,8 @@ export interface InstanceInfoDeps {
   /** Version de la console et configuration lues à la construction. */
   info: () => Omit<ConsoleInstanceInfo['console'], 'node' | 'uptimeSeconds'>
   tls: () => Promise<TlsCertificateInfo>
+  /** Signale un profil d'instance différent de celui de Caddy (`proxy-profile.ts`). */
+  checkProxyProfile: (event: H3Event) => Promise<void>
 }
 
 /** GET /api/console/instance : administrateur de l'instance seulement (401 sans session, 403 sinon). */
@@ -139,6 +141,7 @@ export function createInstanceInfoHandler(deps: InstanceInfoDeps) {
     const session = await deps.auth().api.getSession({ headers: new Headers(getRequestHeaders(event) as Record<string, string>) })
     if (!session) throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
     if (!isInstanceAdmin(session.user as { role?: string | null })) throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
+    await deps.checkProxyProfile(event)
     const [accounts, tls] = await Promise.all([readAccountCounts(deps.pool()), deps.tls()])
     return {
       console: { ...deps.info(), node: process.version, uptimeSeconds: Math.floor(process.uptime()) },

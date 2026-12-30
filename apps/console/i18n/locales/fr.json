@@ -2128,6 +2128,9 @@
           "configured": "Inscription libre ouverte, fermée ou modifiée",
           "notified": "Courriel d’ouverture de l’inscription libre",
           "capacity_reached": "Plafond de l’inscription libre atteint"
+        },
+        "profile": {
+          "diverged": "Profil d’instance différent entre un service et Caddy"
         }
       },
       "organization": {
