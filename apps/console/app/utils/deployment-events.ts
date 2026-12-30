@@ -14,7 +14,8 @@
 //   (`cancel_targets_of_deleted_machine`) ;
 // - crates/server-core/src/repo/maintenance.rs : window_deleted ;
 // - crates/server-tasks/src/scheduler.rs : `Plan::Unservable`, fichier non servable ;
-// - crates/server-core/src/hub.rs : `DispatchError` (envoi impossible).
+// - crates/server-core/src/hub.rs : `DispatchError` (envoi impossible) ;
+// - crates/server-core/src/repo/agent_updates.rs : arrêt et expiration d'une campagne.
 // Le jour où l'API portera des codes structurés, ce module n'aura plus qu'à lire ces codes.
 import { DEPLOYMENT_EVENT_KINDS } from '~/utils/packages'
 
@@ -64,6 +65,8 @@ const FIXED_REASONS: Readonly<Record<string, string>> = {
   'paquet .deb : distribution de la famille RPM (Rocky Linux, AlmaLinux)': 'debOnRpm',
   'paquet .rpm : distribution de la famille Debian (Debian, Ubuntu)': 'rpmOnDeb',
   [MACHINE_DELETED_REASON]: 'machineDeleted',
+  "campagne arrêtée : seuil d'échecs dépassé": 'campaignStopped',
+  'échéance de la campagne atteinte': 'campaignDeadline',
   // Annulation et redémarrage de l'agent (#339) : textes de crates/protocol/src/package.rs.
   "installation arrêtée à la demande : l'installeur et les processus qu'il a lancés ont été terminés, mais une partie confiée à un service de Windows (Windows Installer) peut encore se terminer": 'stoppedInstaller',
   "installation arrêtée à la demande : l'installeur a été terminé, mais un service du système peut encore finir ou défaire l'opération": 'stoppedSystemService',
@@ -125,6 +128,13 @@ export function translateReason(reason: string, t: Translate): string {
       message: refused[2] ?? '',
     })
   }
+  const threshold = /^seuil d'échecs dépassé( après la clôture \(échec rapporté tardivement\))? : (\d+) échec\(s\) sur (\d+) machine\(s\) terminée\(s\) \(seuil (\d+) %\)$/.exec(text)
+  if (threshold) {
+    const [, late, failures, finished, percent] = threshold
+    return t(`deployments.reasons.${late ? 'thresholdLate' : 'threshold'}`, { failures: Number(failures), finished: Number(finished), percent: Number(percent) })
+  }
+  const expired = /^échéance atteinte : (\d+) machine\(s\) non terminée\(s\) closes$/.exec(text)
+  if (expired) return t('deployments.reasons.campaignExpired', { n: Number(expired[1]) })
   return reason
 }
 

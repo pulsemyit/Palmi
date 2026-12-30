@@ -3,7 +3,8 @@
 // réglages et échéance, décompte par état, puis **par machine** l'état, la version de départ et la version annoncée, et la
 // cause d'un refus, d'un retour arrière ou d'un échec, telle que rapportée par l'agent. Annulation
 // (les machines en attente sont closes ; celles en cours vont à leur terme). Pas de flux en direct : la
-// page se rafraîchit toutes les quelques secondes tant que la campagne est en cours.
+// page se rafraîchit toutes les quelques secondes tant que la campagne est en cours, ou tant que sa lecture
+// échoue : un bandeau date alors les données affichées.
 import type { Schemas } from '@rmm/api-client'
 
 import { IN_FLIGHT, isRunningCampaign, UPDATE_TARGET_STATUSES } from '~/utils/agent-updates'
@@ -24,6 +25,9 @@ const campaign = ref<Schemas['CampaignDto'] | null>(null)
 const targets = ref<Schemas['CampaignTargetDto'][]>([])
 const state = ref<'pending' | 'success' | 'notFound' | 'error'>('pending')
 const errorText = ref<string | null>(null)
+/** La dernière lecture a échoué : les données affichées datent de `readAt`. */
+const stale = ref(false)
+const readAt = ref<Date | null>(null)
 
 useBreadcrumbs(['nav.packages', 'nav.agentUpdates'])
 useHead({ title: () => campaign.value?.name ?? t('agentUpdates.detail.title') })
@@ -32,6 +36,11 @@ async function load() {
   try {
     const { data, error, response } = await api.GET('/agent-update-campaigns/{id}', { params: { path: { id: id.value } } })
     if (error || !data) {
+      // Serveur injoignable derrière le mandataire : la page reste, datée.
+      if (campaign.value && (response?.status ?? 0) >= 500) {
+        stale.value = true
+        return
+      }
       state.value = response?.status === 404 || response?.status === 400 ? 'notFound' : 'error'
       errorText.value = t(apiErrorKey(error))
       return
@@ -39,8 +48,11 @@ async function load() {
     campaign.value = data.campaign
     targets.value = data.targets
     state.value = 'success'
+    stale.value = false
+    readAt.value = new Date()
   } catch (e) {
-    if (!campaign.value) state.value = 'error'
+    if (campaign.value) stale.value = true
+    else state.value = 'error'
     errorText.value = t(apiErrorKey(e))
   }
 }
@@ -49,10 +61,14 @@ let timer: ReturnType<typeof setInterval> | undefined
 function schedulePolling() {
   clearInterval(timer)
   timer = undefined
-  if (campaign.value && isRunningCampaign(campaign.value.status)) timer = setInterval(load, POLL_MS)
+  if (campaign.value && (isRunningCampaign(campaign.value.status) || stale.value)) timer = setInterval(load, POLL_MS)
 }
-watch(() => campaign.value?.status, schedulePolling)
-watch(id, load, { immediate: true })
+watch([() => campaign.value?.status, stale], schedulePolling)
+watch(id, () => {
+  stale.value = false
+  readAt.value = null
+  void load()
+}, { immediate: true })
 onBeforeUnmount(() => clearInterval(timer))
 
 const canCancel = computed(() => !!campaign.value && can('manage_machines') && isRunningCampaign(campaign.value.status))
@@ -120,13 +136,18 @@ const cols = 'grid-cols-[minmax(160px,1.3fr)_110px_minmax(110px,0.8fr)_minmax(11
         </div>
       </div>
 
+      <div v-if="stale && readAt" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="status" data-test="stale">
+        <RmmIcon name="info" :size="18" class="text-(--warn)" />
+        <span>{{ $t('common.staleData', { date: formatDateTime(readAt, locale) }) }}</span>
+      </div>
+
       <div v-if="campaign.status === 'stopped'" class="flex items-center gap-3 px-4 py-3.5 rounded-(--radius) bg-(--err-soft) flex-wrap" data-test="stop-reason">
         <RmmIcon name="warning" :size="20" class="text-(--err)" />
-        <span class="flex-1 min-w-[240px] text-ui">{{ $t('agentUpdates.detail.stopped', { reason: campaign.stop_reason ?? '' }) }}</span>
+        <span class="flex-1 min-w-[240px] text-ui">{{ $t('agentUpdates.detail.stopped', { reason: translateReason(campaign.stop_reason ?? '', t) }) }}</span>
       </div>
       <div v-else-if="campaign.status === 'expired'" class="flex items-center gap-3 px-4 py-3.5 rounded-(--radius) bg-(--warn-soft) flex-wrap" data-test="expired-reason">
         <RmmIcon name="timer-off" :size="20" class="text-(--warn)" />
-        <span class="flex-1 min-w-[240px] text-ui">{{ $t('agentUpdates.detail.expired', { reason: campaign.stop_reason ?? '' }) }}</span>
+        <span class="flex-1 min-w-[240px] text-ui">{{ $t('agentUpdates.detail.expired', { reason: translateReason(campaign.stop_reason ?? '', t) }) }}</span>
       </div>
 
       <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">

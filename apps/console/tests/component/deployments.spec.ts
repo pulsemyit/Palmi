@@ -15,6 +15,7 @@ import NewDeploymentPage from '~/pages/deployments/new.vue'
 import DevicePage from '~/pages/devices/[id].vue'
 import UpdatesTab from '~/pages/devices/[id]/updates.vue'
 import DevicesPage from '~/pages/devices/index.vue'
+import { formatDateTime } from '~/utils/parc-format'
 import { RMM_CLIENT_KEY } from '~/utils/rmm-client'
 
 import { createFakeClient, fail, GROUPS, machine, mount, ok, resetApp, settle, waitFor } from './helpers'
@@ -508,6 +509,24 @@ describe('Suivi d’un déploiement', () => {
     expect(w.get('[data-test="journal"]').text()).toContain(M2.hostname)
   })
 
+  it('un appareil supprimé n’est ni compté ni proposé à la relance (#486)', async () => {
+    const serve = (targets: unknown[]) =>
+      createFakeClient({
+        'GET /deployments/{id}': () => ok(deployment()),
+        'GET /deployments/{id}/targets': () => ok({ items: targets, next_offset: null }),
+        'GET /deployments/{id}/events': () => ok({ items: [], next_offset: null }),
+      }).client
+    h.client = serve([TARGETS[0], TARGETS[1], { ...TARGETS[2], machine_deleted: true }, TARGETS[3]])
+    const w = await mount(DeploymentPage, { route: `/deployments/${DEP}` })
+    await waitFor(() => w.findAll('[data-target]').length === 4)
+    expect(w.get('[data-test="retry"]').text()).toBe('Relancer 1 appareil')
+
+    h.client = serve([TARGETS[0], TARGETS[1], { ...TARGETS[2], machine_deleted: true }, { ...TARGETS[3], machine_deleted: true }])
+    const w2 = await mount(DeploymentPage, { route: `/deployments/${DEP}` })
+    await waitFor(() => w2.findAll('[data-target]').length === 4)
+    expect(w2.find('[data-test="retry-bar"]').exists()).toBe(false)
+  })
+
   it('fonctionnalité « Paquets » coupée : « Annuler » reste (rôle seul), la relance non (#311)', async () => {
     h.capabilities.value = ['view_machines', 'install_patches']
     h.stopCapabilities.value = ['view_machines', 'manage_packages', 'install_patches']
@@ -785,5 +804,104 @@ describe('Suivi d’une campagne de mise à jour de l’agent', () => {
     const kept = w.get(`[data-target="${M1.id}"]`)
     expect(kept.find(`a[href="/devices/${M1.id}"]`).exists()).toBe(true)
     expect(kept.find('[data-test="machine-deleted"]').exists()).toBe(false)
+  })
+})
+
+describe('Suivi sans connexion (#486)', () => {
+  const POLL_MS = 5000
+  const down = () => {
+    throw new TypeError('Failed to fetch')
+  }
+  // Seuls l’intervalle de rafraîchissement et l’horloge sont simulés.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(new Date('2026-12-01T09:00:00Z'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  const at = (iso: string) => formatDateTime(iso, 'fr')
+
+  it('déploiement : bandeau daté de la dernière lecture réussie, puis disparu à la reprise', async () => {
+    const fake = detailApi(deployment({ status: 'running' }))
+    h.client = fake.client
+    const w = await mount(DeploymentPage, { route: `/deployments/${DEP}` })
+    await waitFor(() => w.findAll('[data-target]').length === 4)
+    expect(w.find('[data-test="stale"]').exists()).toBe(false)
+
+    const read = fake.routes['GET /deployments/{id}']!
+    fake.routes['GET /deployments/{id}'] = down
+    vi.setSystemTime(new Date('2026-12-01T09:10:00Z'))
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await waitFor(() => w.find('[data-test="stale"]').exists())
+    expect(w.get('[data-test="stale"]').text()).toContain(at('2026-12-01T09:00:00Z'))
+
+    // Un serveur injoignable derrière le mandataire garde aussi la page.
+    fake.routes['GET /deployments/{id}'] = () => fail(502, 'internal')
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await settle()
+    expect(w.findAll('[data-target]')).toHaveLength(4)
+    expect(w.find('[data-test="stale"]').exists()).toBe(true)
+
+    fake.routes['GET /deployments/{id}'] = read
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await waitFor(() => !w.find('[data-test="stale"]').exists())
+  })
+
+  it('déploiement : une page de la liste en échec garde la dernière liste complète', async () => {
+    const fake = detailApi(deployment({ status: 'running' }))
+    h.client = fake.client
+    const w = await mount(DeploymentPage, { route: `/deployments/${DEP}` })
+    await waitFor(() => w.findAll('[data-target]').length === 4)
+
+    fake.routes['GET /deployments/{id}/targets'] = (options) =>
+      (options.params as { query: { offset: number } }).query.offset === 0 ? ok({ items: TARGETS.slice(0, 1), next_offset: 200 }) : fail(503, 'internal')
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await waitFor(() => w.find('[data-test="stale"]').exists())
+    expect(w.findAll('[data-target]')).toHaveLength(4)
+    expect(w.get('[data-test="stale"]').text()).toContain(at('2026-12-01T09:00:00Z'))
+  })
+
+  it('fenêtre de maintenance illisible : dite comme telle, pas « Aucune »', async () => {
+    const fake = detailApi(deployment({ maintenance_window_id: '7c7c7c7c-0000-4000-8000-000000000001' }))
+    fake.routes['GET /maintenance-windows/{id}'] = () => fail(500, 'internal')
+    h.client = fake.client
+    const w = await mount(DeploymentPage, { route: `/deployments/${DEP}` })
+    await waitFor(() => w.find('[data-test="deployment-window"]').exists() && w.get('[data-test="deployment-window"]').text() === 'Fenêtre illisible')
+  })
+
+  it('campagne : bandeau à la coupure, motif d’arrêt traduit', async () => {
+    const campaign = {
+      id: DEP,
+      name: 'Agent 0.2.0',
+      version: '0.2.0',
+      status: 'running',
+      stop_reason: null,
+      batch_size: 10,
+      failure_threshold_percent: 20,
+      rollback_after_secs: 300,
+      target_group_id: null,
+      created_by: 'u1',
+      created_at: '2026-11-27T08:00:00Z',
+      finished_at: null,
+      deadline_at: '2026-12-28T08:00:00Z',
+      counts: { total: 0, pending: 0, in_flight: 0, succeeded: 0, rejected: 0, rolled_back: 0, unsupported: 0, failed: 0, skipped: 0, cancelled: 0 },
+    }
+    const fake = createFakeClient({ 'GET /agent-update-campaigns/{id}': () => ok({ campaign, targets: [] }) })
+    h.client = fake.client
+    const w = await mount(CampaignPage, { route: `/agent-updates/${DEP}` })
+    await waitFor(() => w.find('[data-test="campaign-name"]').exists())
+
+    fake.routes['GET /agent-update-campaigns/{id}'] = down
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await waitFor(() => w.find('[data-test="stale"]').exists())
+    expect(w.get('[data-test="stale"]').text()).toContain(at('2026-12-01T09:00:00Z'))
+
+    fake.routes['GET /agent-update-campaigns/{id}'] = () =>
+      ok({ campaign: { ...campaign, status: 'stopped', stop_reason: 'seuil d\'échecs dépassé : 2 échec(s) sur 4 machine(s) terminée(s) (seuil 20 %)' }, targets: [] })
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await waitFor(() => w.find('[data-test="stop-reason"]').exists())
+    expect(w.find('[data-test="stale"]').exists()).toBe(false)
+    expect(w.get('[data-test="stop-reason"]').text()).toContain('seuil d’échecs dépassé : 2 sur 4 appareils terminés (seuil 20 %)')
   })
 })

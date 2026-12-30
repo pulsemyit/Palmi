@@ -721,7 +721,9 @@ pub struct NewUpdatesDeploymentDto {
     pub timeout_secs: Option<u32>,
 }
 
-/// Relance : échéance repoussée (RFC 3339) ; absente, une échéance passée est repoussée de 24 h.
+/// Relance : échéance repoussée (RFC 3339) ; absente, avec une fenêtre de maintenance elle est portée
+/// à 7 jours au moins et jusqu'à la fin de la prochaine ouverture ; sans fenêtre, une échéance passée
+/// est repoussée de 24 h.
 #[derive(Debug, Clone, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct RetryQuery {

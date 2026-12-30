@@ -46,7 +46,7 @@ use crate::ids::{GroupId, MachineId, MaintenanceWindowId, PackageVersionId};
 use crate::metrics;
 use crate::page::{Page, PageRequest};
 use crate::repo::machines::capability_name;
-use crate::repo::maintenance::WINDOW_DELETED_EVENT;
+use crate::repo::maintenance::{WINDOW_DELETED_EVENT, window_rule};
 use crate::repo::packages::{PackageKind, sha256_from_db};
 use crate::repo::{agent_key, clean_name, parse_os_family};
 use crate::scope::{OrgId, OrgScope};
@@ -604,6 +604,15 @@ struct DeploymentRow {
     n_cancelled: i64,
     n_not_applicable: i64,
 }
+
+/// Déploiement lu par une relance : état, début, échéance, version de paquet, fenêtre.
+type RetriedRow = (
+    String,
+    OffsetDateTime,
+    OffsetDateTime,
+    Option<Uuid>,
+    Option<Uuid>,
+);
 
 /// Version lue pour un déploiement : version, type, empreinte, délai, retrait, nom du paquet.
 type VersionLookup = (
@@ -1583,8 +1592,10 @@ impl Database {
 
     /// Relance un déploiement (lot 5 critère 2) : seules les machines en échec ou hors ligne
     /// repartent ; celles qui ont réussi **ne sont pas réinstallées**. Rend le nombre de machines
-    /// relancées. Une échéance passée est repoussée (`expires_at`, ou 24 h). Refusé
-    /// ([`Error::Conflict`]) si sa fenêtre de maintenance a été supprimée depuis. Un déploiement
+    /// relancées. Sans `expires_at` demandée : avec une fenêtre de maintenance, l'échéance est
+    /// portée à [`DEFAULT_VALIDITY`] au moins et jusqu'à la fin de la prochaine ouverture (une
+    /// échéance plus lointaine est gardée) ; sans fenêtre, une échéance passée est repoussée de
+    /// 24 h. Refusé ([`Error::Conflict`]) si sa fenêtre de maintenance a été supprimée depuis. Un déploiement
     /// terminé redevient actif : il lui faut une place, comme à la création
     /// ([`MAX_ACTIVE_DEPLOYMENTS_PER_ORG`]) ; un déploiement encore actif a déjà la sienne.
     pub async fn retry_deployment(
@@ -1597,15 +1608,16 @@ impl Database {
         let mut tx = self.begin_write(scope).await?;
         let org = scope.org_id().as_str();
         lock_active_deployments(tx.conn(), scope.org_id()).await?;
-        let row: Option<(String, OffsetDateTime, OffsetDateTime, Option<Uuid>)> = sqlx::query_as(
-            "SELECT status, start_at, expires_at, package_version_id FROM rmm.deployments \
-             WHERE organization_id = $1 AND id = $2 FOR UPDATE",
+        let row: Option<RetriedRow> = sqlx::query_as(
+            "SELECT status, start_at, expires_at, package_version_id, maintenance_window_id \
+             FROM rmm.deployments WHERE organization_id = $1 AND id = $2 FOR UPDATE",
         )
         .bind(org)
         .bind(id.0)
         .fetch_optional(tx.conn())
         .await?;
-        let (status, start_at, current_expiry, package_version) = row.ok_or(Error::NotFound)?;
+        let (status, start_at, current_expiry, package_version, window) =
+            row.ok_or(Error::NotFound)?;
         let status = DeploymentStatus::parse(&status)?;
         if status == DeploymentStatus::Cancelled {
             return Err(Error::Conflict("déploiement annulé : créez-en un nouveau"));
@@ -1625,10 +1637,16 @@ impl Database {
                 "fenêtre de maintenance supprimée : créez un nouveau déploiement",
             ));
         }
-        let new_expiry = match expires_at {
-            Some(at) => at,
-            None if current_expiry <= now => now + time::Duration::hours(24),
-            None => current_expiry,
+        let new_expiry = match (expires_at, window) {
+            (Some(at), _) => at,
+            (None, Some(window)) => {
+                let rule = window_rule(tx.conn(), scope.org_id(), window).await?;
+                let floor = current_expiry.max(now + DEFAULT_VALIDITY);
+                rule.next_opening_after(now)?
+                    .map_or(floor, |opening| floor.max(opening.end))
+            }
+            (None, None) if current_expiry <= now => now + time::Duration::hours(24),
+            (None, None) => current_expiry,
         };
         if new_expiry <= now || new_expiry <= start_at || new_expiry - now > MAX_VALIDITY {
             return Err(Error::Invalid(
