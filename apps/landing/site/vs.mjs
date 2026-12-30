@@ -21,6 +21,8 @@ import { metaFichiers } from './vs-grille-preuves.mjs'
 
 /** Date de la dernière modification du contenu (`<lastmod>` du sitemap) : écrite ici, jamais l'horloge. */
 export const MAJ_VS = '2026-12-24'
+/** Index des comparatifs : il a changé avec l'arrivée du guide (#424), pas à chaque retouche de celui-ci. */
+export const MAJ_INDEX = '2026-12-28'
 
 /**
  * Adresse, date et offre de chaque fichier capturé, reprises des preuves relues (PREUVES-LIGNE-A-LIGNE.md) : les

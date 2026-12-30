@@ -158,11 +158,11 @@ export const FR = {
       {
         title: 'Quelles sont les limites ?',
         body: points([
-          { icon: 'i-download', title: 'Pas d’export des logiciels', text: 'L’export CSV porte sur la liste des appareils. La liste des logiciels ne s’exporte pas depuis la console.' },
+          { icon: 'i-download', title: 'Pas d’export des logiciels du parc', text: 'La liste des appareils et la liste des logiciels d’un appareil s’exportent en CSV. Il n’y a pas d’export des logiciels pour tout le parc.' },
           { icon: 'i-inventory-2', title: 'Un logiciel à la fois', text: 'Il n’y a pas de rapport de tous les logiciels du parc. La recherche de la console demande le nom exact.' },
           { icon: 'i-history', title: 'Pas d’historique ni d’alerte', text: 'Chaque inventaire remplace le précédent. PALMI ne signale pas un logiciel ajouté ou retiré.' },
           { icon: 'i-policy', title: 'Pas de gestion des licences', text: 'PALMI ne compte pas les licences et ne désinstalle pas un logiciel.' },
-          { icon: 'i-computer', title: '5 000 logiciels au plus', text: 'Au-delà, sur un même appareil, le nouvel inventaire n’est pas enregistré.' }
+          { icon: 'i-computer', title: '5 000 logiciels au plus', text: 'Au-delà, sur un même appareil, seuls les 5 000 premiers logiciels, par nom, sont gardés.' }
         ])
       },
       {
@@ -399,6 +399,14 @@ export const FR = {
         ], 'Réglages d’une tâche planifiée')
       },
       {
+        title: 'Que peut-on faire d’une tâche existante ?',
+        body: points([
+          { icon: 'i-rocket-launch', title: 'Lancer maintenant', text: 'Après confirmation, un passage part tout de suite, sans décaler le prochain. Hors de la fenêtre de maintenance de la tâche, c’est refusé.' },
+          { icon: 'i-sync', title: 'Suspendre et reprendre', text: 'Une tâche suspendue n’a plus de passage planifié jusqu’à sa reprise. Les envois en attente sont annulés ; un script déjà envoyé n’est pas arrêté.' },
+          { icon: 'i-inventory-2', title: 'Dupliquer', text: 'Le formulaire s’ouvre prérempli. La copie est suspendue : créez-la, puis reprenez-la quand elle doit passer.' }
+        ])
+      },
+      {
         title: 'Que devient chaque passage ?',
         alt: true,
         body: prose('<p>Chaque passage est une exécution ordinaire : sortie, code de retour et durée par appareil, et une trace dans le <a href="/fonctionnalites/journal-d-audit/">journal d’audit</a>.</p>')
@@ -534,7 +542,7 @@ export const FR = {
         title: 'Que voit-on après l’installation ?',
         body: points([
           { icon: 'i-check-circle', title: 'Résultat par correctif', text: 'Le journal de chaque appareil donne l’identifiant Windows du correctif, sa réussite ou son échec, et le code d’erreur.' },
-          { icon: 'i-policy', title: 'Redémarrage signalé', text: 'L’agent ne redémarre jamais le poste. Tant qu’un redémarrage bloque Windows Update, rien de nouveau ne s’installe.' },
+          { icon: 'i-policy', title: 'Redémarrage signalé', text: 'L’agent ne redémarre jamais le poste de lui-même. Tant qu’un redémarrage bloque Windows Update, rien de nouveau ne s’installe.' },
           { icon: 'i-sync', title: 'Relance', text: 'Les appareils en échec ou hors ligne se relancent sans refaire les réussites.' },
           { icon: 'i-history', title: 'Annulation', text: 'Les appareils en attente ne reçoivent rien. Une installation de correctifs déjà commencée va à son terme.' }
         ])
@@ -571,7 +579,7 @@ export const FR = {
     faq: [{
       titre: 'Questions fréquentes',
       questions: [
-        { q: 'PALMI redémarre-t-il les ordinateurs ?', a: '<p>Non. La console signale qu’un redémarrage est requis. C’est vous qui le décidez. Les réglages Windows du poste peuvent toutefois en prévoir un.</p>' },
+        { q: 'PALMI redémarre-t-il les ordinateurs ?', a: '<p>Pas de lui-même. La console signale qu’un redémarrage est requis. Avec le droit de lancer des scripts, vous pouvez le demander depuis la fiche de l’appareil en ligne. Les réglages Windows du poste peuvent toutefois en prévoir un.</p>' },
         { q: 'Faut-il un serveur WSUS ?', a: '<p>Non. L’agent interroge la source configurée sur le poste : Windows Update, ou votre serveur WSUS si le poste l’utilise.</p>' },
         { q: 'Les correctifs de sécurité s’installent-ils tout seuls ?', a: '<p>Pas par PALMI. Il les relève chaque jour, mais c’est une personne qui lance l’installation. Windows Update garde ses propres réglages.</p>' },
         { q: 'Que se passe-t-il si l’ordinateur est éteint ?', a: '<p>L’installation l’attend jusqu’à son échéance, 7 jours après le début par défaut. Ensuite, l’appareil est marqué hors ligne et peut être relancé.</p>' }
@@ -950,7 +958,7 @@ export const FR = {
       {
         title: 'Peut-on passer de l’un à l’autre ?',
         alt: true,
-        body: prose('<p>C’est le même logiciel des deux côtés. En fin de contrat hébergé, les conditions générales de vente prévoient la remise des données exportables aux formats existants : la liste des appareils en CSV, et les journaux d’événements Windows en CSV ou JSON, appareil par appareil. Le journal d’audit de l’organisation s’exporte en CSV depuis la console ; les enregistrements de terminal et l’inventaire détaillé ne s’exportent pas.</p>')
+        body: prose('<p>C’est le même logiciel des deux côtés. En fin de contrat hébergé, les conditions générales de vente prévoient la remise des données exportables aux formats existants : la liste des appareils en CSV, et les journaux d’événements Windows en CSV ou JSON, appareil par appareil. Le journal d’audit de l’organisation s’exporte en CSV depuis la console, et la liste des logiciels aussi, appareil par appareil. Les enregistrements de terminal et le reste de l’inventaire détaillé ne s’exportent pas.</p>')
       }
     ]
   },

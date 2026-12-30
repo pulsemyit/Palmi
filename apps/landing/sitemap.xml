@@ -31,14 +31,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/fonctionnalites/inventaire/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/inventaire/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/inventory/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/inventaire/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/features/inventory/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/inventaire/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/inventory/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/inventaire/"/>
@@ -115,14 +115,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/fonctionnalites/taches-planifiees/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/taches-planifiees/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/scheduled-tasks/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/taches-planifiees/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/features/scheduled-tasks/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/taches-planifiees/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/scheduled-tasks/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/taches-planifiees/"/>
@@ -143,14 +143,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/fonctionnalites/correctifs-windows/</loc>
-    <lastmod>2026-12-27</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/correctifs-windows/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/windows-updates/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/correctifs-windows/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/features/windows-updates/</loc>
-    <lastmod>2026-12-27</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/fonctionnalites/correctifs-windows/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/features/windows-updates/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/fonctionnalites/correctifs-windows/"/>
@@ -255,14 +255,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/hebergement/</loc>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/hebergement/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/hosting/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/hebergement/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/hosting/</loc>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/hebergement/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/hosting/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/hebergement/"/>
@@ -493,14 +493,14 @@
   </url>
   <url>
     <loc>{{SITE_URL}}/comparatifs/rmm-open-source/</loc>
-    <lastmod>2026-12-28</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/comparatifs/rmm-open-source/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/compare/open-source-rmm/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/comparatifs/rmm-open-source/"/>
   </url>
   <url>
     <loc>{{SITE_URL}}/en/compare/open-source-rmm/</loc>
-    <lastmod>2026-12-28</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <xhtml:link rel="alternate" hreflang="fr" href="{{SITE_URL}}/comparatifs/rmm-open-source/"/>
     <xhtml:link rel="alternate" hreflang="en" href="{{SITE_URL}}/en/compare/open-source-rmm/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="{{SITE_URL}}/comparatifs/rmm-open-source/"/>

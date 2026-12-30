@@ -17,8 +17,7 @@ import { VS_FR, VS_FR_REPORTES } from '../site/vs-fr.mjs'
 import { LIBRES_EN, COMMUN_EN } from '../site/vs-libres-en.mjs'
 import { LIBRES_FR, COMMUN_FR } from '../site/vs-libres-fr.mjs'
 import { TARIFS, mensuelCloud } from '../site/tarifs.mjs'
-import { cibles, MAJ_VS } from '../site/vs.mjs'
-import { MAJ_GUIDE } from '../site/vs-guide.mjs'
+import { cibles, MAJ_INDEX, MAJ_VS } from '../site/vs.mjs'
 import { esc } from '../site/composants.mjs'
 import { GRILLE, GROUPES, LIGNES, CONDITIONS, ETATS, VERIFIE_LE, caseDe, nomLigne, notes } from '../site/vs-grille.mjs'
 import { BESOINS, GEO } from '../site/vs-geo.mjs'
@@ -96,7 +95,7 @@ test('sitemap.xml (avec lastmod), llms.txt et llms-full.txt listent les seize pa
   const full = read('llms-full.txt')
   for (const p of [page('comparatifs'), ...vsPages()]) {
     // les comparatifs gardent leur date de vérification ; l'index a changé avec le guide (#424)
-    const maj = p.key === 'comparatifs' ? MAJ_GUIDE : MAJ_VS
+    const maj = p.key === 'comparatifs' ? MAJ_INDEX : MAJ_VS
     for (const l of ['fr', 'en']) {
       const loc = `<loc>{{SITE_URL}}${p[l].path}</loc>\n    <lastmod>${maj}</lastmod>`
       assert.ok(sitemap.includes(loc), `${p.key}/${l} : sitemap`)

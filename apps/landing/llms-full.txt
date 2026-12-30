@@ -132,7 +132,7 @@ Une information que le système ne donne pas reste vide.
 
 ## Quelles sont les limites ?
 
-- Pas d’export des logiciels : L’export CSV porte sur la liste des appareils. La liste des logiciels ne s’exporte pas depuis la console.
+- Pas d’export des logiciels du parc : La liste des appareils et la liste des logiciels d’un appareil s’exportent en CSV. Il n’y a pas d’export des logiciels pour tout le parc.
 
 - Un logiciel à la fois : Il n’y a pas de rapport de tous les logiciels du parc. La recherche de la console demande le nom exact.
 
@@ -140,7 +140,7 @@ Une information que le système ne donne pas reste vide.
 
 - Pas de gestion des licences : PALMI ne compte pas les licences et ne désinstalle pas un logiciel.
 
-- 5 000 logiciels au plus : Au-delà, sur un même appareil, le nouvel inventaire n’est pas enregistré.
+- 5 000 logiciels au plus : Au-delà, sur un même appareil, seuls les 5 000 premiers logiciels, par nom, sont gardés.
 
 ## Et avec les outils de Microsoft ?
 
@@ -369,6 +369,14 @@ Une tâche planifiée PALMI relance un script de la bibliothèque selon une réc
 
 - Fenêtre de maintenance : Facultative : les passages respectent les plages autorisées
 
+## Que peut-on faire d’une tâche existante ?
+
+- Lancer maintenant : Après confirmation, un passage part tout de suite, sans décaler le prochain. Hors de la fenêtre de maintenance de la tâche, c’est refusé.
+
+- Suspendre et reprendre : Une tâche suspendue n’a plus de passage planifié jusqu’à sa reprise. Les envois en attente sont annulés ; un script déjà envoyé n’est pas arrêté.
+
+- Dupliquer : Le formulaire s’ouvre prérempli. La copie est suspendue : créez-la, puis reprenez-la quand elle doit passer.
+
 ## Que devient chaque passage ?
 
 Chaque passage est une exécution ordinaire : sortie, code de retour et durée par appareil, et une trace dans le journal d’audit.
@@ -521,7 +529,7 @@ Un appareil hors ligne attend son retour, pendant 7 jours par défaut. Une fenê
 
 - Résultat par correctif : Le journal de chaque appareil donne l’identifiant Windows du correctif, sa réussite ou son échec, et le code d’erreur.
 
-- Redémarrage signalé : L’agent ne redémarre jamais le poste. Tant qu’un redémarrage bloque Windows Update, rien de nouveau ne s’installe.
+- Redémarrage signalé : L’agent ne redémarre jamais le poste de lui-même. Tant qu’un redémarrage bloque Windows Update, rien de nouveau ne s’installe.
 
 - Relance : Les appareils en échec ou hors ligne se relancent sans refaire les réussites.
 
@@ -565,7 +573,7 @@ PALMI sert à voir et à lancer les correctifs depuis la console où vous gérez
 
 ### PALMI redémarre-t-il les ordinateurs ?
 
-Non. La console signale qu’un redémarrage est requis. C’est vous qui le décidez. Les réglages Windows du poste peuvent toutefois en prévoir un.
+Pas de lui-même. La console signale qu’un redémarrage est requis. Avec le droit de lancer des scripts, vous pouvez le demander depuis la fiche de l’appareil en ligne. Les réglages Windows du poste peuvent toutefois en prévoir un.
 
 ### Faut-il un serveur WSUS ?
 
@@ -945,7 +953,7 @@ Demander à rejoindre la liste d’attente SaaSNous contacter
 
 ## Peut-on passer de l’un à l’autre ?
 
-C’est le même logiciel des deux côtés. En fin de contrat hébergé, les conditions générales de vente prévoient la remise des données exportables aux formats existants : la liste des appareils en CSV, et les journaux d’événements Windows en CSV ou JSON, appareil par appareil. Le journal d’audit de l’organisation s’exporte en CSV depuis la console ; les enregistrements de terminal et l’inventaire détaillé ne s’exportent pas.
+C’est le même logiciel des deux côtés. En fin de contrat hébergé, les conditions générales de vente prévoient la remise des données exportables aux formats existants : la liste des appareils en CSV, et les journaux d’événements Windows en CSV ou JSON, appareil par appareil. Le journal d’audit de l’organisation s’exporte en CSV depuis la console, et la liste des logiciels aussi, appareil par appareil. Les enregistrements de terminal et le reste de l’inventaire détaillé ne s’exportent pas.
 
 ---
 
@@ -2333,7 +2341,7 @@ Cela dépend de vos usages. Tactical RMM documente des contrôles automatiques a
 
 ### Peut-on garder MeshCentral et ajouter les correctifs Windows ?
 
-Oui, à évaluer séparément, avec un second agent. PALMI liste les correctifs Windows en attente et les installe quand vous le demandez. Nous n'avons pas testé la cohabitation des deux agents : commencez sur un poste de test. PALMI ne redémarre pas le poste. Cette fonction concerne uniquement Windows.
+Oui, à évaluer séparément, avec un second agent. PALMI liste les correctifs Windows en attente et les installe quand vous le demandez. Nous n'avons pas testé la cohabitation des deux agents : commencez sur un poste de test. PALMI ne redémarre pas le poste de lui-même. Cette fonction concerne uniquement Windows.
 
 ### Quel RMM publie son agent et son serveur sous licence libre ?
 
@@ -4413,7 +4421,7 @@ Information that the system does not give stays empty.
 
 ## What are the limits?
 
-- No software export : The CSV export covers the device list. The software list cannot be exported from the console.
+- No fleet-wide software export : The device list and the software list of one device can be exported as CSV. There is no software export for the whole fleet.
 
 - One program at a time : There is no report of all the software in the fleet. The console search needs the exact name.
 
@@ -4421,7 +4429,7 @@ Information that the system does not give stays empty.
 
 - No licence management : PALMI does not count licences and does not uninstall software.
 
-- 5,000 programs at most : Above that, on one device, the new inventory is not saved.
+- 5,000 programs at most : Above that, on one device, only the first 5,000 programs by name are kept.
 
 ## What about the Microsoft tools?
 
@@ -4650,6 +4658,14 @@ A PALMI scheduled task runs a library script again on a cron schedule, in the ch
 
 - Maintenance window : Optional: runs respect the allowed time slots
 
+## What can you do with an existing task?
+
+- Run now : After confirmation, a run starts right away, without moving the next one. Outside the task’s maintenance window, it is refused.
+
+- Pause and resume : A paused task has no scheduled runs until you resume it. Pending sends are cancelled; a script already sent is not stopped.
+
+- Duplicate : The form opens already filled in. The copy is paused: create it, then resume it when it should run.
+
 ## What becomes of each run?
 
 Each run is an ordinary execution: output, exit code and duration per device, and a trace in the audit log.
@@ -4802,7 +4818,7 @@ An offline device is waited for, 7 days by default. A maintenance window control
 
 - Result for each update : The log of each device gives the Windows identifier of the update, success or failure, and the error code.
 
-- Restart flagged : The agent never restarts the computer. While a pending restart blocks Windows Update, nothing new is installed.
+- Restart flagged : The agent never restarts the computer on its own. While a pending restart blocks Windows Update, nothing new is installed.
 
 - Retry : Failed or offline devices are run again without redoing the successes.
 
@@ -4846,7 +4862,7 @@ PALMI lets you see and start updates from the console where you already manage y
 
 ### Does PALMI restart computers?
 
-No. The console says a restart is required. You decide when. The computer’s own Windows settings may still schedule one.
+Not on its own. The console says a restart is required. With the right to run scripts, you can request it from the page of an online device. The computer’s own Windows settings may still schedule one.
 
 ### Do you need a WSUS server?
 
@@ -5226,7 +5242,7 @@ Request to join the SaaS waitlistContact us
 
 ## Can you switch from one to the other?
 
-It is the same software on both sides. At the end of a hosted contract, the terms of sale provide for handing over the data that can be exported in the existing formats: the device list as CSV, and Windows event logs as CSV or JSON, device by device. The organization’s audit log can be exported as CSV from the console; terminal recordings and detailed inventory cannot be exported.
+It is the same software on both sides. At the end of a hosted contract, the terms of sale provide for handing over the data that can be exported in the existing formats: the device list as CSV, and Windows event logs as CSV or JSON, device by device. The organization’s audit log can be exported as CSV from the console, and so can the software list, device by device. Terminal recordings and the rest of the detailed inventory cannot be exported.
 
 ---
 
@@ -6614,7 +6630,7 @@ It depends on how you use it. Tactical RMM documents automated checks with alert
 
 ### Can you keep MeshCentral and add Windows patching?
 
-Yes, evaluated separately, with a second agent. PALMI lists pending Windows updates and installs them when you ask. We have not tested the two agents side by side: start on a test machine. PALMI does not reboot the machine. This feature covers Windows only.
+Yes, evaluated separately, with a second agent. PALMI lists pending Windows updates and installs them when you ask. We have not tested the two agents side by side: start on a test machine. PALMI does not reboot the machine on its own. This feature covers Windows only.
 
 ### Which RMM publishes its agent and server under an open source license?
 
