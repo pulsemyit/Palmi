@@ -45,6 +45,8 @@ const author = computed(() => {
   return members.value?.find((m) => m.userId === a)?.name ?? a
 })
 const byScheduler = computed(() => execution.value?.author === SCHEDULER_AUTHOR)
+// Passage d'une tâche planifiée lancé à la main (#460) : marqué, avec son auteur.
+const byHand = computed(() => !byScheduler.value && !!execution.value?.scheduled_task_id)
 const dateFmt = computed(() => new Intl.DateTimeFormat(locale.value === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'long', timeStyle: 'medium' }))
 </script>
 
@@ -59,6 +61,10 @@ const dateFmt = computed(() => new Intl.DateTimeFormat(locale.value === 'en' ? '
           {{ $t('executions.detail.subtitleScheduled', { date: dateFmt.format(new Date(execution.created_at)) }) }}
           <NuxtLink v-if="execution.scheduled_task_id" :to="`/scheduled-tasks/${execution.scheduled_task_id}`" data-test="scheduled-task-link">{{ $t('executions.detail.scheduledTask') }}</NuxtLink>
           <template v-else>{{ $t('executions.detail.scheduledTask') }}</template>
+        </p>
+        <p v-else-if="byHand" class="m-0 text-(--text-2)" data-test="subtitle">
+          {{ $t('executions.detail.subtitleManual', { date: dateFmt.format(new Date(execution.created_at)), author }) }}
+          <NuxtLink :to="`/scheduled-tasks/${execution.scheduled_task_id}`" data-test="scheduled-task-link">{{ $t('executions.detail.scheduledTask') }}</NuxtLink>
         </p>
         <p v-else class="m-0 text-(--text-2)" data-test="subtitle">{{ $t('executions.detail.subtitle', { date: dateFmt.format(new Date(execution.created_at)), author }) }}</p>
       </div>

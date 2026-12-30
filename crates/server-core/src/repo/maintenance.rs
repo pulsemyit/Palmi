@@ -291,13 +291,24 @@ impl Database {
         scope: &OrgScope,
         id: MaintenanceWindowId,
     ) -> Result<MaintenanceWindow> {
+        let mut conn = self.pool().acquire().await?;
+        Self::fetch_maintenance_window(&mut conn, scope, id).await
+    }
+
+    /// [`Database::get_maintenance_window`] sur une connexion déjà tenue : une transaction n'en prend
+    /// pas une seconde au pool.
+    pub(crate) async fn fetch_maintenance_window(
+        conn: &mut sqlx::PgConnection,
+        scope: &OrgScope,
+        id: MaintenanceWindowId,
+    ) -> Result<MaintenanceWindow> {
         let row: WindowRow = sqlx::query_as(&format!(
             "SELECT {WINDOW_COLUMNS} FROM rmm.maintenance_windows \
              WHERE organization_id = $1 AND id = $2"
         ))
         .bind(scope.org_id().as_str())
         .bind(id.0)
-        .fetch_optional(self.pool())
+        .fetch_optional(conn)
         .await?
         .ok_or(Error::NotFound)?;
         Ok(row.into())

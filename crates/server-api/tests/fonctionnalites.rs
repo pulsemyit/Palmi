@@ -711,3 +711,40 @@ async fn scripts_coupe_seul_l_arret_d_un_redemarrage_prevu_part() {
         .await
         .expect(StatusCode::CREATED);
 }
+
+/// #460 : « scripts » coupé, la route de suspension reste permise au rôle seul ; reprendre et lancer
+/// maintenant demandent la fonctionnalité. Un rôle sans le droit reste refusé.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn scripts_coupe_seule_la_suspension_d_une_tache_planifiee_reste_permise() {
+    let app = app().await;
+    let fleet = fleet(&app, "PC-SUSPEND").await;
+    let owner = app.token(&fleet.org, &random_user(), "owner");
+    let tech = app.token(&fleet.org, &random_user(), "technician");
+    let viewer = app.token(&fleet.org, &random_user(), "viewer");
+    let (_, task) = scheduled_task(&app, &fleet, &tech).await;
+    let path = format!("/scheduled-tasks/{}", task["id"].as_str().expect("id"));
+    let call = |token: &str, action: &str| {
+        let (app, path, token) = (&app, format!("{path}/{action}"), token.to_owned());
+        async move { app.call(Method::POST, &path, &token, None).await }
+    };
+    put_features(&app, &owner, with(&["scripts"]))
+        .await
+        .expect(StatusCode::OK);
+
+    for action in ["run", "suspend", "resume"] {
+        let resp = call(&viewer, action).await;
+        resp.expect(StatusCode::FORBIDDEN);
+        assert_eq!(resp.code(), "forbidden", "{action}");
+    }
+    for action in ["run", "resume"] {
+        let resp = call(&tech, action).await;
+        resp.expect(StatusCode::FORBIDDEN);
+        assert_eq!(resp.code(), "feature_disabled", "{action}");
+    }
+    assert_eq!(app.get(&path, &tech).await.json(), task, "rien n'a changé");
+    let resp = call(&tech, "suspend").await;
+    resp.expect(StatusCode::OK);
+    assert_eq!(resp.json()["enabled"], json!(false));
+    assert_eq!(resp.json()["next_run_at"], Value::Null);
+}

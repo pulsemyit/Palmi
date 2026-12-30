@@ -24,5 +24,15 @@ export function cronLooksValid(expression: string): boolean {
   return fields.length === 5 && fields.every((f) => FIELD.test(f))
 }
 
+/** Longueur maximale d'un nom de tâche, en caractères (celle du serveur). */
+export const MAX_TASK_NAME_LENGTH = 200
+
+/** Nom d'une copie (« Nom (copie) »), le nom d'origine raccourci s'il le faut. */
+export function copyName(name: string, format: (name: string) => string): string {
+  const chars = [...name]
+  const excess = [...format(name)].length - MAX_TASK_NAME_LENGTH
+  return format(excess > 0 ? chars.slice(0, chars.length - excess).join('') : name)
+}
+
 /** Auteur d'une exécution lancée par le planificateur (`ExecutionDto.author`). */
 export const SCHEDULER_AUTHOR = 'system:scheduled_task'

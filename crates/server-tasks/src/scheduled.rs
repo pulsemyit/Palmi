@@ -6,10 +6,8 @@
 //! 1. déclenche les tâches échues ([`Database::fire_scheduled_task`]) : une exécution ordinaire
 //!    dont chaque machine est `queued`, prochain passage avancé dans la même transaction (jamais
 //!    deux exécutions pour un même passage, même si deux tours se croisent) ;
-//! 2. envoie l'ordre `RunCommand` aux machines en attente **jointes** (agent connecté, machine
-//!    active), fenêtre de maintenance de la tâche ouverte s'il y en a une : le résultat passe
-//!    `pending` avant l'envoi ([`Database::claim_queued_command`]) ; un envoi refusé le remet en
-//!    attente ;
+//! 2. envoie l'ordre `RunCommand` aux machines en attente **jointes**
+//!    ([`Database::dispatch_queued_commands`], qu'emploie aussi « lancer maintenant », #460) ;
 //! 3. clôt `offline` les attentes arrivées au bout du délai de rattrapage, avec le motif que le
 //!    serveur connaît.
 //!
@@ -17,15 +15,11 @@
 //! passerelle, close par [`Database::expire_overdue_commands`].
 //!
 //! [`Database::fire_scheduled_task`]: rmm_server_core::Database::fire_scheduled_task
-//! [`Database::claim_queued_command`]: rmm_server_core::Database::claim_queued_command
+//! [`Database::dispatch_queued_commands`]: rmm_server_core::Database::dispatch_queued_commands
 //! [`Database::expire_overdue_commands`]: rmm_server_core::Database::expire_overdue_commands
 
-use std::collections::HashMap;
-
-use rmm_protocol::command::{ParameterValue, RunCommand, ScriptParameter};
-use rmm_protocol::messages::ServerMessage;
-use rmm_server_core::repo::scheduled_tasks::{FireOutcome, QueuedCommand};
-use rmm_server_core::{AgentHub, Database, Error, MaintenanceWindowId, OrgScope};
+use rmm_server_core::repo::scheduled_tasks::FireOutcome;
+use rmm_server_core::{AgentHub, Database, Error, OrgScope};
 use time::OffsetDateTime;
 
 /// Acteur des passages planifiés (auteur des exécutions : `system:scheduled_task`).
@@ -75,9 +69,16 @@ pub async fn tick(
     }
     for org in db.scheduler_queued_command_orgs().await? {
         let scope = OrgScope::system_for(org, ACTOR);
-        if let Err(error) = dispatch_org(db, hub, &scope, now, &mut report).await {
-            tracing::warn!(%error, "envoi des passages planifiés en échec");
-            report.errors += 1;
+        match db.dispatch_queued_commands(&scope, hub, None, now).await {
+            Ok(sent) => {
+                report.dispatched += sent.dispatched;
+                report.send_failed += sent.send_failed;
+                report.unsupported += sent.unsupported;
+            }
+            Err(error) => {
+                tracing::warn!(%error, "envoi des passages planifiés en échec");
+                report.errors += 1;
+            }
         }
         let expired = db
             .expire_queued_commands(&scope, now, |agent| hub.is_online(agent))
@@ -91,101 +92,4 @@ pub async fn tick(
         }
     }
     Ok(report)
-}
-
-/// Envoie les passages en attente d'une organisation aux machines jointes.
-async fn dispatch_org(
-    db: &Database,
-    hub: &dyn AgentHub,
-    scope: &OrgScope,
-    now: OffsetDateTime,
-    report: &mut ScheduledReport,
-) -> Result<(), Error> {
-    let queued = db.queued_commands(scope, now).await?;
-    let mut windows: HashMap<MaintenanceWindowId, bool> = HashMap::new();
-    let mut orders: HashMap<rmm_protocol::ids::JobId, RunCommand> = HashMap::new();
-    for QueuedCommand {
-        job_id,
-        machine_id,
-        agent_id,
-        disabled,
-        maintenance_window_id,
-        supports_parameters,
-    } in queued
-    {
-        if disabled || !hub.is_online(&agent_id) {
-            continue;
-        }
-        if let Some(window) = maintenance_window_id {
-            let open = match windows.get(&window) {
-                Some(open) => *open,
-                None => {
-                    let open = match db.get_maintenance_window(scope, window).await {
-                        Ok(found) => found.rule.open_at(now)?.is_some(),
-                        // Fenêtre retirée entre-temps : plus de contrainte.
-                        Err(Error::NotFound) => true,
-                        Err(error) => return Err(error),
-                    };
-                    windows.insert(window, open);
-                    open
-                }
-            };
-            if !open {
-                continue;
-            }
-        }
-        let order = match orders.get(&job_id) {
-            Some(order) => order.clone(),
-            None => {
-                let job = db.get_command_job(scope, job_id).await?;
-                let order = RunCommand {
-                    job_id: job.id,
-                    shell: job.shell,
-                    context: job.context,
-                    script: job.script,
-                    timeout_secs: job.timeout_secs,
-                    max_output_bytes: job.max_output_bytes,
-                    // Valeurs par défaut du script, jamais secrètes (#97).
-                    parameters: job
-                        .parameters
-                        .into_iter()
-                        .filter_map(|parameter| {
-                            parameter.value.map(|value| ScriptParameter {
-                                name: parameter.name,
-                                value: ParameterValue::new(value),
-                            })
-                        })
-                        .collect(),
-                };
-                orders.insert(job_id, order.clone());
-                order
-            }
-        };
-        // Un agent qui ignorerait les paramètres ne reçoit pas l'ordre (#97) : résultat en échec.
-        if !order.parameters.is_empty() && !supports_parameters {
-            if db
-                .fail_queued_command_unsupported(scope, job_id, machine_id, now)
-                .await?
-            {
-                tracing::info!(%machine_id, "passage paramétré refusé : agent trop ancien");
-                report.unsupported += 1;
-            }
-            continue;
-        }
-        if !db
-            .claim_queued_command(scope, job_id, machine_id, now)
-            .await?
-        {
-            continue;
-        }
-        match hub.send(&agent_id, ServerMessage::RunCommand(order)) {
-            Ok(()) => report.dispatched += 1,
-            Err(error) => {
-                tracing::info!(%machine_id, %error, "passage planifié non remis : remis en attente");
-                report.send_failed += 1;
-                db.requeue_command(scope, job_id, machine_id).await?;
-            }
-        }
-    }
-    Ok(())
 }

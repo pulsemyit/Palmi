@@ -26,11 +26,13 @@ use rmm_server_core::repo::enrollment::NewEnrollmentToken;
 use rmm_server_core::repo::machines::MachineStatus;
 use rmm_server_core::repo::maintenance::{NewMaintenanceWindow, WindowRule};
 use rmm_server_core::repo::scheduled_tasks::{
-    CATCHUP_EXPIRED_REASON, FireOutcome, NewScheduledTask, SUPERSEDED_REASON, ScheduledTargets,
-    ScheduledTask, ScheduledTaskUpdate,
+    CATCHUP_EXPIRED_REASON, FireOutcome, MANUAL_RUN_DEDUP_SECS, ManualRun, NewScheduledTask,
+    SUPERSEDED_REASON, ScheduledTargets, ScheduledTask, ScheduledTaskUpdate, TASK_SUSPENDED_REASON,
 };
 use rmm_server_core::repo::scripts::{NewScript, ParameterSpec, Script, ScriptUpdate};
-use rmm_server_core::{Database, Error, MachineId, OrgFeatures, PageRequest};
+use rmm_server_core::{
+    Database, DatabaseConfig, Error, MachineId, OrgFeatures, OrgRole, OrgScope, PageRequest, UserId,
+};
 use rmm_server_tasks::scheduled::tick;
 use rmm_server_tasks::scheduler::COMMAND_RESULT_GRACE_SECS;
 use time::OffsetDateTime;
@@ -826,4 +828,406 @@ async fn une_machine_connectee_n_est_jamais_dite_hors_ligne() {
         closed_reason(&db, &fleet, job, 0).await,
         "script non envoyé avant la fin du délai de rattrapage"
     );
+}
+
+/// Portée d'un technicien de l'organisation du parc.
+fn technician(fleet: &Fleet, id: &str) -> OrgScope {
+    OrgScope::from_verified_claims(
+        fleet.org.clone(),
+        UserId::new(id).expect("utilisateur"),
+        OrgRole::Technician,
+    )
+}
+
+/// #460 : deux demandes simultanées (double clic, deux techniciens) ne créent qu'un passage, au nom
+/// de la personne, sans toucher au prochain ; passé l'écart, un nouveau passage se crée.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn lancer_maintenant_ne_cree_qu_un_passage_meme_demande_en_meme_temps() {
+    let db = database().await;
+    let hub = FakeHub::new();
+    let fleet = fleet(&db, &hub, 2).await;
+    hub.set_online(fleet.agent(1), false);
+    let script = script(&db, &fleet).await;
+    let task = create(&db, &fleet, daily(&script, machines(&fleet, &[0, 1]))).await;
+
+    let now = OffsetDateTime::now_utc();
+    let mut requests = tokio::task::JoinSet::new();
+    for i in 0..8 {
+        let db = db.clone();
+        let scope = technician(&fleet, &format!("tech{}", i % 2));
+        let id = task.id;
+        requests.spawn(async move { db.run_scheduled_task_now(&scope, id, now).await });
+    }
+    let (mut created, mut recent) = (Vec::new(), Vec::new());
+    for run in requests.join_all().await {
+        match run.expect("lancement") {
+            ManualRun::Created(job) => created.push(job),
+            ManualRun::Recent(job) => recent.push(job),
+            other => panic!("inattendu : {other:?}"),
+        }
+    }
+    assert_eq!(created.len(), 1, "un seul passage créé");
+    assert_eq!(recent, vec![created[0]; 7]);
+    assert_eq!(runs(&db, &fleet, &task).await, created);
+
+    let job = db
+        .get_command_job(&fleet.scope, created[0])
+        .await
+        .expect("exécution");
+    assert!(job.author.starts_with("tech"), "{}", job.author);
+    assert_eq!(job.scheduled_task_id, Some(task.id));
+    let after = db
+        .get_scheduled_task(&fleet.scope, task.id)
+        .await
+        .expect("tâche");
+    assert_eq!(after.next_run_at, task.next_run_at);
+    assert!(after.enabled);
+    assert!(after.last_run_at.is_some());
+
+    // Envoyé à l'appareil en ligne, l'autre attend ; un tour du planificateur ne renvoie rien.
+    let sent = db
+        .dispatch_queued_commands(&fleet.scope, hub.as_ref(), Some(job.id), now)
+        .await
+        .expect("envoi");
+    assert_eq!(sent.dispatched, 1);
+    tick(&db, hub.as_ref(), now).await.expect("passage");
+    assert_eq!(run_orders(&hub, &fleet, 0), vec![job.id]);
+    assert_eq!(
+        status(&db, &fleet, job.id, fleet.machines[1].id).await,
+        ResultStatus::Queued
+    );
+
+    // Passé l'écart, c'est un nouveau passage, qui remplace l'attente du précédent.
+    let pool = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").expect("DATABASE_URL"))
+        .await
+        .expect("connexion");
+    sqlx::query(
+        "UPDATE rmm.command_jobs SET created_at = created_at - make_interval(secs => $2) \
+         WHERE id = $1",
+    )
+    .bind(job.id.0)
+    .bind(f64::from(MANUAL_RUN_DEDUP_SECS + 1))
+    .execute(&pool)
+    .await
+    .expect("vieillissement");
+    // La tâche aussi : sinon c'est « antérieur à la modification » qui écarterait le passage.
+    sqlx::query(
+        "UPDATE rmm.scheduled_tasks SET updated_at = updated_at - make_interval(secs => $2) \
+         WHERE id = $1",
+    )
+    .bind(task.id.0)
+    .bind(f64::from(MANUAL_RUN_DEDUP_SECS + 1))
+    .execute(&pool)
+    .await
+    .expect("vieillissement");
+    let next = db
+        .run_scheduled_task_now(
+            &technician(&fleet, "tech0"),
+            task.id,
+            OffsetDateTime::now_utc(),
+        )
+        .await
+        .expect("lancement");
+    assert!(matches!(next, ManualRun::Created(other) if other != job.id));
+    assert_eq!(
+        status(&db, &fleet, job.id, fleet.machines[1].id).await,
+        ResultStatus::Offline
+    );
+}
+
+/// #460 : hors de la fenêtre de maintenance, rien n'est créé et la prochaine ouverture est dite ;
+/// un rattrapage nul laisse tout de même le temps d'envoyer ; une tâche suspendue se lance et le
+/// reste ; sans appareil actif ou avec un script à paramètre secret, rien n'est créé.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn lancer_maintenant_suit_les_regles_d_un_passage() {
+    let db = database().await;
+    let hub = FakeHub::new();
+    let fleet = fleet(&db, &hub, 1).await;
+    let script = script(&db, &fleet).await;
+    let tech = technician(&fleet, "tech0");
+    let window = db
+        .create_maintenance_window(
+            &fleet.scope,
+            NewMaintenanceWindow {
+                name: "Nuit".into(),
+                rule: WindowRule {
+                    timezone: "UTC".into(),
+                    days_mask: 0x7f,
+                    start_minute: 2 * 60,
+                    duration_minutes: 120,
+                },
+            },
+        )
+        .await
+        .expect("fenêtre");
+    let mut request = daily(&script, machines(&fleet, &[0]));
+    request.maintenance_window_id = Some(window.id);
+    request.catchup_minutes = 0;
+    request.enabled = false;
+    let task = create(&db, &fleet, request).await;
+
+    let noon = datetime!(2026-12-09 12:00 UTC);
+    assert_eq!(
+        db.run_scheduled_task_now(&tech, task.id, noon)
+            .await
+            .expect("hors fenêtre"),
+        ManualRun::WindowClosed {
+            next_opening_at: Some(datetime!(2026-12-10 02:00 UTC))
+        }
+    );
+    assert!(runs(&db, &fleet, &task).await.is_empty());
+
+    let night = datetime!(2026-12-10 02:30 UTC);
+    let ManualRun::Created(job) = db
+        .run_scheduled_task_now(&tech, task.id, night)
+        .await
+        .expect("lancement")
+    else {
+        panic!("un passage attendu");
+    };
+    // Rattrapage nul : l'envoi qui suit, quelques secondes plus tard, a encore le droit de partir.
+    let report = tick(&db, hub.as_ref(), night + time::Duration::seconds(10))
+        .await
+        .expect("passage");
+    assert_eq!(report.expired, 0);
+    assert_eq!(run_orders(&hub, &fleet, 0), vec![job]);
+    let after = db
+        .get_scheduled_task(&fleet.scope, task.id)
+        .await
+        .expect("tâche");
+    assert!(!after.enabled);
+    assert_eq!(after.next_run_at, None);
+
+    // Script devenu non planifiable, puis plus aucun appareil : refus, rien de créé.
+    let unschedulable = create_named(&db, &fleet, &script, "Deux").await;
+    db.update_script(
+        &fleet.scope,
+        script.id,
+        ScriptUpdate {
+            parameters: Some(vec![ParameterSpec {
+                name: "CLE".into(),
+                description: String::new(),
+                default: None,
+                secret: true,
+            }]),
+            ..ScriptUpdate::default()
+        },
+    )
+    .await
+    .expect("paramètre secret");
+    assert!(matches!(
+        db.run_scheduled_task_now(&tech, unschedulable.id, noon)
+            .await,
+        Err(Error::Rejected {
+            code: "script_not_schedulable",
+            ..
+        })
+    ));
+    db.delete_machine(&fleet.scope, fleet.machines[0].id)
+        .await
+        .expect("machine retirée");
+    assert!(matches!(
+        db.run_scheduled_task_now(&tech, unschedulable.id, noon)
+            .await,
+        Err(Error::Rejected {
+            code: "no_active_machine",
+            ..
+        })
+    ));
+    assert!(runs(&db, &fleet, &unschedulable).await.is_empty());
+}
+
+/// Seconde tâche active sur la première machine, sous un autre nom.
+async fn create_named(db: &Database, fleet: &Fleet, script: &Script, name: &str) -> ScheduledTask {
+    let mut request = daily(script, machines(fleet, &[0]));
+    request.name = name.into();
+    create(db, fleet, request).await
+}
+
+/// Activation seule, comme les routes « suspendre » et « reprendre ».
+fn activation(enabled: bool) -> ScheduledTaskUpdate {
+    ScheduledTaskUpdate {
+        enabled: Some(enabled),
+        ..ScheduledTaskUpdate::default()
+    }
+}
+
+/// #460 : « lancer maintenant » lit la fenêtre de maintenance sur sa propre connexion. Avec un pool
+/// d'une seule connexion, en demander une seconde sous le verrou de la tâche n'aboutirait jamais.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn lancer_maintenant_ne_prend_qu_une_connexion() {
+    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+    let db = Database::connect(&DatabaseConfig::new(url, 1).expect("configuration"))
+        .await
+        .expect("connexion");
+    let hub = FakeHub::new();
+    let fleet = fleet(&db, &hub, 1).await;
+    let script = script(&db, &fleet).await;
+    let window = db
+        .create_maintenance_window(
+            &fleet.scope,
+            NewMaintenanceWindow {
+                name: "Nuit".into(),
+                rule: WindowRule {
+                    timezone: "UTC".into(),
+                    days_mask: 0x7f,
+                    start_minute: 2 * 60,
+                    duration_minutes: 120,
+                },
+            },
+        )
+        .await
+        .expect("fenêtre");
+    let mut request = daily(&script, machines(&fleet, &[0]));
+    request.maintenance_window_id = Some(window.id);
+    let task = create(&db, &fleet, request).await;
+
+    let run = db
+        .run_scheduled_task_now(
+            &technician(&fleet, "tech0"),
+            task.id,
+            datetime!(2026-12-10 02:30 UTC),
+        )
+        .await
+        .expect("lancement");
+    assert!(matches!(run, ManualRun::Created(_)));
+}
+
+/// #460 : suspendre clôt les envois en attente, par la seule activation comme par une modification ;
+/// un passage lancé à la main sur une tâche déjà suspendue part, même si la suspension est redemandée.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn suspendre_clot_les_envois_en_attente() {
+    let db = database().await;
+    let hub = FakeHub::new();
+    let fleet = fleet(&db, &hub, 1).await;
+    let machine = fleet.machines[0].id;
+    let script = script(&db, &fleet).await;
+    let tech = technician(&fleet, "tech0");
+    let renamed = ScheduledTaskUpdate {
+        name: Some("Autre nom".into()),
+        ..activation(false)
+    };
+    for (name, suspension) in [("Seule", activation(false)), ("Retouchée", renamed)] {
+        hub.set_online(fleet.agent(0), false);
+        let task = create_named(&db, &fleet, &script, name).await;
+        tick(&db, hub.as_ref(), OCCURRENCE).await.expect("passage");
+        let job = runs(&db, &fleet, &task).await[0];
+        assert_eq!(
+            status(&db, &fleet, job, machine).await,
+            ResultStatus::Queued
+        );
+
+        db.update_scheduled_task(&fleet.scope, task.id, suspension, OCCURRENCE)
+            .await
+            .expect("suspendue");
+        assert_eq!(
+            status(&db, &fleet, job, machine).await,
+            ResultStatus::Offline
+        );
+        assert_eq!(
+            closed_reason(&db, &fleet, job, 0).await,
+            TASK_SUSPENDED_REASON
+        );
+        let audit = db
+            .list_audit(&fleet.scope, PageRequest::first(1))
+            .await
+            .expect("journal");
+        assert_eq!(audit.items[0].action, "scheduled_task.update");
+        assert_eq!(audit.items[0].details["queued_closed"], 1);
+        // L'appareil revient : rien ne part.
+        hub.set_online(fleet.agent(0), true);
+        tick(&db, hub.as_ref(), OCCURRENCE + time::Duration::minutes(1))
+            .await
+            .expect("passage");
+        assert!(!run_orders(&hub, &fleet, 0).contains(&job));
+    }
+
+    // Tâche déjà suspendue, lancée à la main, appareil absent : l'envoi attend et part à son retour.
+    hub.set_online(fleet.agent(0), false);
+    let task = create_named(&db, &fleet, &script, "Déjà suspendue").await;
+    db.update_scheduled_task(&fleet.scope, task.id, activation(false), CREATED)
+        .await
+        .expect("suspendue");
+    let now = OffsetDateTime::now_utc();
+    let ManualRun::Created(job) = db
+        .run_scheduled_task_now(&tech, task.id, now)
+        .await
+        .expect("lancement")
+    else {
+        panic!("un passage attendu");
+    };
+    db.update_scheduled_task(&fleet.scope, task.id, activation(false), now)
+        .await
+        .expect("suspension redemandée");
+    assert_eq!(
+        status(&db, &fleet, job, machine).await,
+        ResultStatus::Queued
+    );
+    hub.set_online(fleet.agent(0), true);
+    tick(&db, hub.as_ref(), now).await.expect("passage");
+    assert!(run_orders(&hub, &fleet, 0).contains(&job));
+}
+
+/// #460 : un passage annulé, ou antérieur à une modification de la tâche ou de son script, n'est pas
+/// rendu à la place d'un nouveau.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn lancer_maintenant_ignore_un_passage_annule_ou_perime() {
+    let db = database().await;
+    let hub = FakeHub::new();
+    let fleet = fleet(&db, &hub, 1).await;
+    hub.set_online(fleet.agent(0), false);
+    let script = script(&db, &fleet).await;
+    let task = create(&db, &fleet, daily(&script, machines(&fleet, &[0]))).await;
+    let tech = technician(&fleet, "tech0");
+    let run = || async {
+        db.run_scheduled_task_now(&tech, task.id, OffsetDateTime::now_utc())
+            .await
+            .expect("lancement")
+    };
+
+    let ManualRun::Created(first) = run().await else {
+        panic!("un passage attendu");
+    };
+    db.cancel_queued_commands(&fleet.scope, first)
+        .await
+        .expect("annulation");
+    let ManualRun::Created(second) = run().await else {
+        panic!("le passage annulé ne compte pas");
+    };
+    assert_eq!(run().await, ManualRun::Recent(second));
+
+    db.update_scheduled_task(
+        &fleet.scope,
+        task.id,
+        ScheduledTaskUpdate {
+            timeout_secs: Some(900),
+            ..ScheduledTaskUpdate::default()
+        },
+        OffsetDateTime::now_utc(),
+    )
+    .await
+    .expect("modification");
+    let ManualRun::Created(third) = run().await else {
+        panic!("la tâche a changé");
+    };
+    assert_ne!(third, second);
+    assert_eq!(run().await, ManualRun::Recent(third));
+
+    // Script corrigé dans la bibliothèque : relancer envoie la correction.
+    db.update_script(
+        &fleet.scope,
+        script.id,
+        ScriptUpdate {
+            body: Some("Get-Date -Format o".into()),
+            ..ScriptUpdate::default()
+        },
+    )
+    .await
+    .expect("script corrigé");
+    assert!(matches!(run().await, ManualRun::Created(fourth) if fourth != third));
 }

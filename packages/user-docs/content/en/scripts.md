@@ -31,6 +31,16 @@ In the same menu, **Download** saves the script content to a file. Parameters an
 - cmd: `.cmd`, Windows line endings, UTF-8 without BOM. On a computer, run `chcp 65001` before the script if it contains accented characters;
 - sh and Bash: `.sh`, Unix line endings, UTF-8 without BOM.
 
+## Scheduled tasks
+
+A scheduled task runs a library script on a recurring schedule: **Scripts › Scheduled tasks**. In the **⋯** menu of a row, and on the task’s page:
+
+- **Run now**: after confirmation, an immediate run with the task’s settings, without moving the next one. It is marked **Run by hand**, with its author. It takes over the devices still waiting for the previous run. Outside the task’s maintenance window, nothing is started and the next opening is shown. Two requests close together, even from two people, start a single run, unless the first one was cancelled, or the task or its script changed in between. After cancelling a script already sent, wait for the device to confirm it before running again.
+- **Pause** and **Resume**: no more runs, then runs again. Other settings do not change. Pausing also cancels sends still waiting; a script already sent to a device is not stopped. Pausing stays possible when the Scripts feature is turned off.
+- **Duplicate**: the form opens prefilled, under another name and paused. Nothing is saved until **Create task**; then resume the copy so that it runs.
+
+A script with a secret parameter, or a parameter without a default value, cannot be scheduled: no value is stored with a task.
+
 ## Restart a device
 
 On the page of an online Windows, Linux or macOS device, open the **More actions** menu and choose **Restart…**. You need the right to run scripts. On a Windows device, the **Updates** tab also offers it when a listed update needs a restart; the console does not know whether the device is already waiting for one.

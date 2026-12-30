@@ -15,6 +15,7 @@ import RmmIcon from '~/components/RmmIcon.vue'
 import { type ResultSegment, type ResultTone, resultSummary } from '~/utils/execution-result'
 import { formatTime, intlLocale } from '~/utils/parc-format'
 import { useRmmClient } from '~/utils/rmm-client'
+import { SCHEDULER_AUTHOR } from '~/utils/scheduled-tasks'
 
 const props = withDefaults(defineProps<{ pageSize?: number; authorName?: (id: string) => string; scheduledTaskId?: string }>(), { pageSize: 25, authorName: undefined, scheduledTaskId: undefined })
 const { t, locale } = useI18n()
@@ -68,6 +69,9 @@ function shortWhen(value: string): string {
   return new Intl.DateTimeFormat(intlLocale(locale.value), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date)
 }
 
+/** Passage d'une tâche planifiée lancé par une personne (#460). */
+const byHand = (e: Execution) => !!e.scheduled_task_id && e.author !== SCHEDULER_AUTHOR
+
 /** Ligne 2 de la fiche au téléphone, sans intitulé. */
 function metaLine(e: Execution): string {
   return [t(`executions.shell.${e.shell}`), t(`executions.context.${e.context}`), shortWhen(e.created_at)].join(' · ')
@@ -100,7 +104,10 @@ function metaLine(e: Execution): string {
           <span class="rmm-list__name rmm-list__title font-mono text-ui truncate" data-test="execution-script">{{ firstLine(e.script) }}</span>
           <span class="rmm-list__desktop"><span class="rmm-pill bg-(--surface-2) text-(--text)">{{ t(`executions.shell.${e.shell}`) }}</span></span>
           <span class="rmm-list__desktop flex items-center gap-1.5 text-ui"><RmmIcon :name="e.context === 'system' ? 'shield' : 'person'" :size="16" class="text-(--text-2)" />{{ t(`executions.context.${e.context}`) }}</span>
-          <span class="rmm-list__desktop text-ui text-(--text-2) truncate">{{ authorName ? authorName(e.author) : e.author }}</span>
+          <span class="rmm-list__desktop flex flex-col min-w-0 text-ui text-(--text-2)">
+            <span class="truncate">{{ authorName ? authorName(e.author) : e.author }}</span>
+            <span v-if="byHand(e)" class="text-small text-(--text-3)" data-test="manual-run">{{ t('scheduledTasks.manual') }}</span>
+          </span>
           <span class="rmm-list__state flex flex-wrap items-center justify-end sm:justify-start gap-x-1.5 gap-y-0.5 text-ui max-sm:max-w-[60%]" data-test="execution-result">
             <template v-if="!e.results">—</template>
             <template v-else-if="e.results.total === 0"><span class="text-(--text-2)">{{ t('executions.history.resultEmpty') }}</span></template>
@@ -117,7 +124,11 @@ function metaLine(e: Execution): string {
               </template>
             </template>
           </span>
-          <span class="rmm-list__meta sm:hidden" data-test="execution-meta">{{ metaLine(e) }}</span>
+          <span class="rmm-list__meta sm:hidden" data-test="execution-meta">
+            {{ metaLine(e) }}
+            <!-- Sur sa propre ligne : l'auteur ne se perd pas dans la coupure de la précédente (#460). -->
+            <span v-if="byHand(e)" class="block truncate">{{ t('scheduledTasks.manual') }} · {{ authorName ? authorName(e.author) : e.author }}</span>
+          </span>
           <RmmIcon name="chevron-right" :size="18" class="rmm-list__desktop text-(--text-3)" />
         </NuxtLink>
       </div>

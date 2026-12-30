@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Tâche planifiée (issue #98) : script de la bibliothèque, machines ou groupe, contexte explicite,
 // récurrence cron dans un fuseau, délai de rattrapage des machines hors ligne, fenêtre de maintenance.
-// Création (`task` absent) ou remplacement (`PUT`) d'une tâche existante.
+// Création (`task` absent) ou remplacement (`PUT`) d'une tâche existante. `template` : tâche à dupliquer
+// (#460), reprise sous un autre nom, suspendue ; une tâche ne garde aucune valeur de paramètre.
 import type { Schemas } from '@rmm/api-client'
 
 import { type Machine, useMachines } from '~/composables/useMachines'
@@ -9,12 +10,12 @@ import { useMachineGroups } from '~/composables/useMachineGroups'
 import { apiErrorKey } from '~/utils/api-errors'
 import { CONTEXTS } from '~/utils/execution-state'
 import { browserTimeZone } from '~/utils/packages'
-import { CATCHUP_CHOICES, CRON_PRESETS, MAX_TIMEOUT_SECS, cronLooksValid } from '~/utils/scheduled-tasks'
+import { CATCHUP_CHOICES, CRON_PRESETS, MAX_TIMEOUT_SECS, copyName, cronLooksValid } from '~/utils/scheduled-tasks'
 
 type Task = Schemas['ScheduledTaskDto']
 type Context = Schemas['ExecContextDto']
 
-const props = defineProps<{ task?: Task | null }>()
+const props = defineProps<{ task?: Task | null; template?: Task | null }>()
 const emit = defineEmits<{ saved: [task: Task] }>()
 
 const { t } = useI18n()
@@ -22,25 +23,29 @@ const api = useRmmClient()
 const { groups } = useMachineGroups()
 const { machines: known, resolve } = useMachines()
 
-const name = ref(props.task?.name ?? '')
+// Réglages de départ.
+const source = props.task ?? props.template
+const name = ref(props.task?.name ?? (props.template ? copyName(props.template.name, (n) => t('scheduledTasks.copyName', { name: n })) : ''))
 const scripts = ref<Schemas['ScriptDto'][]>([])
-const scriptId = ref(props.task?.script_id ?? '')
-const targetMode = ref<string>(props.task?.group_id ? 'group' : 'machines')
+const scriptId = ref(source?.script_id ?? '')
+const targetMode = ref<string>(source?.group_id ? 'group' : 'machines')
 const selected = ref<Machine[]>([])
 // Appareils de la tâche que la console n'a pas (encore) lus : ils restent visés tant que la personne ne
 // les retire pas, sans quoi une lecture en échec les sortirait de la tâche en silence (#464).
-const unread = ref<string[]>([...(props.task?.machine_ids ?? [])])
+const unread = ref<string[]>([...(source?.machine_ids ?? [])])
 const selectionLoaded = ref(false)
 const machineIds = computed(() => [...new Set([...unread.value, ...selected.value.map((m) => m.id)])])
-const groupId = ref(props.task?.group_id ?? '')
-const context = ref<Context | null>(props.task?.context ?? null)
-const cron = ref(props.task?.cron ?? '0 3 * * *')
-const timezone = ref(props.task?.timezone ?? browserTimeZone())
-const catchup = ref<number>(props.task?.catchup_minutes ?? 24 * 60)
-const timeoutSecs = ref<number>(props.task?.timeout_secs ?? 600)
+const groupId = ref(source?.group_id ?? '')
+const context = ref<Context | null>(source?.context ?? null)
+const cron = ref(source?.cron ?? '0 3 * * *')
+const timezone = ref(source?.timezone ?? browserTimeZone())
+const catchup = ref<number>(source?.catchup_minutes ?? 24 * 60)
+const timeoutSecs = ref<number>(source?.timeout_secs ?? 600)
 const windows = ref<Schemas['MaintenanceWindowDto'][]>([])
-const windowId = ref(props.task?.maintenance_window_id ?? '')
-const enabled = ref(props.task?.enabled ?? true)
+const windowId = ref(source?.maintenance_window_id ?? '')
+const enabled = ref(props.task?.enabled ?? !props.template)
+// Suspendue ou reprise depuis la fiche : l'enregistrement du formulaire ne doit pas l'annuler.
+watch(() => props.task?.enabled, (value) => { if (value !== undefined) enabled.value = value })
 
 const targetOptions = computed(() => [
   { value: 'machines', label: t('scheduledTasks.form.targetMachines'), icon: 'devices' },
@@ -74,7 +79,7 @@ async function loadWindows() {
   }
 }
 async function loadSelection() {
-  const ids = props.task?.machine_ids ?? []
+  const ids = source?.machine_ids ?? []
   if (!ids.length) return
   await resolve(ids)
   // Un appareil choisi pendant la lecture reste choisi.
@@ -124,7 +129,7 @@ async function submit() {
       : await api.POST('/scheduled-tasks', { body })
     if (res.error || !res.data) {
       const code = (res.error as { code?: unknown } | undefined)?.code
-      errorText.value = t(code === 'invalid' ? 'scheduledTasks.form.errors.invalid' : apiErrorKey(res.error))
+      errorText.value = t(code === 'invalid' ? 'scheduledTasks.form.errors.invalid' : code === 'conflict' ? 'scheduledTasks.form.errors.nameTaken' : apiErrorKey(res.error))
       return
     }
     emit('saved', res.data)

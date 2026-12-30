@@ -198,6 +198,9 @@ fn api_router(profile: Option<&Profile>) -> OpenApiRouter<ApiState> {
             scheduled_tasks::update_scheduled_task,
             scheduled_tasks::delete_scheduled_task
         ))
+        .routes(routes!(scheduled_tasks::run_scheduled_task))
+        .routes(routes!(scheduled_tasks::suspend_scheduled_task))
+        .routes(routes!(scheduled_tasks::resume_scheduled_task))
         .routes(routes!(terminal::open_terminal_session))
         .routes(routes!(terminal::add_terminal_viewer))
         .routes(routes!(terminal::terminal_viewer))

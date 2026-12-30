@@ -346,7 +346,7 @@ Le méta-test `c3-console.spec.ts:682-705` fige dans le dépôt la liste des poi
 
 ### 4.3 API opérateur `/api/v1` et routes hors OpenAPI
 
-Les 120 opérations `/api/v1` (recomptées le 30 décembre 2026) sont déclarées dans le contrat OpenAPI produit par le même routeur que le code (`crates/server-api/src/lib.rs:85-256`) et engagé dans `packages/api-client/openapi.json`, y compris les visionneuses WebSocket et SSE. Ce contrat est la liste de référence ; la matrice rôle × capacité de chaque route est testée (`crates/server-api/tests/roles.rs`).
+Les 123 opérations `/api/v1` (recomptées le 30 décembre 2026) sont déclarées dans le contrat OpenAPI produit par le même routeur que le code (`crates/server-api/src/lib.rs:85-256`) et engagé dans `packages/api-client/openapi.json`, y compris les visionneuses WebSocket et SSE. Ce contrat est la liste de référence ; la matrice rôle × capacité de chaque route est testée (`crates/server-api/tests/roles.rs`).
 
 | Route `/api/v1` sans compte (`security(())`) | Contrôle | Source |
 | --- | --- | --- |

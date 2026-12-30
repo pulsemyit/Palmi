@@ -20,8 +20,9 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use rmm_protocol::command::ExecContext;
+use rmm_protocol::command::{ExecContext, ParameterValue, RunCommand, ScriptParameter};
 use rmm_protocol::ids::{AgentId, JobId};
+use rmm_protocol::messages::ServerMessage;
 use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -29,7 +30,8 @@ use uuid::Uuid;
 use crate::audit::AuditEvent;
 use crate::cron::{CronSchedule, time_zone};
 use crate::db::{Database, WriteTx};
-use crate::error::{Error, Result, unexpected};
+use crate::error::{Error, Result, rejected, unexpected};
+use crate::hub::AgentHub;
 use crate::ids::{GroupId, MachineId, MaintenanceWindowId, ScheduledTaskId, ScriptId};
 use crate::page::{Page, PageRequest};
 use crate::repo::commands::{
@@ -60,8 +62,17 @@ pub const SUPERSEDED_REASON: &str =
     "passage suivant de la tâche planifiée arrivé avant l'envoi : rien n'a été envoyé";
 /// Motif d'un passage en attente dont la tâche a été supprimée.
 pub const TASK_DELETED_REASON: &str = "tâche planifiée supprimée avant l'envoi";
+/// Motif d'un passage en attente dont la tâche a été suspendue.
+pub const TASK_SUSPENDED_REASON: &str = "tâche planifiée suspendue avant l'envoi";
 /// Motif d'une machine désactivée au passage.
 pub const MACHINE_DISABLED_REASON: &str = "machine désactivée au passage de la tâche planifiée";
+/// Deux « lancer maintenant » d'une même tâche à moins de cet écart (double clic, deux techniciens)
+/// ne créent qu'un passage (#460). Un passage annulé, ou antérieur à une modification de la tâche ou de
+/// son script, ne compte pas.
+pub const MANUAL_RUN_DEDUP_SECS: i32 = 60;
+/// Rattrapage minimal d'un passage lancé à la main : un rattrapage nul ne doit pas clore un appareil
+/// en ligne entre la création du passage et son envoi.
+pub const MIN_MANUAL_CATCHUP_MINUTES: u32 = 1;
 
 /// Machines visées par une tâche.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,6 +170,85 @@ pub enum FireOutcome {
     Fired { job_id: JobId, queued: u32 },
     /// Passage sauté (audité) : motif.
     Skipped(&'static str),
+}
+
+/// Issue de « lancer maintenant » ([`Database::run_scheduled_task_now`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ManualRun {
+    /// Passage créé, ses machines en attente d'envoi.
+    Created(JobId),
+    /// Un passage lancé à la main vient d'être créé ([`MANUAL_RUN_DEDUP_SECS`]) : rien de plus.
+    Recent(JobId),
+    /// Fenêtre de maintenance de la tâche fermée : rien n'est créé.
+    WindowClosed {
+        next_opening_at: Option<OffsetDateTime>,
+    },
+}
+
+/// Bilan d'un envoi des passages en attente ([`Database::dispatch_queued_commands`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DispatchReport {
+    /// Ordres `RunCommand` remis.
+    pub dispatched: u32,
+    /// Ordres non remis (agent déconnecté entre-temps) : machines remises en attente.
+    pub send_failed: u32,
+    /// Passages paramétrés refusés à un agent qui ne sait pas recevoir de paramètres (#97).
+    pub unsupported: u32,
+}
+
+/// Pourquoi un passage ne peut pas être créé.
+enum NoPass {
+    NoMachine,
+    Parameters(&'static str),
+}
+
+impl NoPass {
+    fn reason(&self) -> &'static str {
+        match self {
+            Self::NoMachine => "aucune machine active visée",
+            Self::Parameters(reason) => reason,
+        }
+    }
+}
+
+/// Exécution créée par un passage, avec ce que l'audit en dit.
+struct Pass {
+    job_id: JobId,
+    queued: u32,
+    machines: usize,
+    disabled: Vec<Uuid>,
+    shell: String,
+    body: String,
+    parameters: serde_json::Value,
+    catchup_until: OffsetDateTime,
+}
+
+impl Pass {
+    /// Audit `scheduled_task.run` : texte intégral du script, comme `command.run` (le journal dit ce
+    /// qui a été exécuté).
+    fn audit(&self, task: &ScheduledTask, extra: serde_json::Value) -> AuditEvent {
+        let mut details = json!({
+            "scheduled_task_id": task.id,
+            "name": task.name,
+            "catchup_until": self.catchup_until,
+            "shell": self.shell,
+            "context": context_str(task.context),
+            "script_id": task.script_id,
+            "script_sha256": body_digest(&self.body),
+            "script": self.body,
+            "parameters": self.parameters,
+            "machines": self.machines,
+            "queued": self.queued,
+            "disabled": self.disabled,
+        });
+        if let (Some(details), serde_json::Value::Object(extra)) = (details.as_object_mut(), extra)
+        {
+            details.extend(extra);
+        }
+        AuditEvent::new("scheduled_task.run")
+            .target("command_job", self.job_id)
+            .details(details)
+    }
 }
 
 /// Passage en attente d'envoi à une machine.
@@ -507,6 +597,9 @@ impl Database {
     /// Modifie une tâche (audité `scheduled_task.update`). Le prochain passage est recalculé depuis
     /// `now` (récurrence, fuseau ou activation ont pu changer).
     ///
+    /// Une modification qui suspend la tâche clôt ses attentes ([`TASK_SUSPENDED_REASON`]) ; un ordre
+    /// déjà envoyé n'est pas arrêté.
+    ///
     /// Suspendre sans rien changer d'autre ne revérifie rien : une tâche dont le script, une machine
     /// ou la récurrence ne seraient plus admis doit pouvoir s'arrêter (#464).
     pub async fn update_scheduled_task(
@@ -540,7 +633,7 @@ impl Database {
             enabled: update.enabled.unwrap_or(current.enabled),
         };
         if before.is_only_suspended_by(&task) {
-            return Self::suspend_task(tx, scope, id).await;
+            return Self::suspend_task(tx, scope, id, was_enabled).await;
         }
         let mut checked = check(&task, now)?;
         // Récurrence, fuseau et activation inchangés : le passage prévu reste (même échu et pas
@@ -561,7 +654,7 @@ impl Database {
             "UPDATE rmm.scheduled_tasks SET name = $3, script_id = $4, target_group_id = $5, \
              target_machine_ids = $6, context = $7, cron = $8, timezone = $9, \
              catchup_minutes = $10, timeout_secs = $11, maintenance_window_id = $12, \
-             enabled = $13, next_run_at = $14, updated_at = now() \
+             enabled = $13, next_run_at = $14, updated_at = clock_timestamp() \
              WHERE organization_id = $1 AND id = $2",
         )
         .bind(scope.org_id().as_str())
@@ -581,34 +674,49 @@ impl Database {
         .execute(tx.conn())
         .await?;
         let updated = Self::fetch_task(tx.conn(), scope, id, false).await?;
+        let mut audited = details(&updated);
+        if was_enabled && !task.enabled {
+            let closed = close_queued(tx.conn(), scope, id, TASK_SUSPENDED_REASON).await?;
+            audited["queued_closed"] = json!(closed);
+        }
         tx.commit(
             AuditEvent::new("scheduled_task.update")
                 .target("scheduled_task", id)
-                .details(details(&updated)),
+                .details(audited),
         )
         .await?;
         Ok(updated)
     }
 
-    /// Suspend la tâche, déjà verrouillée par `tx` : plus de passage, aucun autre champ ne change.
+    /// Suspend la tâche, déjà verrouillée par `tx` : plus de passage ni d'envoi en attente, aucun autre
+    /// champ ne change. Sur une tâche déjà suspendue (`was_enabled` faux), les attentes d'un passage
+    /// lancé à la main restent.
     async fn suspend_task(
         mut tx: WriteTx<'_>,
         scope: &OrgScope,
         id: ScheduledTaskId,
+        was_enabled: bool,
     ) -> Result<ScheduledTask> {
         sqlx::query(
             "UPDATE rmm.scheduled_tasks SET enabled = false, next_run_at = NULL, \
-             updated_at = now() WHERE organization_id = $1 AND id = $2",
+             updated_at = clock_timestamp() WHERE organization_id = $1 AND id = $2",
         )
         .bind(scope.org_id().as_str())
         .bind(id.0)
         .execute(tx.conn())
         .await?;
         let suspended = Self::fetch_task(tx.conn(), scope, id, false).await?;
+        let closed = if was_enabled {
+            close_queued(tx.conn(), scope, id, TASK_SUSPENDED_REASON).await?
+        } else {
+            0
+        };
+        let mut audited = details(&suspended);
+        audited["queued_closed"] = json!(closed);
         tx.commit(
             AuditEvent::new("scheduled_task.update")
                 .target("scheduled_task", id)
-                .details(details(&suspended)),
+                .details(audited),
         )
         .await?;
         Ok(suspended)
@@ -717,8 +825,34 @@ impl Database {
             return Ok(Some(FireOutcome::Skipped(reason)));
         }
 
+        let pass =
+            match Self::create_pass(tx.conn(), scope, &task, task.catchup_minutes, now).await? {
+                Ok(pass) => pass,
+                Err(none) => {
+                    let reason = none.reason();
+                    tx.commit(skip(reason)).await?;
+                    return Ok(Some(FireOutcome::Skipped(reason)));
+                }
+            };
+        let (job_id, queued) = (pass.job_id, pass.queued);
+        tx.commit(pass.audit(&task, json!({ "occurrence": occurrence })))
+            .await?;
+        Ok(Some(FireOutcome::Fired { job_id, queued }))
+    }
+
+    /// Crée l'exécution d'un passage, au nom de l'acteur de `scope` : les attentes du passage
+    /// précédent sont closes ([`SUPERSEDED_REASON`]), les machines visées résolues maintenant et le
+    /// corps du script recopié. Le planificateur et « lancer maintenant » passent par ici.
+    async fn create_pass(
+        conn: &mut sqlx::PgConnection,
+        scope: &OrgScope,
+        task: &ScheduledTask,
+        catchup_minutes: u32,
+        now: OffsetDateTime,
+    ) -> Result<std::result::Result<Pass, NoPass>> {
+        let id = task.id;
         // Un passage remplace les attentes du précédent.
-        close_queued(tx.conn(), scope, id, SUPERSEDED_REASON).await?;
+        close_queued(conn, scope, id, SUPERSEDED_REASON).await?;
 
         let machines: Vec<(Uuid, bool)> = match &task.targets {
             ScheduledTargets::Group(group) => {
@@ -728,7 +862,7 @@ impl Database {
                 )
                 .bind(scope.org_id().as_str())
                 .bind(group.0)
-                .fetch_all(tx.conn())
+                .fetch_all(&mut *conn)
                 .await?
             }
             ScheduledTargets::Machines(machines) => {
@@ -739,14 +873,12 @@ impl Database {
                 )
                 .bind(scope.org_id().as_str())
                 .bind(&ids)
-                .fetch_all(tx.conn())
+                .fetch_all(&mut *conn)
                 .await?
             }
         };
         if machines.is_empty() {
-            let reason = "aucune machine active visée";
-            tx.commit(skip(reason)).await?;
-            return Ok(Some(FireOutcome::Skipped(reason)));
+            return Ok(Err(NoPass::NoMachine));
         }
 
         let (shell, body, declared): (String, String, sqlx::types::Json<Vec<ParameterSpec>>) =
@@ -756,27 +888,24 @@ impl Database {
             )
             .bind(scope.org_id().as_str())
             .bind(task.script_id.0)
-            .fetch_optional(tx.conn())
+            .fetch_optional(&mut *conn)
             .await?
             .ok_or(Error::NotFound)?;
         // Le script a pu changer depuis la planification (#97) : un secret ou un paramètre
-        // obligatoire sans défaut fait sauter le passage.
+        // obligatoire sans défaut empêche le passage.
         let parameters = match scheduled_parameters(&declared.0) {
             Ok(parameters) => parameters,
-            Err(reason) => {
-                tx.commit(skip(reason)).await?;
-                return Ok(Some(FireOutcome::Skipped(reason)));
-            }
+            Err(reason) => return Ok(Err(NoPass::Parameters(reason))),
         };
         // Compté depuis le déclenchement (au plus quelques minutes après le passage nominal) : un
         // délai nul sert encore, dans ce même tour, les machines en ligne.
-        let catchup_until = now + time::Duration::minutes(i64::from(task.catchup_minutes));
+        let catchup_until = now + time::Duration::minutes(i64::from(catchup_minutes));
         let job_id = JobId::new_random();
         sqlx::query(
             "INSERT INTO rmm.command_jobs (id, organization_id, author, shell, context, script, \
              script_id, timeout_secs, max_output_bytes, scheduled_task_id, catchup_until, \
-             parameters) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+             parameters, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, clock_timestamp())",
         )
         .bind(job_id.0)
         .bind(scope.org_id().as_str())
@@ -790,7 +919,7 @@ impl Database {
         .bind(id.0)
         .bind(catchup_until)
         .bind(sqlx::types::Json(&parameters))
-        .execute(tx.conn())
+        .execute(&mut *conn)
         .await?;
         let active: Vec<Uuid> = machines.iter().filter(|m| !m.1).map(|m| m.0).collect();
         let disabled: Vec<Uuid> = machines.iter().filter(|m| m.1).map(|m| m.0).collect();
@@ -801,7 +930,7 @@ impl Database {
         .bind(job_id.0)
         .bind(scope.org_id().as_str())
         .bind(&active)
-        .execute(tx.conn())
+        .execute(&mut *conn)
         .await?;
         sqlx::query(
             "INSERT INTO rmm.command_results (job_id, machine_id, organization_id, status, \
@@ -813,31 +942,200 @@ impl Database {
         .bind(&disabled)
         .bind(MACHINE_DISABLED_REASON)
         .bind(now)
+        .execute(&mut *conn)
+        .await?;
+        Ok(Ok(Pass {
+            job_id,
+            queued: u32::try_from(active.len()).unwrap_or(u32::MAX),
+            machines: machines.len(),
+            disabled,
+            shell,
+            body,
+            parameters: json!(parameters),
+            catchup_until,
+        }))
+    }
+
+    /// Lance maintenant un passage de la tâche, au nom de l'acteur de `scope` (#460) : une exécution
+    /// rattachée à la tâche, comme un passage planifié, sans toucher au prochain passage. Une tâche
+    /// suspendue se lance aussi (un essai), et le reste.
+    ///
+    /// La tâche est verrouillée : deux demandes rapprochées ([`MANUAL_RUN_DEDUP_SECS`]) ou
+    /// simultanées ne créent qu'une exécution, la seconde la retrouve, sauf si la première a été annulée
+    /// ou si la tâche ou son script ont été modifiés depuis. Hors de la fenêtre de
+    /// maintenance de la tâche, rien n'est créé. Refus `no_active_machine` et
+    /// `script_not_schedulable` comme les passages sautés du planificateur. Les droits, dont
+    /// l'interrupteur « scripts », sont vérifiés par l'appelant.
+    pub async fn run_scheduled_task_now(
+        &self,
+        scope: &OrgScope,
+        id: ScheduledTaskId,
+        now: OffsetDateTime,
+    ) -> Result<ManualRun> {
+        let mut tx = self.begin_write(scope).await?;
+        let task = Self::fetch_task(tx.conn(), scope, id, true).await?;
+        // Lu après le verrou : la demande concurrente, validée, est visible.
+        let recent: Option<Uuid> = sqlx::query_scalar(
+            "SELECT j.id FROM rmm.command_jobs j \
+             WHERE j.organization_id = $1 AND j.scheduled_task_id = $2 \
+             AND j.author NOT LIKE 'system:%' \
+             AND j.created_at > clock_timestamp() - make_interval(secs => $3) \
+             AND j.created_at >= $4 \
+             AND NOT EXISTS (SELECT 1 FROM rmm.scripts s \
+                 WHERE s.organization_id = j.organization_id AND s.id = $5 \
+                 AND s.updated_at > j.created_at) \
+             AND NOT EXISTS (SELECT 1 FROM rmm.command_results r \
+                 WHERE r.organization_id = j.organization_id AND r.job_id = j.id \
+                 AND r.status = 'cancelled') \
+             ORDER BY j.created_at DESC LIMIT 1",
+        )
+        .bind(scope.org_id().as_str())
+        .bind(id.0)
+        .bind(f64::from(MANUAL_RUN_DEDUP_SECS))
+        .bind(task.updated_at)
+        .bind(task.script_id.0)
+        .fetch_optional(tx.conn())
+        .await?;
+        if let Some(job) = recent {
+            return Ok(ManualRun::Recent(JobId(job)));
+        }
+        if let Some(window) = task.maintenance_window_id {
+            let rule = Self::fetch_maintenance_window(tx.conn(), scope, window)
+                .await?
+                .rule;
+            if rule.open_at(now)?.is_none() {
+                return Ok(ManualRun::WindowClosed {
+                    next_opening_at: rule.next_opening_after(now)?.map(|opening| opening.start),
+                });
+            }
+        }
+        let catchup = task.catchup_minutes.max(MIN_MANUAL_CATCHUP_MINUTES);
+        let pass = Self::create_pass(tx.conn(), scope, &task, catchup, now)
+            .await?
+            .map_err(|none| {
+                let code = match none {
+                    NoPass::NoMachine => "no_active_machine",
+                    NoPass::Parameters(_) => "script_not_schedulable",
+                };
+                rejected(code, none.reason())
+            })?;
+        // « Dernier passage » seulement : le prochain, et la suspension, ne changent pas.
+        sqlx::query(
+            "UPDATE rmm.scheduled_tasks SET last_run_at = $3 \
+             WHERE organization_id = $1 AND id = $2",
+        )
+        .bind(scope.org_id().as_str())
+        .bind(id.0)
+        .bind(now)
         .execute(tx.conn())
         .await?;
-        let queued = u32::try_from(active.len()).unwrap_or(u32::MAX);
-        tx.commit(
-            AuditEvent::new("scheduled_task.run")
-                .target("command_job", job_id)
-                .details(json!({
-                    "scheduled_task_id": id,
-                    "name": task.name,
-                    "occurrence": occurrence,
-                    "catchup_until": catchup_until,
-                    "shell": shell,
-                    "context": context_str(task.context),
-                    "script_id": task.script_id,
-                    "script_sha256": body_digest(&body),
-                    // Texte intégral, comme `command.run` : le journal dit ce qui a été exécuté.
-                    "script": body,
-                    "parameters": parameters,
-                    "machines": machines.len(),
-                    "queued": queued,
-                    "disabled": disabled,
-                })),
-        )
-        .await?;
-        Ok(Some(FireOutcome::Fired { job_id, queued }))
+        let job_id = pass.job_id;
+        tx.commit(pass.audit(&task, json!({ "manual": true })))
+            .await?;
+        Ok(ManualRun::Created(job_id))
+    }
+
+    /// Envoie les passages en attente d'une organisation (ou de la seule exécution `only`) aux
+    /// machines jointes : agent connecté, machine active, fenêtre de maintenance de la tâche ouverte.
+    /// Le résultat passe `pending` avant l'envoi ; un envoi refusé le remet en attente.
+    pub async fn dispatch_queued_commands(
+        &self,
+        scope: &OrgScope,
+        hub: &dyn AgentHub,
+        only: Option<JobId>,
+        now: OffsetDateTime,
+    ) -> Result<DispatchReport> {
+        let queued = match only {
+            Some(job) => self.job_queued_commands(scope, job).await?,
+            None => self.queued_commands(scope, now).await?,
+        };
+        let mut report = DispatchReport::default();
+        let mut windows: HashMap<MaintenanceWindowId, bool> = HashMap::new();
+        let mut orders: HashMap<JobId, RunCommand> = HashMap::new();
+        for QueuedCommand {
+            job_id,
+            machine_id,
+            agent_id,
+            disabled,
+            maintenance_window_id,
+            supports_parameters,
+        } in queued
+        {
+            if disabled || !hub.is_online(&agent_id) {
+                continue;
+            }
+            if let Some(window) = maintenance_window_id {
+                let open = match windows.get(&window) {
+                    Some(open) => *open,
+                    None => {
+                        let open = match self.get_maintenance_window(scope, window).await {
+                            Ok(found) => found.rule.open_at(now)?.is_some(),
+                            // Fenêtre retirée entre-temps : plus de contrainte.
+                            Err(Error::NotFound) => true,
+                            Err(error) => return Err(error),
+                        };
+                        windows.insert(window, open);
+                        open
+                    }
+                };
+                if !open {
+                    continue;
+                }
+            }
+            let order = match orders.get(&job_id) {
+                Some(order) => order.clone(),
+                None => {
+                    let job = self.get_command_job(scope, job_id).await?;
+                    let order = RunCommand {
+                        job_id: job.id,
+                        shell: job.shell,
+                        context: job.context,
+                        script: job.script,
+                        timeout_secs: job.timeout_secs,
+                        max_output_bytes: job.max_output_bytes,
+                        // Valeurs par défaut du script, jamais secrètes (#97).
+                        parameters: job
+                            .parameters
+                            .into_iter()
+                            .filter_map(|parameter| {
+                                parameter.value.map(|value| ScriptParameter {
+                                    name: parameter.name,
+                                    value: ParameterValue::new(value),
+                                })
+                            })
+                            .collect(),
+                    };
+                    orders.insert(job_id, order.clone());
+                    order
+                }
+            };
+            // Un agent qui ignorerait les paramètres ne reçoit pas l'ordre (#97) : résultat en échec.
+            if !order.parameters.is_empty() && !supports_parameters {
+                if self
+                    .fail_queued_command_unsupported(scope, job_id, machine_id, now)
+                    .await?
+                {
+                    tracing::info!(%machine_id, "passage paramétré refusé : agent trop ancien");
+                    report.unsupported += 1;
+                }
+                continue;
+            }
+            if !self
+                .claim_queued_command(scope, job_id, machine_id, now)
+                .await?
+            {
+                continue;
+            }
+            match hub.send(&agent_id, ServerMessage::RunCommand(order)) {
+                Ok(()) => report.dispatched += 1,
+                Err(error) => {
+                    tracing::info!(%machine_id, %error, "passage planifié non remis : remis en attente");
+                    report.send_failed += 1;
+                    self.requeue_command(scope, job_id, machine_id).await?;
+                }
+            }
+        }
+        Ok(report)
     }
 
     /// Système (planificateur) : organisations qui ont des passages en attente d'envoi.

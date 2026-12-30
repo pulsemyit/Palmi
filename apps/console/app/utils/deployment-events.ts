@@ -86,6 +86,7 @@ const FIXED_REASONS: Readonly<Record<string, string>> = {
   'script non envoyé avant la fin du délai de rattrapage': 'notSentInTime',
   "passage suivant de la tâche planifiée arrivé avant l'envoi : rien n'a été envoyé": 'superseded',
   "tâche planifiée supprimée avant l'envoi": 'taskDeleted',
+  "tâche planifiée suspendue avant l'envoi": 'taskSuspended',
   'machine désactivée au passage de la tâche planifiée': 'disabledAtRun',
 }
 

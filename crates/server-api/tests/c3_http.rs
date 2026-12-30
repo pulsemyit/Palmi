@@ -594,6 +594,20 @@ async fn c3_http_l_organisation_a_n_atteint_aucune_ressource_de_b() {
             None,
         )
         .await;
+    for (template, action) in [
+        ("/scheduled-tasks/{id}/run", "run"),
+        ("/scheduled-tasks/{id}/suspend", "suspend"),
+        ("/scheduled-tasks/{id}/resume", "resume"),
+    ] {
+        probe
+            .not_found(
+                Method::POST,
+                template,
+                &format!("/scheduled-tasks/{tkb}/{action}"),
+                None,
+            )
+            .await;
+    }
     // Chaque identifiant du corps, tour à tour remplacé par celui d'une ressource de B.
     let with_b_resource = [
         ("script_id", json!(sb)),

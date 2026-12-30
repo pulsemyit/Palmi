@@ -974,7 +974,8 @@
       "aiOrigin": "Proposed by {client} (AI agent), approved by {person}",
       "aiOriginLink": "View the request",
       "subtitleScheduled": "Started on {date} by",
-      "scheduledTask": "a scheduled task"
+      "scheduledTask": "a scheduled task",
+      "subtitleManual": "Run by hand on {date} by {author}, from"
     },
     "errors": {
       "invalid": "The request was rejected: check the script, the shell and the timeout.",
@@ -2901,6 +2902,7 @@
       "notSentInTime": "script not sent before the end of the catch-up period",
       "superseded": "next run of the scheduled task came before sending: nothing was sent",
       "taskDeleted": "scheduled task deleted before sending",
+      "taskSuspended": "scheduled task paused before sending",
       "disabledAtRun": "device disabled when the scheduled task ran",
       "campaignStopped": "campaign stopped: failure threshold exceeded",
       "campaignDeadline": "campaign deadline reached",
@@ -3951,8 +3953,32 @@
         "timezone": "Enter an IANA time zone, for example “Europe/Paris”."
       },
       "errors": {
-        "invalid": "Settings refused by the server: check the schedule (at most one run every 5 minutes), the time zone and the delays."
+        "invalid": "Settings refused by the server: check the schedule (at most one run every 5 minutes), the time zone and the delays.",
+        "nameTaken": "A scheduled task already has this name."
       }
+    },
+    "run": "Run now",
+    "resume": "Resume",
+    "duplicate": "Duplicate",
+    "resumed": "Task “{name}” resumed",
+    "resumeError": "Task “{name}” was not resumed",
+    "resumeRefused": "The task’s script now needs a value at each run, or a setting is no longer accepted: open the task to fix it.",
+    "resumeMissing": "The script, group, window or a device of the task no longer exists: open the task to fix it.",
+    "runTitle": "Run “{name}” now?",
+    "runDescription": "The script is sent to the task’s devices, with its settings. The next run does not change.",
+    "runNote": "An offline device receives it if it comes back within the catch-up delay. Devices still waiting for the previous run are taken over by this one.",
+    "runStarted": "Run of “{name}” started",
+    "runRecent": "A run of “{name}” had just been started: no other was created",
+    "manual": "Run by hand",
+    "copyName": "{name} (copy)",
+    "duplicateTitle": "Duplicate a scheduled task",
+    "duplicateHelp": "The copy is paused: check its settings, create it, then resume it when it should run.",
+    "duplicateError": "The task to duplicate could not be read.",
+    "runErrors": {
+      "windowClosed": "Maintenance window closed: nothing was started. Next opening: {date}.",
+      "windowClosedUnknown": "Maintenance window closed: nothing was started.",
+      "noActiveMachine": "The task targets no active device: nothing was started.",
+      "notSchedulable": "The script now needs a value at each run: the task cannot run it."
     }
   },
   "legal": {

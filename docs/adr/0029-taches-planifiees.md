@@ -67,6 +67,25 @@ Une tâche récurrente doit au contraire attendre le retour d'un poste éteint o
 - **Un passage, une exécution.** La tâche est verrouillée et son prochain passage avancé dans la même
   transaction que la création de l'exécution : deux tours qui se croisent, ou un redémarrage, ne créent
   jamais deux exécutions pour le même passage.
+- **Gestes d'une tâche (#460).** *Lancer maintenant* (`POST /scheduled-tasks/{id}/run`, `run_commands`,
+  « scripts » active) crée un passage par le même chemin que le planificateur (cibles résolues, script
+  recopié, attentes du précédent remplacées, rattrapage), **au nom de la personne** (auteur de
+  l'exécution, audit `scheduled_task.run` marqué `manual`) : c'est ce qui le distingue d'un passage
+  planifié, sans colonne nouvelle. Le prochain passage et la suspension ne changent pas, une tâche
+  suspendue se lance (pour l'essayer). Il part tout de suite aux appareils en ligne. La tâche est
+  verrouillée et une seconde demande dans les 60 s rend le passage déjà créé (`200`, `created: false`).
+  Hors de la fenêtre de maintenance : `409 window_closed` avec la prochaine ouverture, rien n'est créé
+  (contrairement à un passage planifié, qui attend). Rattrapage d'au moins une minute, pour qu'un
+  rattrapage nul ne close pas un appareil entre la création et l'envoi. Ce n'est pas une exécution
+  lancée à la main au sens du lot 2 critère 5 (`POST /executions`, qui ne met rien en file).
+  *Suspendre* et *Reprendre* (`…/suspend`, `…/resume`) n'écrivent que l'activation : une modification
+  faite entre-temps par un autre membre est gardée. Une suspension (cette route, ou une modification
+  qui désactive la tâche) clôt les envois en attente dans la même transaction, leur nombre audité ; un
+  script déjà envoyé n'est pas arrêté, et un passage lancé à la main sur une tâche déjà suspendue part.
+  La déduplication ignore un passage annulé ou antérieur à la dernière modification de la tâche ou de son script. Suspendre est permis au rôle seul, reprendre
+  revérifie tout. *Dupliquer* est un geste de la console : le formulaire de création, prérempli et
+  suspendu. Une tâche n'enregistre aucune valeur de paramètre, la copie n'a donc rien de secret à
+  reprendre.
 - **Passages sautés, audités (`scheduled_task.skip`)** : fonctionnalité « scripts » coupée pour
   l'organisation (la portée système du planificateur ne passe pas par `OrgScope::can`, la vérification
   est donc faite au passage, ADR 0026) ; serveur arrêté au-delà du délai de rattrapage (aucun rattrapage
@@ -87,6 +106,9 @@ Une tâche récurrente doit au contraire attendre le retour d'un poste éteint o
   coupé ; suspension d'une tâche devenue invalide.
 - `apps/console/tests/component/scheduled-tasks.spec.ts` : gestes proposés au rôle seul ; un appareil
   que la console n'a pas pu lire reste visé et visible.
+- #460 : `crates/server-tasks/tests/taches_planifiees.rs` (demandes simultanées, un seul passage ;
+  fenêtre fermée, rattrapage nul, refus), `crates/server-api/tests/taches_planifiees_gestes.rs` (envoi,
+  auteur, modification d'un autre membre gardée), `fonctionnalites.rs` (« scripts » coupé).
 - Cloisonnement : `crates/server-core/tests/c3_etancheite.rs` (table `scheduled_tasks`, attentes d'une
   autre organisation) et `crates/server-api/tests/c3_http.rs` (routes `/scheduled-tasks`,
   `GET /executions?scheduled_task_id=`) ; matrice des droits dans `crates/server-api/tests/roles.rs`.

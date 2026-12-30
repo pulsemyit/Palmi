@@ -1453,6 +1453,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scheduled-tasks/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reprend la tâche (audité) : tout est revérifié (script, cibles, fenêtre), le prochain passage
+         *     calculé depuis maintenant. Aucun autre champ ne change.
+         */
+        post: operations["resume_scheduled_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-tasks/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lance maintenant un passage de la tâche (audité `scheduled_task.run`, `manual`), au nom de la
+         *     personne : mêmes appareils et mêmes règles qu'un passage planifié, prochain passage inchangé.
+         *     Deux demandes rapprochées ne créent qu'un passage (`200`, `created: false`). Hors de la fenêtre de
+         *     maintenance de la tâche : `409 window_closed`, avec la prochaine ouverture.
+         */
+        post: operations["run_scheduled_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-tasks/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend la tâche (audité) : plus de passage, aucun autre champ ne change, rien n'est revérifié.
+         *     Permis au rôle seul, « scripts » coupé ou non (ADR 0026).
+         */
+        post: operations["suspend_scheduled_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scripts": {
         parameters: {
             query?: never;
@@ -3622,6 +3684,16 @@ export interface components {
          * @enum {string}
          */
         ScanStatusDto: "never" | "failed" | "stale" | "current";
+        /** @description Passage lancé à la main. */
+        ScheduledRunDto: {
+            /** @description Faux : un passage venait d'être lancé à la main, c'est lui qui est désigné. */
+            created: boolean;
+            /**
+             * Format: uuid
+             * @description Exécution du passage (`GET /executions/{id}`).
+             */
+            execution_id: string;
+        };
         /** @description Tâche planifiée : un script de la bibliothèque lancé à intervalle régulier. */
         ScheduledTaskDto: {
             /**
@@ -3992,6 +4064,17 @@ export interface components {
          * @enum {string}
          */
         WeekdayDto: "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+        /**
+         * @description Refus d'un lancement à la main (`409`) : `ErrorBody`, plus la prochaine ouverture quand la fenêtre
+         *     de maintenance est fermée.
+         */
+        WindowClosedDto: {
+            /** @description `window_closed`, ou un autre code de refus (`no_active_machine`, `script_not_schedulable`…). */
+            code: string;
+            message: string;
+            /** Format: date-time */
+            next_opening_at?: string | null;
+        };
         WindowsUpdateDto: {
             classification?: string | null;
             is_downloaded: boolean;
@@ -8071,6 +8154,141 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resume_scheduled_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledTaskDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    run_scheduled_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledRunDto"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledRunDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WindowClosedDto"];
+                };
+            };
+        };
+    };
+    suspend_scheduled_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledTaskDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             404: {
                 headers: {
