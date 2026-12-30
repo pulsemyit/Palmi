@@ -355,6 +355,7 @@ Le produit n'envoie aucune alerte sur son journal. À surveiller par l'exploitan
 | « des fins de session n'ont pas pu être inscrites » | Sortie de `rmm-server`, à l'arrêt | Relever les sessions ouvertes sans entrée de fin |
 | `rmm_db_errors_total` ou `rmm_audit_write_failures_total` en hausse | Métriques | Vérifier la base |
 | Envoi continu activé, après la 0.17.30 : `organization.data_purged` avec `audit_entries_not_exported` | Audit de l'instance | Des entrées d'une organisation résiliée ont été supprimées sans avoir été envoyées : noter le nombre au registre et rétablir le collecteur |
+| Envoi continu activé, après la 0.17.31 : `rmm_audit_export_set_aside` au-dessus de 0, `instance.audit_export.entry_set_aside` | Métriques ; audit de l'instance | Le collecteur refuse une entrée : corriger sa limite de taille, puis redémarrer `rmm-server` ([guide](../../exploitation/envoi-du-journal-d-audit.md)) |
 | Envoi continu activé : `rmm_audit_export_oldest_pending_timestamp_seconds` ancien, `rmm_audit_export_missing_total` en hausse | Métriques | Vérifier le collecteur, puis comparer ([guide](../../exploitation/envoi-du-journal-d-audit.md)) |
 
 Ajouter des seuils pour les reconnexions anormales, les changements de privilège et les exécutions de masse. Garder l'hôte synchronisé (H-07) : `rmm-server` date ses entrées avec l'horloge de la base, la console avec la sienne.

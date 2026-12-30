@@ -16,7 +16,7 @@ use std::time::Duration;
 use collector::{Collector, Pki};
 use common::*;
 use rmm_protocol::command::{ExecContext, Shell};
-use rmm_server_core::audit_export::Comparison;
+use rmm_server_core::audit_export::{Comparison, EXPORT_SET_ASIDE_ACTION};
 use rmm_server_core::repo::ai_actions::{AiActionTargets, NewAiActionRequest};
 use rmm_server_core::repo::commands::{NewCommandJob, ParameterInput};
 use rmm_server_core::repo::groups::ConsentMode;
@@ -211,6 +211,40 @@ impl Bench {
             .collect()
     }
 
+    /// Traces des entrées de l'organisation mises de côté, telles que l'exploitant les lit.
+    async fn set_aside_traces(&self) -> Vec<Value> {
+        self.db
+            .list_instance_audit(
+                &InstanceAuditor::system(),
+                &AuditFilter {
+                    action: Some(EXPORT_SET_ASIDE_ACTION.to_owned()),
+                    ..AuditFilter::default()
+                },
+                PageRequest::first(50),
+            )
+            .await
+            .expect("journal de l'instance")
+            .items
+            .into_iter()
+            .map(|entry| entry.details)
+            .filter(|details| details["organization_id"] == self.org.as_str())
+            .collect()
+    }
+
+    /// Le collecteur refuse toujours `test.refused`. Passages, avec une entrée ordinaire à chaque fois, jusqu'à
+    /// la mise de côté, puis un dernier qui envoie la trace.
+    async fn refuse_one(&self, exporter: &AuditExporter) {
+        self.collector.refuse(&["test.refused"]);
+        self.record("test.refused").await;
+        for pass in 1..=3 {
+            assert!(self.set_aside_traces().await.is_empty(), "avant {pass}");
+            self.record("test.next").await;
+            exporter.pass().await.expect("les autres entrées partent");
+            assert_eq!(self.received_actions().len(), pass, "sans attendre");
+        }
+        exporter.pass().await.expect("envoi de la trace");
+    }
+
     async fn count(&self) -> i64 {
         sqlx::query_scalar("SELECT count(*) FROM rmm.audit_log WHERE organization_id = $1")
             .bind(self.org.as_str())
@@ -377,6 +411,230 @@ async fn essai_2_un_lot_non_confirme_repart_a_l_identique() {
     let comparison = bench.compare().await;
     assert!(comparison.is_clean(), "{comparison:?}");
     assert_eq!(comparison.repeated, 1);
+    reset(&bench.pool).await;
+}
+
+/// Entrée que le collecteur refuse toujours (#447) : les autres partent, elle est mise de côté, signalée une
+/// seule fois et gardée, redémarrage compris. Elle part dès que le collecteur l'accepte.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_entree_toujours_refusee_est_mise_de_cote_et_les_autres_partent() {
+    let bench = Bench::start().await;
+    let exporter = bench.exporter();
+    exporter.pass().await.expect("activation");
+    bench.refuse_one(&exporter).await;
+
+    let event = bench
+        .interface()
+        .await
+        .into_iter()
+        .find(|e| e.action == "test.refused")
+        .expect("gardée en base")
+        .event_id
+        .to_string();
+    let traces = bench.set_aside_traces().await;
+    assert_eq!(traces.len(), 1, "{traces:?}");
+    assert_eq!(traces[0]["event_id"], event);
+    assert_eq!(traces[0]["attempts"], 3);
+    assert_eq!(traces[0]["stage"], "confirm");
+    assert_eq!(metrics::AUDIT_EXPORT_SET_ASIDE.get(&[]), 1);
+    assert_eq!(metrics::AUDIT_EXPORT_PENDING.get(&[]), 0);
+    assert_eq!(metrics::AUDIT_EXPORT_OLDEST_PENDING.get(&[]), 0);
+    // Le collecteur a la trace, et le numéro manquant est celui qu'elle donne.
+    let messages = bench.collector.messages();
+    assert!(
+        messages
+            .iter()
+            .any(|m| m["action"] == EXPORT_SET_ASIDE_ACTION && m["details"] == traces[0])
+    );
+    assert!(messages.iter().all(|m| m["seq"] != traces[0]["seq"]));
+    let comparison = bench.compare().await;
+    assert_eq!(comparison.gaps.len(), 1, "{comparison:?}");
+    assert!(comparison.not_collected.is_empty(), "{comparison:?}");
+    assert_eq!(comparison.confirmed_after_file, 0);
+
+    // Redémarrage : toujours de côté, sans seconde trace.
+    let restarted = bench.exporter();
+    for _ in 0..4 {
+        bench.record("test.later").await;
+        restarted.pass().await.expect("passage");
+    }
+    assert_eq!(metrics::AUDIT_EXPORT_SET_ASIDE.get(&[]), 1);
+    assert_eq!(bench.set_aside_traces().await.len(), 1);
+
+    // Collecteur corrigé, serveur redémarré : elle part avec son numéro d'origine.
+    bench.collector.refuse(&[]);
+    bench.exporter().pass().await.expect("reprise");
+    assert_eq!(metrics::AUDIT_EXPORT_SET_ASIDE.get(&[]), 0);
+    let messages = bench.collector.messages();
+    assert_continuous(&messages);
+    let sent = messages.last().expect("message");
+    assert_eq!(sent["event_id"], event);
+    assert_eq!(sent["seq"], traces[0]["seq"]);
+    let comparison = bench.compare().await;
+    assert!(comparison.is_clean(), "{comparison:?}");
+    reset(&bench.pool).await;
+}
+
+/// Plusieurs entrées refusées à la suite ne cachent pas celles d'après.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn des_entrees_refusees_a_la_suite_n_arretent_pas_l_envoi() {
+    let bench = Bench::start().await;
+    let exporter = bench.exporter();
+    exporter.pass().await.expect("activation");
+    bench.collector.refuse(&["test.refused"]);
+    for _ in 0..8 {
+        bench.record("test.refused").await;
+    }
+    bench.record("test.next").await;
+    for _ in 0..4 {
+        if let Err(error) = exporter.pass().await {
+            assert_eq!(error.stage(), "confirm", "{error}");
+        }
+    }
+    assert_eq!(bench.received_actions(), ["test.next"]);
+    reset(&bench.pool).await;
+}
+
+/// Le collecteur refuse aussi la trace de mise de côté : elle est mise de côté sans en créer une autre, même
+/// après un redémarrage, et n'arrête pas les autres entrées.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_trace_de_mise_de_cote_refusee_n_en_cree_pas_une_autre() {
+    let bench = Bench::start().await;
+    let traces = || async {
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM rmm.instance_audit_log WHERE action = $1")
+                .bind(EXPORT_SET_ASIDE_ACTION)
+                .fetch_one(&bench.pool)
+                .await
+                .expect("compte");
+        count
+    };
+    let before = traces().await;
+    let mut exporter = bench.exporter();
+    exporter.pass().await.expect("activation");
+    bench
+        .collector
+        .refuse(&["test.refused", EXPORT_SET_ASIDE_ACTION]);
+    bench.record("test.refused").await;
+    for pass in 1..=24 {
+        if pass == 13 {
+            assert_eq!(metrics::AUDIT_EXPORT_SET_ASIDE.get(&[]), 2);
+            exporter = bench.exporter();
+        }
+        bench.record("test.next").await;
+        exporter.pass().await.expect("les autres entrées partent");
+        assert_eq!(bench.received_actions().len(), pass, "sans attendre");
+    }
+    assert_eq!(traces().await - before, 1, "une seule trace");
+    assert_eq!(metrics::AUDIT_EXPORT_SET_ASIDE.get(&[]), 2);
+    assert_eq!(metrics::AUDIT_EXPORT_PENDING.get(&[]), 0);
+
+    bench.collector.refuse(&[]);
+    bench.exporter().pass().await.expect("reprise");
+    assert_continuous(&bench.collector.messages());
+    let comparison = bench.compare().await;
+    assert!(comparison.is_clean(), "{comparison:?}");
+    reset(&bench.pool).await;
+}
+
+/// Une panne ne fait jamais mettre de côté une entrée valide : collecteur muet, puis collecteur qui tombe
+/// après avoir confirmé une connexion, à chaque passage.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_panne_ne_met_aucune_entree_de_cote() {
+    let bench = Bench::start().await;
+    let exporter = bench.exporter();
+    exporter.pass().await.expect("activation");
+    for confirmations in [0, 1] {
+        for _ in 0..8 {
+            bench.collector.confirm_only(Some(confirmations));
+            bench.record("test.during").await;
+            bench.record("test.during").await;
+            if let Err(error) = exporter.pass().await {
+                assert_eq!(error.stage(), "confirm", "{error}");
+            }
+            assert_eq!(metrics::AUDIT_EXPORT_SET_ASIDE.get(&[]), 0);
+        }
+    }
+    assert!(bench.set_aside_traces().await.is_empty());
+    bench.collector.confirm_only(None);
+    for _ in 0..2 {
+        exporter.pass().await.expect("reprise");
+    }
+    assert_eq!(metrics::AUDIT_EXPORT_PENDING.get(&[]), 0);
+    assert_continuous(&bench.collector.messages());
+    let comparison = bench.compare().await;
+    assert!(comparison.is_clean(), "{comparison:?}");
+    assert!(bench.set_aside_traces().await.is_empty());
+    reset(&bench.pool).await;
+}
+
+/// Longue panne où le collecteur est joint mais ne confirme rien (il refuse notre certificat, par exemple) : à
+/// son retour, tout part aussitôt, par lots.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn apres_une_longue_panne_sans_confirmation_la_reprise_est_immediate() {
+    let bench = Bench::start().await;
+    let exporter = bench.exporter();
+    exporter.pass().await.expect("activation");
+    bench.collector.set_silent(true);
+    for _ in 0..70 {
+        bench.record("test.during").await;
+    }
+    for _ in 0..12 {
+        exporter.pass().await.expect_err("rien n'est confirmé");
+    }
+    bench.collector.set_silent(false);
+    let connections = bench.collector.connections();
+    for _ in 0..2 {
+        exporter.pass().await.expect("reprise");
+    }
+    assert_eq!(metrics::AUDIT_EXPORT_PENDING.get(&[]), 0);
+    assert!(
+        bench.collector.connections() - connections < 10,
+        "par lots, pas une par une"
+    );
+    assert!(bench.set_aside_traces().await.is_empty());
+    let comparison = bench.compare().await;
+    assert!(comparison.is_clean(), "{comparison:?}");
+    reset(&bench.pool).await;
+}
+
+/// Une entrée mise de côté suit la fin de contrat : gardée jusqu'à l'échéance, puis effacée, comptée et
+/// annoncée `missing`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn la_fin_de_contrat_efface_et_compte_une_entree_mise_de_cote() {
+    let bench = Bench::start().await;
+    let exporter = bench.exporter();
+    exporter.pass().await.expect("activation");
+    bench.refuse_one(&exporter).await;
+    let trace = bench.set_aside_traces().await.remove(0);
+
+    bench.end_contract(1).await;
+    bench.purge().await;
+    assert_eq!(bench.count().await, 4, "rien avant l'échéance");
+    bench.end_contract(-1).await;
+    bench.purge().await;
+    assert_eq!(bench.count().await, 0);
+    assert_eq!(
+        json!(bench.purge_traces().await),
+        json!([{ "counts": { "audit_log": 4 }, UNSENT_AUDIT_ENTRIES: 1 }])
+    );
+
+    exporter.pass().await.expect("passage");
+    assert_eq!(metrics::AUDIT_EXPORT_SET_ASIDE.get(&[]), 0);
+    let messages = bench.collector.messages();
+    assert_continuous(&messages);
+    let missing = messages
+        .iter()
+        .find(|m| m["seq"] == trace["seq"])
+        .expect("numéro annoncé");
+    assert_eq!(missing["kind"], "missing");
+    assert_eq!(missing["event_id"], trace["event_id"]);
     reset(&bench.pool).await;
 }
 
@@ -817,7 +1075,12 @@ async fn desactive_rien_ne_change_et_la_reprise_couvre_l_interruption() {
     bench.record("test.before").await;
     bench.record_old().await;
     assert_eq!(
-        bench.db.audit_export_backlog().await.expect("file").pending,
+        bench
+            .db
+            .audit_export_backlog(&[])
+            .await
+            .expect("file")
+            .pending,
         0
     );
     bench.purge().await;
@@ -920,7 +1183,15 @@ async fn un_collecteur_d_une_autre_autorite_ne_recoit_rien() {
         .await
         .expect_err("refus du collecteur");
     assert!(bench.collector.text().is_empty());
-    assert!(bench.db.audit_export_backlog().await.expect("file").pending > 0);
+    assert!(
+        bench
+            .db
+            .audit_export_backlog(&[])
+            .await
+            .expect("file")
+            .pending
+            > 0
+    );
     reset(&bench.pool).await;
 }
 

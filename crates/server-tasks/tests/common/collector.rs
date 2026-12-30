@@ -4,11 +4,11 @@
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair};
+use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair};
 use rmm_server_core::audit_export::Collected;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -34,6 +34,9 @@ impl Pki {
         let ca_key = KeyPair::generate().expect("clé");
         let mut ca = CertificateParams::new(Vec::<String>::new()).expect("autorité");
         ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        // Nom distinct de ceux qu'elle signe : OpenSSL (rsyslog, syslog-ng) les prendrait pour auto-signés.
+        ca.distinguished_name
+            .push(DnType::CommonName, "Autorité de l'essai");
         let ca = ca.self_signed(&ca_key).expect("autorité");
         write("ca.pem", ca.pem());
         for name in ["server", "client"] {
@@ -70,8 +73,11 @@ fn certificates(path: &Path) -> Vec<CertificateDer<'static>> {
 #[derive(Default)]
 struct Shared {
     lines: Mutex<Vec<String>>,
-    /// Ne répond pas au `close_notify` : tout est lu, rien n'est confirmé.
-    silent: AtomicBool,
+    /// Connexions encore confirmées ; ensuite, tout est lu et rien n'est confirmé (pas de réponse au
+    /// `close_notify`). `None` : toutes.
+    confirmations: Mutex<Option<usize>>,
+    /// Coupe, sans rien garder ni confirmer, toute connexion qui contient l'un de ces textes.
+    refused: Mutex<Vec<String>>,
     connections: AtomicUsize,
 }
 
@@ -151,8 +157,11 @@ impl Collector {
                 if let Err(error) = stream.read_to_end(&mut bytes).await {
                     eprintln!("collecteur : connexion rompue : {error}");
                 }
+                if shared.refuses(&bytes) {
+                    continue;
+                }
                 shared.keep(&bytes);
-                if shared.silent.load(Ordering::SeqCst) {
+                if !shared.confirms() {
                     continue;
                 }
                 if let Err(error) = stream.shutdown().await {
@@ -163,7 +172,18 @@ impl Collector {
     }
 
     pub fn set_silent(&self, silent: bool) {
-        self.shared.silent.store(silent, Ordering::SeqCst);
+        self.confirm_only(silent.then_some(0));
+    }
+
+    /// Ne confirme que les `count` prochaines connexions (`None` : toutes).
+    pub fn confirm_only(&self, count: Option<usize>) {
+        *self.shared.confirmations.lock().expect("verrou") = count;
+    }
+
+    /// Refuse toujours les messages qui contiennent l'un de ces textes.
+    pub fn refuse(&self, texts: &[&str]) {
+        *self.shared.refused.lock().expect("verrou") =
+            texts.iter().map(|text| (*text).to_owned()).collect();
     }
 
     pub fn connections(&self) -> usize {
@@ -192,6 +212,23 @@ impl Collector {
 }
 
 impl Shared {
+    fn refuses(&self, bytes: &[u8]) -> bool {
+        let refused = self.refused.lock().expect("verrou");
+        let text = String::from_utf8_lossy(bytes);
+        refused.iter().any(|refused| text.contains(refused))
+    }
+
+    fn confirms(&self) -> bool {
+        match &mut *self.confirmations.lock().expect("verrou") {
+            None => true,
+            Some(0) => false,
+            Some(left) => {
+                *left -= 1;
+                true
+            }
+        }
+    }
+
     /// Découpe les messages entiers par leur longueur (RFC 5425 § 4.3) ; une fin coupée est jetée.
     fn keep(&self, mut bytes: &[u8]) {
         let mut lines = self.lines.lock().expect("verrou");

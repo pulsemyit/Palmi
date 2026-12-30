@@ -10,7 +10,15 @@
 //!
 //! **Panne du collecteur.** Cette tâche est seule à en dépendre : aucune action ni écriture d'audit ne
 //! l'attend. Elle réessaie à intervalle croissant ([`MAX_BACKOFF`] au plus).
+//!
+//! **Refus d'une entrée ou panne.** Syslog ne dit pas non : un collecteur qui refuse un message coupe la
+//! connexion, comme un collecteur en panne. Un lot en échec est donc renvoyé message par message, et ceux qui
+//! échouent laissent passer les suivants. Un refus n'est compté que si le message échoue seul, qu'un autre est
+//! ensuite confirmé, puis qu'il échoue encore. À [`REFUSALS`] passages de ce genre, il est mis de côté : signalé,
+//! gardé en file, réessayé toutes les heures et au démarrage. Sans autre message confirmé, rien n'est conclu.
+//! Un délai dépassé, une connexion ou une négociation impossible ne comptent jamais.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,12 +29,14 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::time::timeout;
+use tokio::sync::Mutex;
+use tokio::time::{Instant, timeout};
 use tokio_rustls::TlsConnector;
 use tokio_rustls::rustls::pki_types::pem::PemObject;
 use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use tokio_rustls::rustls::{ClientConfig, RootCertStore};
 use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 
 /// Port de syslog sur TLS (RFC 5425).
 pub const DEFAULT_PORT: u16 = 6514;
@@ -38,6 +48,16 @@ pub const MAX_BACKOFF: Duration = Duration::from_secs(60);
 const STEP_TIMEOUT: Duration = Duration::from_secs(30);
 /// Rafraîchissement des jauges pendant un long rattrapage, en lots.
 const STATS_EVERY: u32 = 20;
+/// Passages où une entrée est refusée, le collecteur acceptant les autres, avant sa mise de côté.
+pub const REFUSALS: u32 = 3;
+/// Nouvel essai d'une entrée mise de côté : la limite du collecteur a pu être relevée.
+const SET_ASIDE_RETRY: Duration = Duration::from_secs(3600);
+/// Messages essayés seuls et en échec, à la suite, avant de tenir le collecteur pour en panne ; et entrées
+/// suspectes réessayées par passage. Borne la durée d'un passage quand chaque essai attend son délai.
+const LONE_FAILURES: usize = 3;
+/// Entrées suspectes jamais refusées devant témoin, au plus : au-delà, le collecteur est tenu pour en panne et
+/// elles reprennent leur place dans les lots.
+const UNPROVEN_SUSPECTS: usize = 200;
 
 /// Certificat présenté au collecteur (authentification mutuelle), fichiers PEM.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,12 +116,76 @@ impl ExportError {
             Self::Confirm(_) => "confirm",
         }
     }
+
+    /// Le collecteur était joint : le message lui-même peut être en cause.
+    fn may_be_refusal(&self) -> bool {
+        matches!(self, Self::Write(_) | Self::Confirm(_))
+    }
+
+    fn is_timeout(&self) -> bool {
+        matches!(self, Self::Write(source) | Self::Confirm(source)
+            if source.kind() == std::io::ErrorKind::TimedOut)
+    }
+}
+
+/// Entrée qui a échoué seule dans sa connexion.
+struct Suspect {
+    refusals: u32,
+    set_aside: bool,
+    /// Pas d'essai avant cette date ; les plus anciennes d'abord.
+    next_try: Instant,
+}
+
+impl Suspect {
+    fn new(set_aside: bool) -> Self {
+        Self {
+            refusals: 0,
+            set_aside,
+            next_try: Instant::now(),
+        }
+    }
+
+    /// Rien ne la distingue encore d'une entrée valide envoyée pendant une panne.
+    fn is_unproven(&self) -> bool {
+        self.refusals == 0 && !self.set_aside
+    }
+}
+
+type Suspects = HashMap<Uuid, Suspect>;
+
+fn set_aside(suspects: &Suspects) -> Vec<Uuid> {
+    suspects
+        .iter()
+        .filter(|(_, suspect)| suspect.set_aside)
+        .map(|(event, _)| *event)
+        .collect()
+}
+
+/// Bilan d'un passage en cours.
+#[derive(Default)]
+struct Progress {
+    confirmed: u64,
+    /// Premier échec d'un message, à rendre si rien n'est parti.
+    error: Option<ExportError>,
+    /// Refus possibles, avec le nombre de messages confirmés à cet instant.
+    refused: Vec<(Uuid, u64)>,
+}
+
+impl Progress {
+    fn failed(&mut self, event: Uuid, error: ExportError) {
+        if !error.is_timeout() {
+            self.refused.push((event, self.confirmed));
+        }
+        self.error.get_or_insert(error);
+    }
 }
 
 /// Envoi actif, ou à désactiver.
 pub struct AuditExporter {
     db: Database,
     config: Option<AuditExportConfig>,
+    /// `None` avant le premier passage : les entrées mises de côté sont à relire en base.
+    suspects: Mutex<Option<Suspects>>,
 }
 
 impl AuditExporter {
@@ -112,7 +196,11 @@ impl AuditExporter {
             tls_config(config)?;
         }
         metrics::AUDIT_EXPORT_ENABLED.set(&[], i64::from(config.is_some()));
-        Ok(Self { db, config })
+        Ok(Self {
+            db,
+            config,
+            suspects: Mutex::new(None),
+        })
     }
 
     /// Met la base dans l'état voulu. À appeler avant la première purge : une entrée non envoyée lui échappe
@@ -139,40 +227,230 @@ impl AuditExporter {
         let Some(config) = &self.config else {
             return Ok(0);
         };
-        self.refresh_metrics().await?;
-        let result = self.drain(config).await;
-        self.refresh_metrics().await?;
+        let mut guard = self.suspects.lock().await;
+        let suspects = match &mut *guard {
+            Some(suspects) => suspects,
+            empty => empty.insert(
+                self.db
+                    .audit_export_set_aside()
+                    .await?
+                    .into_iter()
+                    .map(|event| (event, Suspect::new(true)))
+                    .collect(),
+            ),
+        };
+        // Effacée (fin de contrat), une entrée n'est plus suspecte : son numéro part en `missing`.
+        let known: Vec<Uuid> = suspects.keys().copied().collect();
+        let waiting = self.db.audit_export_waiting(&known).await?;
+        suspects.retain(|event, _| waiting.contains(event));
+        self.refresh_metrics(suspects).await?;
+        let result = self.drain(config, suspects).await;
+        self.refresh_metrics(suspects).await?;
         result
     }
 
-    async fn drain(&self, config: &AuditExportConfig) -> Result<u64, ExportError> {
-        let mut confirmed = 0;
+    async fn drain(
+        &self,
+        config: &AuditExportConfig,
+        suspects: &mut Suspects,
+    ) -> Result<u64, ExportError> {
+        let mut progress = Progress::default();
+        self.retry_suspects(config, suspects, &mut progress).await?;
+        self.send_waiting(config, suspects, &mut progress).await?;
+        self.judge_refusals(config, suspects, &mut progress).await?;
+        match progress.error {
+            Some(error) if progress.confirmed == 0 => Err(error),
+            Some(error) => {
+                // Le collecteur marche : le passage suivant n'a pas à attendre comme après une panne.
+                metrics::AUDIT_EXPORT_FAILURES.inc(&[error.stage()]);
+                tracing::warn!(
+                    %error,
+                    stage = error.stage(),
+                    "envoi du journal d'audit : des entrées ne passent pas, les autres sont parties"
+                );
+                Ok(progress.confirmed)
+            }
+            None => Ok(progress.confirmed),
+        }
+    }
+
+    /// Réessaie, seules, les entrées suspectes dont c'est le tour.
+    async fn retry_suspects(
+        &self,
+        config: &AuditExportConfig,
+        suspects: &mut Suspects,
+        progress: &mut Progress,
+    ) -> Result<(), ExportError> {
+        if suspects.values().filter(|s| s.is_unproven()).count() >= UNPROVEN_SUSPECTS {
+            suspects.retain(|_, suspect| !suspect.is_unproven());
+        }
+        let now = Instant::now();
+        let mut recovered = false;
+        let mut due: Vec<(Instant, Uuid)> = suspects
+            .iter()
+            .filter(|(_, suspect)| suspect.next_try <= now)
+            .map(|(event, suspect)| (suspect.next_try, *event))
+            .collect();
+        due.sort();
+        let due: Vec<Uuid> = due
+            .into_iter()
+            .take(LONE_FAILURES)
+            .map(|(_, event)| event)
+            .collect();
+        for message in self.db.audit_export_messages(&due).await? {
+            let sent = self.send(config, std::slice::from_ref(&message)).await;
+            match sent {
+                Ok(count) => {
+                    progress.confirmed += count;
+                    recovered |= suspects
+                        .remove(&message.event_id)
+                        .is_some_and(|suspect| suspect.is_unproven());
+                }
+                Err(error) if error.may_be_refusal() => {
+                    let Some(suspect) = suspects.get_mut(&message.event_id) else {
+                        continue;
+                    };
+                    suspect.next_try = Instant::now();
+                    if suspect.set_aside {
+                        // Déjà signalée : ni nouvel échec, ni nouvelle trace.
+                        suspect.next_try += SET_ASIDE_RETRY;
+                    } else {
+                        progress.failed(message.event_id, error);
+                    }
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        if recovered {
+            // C'était une panne : les autres entrées prises pendant qu'elle durait repartent par lots, sauf
+            // celles qui viennent encore d'échouer.
+            suspects.retain(|event, suspect| {
+                !suspect.is_unproven() || progress.refused.iter().any(|(failed, _)| failed == event)
+            });
+        }
+        Ok(())
+    }
+
+    /// Tout ce qui attend, lot par lot, sauf les entrées suspectes. Un lot en échec est renvoyé message par
+    /// message.
+    async fn send_waiting(
+        &self,
+        config: &AuditExportConfig,
+        suspects: &mut Suspects,
+        progress: &mut Progress,
+    ) -> Result<(), ExportError> {
         let mut batches = 0u32;
+        let mut failures = 0;
         loop {
-            let batch = self.db.next_audit_export_batch().await?;
+            let skipped: Vec<Uuid> = suspects.keys().copied().collect();
+            let batch = self.db.next_audit_export_batch(&skipped).await?;
             if batch.is_empty() {
                 // Les entrées d'avant l'activation entrent en file quand elle est vide : les nouvelles ne les
                 // attendent jamais plus d'un versement.
                 if self.db.backfill_audit_export().await? {
                     continue;
                 }
-                return Ok(confirmed);
+                return Ok(());
             }
-            deliver(config, &batch).await?;
-            self.db.confirm_audit_export(&batch).await?;
-            let count = u64::try_from(batch.len()).unwrap_or(0);
-            confirmed += count;
-            metrics::AUDIT_EXPORT_CONFIRMED.add(&[], count);
-            metrics::AUDIT_EXPORT_LAST_SUCCESS.set(&[], OffsetDateTime::now_utc().unix_timestamp());
+            match self.send(config, &batch).await {
+                Ok(count) => {
+                    progress.confirmed += count;
+                    failures = 0;
+                }
+                Err(error) if !error.may_be_refusal() => return Err(error),
+                Err(error) => {
+                    let mut alone = (batch.len() == 1).then_some(error);
+                    for message in &batch {
+                        let error = match alone.take() {
+                            Some(error) => error,
+                            None => match self.send(config, std::slice::from_ref(message)).await {
+                                Ok(count) => {
+                                    progress.confirmed += count;
+                                    failures = 0;
+                                    continue;
+                                }
+                                Err(error) if !error.may_be_refusal() => return Err(error),
+                                Err(error) => error,
+                            },
+                        };
+                        suspects.insert(message.event_id, Suspect::new(false));
+                        progress.failed(message.event_id, error);
+                        failures += 1;
+                        if failures == LONE_FAILURES {
+                            // Panne probable. Sinon, le passage suivant reprend après ces entrées.
+                            return Ok(());
+                        }
+                    }
+                }
+            }
             batches += 1;
             if batches.is_multiple_of(STATS_EVERY) {
-                self.refresh_metrics().await?;
+                self.refresh_metrics(suspects).await?;
             }
         }
     }
 
-    async fn refresh_metrics(&self) -> Result<(), ExportError> {
-        let backlog = self.db.audit_export_backlog().await?;
+    /// Une entrée refusée avant qu'une autre soit confirmée est essayée encore une fois : un nouvel échec
+    /// compte pour un refus.
+    async fn judge_refusals(
+        &self,
+        config: &AuditExportConfig,
+        suspects: &mut Suspects,
+        progress: &mut Progress,
+    ) -> Result<(), ExportError> {
+        let witnessed: Vec<Uuid> = std::mem::take(&mut progress.refused)
+            .into_iter()
+            .filter(|(_, confirmed)| *confirmed < progress.confirmed)
+            .map(|(event, _)| event)
+            .collect();
+        for message in self.db.audit_export_messages(&witnessed).await? {
+            match self.send(config, std::slice::from_ref(&message)).await {
+                Ok(count) => {
+                    progress.confirmed += count;
+                    suspects.remove(&message.event_id);
+                }
+                Err(error) if error.is_timeout() => {}
+                Err(error) if error.may_be_refusal() => {
+                    let Some(suspect) = suspects.get_mut(&message.event_id) else {
+                        continue;
+                    };
+                    suspect.refusals += 1;
+                    if suspect.refusals >= REFUSALS {
+                        self.db
+                            .record_audit_export_set_aside(
+                                &message,
+                                suspect.refusals,
+                                error.stage(),
+                            )
+                            .await?;
+                        suspect.set_aside = true;
+                        suspect.next_try = Instant::now() + SET_ASIDE_RETRY;
+                    }
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
+    /// Envoie un lot et le retire de la file une fois confirmé. Rend le nombre de messages.
+    async fn send(
+        &self,
+        config: &AuditExportConfig,
+        batch: &[ExportMessage],
+    ) -> Result<u64, ExportError> {
+        deliver(config, batch).await?;
+        self.db.confirm_audit_export(batch).await?;
+        let count = u64::try_from(batch.len()).unwrap_or(0);
+        metrics::AUDIT_EXPORT_CONFIRMED.add(&[], count);
+        metrics::AUDIT_EXPORT_LAST_SUCCESS.set(&[], OffsetDateTime::now_utc().unix_timestamp());
+        Ok(count)
+    }
+
+    async fn refresh_metrics(&self, suspects: &Suspects) -> Result<(), ExportError> {
+        let set_aside = set_aside(suspects);
+        let backlog = self.db.audit_export_backlog(&set_aside).await?;
+        metrics::AUDIT_EXPORT_SET_ASIDE.set(&[], i64::try_from(set_aside.len()).unwrap_or(0));
         metrics::AUDIT_EXPORT_PENDING.set(&[], backlog.pending);
         metrics::AUDIT_EXPORT_OLDEST_PENDING.set(
             &[],
@@ -326,6 +604,7 @@ mod tests {
     fn message(notable: bool) -> ExportMessage {
         ExportMessage {
             seq: 1,
+            event_id: Uuid::nil(),
             occurred_at: OffsetDateTime::UNIX_EPOCH + time::Duration::microseconds(1_500),
             notable,
             body: r#"{"seq":1}"#.into(),

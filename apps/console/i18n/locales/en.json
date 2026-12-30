@@ -2072,6 +2072,7 @@
         "audit_export": {
           "enabled": "Audit log forwarding enabled",
           "disabled": "Audit log forwarding disabled",
+          "entry_set_aside": "Audit log forwarding: entry refused by the collector, set aside",
           "new_stream": "Audit log forwarding: new number sequence after a restore"
         },
         "signup": {

@@ -534,6 +534,11 @@ pub static AUDIT_EXPORT_FAILURES: Counter = Counter::new(
     "Passages de l'envoi en echec, par etape (activation, database, config, connect, tls, write, confirm).",
     &["stage"],
 );
+pub static AUDIT_EXPORT_SET_ASIDE: Gauge = Gauge::new(
+    "rmm_audit_export_set_aside",
+    "Entrees d'audit que le collecteur refuse toujours, mises de cote et gardees en base.",
+    &[],
+);
 pub static AUDIT_EXPORT_MISSING: Counter = Counter::new(
     "rmm_audit_export_missing_total",
     "Entrees disparues de la base avant leur envoi, signalees comme telles au collecteur.",
@@ -566,7 +571,7 @@ enum Metric {
 }
 
 /// Toutes les familles, dans l'ordre du rendu.
-static ALL: [Metric; 32] = [
+static ALL: [Metric; 33] = [
     Metric::Gauge(&BUILD_INFO),
     Metric::Gauge(&AGENTS_CONNECTED),
     Metric::Counter(&AGENT_HANDSHAKES),
@@ -595,6 +600,7 @@ static ALL: [Metric; 32] = [
     Metric::Gauge(&AUDIT_EXPORT_LAST_SUCCESS),
     Metric::Counter(&AUDIT_EXPORT_CONFIRMED),
     Metric::Counter(&AUDIT_EXPORT_FAILURES),
+    Metric::Gauge(&AUDIT_EXPORT_SET_ASIDE),
     Metric::Counter(&AUDIT_EXPORT_MISSING),
     Metric::Counter(&DB_ERRORS),
     Metric::Gauge(&DB_POOL_CONNECTIONS),
