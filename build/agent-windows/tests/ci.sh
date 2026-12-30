@@ -352,8 +352,9 @@ check "verify.sh : CRL rétablie mais autre signataire, refusé" \
 sed 's/^Timestamp Server Signature CRL verification: ok$/Timestamp Server Signature CRL verification: failed/; s/^Timestamp Server Signature verification: ok$/Timestamp Server Signature verification: failed/; s/^Succeeded$/Failed/' "$work/ossl-ok" > "$work/ossl-revoque"
 check "verify.sh : CRL rétablie mais certificat révoqué, refusé" \
   '! FAKE_CRL_FAILURES=1 fake_verify "$work/ossl-revoque" 1 && [ "$(calls)" = 2 ]'
+sed 's/^Timestamp Server Signature CRL verification: failed$/X509_verify_cert: certificate verify error: CRL has expired\n&/' "$work/ossl-revoque" > "$work/ossl-perime"
 sed "s|^Failed to get CRL from|Failed to decode CRL from|; /^HTTP failure/d" "$work/ossl-crl-ko" > "$work/ossl-crl-illisible"
-for refus in revoque ts-ko chaine-ko crl-illisible nu; do
+for refus in revoque perime ts-ko chaine-ko crl-illisible nu; do
   check "verify.sh : refus « $refus » immédiat, sans nouvelle tentative" \
     '! fake_verify "$work/ossl-$refus" 1 && [ "$(calls)" = 1 ] && [ -z "$(waits)" ]'
 done
