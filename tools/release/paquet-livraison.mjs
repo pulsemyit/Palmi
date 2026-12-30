@@ -259,13 +259,22 @@ function describeSources (ctx) {
   })
 }
 
-/** Documents du paquet contre les empreintes du manifeste d'évaluation (13). */
+/**
+ * Documents du paquet contre le manifeste d'évaluation (13). Il ne porte leurs empreintes qu'à partir du gel ; avant,
+ * seule la liste est comparée et les empreintes sont celles que le paquet calcule (SHA256SUMS). Une empreinte
+ * présente est toujours comparée : les paquets assemblés avant cette règle en portent sans être gelés.
+ */
 function describeDocuments (ctx) {
   const path = `documents/${DOSSIER}/13-manifeste-evaluation.json`
   if (!ctx.files.has(path)) { ctx.errors.push(`${path} absent`); return }
   const evaluation = json(join(ctx.root, path))
   const listed = new Map((evaluation.documents ?? []).map((d) => [`documents/${d.path}`, d]))
-  for (const [doc, d] of listed) if (ctx.files.get(doc)?.sha256 !== d.sha256) ctx.errors.push(`${doc} : absent ou différent de 13-manifeste-evaluation.json`)
+  const frozen = evaluation.candidate?.freeze_date != null
+  for (const [doc, d] of listed) {
+    const file = ctx.files.get(doc)
+    const compared = frozen || d.sha256 !== undefined
+    if (!file || (compared && file.sha256 !== d.sha256)) ctx.errors.push(`${doc} : absent ou différent de 13-manifeste-evaluation.json`)
+  }
   for (const doc of ctx.files.keys()) {
     // Comme tools/cspn/dossier.mjs : seuls les fichiers à la racine du dossier y sont listés.
     if (dirname(doc) === `documents/${DOSSIER}` && doc !== path && !listed.has(doc)) ctx.errors.push(`${doc} : absent de 13-manifeste-evaluation.json`)

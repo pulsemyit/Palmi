@@ -152,8 +152,21 @@ détachée (§ 4) ; elle n'est pas une provenance signée, et les paquets `.deb`
 6. Signer les artefacts selon la politique approuvée, puis refaire la vérification hors de la CI (`paquet-livraison.mjs signatures`).
 7. Inscrire la version et le commit dans le [manifeste d'évaluation](13-manifeste-evaluation.json) : par le responsable de livraison et par la commande du § 1, jamais à la main. Déposer les SBOM par cible et les fournitures cryptographiques de cette version, puis assembler le paquet avec `--candidat`.
 8. Réinstaller depuis ce seul paquet sur le banc vierge, puis consigner les essais.
-9. Faire valider le gel par le responsable produit et le responsable sécurité.
-10. Transmettre au CESTI par le canal convenu, et l'empreinte de `SHA256SUMS` par un autre ; ne pas remplacer un fichier remis sans gestion de version.
+9. Faire valider le gel par le responsable produit et le responsable sécurité, puis l'inscrire comme suit.
+10. Assembler le paquet à remettre dans un dossier neuf, avec `--candidat` et `--documents <commit du gel>` : il compare chaque document à l'empreinte du manifeste.
+11. Transmettre au CESTI par le canal convenu, et l'empreinte de `SHA256SUMS` par un autre ; ne pas remplacer un fichier remis sans gestion de version.
+
+**Inscrire le gel**, le jour même, dans une seule modification :
+
+1. `node tools/cspn/dossier.mjs --gel` : la revue doit passer ([20](20-preuves-et-couverture.md) § 6).
+2. Dans le [manifeste](13-manifeste-evaluation.json), écrire la date du jour dans `candidate.freeze_date` (`AAAA-MM-JJ`).
+3. `node tools/cspn/dossier.mjs --write` : calcule et inscrit l'empreinte SHA-256 et la taille de chaque document.
+4. `node tools/cspn/dossier.mjs --check` : vérifie ces empreintes et rejoue la revue de gel. Intégrer ; ce commit est le **commit du gel**.
+
+Avant cette date, le manifeste liste les documents sans empreinte : le commit git identifie leur contenu, et le contrôle ne
+signale pas un document modifié. Après elle, chaque CI refuse un document modifié sans nouveau `--write` : la nouvelle
+empreinte apparaît alors dans la relecture. Une empreinte identifie un contenu ; elle ne vaut ni relecture ni approbation.
+Retirer la date annule le gel, et `--write` retire les empreintes.
 
 Ce processus est à mettre en œuvre. Aucun de ces passages n'est considéré réussi par la seule présence de ce document.
 
@@ -270,7 +283,7 @@ d'une adresse. Procédure d'exploitation : [`release.md` § 6](../../exploitatio
 | `images/<nom>/` | **Objet évalué** : image du registre, copiée sans changer son empreinte, et son origine | Empreinte recalculée depuis le contenu, étiquette, plateforme, commit |
 | `preuves/seve-proof.json` | Certificat Sève du commit | Même commit ; chaque run de livraison cité est réussi et `delivery` |
 | `sources/source.tar` | Sources exactes du commit | Commit inscrit dans l'archive ; empreinte des entrées de construction |
-| `documents/` | Ce dossier, les guides d'exploitation, les recettes, les ADR et `SECURITY.md`, que les guides font suivre | Empreintes du [manifeste d'évaluation](13-manifeste-evaluation.json) |
+| `documents/` | Ce dossier, les guides d'exploitation, les recettes, les ADR et `SECURITY.md`, que les guides font suivre | Liste du [manifeste d'évaluation](13-manifeste-evaluation.json), et empreintes qu'il porte à partir du gel ; avant, celles de `SHA256SUMS` |
 | `sbom/`, `crypto/` | SBOM et fournitures cryptographiques **de la version remise**. L'inventaire de la 0.17.20 ([19](19-inventaire-et-sbom.md)) et la fourniture de préparation ([04](04-mecanismes-cryptographiques.md)) sont dans `documents/` et n'en tiennent pas lieu | `sbom/` : version, commit, empreinte de chaque SBOM, et une SBOM pour chaque image et chaque fichier d'agent du paquet. `crypto/` : présence seulement |
 | `manifeste.json`, `BORDEREAU.md`, `SHA256SUMS` | Liste complète, bordereau de remise, empreintes | Recalculés à la vérification |
 

@@ -108,7 +108,7 @@ Le même dossier va à chaque laboratoire. Un devis sans ces références n'est 
 
 | Élément | Valeur à inscrire le jour de l'envoi |
 | --- | --- |
-| Cible | Référence RMM-CSPN-ST-001, révision, date et empreinte SHA-256 lue dans le [manifeste](13-manifeste-evaluation.json) |
+| Cible | Référence RMM-CSPN-ST-001, révision, date et empreinte SHA-256 lue dans le [manifeste](13-manifeste-evaluation.json), qui la porte à partir du gel ; avant, celle de `SHA256SUMS` dans le paquet remis |
 | Version décrite et version candidate | Deux champs distincts ; « non gelée » tant que [#83](https://github.com/pulsemyit/Palmi/issues/83) n'a pas désigné de candidat |
 | Bordereau | § 8, avec l'état réel de chaque pièce à cette date |
 | Questions | § 6 ci-dessous, Q-01 à Q-10 du document [16](16-perimetre-et-applicabilite.md) § 8, et les douze questions du document [04](04-mecanismes-cryptographiques.md) § 12 |
@@ -262,7 +262,7 @@ Avant envoi, vérifier la concordance avec le [README](../../../README.md) et le
 | Vulnérabilités et maintenance ([11](11-vulnerabilites-et-maintenance.md)) | Appui | Révision 0.4, choix principaux décidés les 25 et 27 décembre 2026 | Trois personnes à nommer, branche de sécurité à ouvrir au gel, support après certification, moyens | **#80, en cours** |
 | Inventaire et SBOM ([19](19-inventaire-et-sbom.md)) | Appui | Relevé sur 0.17.20, pris comme échantillon ; SBOM automatiques aux versions suivantes | Relevé du candidat | #74 |
 | Périmètre ([16](16-perimetre-et-applicabilite.md)), référentiel ([01](01-referentiel-et-livrables.md)) | Appui | Révisions 0.4 et 0.2, sur 0.17.26 : une position par composant et par interface, Caddy et PostgreSQL ouverts | Décision écrite, revue contradictoire, avis de cadrage ; quatre des cinq textes principaux à obtenir | #62 |
-| Manifeste ([13](13-manifeste-evaluation.json)) | Appui | Empreintes des documents à jour ; candidat vide | Artefacts du candidat | #75, #83 |
+| Manifeste ([13](13-manifeste-evaluation.json)) | Appui | Liste des documents à jour, empreintes inscrites au gel ; candidat vide | Artefacts du candidat | #75, #83 |
 
 Les vulnérabilités non corrigées, les secrets d'essai et les pièces à diffusion restreinte passent par un canal convenu. Le premier courriel n'en contient aucun.
 

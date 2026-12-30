@@ -4,8 +4,10 @@
 // Ce contrôle porte sur le DOSSIER, pas sur le produit : il ne prouve aucune fonction de sécurité. Il
 // garantit que le dossier remis à un laboratoire reste lisible et identifiable :
 //   - le manifeste (13-manifeste-evaluation.json) est un JSON valide ;
-//   - chaque document du dossier y est listé, et seulement eux, avec son empreinte SHA-256 et sa taille
-//     exactes (le manifeste s'exclut de sa propre liste, document_hash_policy) ;
+//   - chaque document du dossier y est listé, et seulement eux (le manifeste s'exclut de sa propre liste) ;
+//   - dès qu'une date de gel est inscrite (`candidate.freeze_date`), chacun y porte son empreinte SHA-256 et sa
+//     taille exactes ; avant, aucun n'en porte (document_hash_policy) : deux tâches qui modifiaient le même
+//     document à des endroits différents entraient en conflit sur cette seule ligne ;
 //   - chaque lien relatif des documents Markdown mène à un fichier ou dossier du dépôt ;
 //   - les cas d'essai du plan (08, lignes `| TEST-NN |`) et ceux du manifeste sont les mêmes ;
 //   - chaque chantier enfant du manifeste figure dans le registre des issues (14) ;
@@ -15,7 +17,7 @@
 //     jour (tools/cspn/couverture.mjs). Dès qu'une date de gel est inscrite, la revue de gel doit passer.
 //
 //   node tools/cspn/dossier.mjs --check   # contrôle, code 1 et liste des écarts sinon
-//   node tools/cspn/dossier.mjs --write   # recalcule tableaux de couverture, empreintes et tailles du manifeste
+//   node tools/cspn/dossier.mjs --write   # recalcule tableaux de couverture et liste des documents ; au gel, leurs empreintes
 //   node tools/cspn/dossier.mjs --gel     # revue de gel : code 1 tant qu'une fonction revendiquée n'est pas prouvée
 //   node tools/cspn/dossier.mjs --candidat --version 1.2.4 --commit <sha complet> [--remplace 1.2.3] [--simulation]
 //                                         # inscrit le candidat décidé par l'éditeur (code 1 : refus, rien n'est écrit)
@@ -56,6 +58,9 @@ function readManifest (root, errors) {
   }
 }
 
+/** Le dossier est gelé dès qu'une date de gel est inscrite, même mal formée : la revue de gel la refuse alors. */
+const isFrozen = (manifest) => manifest.candidate?.freeze_date != null
+
 function checkDocuments (root, manifest, errors) {
   if (!Array.isArray(manifest.documents)) {
     errors.push(`${MANIFEST} : champ « documents » absent ou qui n'est pas une liste`)
@@ -78,6 +83,10 @@ function checkDocuments (root, manifest, errors) {
     const file = join(root, doc.path)
     if (!existsSync(file)) {
       errors.push(`${MANIFEST} : ${doc.path} listé mais absent du dépôt`)
+      continue
+    }
+    if (!isFrozen(manifest)) {
+      if ('sha256' in doc || 'bytes' in doc) errors.push(`${doc.path} : empreinte ou taille inscrite avant le gel (node tools/cspn/dossier.mjs --write)`)
       continue
     }
     const bytes = readFileSync(file)
@@ -202,8 +211,9 @@ export function checkDossier (root) {
 }
 
 /**
- * Réécrit les tableaux de couverture, puis recalcule empreinte et taille de chaque document du dossier dans
- * le manifeste. Un document nouveau est ajouté avec le statut `draft_not_approved` ; un document disparu est retiré. Statuts conservés.
+ * Réécrit les tableaux de couverture, puis la liste des documents du manifeste. Un document nouveau est ajouté avec
+ * le statut `draft_not_approved` ; un document disparu est retiré. Statuts conservés. Empreinte et taille de chaque
+ * document sont calculées si une date de gel est inscrite, retirées sinon.
  */
 export function refreshManifest (root) {
   const file = join(root, MANIFEST)
@@ -211,11 +221,13 @@ export function refreshManifest (root) {
   refreshCoverage(root, manifest)
   const previous = new Map((manifest.documents ?? []).map((d) => [d.path, d]))
   manifest.documents = dossierFiles(root).map((path) => {
+    const { sha256: _hash, bytes: _size, status = 'draft_not_approved', ...rest } = previous.get(path) ?? {}
+    if (!isFrozen(manifest)) return { ...rest, path, status }
     const bytes = readFileSync(join(root, path))
-    return { ...previous.get(path), path, sha256: sha256(bytes), bytes: bytes.length, status: previous.get(path)?.status ?? 'draft_not_approved' }
+    return { ...rest, path, sha256: sha256(bytes), bytes: bytes.length, status }
   })
   writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`)
-  return manifest.documents
+  return manifest
 }
 
 /** Remplace le fichier d'un coup : interrompue, l'écriture laisse l'ancien contenu entier. */
@@ -317,8 +329,8 @@ function candidateOptions (args) {
 /** Rend le code de sortie : 0 réussite, 1 écart ou refus, 2 mauvais usage. */
 function main (root, [mode, ...rest]) {
   if (mode === '--write' && rest.length === 0) {
-    const docs = refreshManifest(root)
-    console.log(`${MANIFEST} : ${docs.length} documents recalculés`)
+    const manifest = refreshManifest(root)
+    console.log(`${MANIFEST} : ${manifest.documents.length} documents listés, ${isFrozen(manifest) ? `empreintes du gel du ${manifest.candidate.freeze_date} inscrites` : "sans empreinte (aucune date de gel)"}`)
     return 0
   }
   if (mode === '--check' && rest.length === 0) {

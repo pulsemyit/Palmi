@@ -98,7 +98,7 @@ Le CDC utilise encore des formulations trop fortes ou ambiguës : chiffrement de
 
 ## 6. Livrables, clôture et passage au CESTI
 
-Le [sommaire](README.md) donne les 16 documents numérotés et leurs statuts. Le [manifeste](13-manifeste-evaluation.json) conserve des empreintes de sources et documents, sans inventer des images ni des binaires. Les 23 nouvelles issues organisent le cadrage, les écarts supplémentaires et la production des preuves. Des compléments datés ont été publiés dans 45 issues existantes : ils conservent le signalement original et ajoutent état de relecture, références et critères de clôture. Les 13 autres issues préexistantes sont inventoriées sans approfondissement spécifique dans cette revue.
+Le [sommaire](README.md) donne les 16 documents numérotés et leurs statuts. Le [manifeste](13-manifeste-evaluation.json) conserve des empreintes de sources et, à partir du gel, de documents, sans inventer des images ni des binaires. Les 23 nouvelles issues organisent le cadrage, les écarts supplémentaires et la production des preuves. Des compléments datés ont été publiés dans 45 issues existantes : ils conservent le signalement original et ajoutent état de relecture, références et critères de clôture. Les 13 autres issues préexistantes sont inventoriées sans approfondissement spécifique dans cette revue.
 
 Les portes de sortie sont successives : périmètre recevable et propriétés choisies ; corrections et guides cohérents ; livraison identifiée ; résultats Sève et recettes OS ; examen du passif ; paquet contrôlé remis au CESTI. Le laboratoire prépare son RTE et l'ANSSI prend sa propre décision. Ni le rapport indépendant ni un certificat ne peuvent être pré-rédigés par l'éditeur comme des résultats acquis.
 

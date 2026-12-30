@@ -53,7 +53,7 @@ before(() => {
   // Vrai manifeste, sauf ce que le dossier d'essai ne contient pas. Candidat remis à vide : ces essais restent
   // valables le jour où un candidat est inscrit pour de bon.
   const real = JSON.parse(text(source))
-  write(model, MANIFEST, { ...real, candidate: { ...real.candidate, ...NOTHING, replaced_candidates: undefined }, evaluation_tests: { cases: [{ id: 'TEST-01' }] }, issues: { new_children: [{ key: 'DOS-01', number: 62 }] } })
+  write(model, MANIFEST, { ...real, candidate: { ...real.candidate, ...NOTHING, freeze_date: null, replaced_candidates: undefined }, evaluation_tests: { cases: [{ id: 'TEST-01' }] }, issues: { new_children: [{ key: 'DOS-01', number: 62 }] } })
   refreshManifest(model)
   write(model, 'apps/console/package.json', { version: V })
   git(model, 'init', '-q')
@@ -152,7 +152,8 @@ test('refus : code 1, motif, rien n\'est modifié, en simulation comme en vrai',
   // État du dossier
   refused(/autre candidat .*1\.2\.4/, V, commit, (root) => edit(root, (m) => Object.assign(m.candidate, { version: '1.2.4', tag: 'v1.2.4', source_commit: next })))
   refused(/inscription incomplète/, V, commit, (root) => edit(root, (m) => { m.candidate.version = V }))
-  refused(/empreinte ou taille différente/, V, commit, (root) => write(root, `${DOSSIER}/README.md`, '# Modifié\n'))
+  refused(/99-nouveau\.md : document du dossier absent du manifeste/, V, commit, (root) => write(root, `${DOSSIER}/99-nouveau.md`, '# Nouveau\n'))
+  refused(/README\.md : empreinte ou taille différente/, V, commit, (root) => edit(root, (m) => { m.candidate.freeze_date = '2027-01-15' }))
   refused(/JSON illisible/, V, commit, (root) => write(root, MANIFEST, '{ pas du JSON'))
   refused(/objet « candidate » absent/, V, commit, (root) => edit(root, (m) => { delete m.candidate }))
 })

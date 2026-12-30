@@ -54,206 +54,138 @@
   "documents": [
     {
       "path": "docs/certification/cspn/00-synthese-audit.md",
-      "sha256": "9bd06a808212026afb61aecb105c2092b745f8c11d12f012e52519c73912aa3c",
-      "bytes": 16153,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/01-referentiel-et-livrables.md",
-      "sha256": "8d577cdcecde194cffea13a5c559e13fb9a0cc2da8360a0b4cc3152972d980b5",
-      "bytes": 25083,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/02-cible-de-securite.md",
-      "sha256": "98dbf1c738f8e9f31efe1905f76664d37ef8daefb9597201fc18819bee93c0ae",
-      "bytes": 94621,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/03-architecture-et-flux.md",
-      "sha256": "9f6e869daa8bb9c410ee2f06024aa270cb71a98e0b6105c627bf6be7fa65b4d7",
-      "bytes": 27314,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/04-mecanismes-cryptographiques.md",
-      "sha256": "a9ce740f8b66bad5befd226e82c6e34856e8656afab5f70597737141ef6ac24f",
-      "bytes": 44537,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/05-menaces-et-risques.md",
-      "sha256": "bcae234d8b5983f1d3b1b4d5f52705fd948560672b78b7f98b62898b8e98aca0",
-      "bytes": 13475,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/06-installation-securisee.md",
-      "sha256": "510e650b27a97a790ffca8b66eeda30e1d7581e061166d424a448cc327995a55",
-      "bytes": 28552,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/07-administration-utilisation.md",
-      "sha256": "b355c3fa8c62d1e50070749a2d74325e56fcb58e9fc67d5cf7f36de013530278",
-      "bytes": 41160,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/08-plan-evaluation-et-recette.md",
-      "sha256": "c75402c325106ba98ba31cbb04e2c1052149794fc4e995459d86573bb1218e49",
-      "bytes": 26796,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/09-matrice-exigences-preuves.md",
-      "sha256": "a3aafd29ad722417db349165218fbbdb686c01219dd8042bce6a4445436c3014",
-      "bytes": 52382,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/10-configuration-et-livraison.md",
-      "sha256": "647da7ee35b2cae00cd1f644e618f77fcc984bc4031aa289d90cd75e2cf6fcfb",
-      "bytes": 37184,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/11-vulnerabilites-et-maintenance.md",
-      "sha256": "433278753974814955a64241f9741bcab151ced0cc98a51dc2a965848b2b2e98",
-      "bytes": 35684,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/12-dossier-administratif.md",
-      "sha256": "8164d09351f6792889422335952b4ccff81ae49d91095ccb429f82439c290de4",
-      "bytes": 50643,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/14-registre-issues.md",
-      "sha256": "73909be86937708d865a576cf342806abebe29824a8d959de8eb803cabcc80b4",
-      "bytes": 75488,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/15-suivi-evaluation.md",
-      "sha256": "2d35c18195d35edac0b30bc71c8bd27f47df0a865062e9b4ea89a7639ed70fa9",
-      "bytes": 12393,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/16-perimetre-et-applicabilite.md",
-      "sha256": "be93fa4dd4c42a08f4a27cf23197aabccb41a73d2307f847b0069436883fe680",
-      "bytes": 44831,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/17-inventaire-variantes-exclues.md",
-      "sha256": "bf09f5b90ce08a9b7fe93e1b9637aa9d5338216d5b667653b0390f93d3eb83d2",
-      "bytes": 68154,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/19-inventaire-et-sbom.md",
-      "sha256": "0d485c0e91b113bdcd2ade93fa157ad3635a7160bde7813775c60ebdbb7e3a24",
-      "bytes": 20881,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/20-couverture-des-essais.json",
-      "sha256": "401fa6acf5cc9aef5adef06585d9b84c8471bf1387012d1a181b7a9d0ed49743",
-      "bytes": 56703,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/20-preuves-et-couverture.md",
-      "sha256": "282f8e52167124da51ac8d0b73a36848d90a7bf5f5ae4de1f8836af83e187b5e",
-      "bytes": 47727,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/21-essai-installation-et-reprise.md",
-      "sha256": "cff727cf75e9fb66122a7bf9c2f73dd1364976f25ed5c26a38cbf7203941c11f",
-      "bytes": 14586,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/22-registre-impact-et-fiche-de-changement.md",
-      "sha256": "686280bcb540ff717ddadf84acba07c8bfe1fb0684dc97e3868a6de33fa3b8e5",
-      "bytes": 13083,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/23-exercice-vulnerabilite-fictive.md",
-      "sha256": "12818157a13b93007e8fba5431c7dd686b6f39f5268569edd8098d26015ad330",
-      "bytes": 12113,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/IMP-0.17.29.md",
-      "sha256": "e3649d5e869cc4328fe22b0a6b4a7f9c83c3993dd0d26012795cf0d90db12aae",
-      "bytes": 5154,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/IMP-0.17.30.md",
-      "sha256": "c62fee3143ecbe6d4c4ffb59e1fd67960f859570bd6e98aae7beeca543d1bea6",
-      "bytes": 4634,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/README.md",
-      "sha256": "edf6a1d8ff52a198e4f46e0d0ba4430441257e8e3a9857713a48d57096a675b2",
-      "bytes": 13646,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/preuves/README.md",
-      "sha256": "9cd4e03dbdef4d64aef2006f1ddf59941c403be07f6af18ccb75158e9e8c36fc",
-      "bytes": 417,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/preuves/r_939sb6th0xc3y1a2.json",
-      "sha256": "927016bd25f3704176222e9d55ed65fb9e36adcf72a102e067051552846efdca",
-      "bytes": 2011,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/preuves/r_9z4v0yzc01nu1ui9.json",
-      "sha256": "a6004892969300c2933590e97f6c29a3b96be522dd3a51d645a48d00ca356fc5",
-      "bytes": 2462,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/preuves/r_gapwr6coakhi7y0t.json",
-      "sha256": "5d0b5ac2e8ed265fa4fee3cc4b2387a1ed475a8040d2d5c0f94ddf24abc16111",
-      "bytes": 53442,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/preuves/r_gq62t13kcuwymyi5.json",
-      "sha256": "2d7cca495965c2c365eb29c1e1487cac09fa964df0ede290732272f3ab9c71cb",
-      "bytes": 1469,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/preuves/r_oxld5e7or74qy38j.json",
-      "sha256": "54e91f2b831644020343678914da2d3d66fed7f4b11acaca51edef4e97df82f2",
-      "bytes": 1477,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/preuves/r_plwxibc6936di6sv.json",
-      "sha256": "f6ba1e867417118e52326b941dd18602d8a11ded469cdf84e8a79474e7e88dcc",
-      "bytes": 2177,
       "status": "draft_not_approved"
     },
     {
       "path": "docs/certification/cspn/preuves/r_qw0zs7pt9handobh.json",
-      "sha256": "db36d30d95ddd96a727289030aa81d7b2dc03bedb930511ca8559361a2d6603e",
-      "bytes": 5298,
       "status": "draft_not_approved"
     }
   ],
@@ -261,8 +193,10 @@
     "algorithm": "SHA-256",
     "path_base": "repository_root",
     "manifest_self_hash_excluded": true,
-    "meaning": "hashes_identify_current_document_bytes_not_authenticity_or_approval",
-    "refresh_rule": "recompute_each_listed_document_hash_after_any_document_change"
+    "meaning": "hashes_identify_frozen_document_bytes_not_authenticity_or_approval",
+    "recorded_from": "candidate_freeze_date",
+    "before_freeze": "no_document_hash_recorded_git_commit_identifies_document_bytes",
+    "refresh_rule": "once_frozen_recompute_each_listed_document_hash_after_any_document_change"
   },
   "source_files": [
     {

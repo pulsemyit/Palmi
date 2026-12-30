@@ -300,6 +300,25 @@ test('images : empreinte, étiquette, plateforme, commit et blobs contrôlés', 
   assert.equal(inspectOci(join(base, 'server.tar')).platforms[0].revision, commit)
 })
 
+test('documents : liste comparée avant le gel, empreintes exigées et comparées ensuite', (t) => {
+  const M = 'docs/certification/cspn/13-manifeste-evaluation.json'
+  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=essai', '-c', 'user.email=essai@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim()
+  const head = git('rev-parse', 'HEAD')
+  t.after(() => git('reset', '-q', '--hard', head))
+  const documents = (freeze_date, doc) => {
+    edit(repo, M, (o) => { o.candidate.freeze_date = freeze_date; o.documents = [{ path: 'docs/certification/cspn/README.md', ...doc }] })
+    git('commit', '-qam', 'dossier')
+    return { documents: git('rev-parse', 'HEAD') }
+  }
+  const different = /README\.md : absent ou différent de 13-manifeste/
+  assert.ok(assemble(pieces(t), options(documents(null, {}))))
+  refuses(pieces(t), different, documents(null, { sha256: sha('autre') }))
+  refuses(pieces(t), /absent\.md : absent ou différent[\s\S]*README\.md : absent de 13-manifeste/, documents(null, { path: 'docs/certification/cspn/absent.md' }))
+  refuses(pieces(t), different, documents('2027-01-15', {}))
+  refuses(pieces(t), different, documents('2027-01-15', { sha256: sha('autre') }))
+  assert.ok(assemble(pieces(t), options(documents('2027-01-15', { sha256: sha('# Dossier\n') }))))
+})
+
 test('candidat : refusé tant qu\'il manque une pièce, accepté une fois le dossier gelé sur ce commit', (t) => {
   refuses(pieces(t), /refusé comme candidat[\s\S]*SBOM[\s\S]*fournitures cryptographiques/, { candidate: true })
   const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=essai', '-c', 'user.email=essai@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim()

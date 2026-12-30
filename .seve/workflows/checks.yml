@@ -319,11 +319,11 @@ jobs:
         inputs: ['tools/release/**', 'apps/*/package.json', 'packages/*/package.json', 'packages/api-client/openapi.json', 'Cargo.toml', 'Cargo.lock', 'crates/*/Cargo.toml', 'apps/landing/**', 'docs/preuves/comparatifs/**']
         run: node tools/release/version.mjs --check
 
-  # Dossier préparatoire CSPN (docs/certification/cspn, issue #61) : manifeste, empreintes des documents,
+  # Dossier préparatoire CSPN (docs/certification/cspn, issue #61) : manifeste, liste des documents (et empreintes au gel),
   # liens relatifs (vers le code compris), cas d'essai du plan et chantiers du registre. Contrôle du DOSSIER,
   # pas preuve de sécurité du produit. La seconde étape est sans `inputs:` : les liens visent tout le dépôt
   # (un fichier de code déplacé doit casser ici), son empreinte est donc l'arbre entier ; elle dure moins
-  # d'une seconde. Après une modification du dossier : `node tools/cspn/dossier.mjs --write`.
+  # d'une seconde. Après un document ajouté ou retiré, ou un essai modifié : `node tools/cspn/dossier.mjs --write`.
   dossier-cspn:
     runs-on: [linux]
     timeout-minutes: 5

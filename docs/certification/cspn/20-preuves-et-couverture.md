@@ -103,7 +103,8 @@ La commande échoue, avec la liste des points à lever, tant que l'un de ces fai
 TEST-09. L'exclusion elle-même se prouve par TEST-26.
 
 Dès que `candidate.freeze_date` est inscrite dans le [manifeste](13-manifeste-evaluation.json), `--check` rejoue cette revue à
-chaque CI. TEST-46 n'est pas exigé : la revue avec le laboratoire vient après le gel. Une revue verte ne décide pas du gel.
+chaque CI et exige l'empreinte exacte de chaque document, que `--write` inscrit alors (marche à suivre :
+[10](10-configuration-et-livraison.md) § 3). TEST-46 n'est pas exigé : la revue avec le laboratoire vient après le gel. Une revue verte ne décide pas du gel.
 
 ## 7. Étanchéité entre organisations (C3)
 
