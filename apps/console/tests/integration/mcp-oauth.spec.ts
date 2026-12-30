@@ -292,6 +292,10 @@ describe('inscription dynamique et gestion des clients', () => {
     clients.push(claude.json.client_id)
     expect((await anonymous('POST', '/api/auth/oauth2/register', { ...base, redirect_uris: ['https://chatgpt.com/cb'] })).status).toBe(400)
     expect(audit.entries.some((e) => e.action === 'mcp_client.register' && e.result === 'failure')).toBe(true)
+    // Refusée alors qu'une session est ouverte : aucun client, et pas le compte connecté.
+    const from = audit.entries.length
+    expect((await (await signedIn('alice')).post('/oauth2/register', { ...base, redirect_uris: ['https://evil.example/cb'] })).status).toBe(400)
+    expect(audit.entries.slice(from).find((e) => e.action === 'mcp_client.register')).toMatchObject({ result: 'failure', actor: { userId: users.alice }, target: { type: 'oauth_client', id: null } })
   })
 
   it('gestion des clients du fournisseur FERMÉE, même connecté : 404', async () => {
@@ -367,6 +371,10 @@ describe('autorisation et consentement', () => {
     const forged = loc.search.slice(1).replace(encodeURIComponent(REDIRECT), encodeURIComponent('http://127.0.0.1:9/evil'))
     expect((await alice.send(server, 'GET', `/api/console/mcp-consent?${new URLSearchParams({ oauth_query: forged })}`)).status).toBe(404)
     expect((await alice.send(server, 'GET', '/api/console/mcp-consent')).status).toBe(404)
+    // Décision sans demande signée : aucun client vérifié, et le compte connecté n'est pas désigné à sa place.
+    const from = audit.entries.length
+    expect((await alice.post('/oauth2/consent', { accept: true })).status).toBeGreaterThanOrEqual(400)
+    expect(audit.entries.slice(from).find((e) => e.action === 'mcp_client.consent')).toMatchObject({ actor: { userId: users.alice }, target: { type: 'oauth_client', id: null } })
     expect((await new Client(auth).send(server, 'GET', `/api/console/mcp-consent?${new URLSearchParams({ oauth_query: loc.search.slice(1) })}`)).status).toBe(401)
   })
 
@@ -827,7 +835,10 @@ describe('#150 : liste d’IP de chaque organisation du jeton au consentement MC
       const active = activeKey ? (orgs[activeKey] as string) : null
       const { clientId, client, oauthQuery } = await signedRequestThenMove(active)
 
+      const from = audit.entries.length
       const authorize = await client.get(authorizePath(clientId, pkce().challenge))
+      // `authorize` ne nomme aucune cible vérifiée : vide, l'acteur suffit.
+      expect(audit.entries.slice(from).filter((e) => e.action === 'mcp_client.ip_denied').map((e) => [e.actor.userId, e.target.id])).toEqual([[users.lena, null]])
       expect([authorize.status, authorize.json?.code], JSON.stringify(authorize.json)).toEqual([403, 'IP_NOT_ALLOWED'])
       const screen = await client.send(server, 'GET', `/api/console/mcp-consent?${new URLSearchParams({ oauth_query: oauthQuery })}`)
       expect([screen.status, screen.json?.data?.code], JSON.stringify(screen.json)).toEqual([403, 'IP_NOT_ALLOWED'])
@@ -869,6 +880,9 @@ describe('#150 : liste d’IP de chaque organisation du jeton au consentement MC
     const deniedAfter = ipDenials(null).filter((e) => e.organizationId === orgs.r && e.actor.userId === users.lena)
     console.info('[mesure] audit du refus à la connexion :', JSON.stringify(deniedAfter.at(-1)?.details))
     expect(deniedAfter.length).toBe(deniedBefore + 1)
+    // Le refus porte sur l'autorisation, sans cible vérifiée ; la connexion, réussie, a sa propre entrée.
+    expect(deniedAfter.at(-1)?.target).toEqual({ type: 'user', id: null })
+    expect(audit.entries.filter((e) => e.action === 'auth.sign-in').at(-1)).toMatchObject({ result: 'success', target: { type: 'user', id: users.lena } })
   })
 
   it('adresse admise par toutes les listes : parcours intact, le jeton porte R et L', async () => {

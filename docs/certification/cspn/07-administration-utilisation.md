@@ -3,7 +3,7 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-ADMIN-001 |
-| Révision / date | 0.4 — 30 décembre 2026 (envoi continu du journal : ce qui est publié en 0.17.30 et ce qui vient ensuite, § 7) ; 0.3 le 27 décembre 2026 (journaux et traces, DOS-15 / #77) |
+| Révision / date | 0.5 — 30 décembre 2026 (cible vide d'une entrée de la console, § 7.1) ; 0.4 — 30 décembre 2026 (envoi continu du journal : ce qui est publié en 0.17.30 et ce qui vient ensuite, § 7) ; 0.3 le 27 décembre 2026 (journaux et traces, DOS-15 / #77) |
 | État | Projet : matrice et règle d'enrôlement approuvées (§ 2.5), points « à compléter » ouverts, parcours à rejouer par un tiers sur les artefacts candidats (§ 11) |
 | Base | Version 0.17.24, commit 442640e3, plus les correctifs de #72 (acteur réel au journal, aucune modification sous l'identité d'un membre sauf la révocation d'un client MCP, connexion récente pour les rôles et les invitations), livrés dans la 0.17.25, et ceux de #77 (traces d'une session interrompue, de l'arrêt et de la purge, § 7), à livrer dans la version suivante |
 | Pilote proposé | Exploitation et responsable sécurité |
@@ -307,6 +307,17 @@ Dans les entrées écrites par la version 0.17.29 ou une version antérieure, l'
 - **Cible, action refusée ou en échec** : vide. Le jeton de la session n'est jamais écrit.
 
 Dans les entrées de ces deux actions écrites par la version 0.17.30 ou une version antérieure, la cible est l'administrateur lui-même. Ne pas s'y fier : pour une création, rapprocher l'heure de l'entrée de la date de création du compte ; pour une session fermée, le compte n'est inscrit nulle part. Ces entrées ne sont pas réécrites. Les comptes créés par l'outil d'amorçage en ligne de commande ne sont pas concernés.
+
+**Cible vide dans une entrée de la console** : la cible n'était pas connue. Le compte connecté n'est inscrit comme cible, faute d'une autre, que pour une action sur lui-même : mot de passe, second facteur, codes de secours, ses propres sessions et, dans un refus, son profil. Quand la cible est vide, il se lit dans l'acteur ou, sous l'identité d'un membre, dans le détail `impersonatedUserId`.
+
+Dans les entrées écrites par la version 0.17.31 ou une version antérieure, la cible des cas suivants peut être le compte connecté, à tort ; ces entrées ne sont pas réécrites :
+
+- création d'organisation ou invitation refusée, demande qui ne nomme pas l'organisation (modification, facturation) ;
+- client MCP refusé ou non vérifié, autorisation MCP refusée par une liste d'adresses IP (`mcp_client.ip_denied`) ;
+- webhook refusé, connexion ou inscription en échec alors qu'une session était ouverte ;
+- écriture refusée pendant une session d'agent IA (`auth.ai_session.denied`) ou sous l'identité d'un membre (`auth.impersonation.denied`).
+
+Un identifiant de compte sous un type de cible `organization`, `invitation`, `oauth_client` ou `webhook` est de cette origine : lire l'acteur, et tenir la cible pour inconnue.
 
 **Ce que le journal ne contient pas.** À dire à qui lit un relevé :
 

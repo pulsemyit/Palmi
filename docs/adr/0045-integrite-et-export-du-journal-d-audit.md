@@ -49,6 +49,12 @@ produit ira, et ce qu'il faudra construire pour le tenir.
 - Compte créé (`admin.create-user`) ou session fermée (`admin.revoke-user-session`) par un administrateur de l'instance :
   jusqu'à la version 0.17.30, la cible inscrite était l'administrateur. Depuis, une réussite a pour cible le compte
   visé, un échec n'en nomme aucun. Les entrées déjà écrites ne sont pas réécrites.
+- Autres actions de la console sans cible connue (création d'organisation ou invitation refusée, organisation absente de
+  la demande, client MCP non vérifié, webhook refusé, connexion ou inscription en échec, refus d'adresse au consentement
+  MCP, écriture refusée pendant une session d'agent IA ou sous l'identité d'un membre) : jusqu'à la version 0.17.31, la
+  cible inscrite pouvait être le compte connecté, parfois sous un autre type. Depuis, elle est vide. Seules les actions qui portent sur le compte connecté le
+  désignent, par une liste explicite (`OWN_ACCOUNT_PATHS`, `apps/console/server/lib/audit.ts`) : une action ajoutée sans
+  y être inscrite a une cible vide. Les entrées déjà écrites ne sont pas réécrites.
 - Lecture du journal d'audit lui-même : non tracée.
 - Requête sans jeton valable (401) et refus de la liste d'IP de la console : journal du processus seulement.
 - Changement de la durée de rétention : c'est une variable d'environnement, donc un geste de l'exploitant. La

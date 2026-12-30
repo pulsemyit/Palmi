@@ -206,6 +206,21 @@ describe("sous l'identité d'un membre", () => {
     const entries = audit.entries.slice(entriesBefore)
     expect(entries.map((e) => e.details.path).sort()).toEqual([...refused].sort())
     for (const entry of entries) expect(entry).toMatchObject({ action: IMPERSONATION_REFUSAL_ACTION, ...attribution() })
+    // Le membre représenté n'est la cible que des actions sur son propre compte ; ailleurs, l'objet nommé par la requête, ou rien.
+    const own = [
+      '/change-password', '/revoke-session', '/revoke-sessions', '/revoke-other-sessions', '/update-user', '/verify-password',
+      '/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes', '/two-factor/get-totp-uri', '/two-factor/verify-backup-code', '/two-factor/verify-totp',
+    ]
+    const named: Record<string, string | undefined> = {
+      '/organization/update': orgs.a,
+      '/organization/cancel-invitation': pendingInvitation,
+      '/organization/update-member-role': await memberIdOf('tech'),
+      '/organization/remove-member': await memberIdOf('viewer'),
+    }
+    for (const entry of entries) {
+      const path = String(entry.details.path)
+      expect(entry.target.id, path).toBe(own.includes(path) ? users.owner : (named[path] ?? null))
+    }
     expect(entries.find((e) => e.details.path === '/organization/update-member-role')).toMatchObject({ organizationId: orgs.a, target: { type: 'member', id: await memberIdOf('tech') }, details: { requestedAction: 'member.role.update' } })
   })
 
@@ -239,7 +254,7 @@ describe("sous l'identité d'un membre", () => {
     expect(await state()).toEqual(before)
     const entries = audit.entries.slice(entriesBefore)
     expect(entries).toHaveLength(calls.length)
-    for (const entry of entries) expect(entry).toMatchObject({ action: IMPERSONATION_REFUSAL_ACTION, organizationId: orgs.a, ...attribution() })
+    for (const entry of entries) expect(entry).toMatchObject({ action: IMPERSONATION_REFUSAL_ACTION, organizationId: orgs.a, target: { type: 'user', id: null }, ...attribution() })
   })
 
   it('côté Better Auth, seuls des gestes de session et des lectures servies en POST échappent au refus', () => {

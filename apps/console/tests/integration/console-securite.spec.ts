@@ -30,7 +30,7 @@ import { createOnboardingContractHandler, createOnboardingReviewHandler, createO
 import { createOnboardingService } from '../../server/lib/onboarding/service'
 import { createAiSessionReader, createOrgRemnantsReader } from '../../server/lib/rmm-schema'
 import { migrate } from '../../server/scripts/migrate'
-import { BASE_URL, Client } from './helpers'
+import { BASE_URL, Client, totp, uniqueTestIp } from './helpers'
 
 const RUN = randomBytes(4).toString('hex')
 const PASSWORD = `Secu-${randomBytes(9).toString('base64url')}!3`
@@ -52,6 +52,11 @@ const audit: AuditSink & { entries: AuditEntry[] } = {
 }
 const users: Record<string, string> = {}
 const orgs: Record<string, string> = {}
+/** Routes qui portent sur le compte connecté : seules leurs entrées d'audit le désignent comme cible. */
+const OWN_ACCOUNT_ROUTES = [
+  '/change-password', '/revoke-session', '/revoke-sessions', '/revoke-other-sessions', '/update-user', '/verify-password',
+  '/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes', '/two-factor/get-totp-uri', '/two-factor/verify-backup-code', '/two-factor/verify-totp',
+]
 /** Clés JWKS des autres suites (chiffrées avec LEUR secret), mises de côté puis remises. */
 let savedJwks: unknown[] = []
 
@@ -324,6 +329,84 @@ describe('#24 : actions sensibles auditées', () => {
     expect(unknown.entry).toMatchObject({ actor: { userId: users.admin }, target: { type: 'user', id: null } })
   })
 
+  /** Appel depuis une adresse neuve (limite de débit) : la réponse et la seule entrée d'audit de l'action. */
+  async function act(client: Client, path: string, body: Record<string, unknown>, action: string) {
+    client.ip = uniqueTestIp()
+    const from = audit.entries.length
+    const res = await client.post(path, body)
+    const written = audit.entries.slice(from)
+    expect(written.map((e) => e.action), `${path} ${JSON.stringify(res.json)}`).toEqual([action])
+    return { res, entry: written[0]! }
+  }
+
+  it('action sur son propre compte, réussie ou en échec : la cible est ce compte', async () => {
+    users.compte = await ensureUser('compte', 'user')
+    const client = await signedIn('compte')
+    const next = `${PASSWORD}-suivant`
+    const own = async (path: string, body: Record<string, unknown>, action: string, result: 'success' | 'refused') => {
+      const { res, entry } = await act(client, path, body, action)
+      expect(res.status === 200 ? 'success' : 'refused', `${path} ${JSON.stringify(res.json)}`).toBe(result)
+      expect(entry.result === 'success' ? 'success' : 'refused', path).toBe(result)
+      expect(entry, path).toMatchObject({ actor: { userId: users.compte }, target: { type: 'user', id: users.compte } })
+      return res
+    }
+    await own('/change-password', { currentPassword: `${PASSWORD}-faux`, newPassword: next }, 'user.password.change', 'refused')
+    await own('/change-password', { currentPassword: PASSWORD, newPassword: next }, 'user.password.change', 'success')
+    await own('/two-factor/enable', { password: PASSWORD }, 'user.two-factor.enable', 'refused')
+    const enabled = await own('/two-factor/enable', { password: next }, 'user.two-factor.enable', 'success')
+    await own('/two-factor/verify-totp', { code: 'abcdef' }, 'auth.two-factor', 'refused')
+    await own('/two-factor/verify-totp', { code: totp(new URL(enabled.json.totpURI).searchParams.get('secret') as string) }, 'auth.two-factor', 'success')
+    await own('/two-factor/verify-backup-code', { code: 'faux' }, 'auth.two-factor', 'refused')
+    await own('/two-factor/generate-backup-codes', { password: PASSWORD }, 'user.two-factor.backup-codes', 'refused')
+    await own('/two-factor/generate-backup-codes', { password: next }, 'user.two-factor.backup-codes', 'success')
+    await own('/two-factor/disable', { password: PASSWORD }, 'user.two-factor.disable', 'refused')
+    await own('/two-factor/disable', { password: next }, 'user.two-factor.disable', 'success')
+    await own('/revoke-other-sessions', {}, 'user.revoke-other-sessions', 'success')
+    const token = (await client.get('/get-session')).json.session.token as string
+    await own('/revoke-session', { token }, 'user.revoke-session', 'success')
+  })
+
+  it('organisation et invitation refusées : aucune cible, jamais le compte connecté ; réussies : l’objet créé ou modifié', async () => {
+    const viewer = await signedIn('viewer')
+    const refusals = [
+      ['/organization/create', { name: `Refusée ${RUN}`, slug: `refusee-${RUN}` }, 'organization.create', 'organization'],
+      ['/organization/update', { data: { name: `Refusée ${RUN}` } }, 'organization.update', 'organization'],
+      ['/organization/invite-member', { email: email('invite'), role: 'viewer' }, 'member.invite', 'invitation'],
+    ] as const
+    for (const [path, body, action, type] of refusals) {
+      const { res, entry } = await act(viewer, path, body, action)
+      expect(res.status, path).toBeGreaterThanOrEqual(400)
+      expect(entry.result, path).not.toBe('success')
+      expect(entry, path).toMatchObject({ actor: { userId: users.viewer }, target: { type, id: null } })
+    }
+
+    const admin = await signedIn('admin')
+    const created = await act(admin, '/organization/create', { name: `Cible ${RUN}`, slug: `cible-${RUN}` }, 'organization.create')
+    expect(created.res.status, JSON.stringify(created.res.json)).toBe(200)
+    orgs.cible = created.res.json.id
+    expect(created.entry).toMatchObject({ result: 'success', target: { type: 'organization', id: orgs.cible } })
+    const owner = await signedIn('owner')
+    expect((await owner.post('/organization/set-active', { organizationId: orgs.a })).status).toBe(200)
+    const renamed = await act(owner, '/organization/update', { data: { name: `Sécurité ${RUN}` } }, 'organization.update')
+    expect(renamed.entry).toMatchObject({ result: 'success', target: { type: 'organization', id: orgs.a } })
+    const invited = await act(owner, '/organization/invite-member', { email: email('invite'), role: 'viewer' }, 'member.invite')
+    expect(invited.res.status, JSON.stringify(invited.res.json)).toBe(200)
+    expect(invited.entry).toMatchObject({ result: 'success', target: { type: 'invitation', id: invited.res.json.id } })
+  })
+
+  it('connexion ou inscription en échec, session déjà ouverte : aucun compte désigné ; connexion réussie : le compte ouvert', async () => {
+    const viewer = await signedIn('viewer')
+    const signIn = await act(viewer, '/sign-in/email', { email: email('target'), password: `${PASSWORD}-faux` }, 'auth.sign-in')
+    expect(signIn.res.status).toBe(401)
+    expect(signIn.entry).toMatchObject({ result: 'denied', actor: { userId: users.viewer }, target: { type: 'user', id: null } })
+    const signUp = await act(viewer, '/sign-up/email', { email: email('inscrit'), password: PASSWORD, name: 'Inscrit' }, 'auth.sign-up')
+    expect(signUp.res.status).toBe(403)
+    expect(signUp.entry).toMatchObject({ result: 'denied', actor: { userId: users.viewer }, target: { type: 'user', id: null } })
+    const opened = await act(viewer, '/sign-in/email', { email: email('target'), password: PASSWORD }, 'auth.sign-in')
+    expect(opened.res.status).toBe(200)
+    expect(opened.entry).toMatchObject({ result: 'success', target: { type: 'user', id: users.target } })
+  })
+
   it('action d’administration de l’instance dont l’audit échoue : erreur AUDIT_WRITE_FAILED ; ailleurs, au mieux', async () => {
     const admin = await signedIn('admin')
     const viewer = new Client(auth)
@@ -510,6 +593,8 @@ describe('#105 : session de dépannage visuel d’un agent IA, la console de la 
     expect(entries.length).toBe(refused.length)
     for (const entry of entries) {
       expect(entry).toMatchObject({ result: 'denied', actor: { userId: users.owner }, details: { error: 'AI_SESSION_OPEN' } })
+      // Corps vide : seule une action sur son propre compte a une cible connue.
+      expect(entry.target.id, String(entry.details.path)).toBe(OWN_ACCOUNT_ROUTES.includes(String(entry.details.path)) ? users.owner : null)
     }
     // L'action demandée est reprise quand elle est connue.
     expect(entries.find((e) => e.details.path === '/organization/invite-member')?.details.requestedAction).toBe('member.invite')

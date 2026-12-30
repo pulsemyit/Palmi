@@ -55,7 +55,8 @@ export function createImpersonationGuardHandler(deps: ImpersonationGuardDeps) {
         result: 'denied',
         actor: by.actor,
         organizationId: member?.rowCount ? active : null,
-        target: { type: 'user', id: session.user.id },
+        // La route n'est pas décrite : cible inconnue. Le membre représenté est en détail (`impersonatedUserId`).
+        target: { type: 'user', id: null },
         ip: getRequestHeaders(event)[CLIENT_IP_HEADER] || null,
         details: { requestedAction: null, path, method: event.method, error: 'IMPERSONATION_FORBIDDEN', ...by.details },
       })

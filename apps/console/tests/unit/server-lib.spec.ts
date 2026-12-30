@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { createMemoryAuditSink, describeAuthAction } from '../../server/lib/audit'
+import { createMemoryAuditSink, describeAuthAction, OWN_ACCOUNT_PATHS } from '../../server/lib/audit'
 import { ConfigError, loadConfig } from '../../server/lib/config'
 import { BRAND_MARK_PATH, EMAIL_LOGO_PATH, brandMarkUrl } from '../../server/lib/email/brand-mark'
 import { DOWNLOAD_PAGE_IP_EXEMPT_PREFIXES } from '../../server/lib/download-page-exemptions'
@@ -199,6 +199,13 @@ describe("description des actions d'audit (S8)", () => {
   it('chemins non sensibles ignorés', () => {
     expect(describeAuthAction('/get-session', undefined, {})).toBeNull()
     expect(describeAuthAction('/organization/list', undefined, [])).toBeNull()
+  })
+  it('compte connecté désigné faute de cible : liste explicite, à étendre par un choix écrit', () => {
+    expect([...OWN_ACCOUNT_PATHS].sort()).toEqual([
+      '/change-password', '/revoke-other-sessions', '/revoke-session', '/revoke-sessions',
+      '/two-factor/disable', '/two-factor/enable', '/two-factor/generate-backup-codes', '/two-factor/get-totp-uri', '/two-factor/verify-backup-code', '/two-factor/verify-totp',
+      '/update-user', '/verify-password',
+    ])
   })
   it('puits mémoire', async () => {
     const sink = createMemoryAuditSink()

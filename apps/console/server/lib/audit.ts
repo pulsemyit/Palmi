@@ -72,6 +72,29 @@ export interface AuditDescription {
 }
 
 /**
+ * Chemins de Better Auth qui portent sur le compte CONNECTÉ : sans autre cible connue, leur entrée d'audit le
+ * désigne (auth.ts, `recordAudit`), refus dérivés compris (session d'agent IA, identité empruntée). Partout
+ * ailleurs une cible inconnue reste vide : un chemin ajouté sans être inscrit ici ne désigne personne.
+ */
+export const OWN_ACCOUNT_PATHS: ReadonlySet<string> = new Set([
+  '/change-password',
+  '/two-factor/enable',
+  '/two-factor/disable',
+  '/two-factor/generate-backup-codes',
+  // Avec une session ouverte, Better Auth vérifie le code de CE compte ; sans session, il n'y a personne à désigner.
+  '/two-factor/verify-totp',
+  '/two-factor/verify-backup-code',
+  // Better Auth ne ferme que les sessions de la personne.
+  '/revoke-session',
+  '/revoke-sessions',
+  '/revoke-other-sessions',
+  // Sans action d'audit propre : seulement dans un refus dérivé.
+  '/update-user',
+  '/verify-password',
+  '/two-factor/get-totp-uri',
+])
+
+/**
  * Décrit l'entrée d'audit d'un appel à l'API de Better Auth, ou `null` si le chemin n'est pas une
  * action sensible. `returned` est la réponse de l'endpoint (absente ou erreur en cas d'échec).
  */

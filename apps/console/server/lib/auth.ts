@@ -31,7 +31,7 @@ import { pendingAccountRequirements, type RequirementFields } from '../../shared
 import { PRODUCT_NAME } from '../../shared/brand'
 import { checkOrganizationText } from '../../shared/organization-name'
 import { ORGANIZATION_NAME_MAX } from '../../shared/signup'
-import { AI_SESSION_REFUSAL_CODES, describeAiSessionRefusal, describeAuthAction, describeConsentIpRefusal, describeImpersonationRefusal, isAuditedAdminAction, type AuditResult, type AuditSink } from './audit'
+import { AI_SESSION_REFUSAL_CODES, describeAiSessionRefusal, describeAuthAction, describeConsentIpRefusal, describeImpersonationRefusal, isAuditedAdminAction, OWN_ACCOUNT_PATHS, type AuditResult, type AuditSink } from './audit'
 import { billingPlugins, billingReference, billingSchemaPlugin, isOrganizationBillingPath, noteAuthLog, noteBillingFailure, runInWebhookScope, sameRmmMarker, type BillingRuntime } from './billing'
 import { DEFAULT_MCP_REDIRECT_ORIGINS, mcpResourceUrl, type ConsoleConfig } from './config'
 import { createClosedOrganizationReader, type ClosedOrganizationReader } from './conservation'
@@ -1003,9 +1003,9 @@ export function buildAuthOptions(deps: AuthDeps) {
     const stopped = ctx.path === '/admin/stop-impersonating' && ctx.request ? stopImpersonations.get(ctx.request) : undefined
     if (stopped) description.targetId = stopped.userId
     if (ctx.path === '/admin/revoke-user-session' && !failed) description.targetId = revokedSessionTargetOf(ctx)
-    // Sans cible connue, une action de la personne vise son propre compte. Une action d'administration vise un AUTRE
-    // compte : sa cible reste vide, jamais l'administrateur (création refusée, jeton de session inconnu…).
-    const ownAccountId = isAuditedAdminAction(ctx.path ?? '') ? null : (session?.user.id ?? null)
+    // Sans cible connue, seule une action qui porte sur le compte connecté le désigne ; ailleurs la cible reste vide
+    // (création ou invitation refusée, client MCP non vérifié, administration, connexion en échec…).
+    const ownAccountId = OWN_ACCOUNT_PATHS.has(ctx.path ?? '') ? (session?.user.id ?? null) : null
     // Action faite en se faisant passer pour un membre (plugin admin) : l'ACTEUR est l'administrateur réel,
     // le membre usurpé est en détail (issue #6). Le membre reste la personne dont l'appartenance compte.
     const impersonatedBy = impersonatorOf(session?.session)

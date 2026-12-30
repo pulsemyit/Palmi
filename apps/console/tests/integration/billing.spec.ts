@@ -189,7 +189,7 @@ describe('abonnement par organisation', () => {
     expect(subs).toHaveLength(1)
     expect(subs[0]).toMatchObject({ plan: 'standard', status: 'active', seats: 2, stripeSubscriptionId: sub.id })
     expect(auditFor(completed.id).map((e) => [e.action, e.organizationId, e.actor.kind])).toEqual([['billing.subscription.complete', orgs.a, 'system']])
-    expect(audit.entries.some((e) => e.action === 'billing.subscription.upgrade' && e.result === 'success' && e.organizationId === orgs.a)).toBe(true)
+    expect(audit.entries.some((e) => e.action === 'billing.subscription.upgrade' && e.result === 'success' && e.organizationId === orgs.a && e.target.id === orgs.a)).toBe(true)
 
     const list = await owner.get(`/subscription/list?customerType=organization&referenceId=${orgs.a}`)
     expect(list.status).toBe(200)
@@ -367,6 +367,10 @@ describe('webhook Stripe', () => {
 
     expect((await rows(orgs.a as string))[0]).toMatchObject({ status: 'active' })
     expect(audit.entries.filter((e) => e.action === 'billing.webhook.rejected' && e.result === 'failure').length).toBeGreaterThanOrEqual(3)
+    // Envoyé depuis un navigateur connecté : le compte n'est pas la cible.
+    const from = audit.entries.length
+    expect((await (await signedIn('owner-a')).post('/stripe/webhook', forged)).status).toBe(400)
+    expect(audit.entries.slice(from).find((e) => e.action === 'billing.webhook.rejected')).toMatchObject({ actor: { userId: users['owner-a'] }, target: { type: 'webhook', id: null } })
   })
 
   it('rejoué : aucun double effet (état non régressé, audit unique)', async () => {
@@ -661,6 +665,10 @@ describe('organisation désignée : la console lit `referenceId` comme le plugin
     }
     expect(calls()).toBe(before)
     expect(audit.entries.filter((e) => e.action === 'billing.subscription.cancel' && e.details.error === 'BILLING_REFERENCE_AMBIGUOUS').length).toBeGreaterThan(0)
+    // Cible : l'organisation nommée par le corps, sinon vide ; jamais le compte connecté.
+    const targets = audit.entries.filter((e) => e.actor.userId === users['owner-c'] && e.details.error === 'BILLING_REFERENCE_AMBIGUOUS').map((e) => e.target)
+    expect(new Set(targets.map((t) => t.id))).toEqual(new Set([null, orgs.c]))
+    expect(targets.every((t) => t.type === 'organization')).toBe(true)
     expect(await activeRows(orgs.c as string)).toMatchObject([{ plan: 'forfait', seats: 1 }])
   })
 
