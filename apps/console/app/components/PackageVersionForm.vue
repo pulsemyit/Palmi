@@ -3,7 +3,7 @@
 // par identifiant exact, pour Windows ; `.deb` ou `.rpm` déposés sur le serveur, pour Linux (lot 9). Les
 // problèmes de saisie sont signalés sous le champ concerné. `part` n'affiche que le choix du type
 // (étape d'un assistant) ou que les champs (correction d'une version, dont le type ne change pas).
-import { PACKAGE_KINDS, versionProblems, type VersionDraft } from '~/utils/packages'
+import { LIMITS, PACKAGE_KINDS, versionProblems, type VersionDraft } from '~/utils/packages'
 
 const draft = defineModel<VersionDraft>({ required: true })
 withDefaults(defineProps<{ showProblems?: boolean; part?: 'all' | 'kind' | 'fields'; fileName?: string | null }>(), { part: 'all' })
@@ -85,7 +85,7 @@ function set<K extends keyof VersionDraft>(key: K, value: VersionDraft[K]) {
       </label>
       <label class="flex flex-col gap-1.5">
         <span class="rmm-label">{{ $t('packages.version.timeout') }}</span>
-        <input :value="draft.timeoutSecs" type="number" min="1" max="86400" class="rmm-input font-mono" data-test="timeout" @input="set('timeoutSecs', Number(($event.target as HTMLInputElement).value))">
+        <input :value="draft.timeoutSecs" type="number" :min="LIMITS.timeout.min" :max="LIMITS.timeout.max" class="rmm-input font-mono" data-test="timeout" @input="set('timeoutSecs', Number(($event.target as HTMLInputElement).value))">
         <span v-if="showProblems && problems.includes('timeout')" class="text-small text-(--err)">{{ $t('packages.version.problems.timeout') }}</span>
       </label>
     </div>

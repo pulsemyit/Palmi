@@ -4,6 +4,8 @@
 import type { Schemas } from '@rmm/api-client'
 import { describe, expect, it } from 'vitest'
 
+import en from '../../i18n/locales/en.json'
+import fr from '../../i18n/locales/fr.json'
 import {
   deploymentLink,
   argsRepeatInstaller,
@@ -109,6 +111,18 @@ describe('saisie d’une version', () => {
     expect(parseArgs('  \n')).toEqual([])
     expect(isWingetId('Microsoft.PowerToys')).toBe(true)
     expect(isWingetId('powertoys')).toBe(false)
+  })
+})
+
+describe('délai d’installation d’un paquet', () => {
+  // Limite du serveur : MAX_TIMEOUT_SECS, crates/server-core/src/repo/packages.rs (6 h).
+  const problems = (timeoutSecs: number) => versionProblems({ ...emptyVersionDraft('msi'), version: '1', timeoutSecs })
+
+  it('même limite que le serveur, dans la saisie et dans les textes', () => {
+    expect(problems(21_600)).toEqual([])
+    expect(problems(21_601)).toEqual(['timeout'])
+    expect(fr.packages.version.problems.timeout.replace(/\s/g, '')).toContain('21600')
+    expect(en.packages.version.problems.timeout).toContain('21,600')
   })
 })
 

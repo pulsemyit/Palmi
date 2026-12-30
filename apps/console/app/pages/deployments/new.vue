@@ -57,13 +57,18 @@ async function loadPackages() {
     packages.value = []
   }
 }
+// Seule la réponse du dernier paquet choisi est gardée.
+let versionsSeq = 0
 async function loadVersions(id: string) {
+  const mine = ++versionsSeq
   versions.value = []
   if (!id) return
   try {
     const { data } = await api.GET('/packages/{id}', { params: { path: { id } } })
+    if (mine !== versionsSeq) return
     versions.value = (data?.versions ?? []).filter((v) => !v.retired_at).sort((a, b) => b.created_at.localeCompare(a.created_at))
   } catch {
+    if (mine !== versionsSeq) return
     versions.value = []
   }
   if (!readyVersions.value.some((v) => v.id === versionId.value)) versionId.value = readyVersions.value[0]?.id ?? ''

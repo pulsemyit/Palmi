@@ -15,6 +15,11 @@ import { deploymentCapability, formatInZone, isActiveDeployment, retryableCount,
 const POLL_MS = 5000
 const TARGET_PAGE = 200
 const MAX_TARGET_PAGES = 10
+const EVENT_PAGE = 200
+const MAX_EVENTS = 2000
+const MAX_EVENT_PAGES = MAX_EVENTS / EVENT_PAGE
+/** Entrées relues à chaque rafraîchissement, au cas où l'une d'elles serait apparue avant la dernière lue. */
+const EVENT_OVERLAP = 50
 
 const { t, locale } = useI18n()
 const api = useRmmClient()
@@ -26,6 +31,8 @@ const id = computed(() => String(route.params.id ?? ''))
 const deployment = ref<Schemas['DeploymentDto'] | null>(null)
 const targets = ref<Schemas['DeploymentTargetDto'][]>([])
 const events = ref<Schemas['DeploymentEventDto'][]>([])
+/** Ce qui manque au journal affiché : rien, ce qui dépasse la borne, ou ce qui n'a pas pu être lu. */
+const journalGap = ref<'truncated' | 'unread' | null>(null)
 const windowInfo = ref<Schemas['MaintenanceWindowDto'] | null>(null)
 const state = ref<'pending' | 'success' | 'notFound' | 'error'>('pending')
 const errorText = ref<string | null>(null)
@@ -46,9 +53,51 @@ async function loadTargets() {
   targets.value = all
 }
 
-async function loadEvents() {
-  const { data } = await api.GET('/deployments/{id}/events', { params: { path: { id: id.value }, query: { limit: 200 } } })
-  events.value = data?.items ?? []
+// Le serveur rend le journal dans l'ordre des identifiants, et il ne fait que s'allonger : après la
+// première lecture, seule sa fin est relue. Une seule lecture à la fois.
+let eventsRead: Promise<void> | null = null
+function loadEvents(): Promise<void> {
+  eventsRead ??= readEvents().finally(() => {
+    eventsRead = null
+  })
+  return eventsRead
+}
+
+async function readEvents() {
+  if (journalGap.value === 'truncated') return
+  const deploymentId = id.value
+  const byId = new Map(events.value.map((e) => [e.id, e]))
+  let offset: number | null = Math.max(0, events.value.length - EVENT_OVERLAP)
+  let unread = false
+  let pages = 0
+  do {
+    const from: number = offset
+    try {
+      const { data }: { data?: Schemas['DeploymentEventPageDto'] } = await api.GET('/deployments/{id}/events', { params: { path: { id: deploymentId }, query: { limit: EVENT_PAGE, offset: from } } })
+      if (deploymentId !== id.value) return
+      if (!data) {
+        unread = true
+        break
+      }
+      for (const event of data.items) byId.set(event.id, event)
+      offset = data.next_offset ?? null
+      // Une page suivante qui n'avance pas ferait relire sans fin les mêmes entrées.
+      if (offset !== null && offset <= from) {
+        unread = true
+        break
+      }
+    } catch {
+      if (deploymentId !== id.value) return
+      unread = true
+      break
+    }
+  } while (offset !== null && byId.size < MAX_EVENTS && ++pages < MAX_EVENT_PAGES)
+  // Arrêt sur le nombre de pages, sous la borne d'entrées : la suite n'a pas été lue.
+  if (offset !== null && byId.size < MAX_EVENTS) unread = true
+  const all = [...byId.values()].sort((a, b) => a.id - b.id)
+  events.value = all.slice(0, MAX_EVENTS)
+  const beyond = all.length > MAX_EVENTS || (!unread && offset !== null)
+  journalGap.value = beyond ? 'truncated' : unread ? 'unread' : null
 }
 
 async function load() {
@@ -87,7 +136,12 @@ function schedulePolling() {
 // Annulé, un déploiement bouge encore tant qu'un appareil n'a pas dit si son installation est arrêtée.
 const isMoving = computed(() => !!deployment.value && (isActiveDeployment(deployment.value.status) || deployment.value.counts.running > 0))
 watch(isMoving, schedulePolling)
-watch(id, load, { immediate: true })
+watch(id, () => {
+  events.value = []
+  journalGap.value = null
+  eventsRead = null
+  void load()
+}, { immediate: true })
 onBeforeUnmount(() => clearInterval(timer))
 
 const hostnames = computed(() => new Map(targets.value.map((tg) => [tg.machine_id, tg.hostname])))
@@ -275,7 +329,10 @@ const cols = 'grid-cols-[minmax(160px,1.3fr)_200px_90px_minmax(150px,1fr)_80px_m
       <section class="flex flex-col gap-3">
         <h2 class="rmm-h2">{{ $t('deployments.detail.journal') }}</h2>
         <div class="rmm-card flex flex-col" data-test="journal">
-          <div v-if="!events.length" class="px-5 py-8 text-center text-(--text-2)">{{ $t('deployments.detail.journalEmpty') }}</div>
+          <div v-if="journalGap" class="px-5 py-3 border-b border-(--border) text-ui text-(--text-2)" data-test="journal-truncated">
+            {{ journalGap === 'truncated' ? $t('deployments.detail.journalTruncated', { n: MAX_EVENTS }) : $t('deployments.detail.journalUnread') }}
+          </div>
+          <div v-if="!events.length && !journalGap" class="px-5 py-8 text-center text-(--text-2)">{{ $t('deployments.detail.journalEmpty') }}</div>
           <div v-for="(e, i) in journal" :key="e.id" class="rmm-list__row flex items-start gap-3 px-5 py-2.5 text-ui" :class="i ? 'border-t border-(--border)' : ''" :data-event="e.kind">
             <span class="w-[150px] shrink-0 text-(--text-2)">{{ formatDateTime(e.occurred_at, locale) }}</span>
             <span class="w-[170px] shrink-0 font-medium" data-test="event-label">{{ e.label }}</span>
