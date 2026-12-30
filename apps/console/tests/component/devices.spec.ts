@@ -253,6 +253,82 @@ describe('Appareils', () => {
   })
 })
 
+describe('Appareils : changements rapprochés (#465)', () => {
+  const query = () => useRouter().currentRoute.value.query
+  const pause = () => new Promise((r) => setTimeout(r, 400))
+
+  async function open(route = '/devices') {
+    h.client = serve(fleet(4)).client
+    const w = await mount(DevicesPage, { route })
+    await waitFor(() => w.findAll('[data-test="device-row"]').length > 0)
+    const boxes = () => w.findAll('[data-test="device-row"] [role="checkbox"]').map((b) => b.element as HTMLButtonElement)
+    const field = () => (w.get('[data-test="search"]').element as HTMLInputElement).value
+    return { w, boxes, field }
+  }
+
+  it('deux cases cochées coup sur coup restent toutes les deux', async () => {
+    const { boxes } = await open()
+    const [first, second] = boxes()
+    first?.click()
+    second?.click()
+    await pause()
+    expect(String(query().selected).split(',')).toEqual([machine(1).id, machine(2).id])
+  })
+
+  it('une case cochée puis un filtre changé aussitôt : les deux sont gardés', async () => {
+    const { w, boxes } = await open()
+    boxes()[1]?.click()
+    ;(w.get('[data-test="status-online"]').element as HTMLButtonElement).click()
+    await pause()
+    expect(query()).toMatchObject({ status: 'online', selected: machine(2).id })
+  })
+
+  it('une frappe pendant un changement de filtre reste dans la recherche et dans l’adresse', async () => {
+    const { w, field } = await open()
+    await w.get('[data-test="search"]').setValue('PC-000')
+    await w.get('[data-test="status-online"]').trigger('click')
+    await pause()
+    expect(field()).toBe('PC-000')
+    expect(query()).toMatchObject({ q: 'PC-000', status: 'online' })
+  })
+
+  it('une frappe pendant que la recherche précédente arrive dans l’adresse n’est pas effacée', async () => {
+    const { w, field } = await open()
+    let release = () => {}
+    let held = false
+    const unguard = useRouter().beforeEach(async (to) => {
+      if (to.query.q !== 'PC') return
+      held = true
+      await new Promise<void>((r) => { release = r })
+    })
+    try {
+      await w.get('[data-test="search"]').setValue('PC')
+      await waitFor(() => held)
+      await w.get('[data-test="search"]').setValue('PC-0001')
+      release()
+      await pause()
+    } finally {
+      unguard()
+    }
+    expect(field()).toBe('PC-0001')
+    expect(query().q).toBe('PC-0001')
+  })
+
+  it('lien partagé et bouton Précédent : les champs et la sélection suivent l’adresse', async () => {
+    const { w, boxes, field } = await open(`/devices?q=PC-0001&version=0.1.0&selected=${machine(1).id}`)
+    const version = () => (w.get('[data-test="filter-version"]').element as HTMLInputElement).value
+    expect(field()).toBe('PC-0001')
+    expect(version()).toBe('0.1.0')
+    expect(boxes()[0]?.getAttribute('aria-checked')).toBe('true')
+    await useRouter().push('/devices?q=PC-0002')
+    await waitFor(() => field() === 'PC-0002' && version() === '')
+    useRouter().back()
+    await waitFor(() => field() === 'PC-0001' && version() === '0.1.0')
+    await pause()
+    expect(query()).toMatchObject({ q: 'PC-0001', version: '0.1.0', selected: machine(1).id })
+  })
+})
+
 describe('compteur du menu « Appareils » (lot 13)', () => {
   const Counter = defineComponent({
     setup() {
