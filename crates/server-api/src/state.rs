@@ -95,6 +95,9 @@ pub struct ApiConfig {
     /// Profil d'instance (`RMM_PROFILE`, ADR 0049) : seules ses routes sont montées, et le catalogue
     /// des versions d'agent se limite à ses systèmes. Absent : produit complet.
     pub profile: Option<Profile>,
+    /// Préparation de l'instance au profil : un jeton émis jusqu'à cette date est refusé, car il vient
+    /// d'une session fermée par la préparation (ADR 0049 § 5). Absente hors du profil.
+    pub profile_prepared_at: Option<OffsetDateTime>,
 }
 
 /// Période de validité d'un certificat.
@@ -124,6 +127,7 @@ impl Default for ApiConfig {
             metrics_enabled: false,
             hosting: HostingMode::default(),
             profile: None,
+            profile_prepared_at: None,
         }
     }
 }

@@ -31,6 +31,7 @@ use rmm_server_core::{
 };
 use serde::de::DeserializeOwned;
 use serde_json::json;
+use time::OffsetDateTime;
 
 use crate::error::ApiError;
 use crate::state::ApiState;
@@ -392,6 +393,10 @@ pub(crate) async fn authenticate_token(
         tracing::debug!(reason = error.kind(), "jeton refusé");
         ApiError::from_auth(&error)
     })?;
+    if issued_before(state.config().profile_prepared_at, claims.issued_at) {
+        tracing::debug!("jeton émis avant la préparation du profil d'instance : refusé");
+        return Err(ApiError::unauthenticated());
+    }
 
     // 3. Organisation active et rôle (C1).
     let org = claims.require_org().map_err(|_| {
@@ -431,6 +436,12 @@ pub(crate) async fn authenticate_token(
         token_expires_at: Some(claims.expires_at),
         route: None,
     })
+}
+
+/// Le jeton date-t-il d'avant la préparation du profil d'instance ? `iat` est à la seconde : une
+/// émission dans la même seconde est refusée aussi.
+fn issued_before(prepared_at: Option<OffsetDateTime>, issued_at: Option<i64>) -> bool {
+    prepared_at.is_some_and(|at| issued_at.is_none_or(|iat| iat <= at.unix_timestamp()))
 }
 
 /// Préfixe du sous-protocole WebSocket qui porte le jeton d'un navigateur.
@@ -529,6 +540,18 @@ mod tests {
     use axum::http::Request;
 
     use super::*;
+
+    #[test]
+    fn un_jeton_d_avant_la_preparation_du_profil_est_refuse() {
+        let at = OffsetDateTime::from_unix_timestamp(1_000).expect("date");
+        assert!(issued_before(Some(at), Some(999)));
+        assert!(issued_before(Some(at), Some(1_000)));
+        assert!(!issued_before(Some(at), Some(1_001)));
+        assert!(issued_before(Some(at), None));
+        // Hors du profil : rien ne change.
+        assert!(!issued_before(None, Some(0)));
+        assert!(!issued_before(None, None));
+    }
 
     fn parts(headers: &[(&str, &str)]) -> Parts {
         let mut request = Request::builder().uri("/x");

@@ -56,6 +56,16 @@ pub async fn database() -> Database {
         .expect("connexion et migrations")
 }
 
+/// Connexion directe, pour les tables qu'aucune fonction du dépôt n'écrit ou ne lit.
+pub async fn raw_pool() -> sqlx::PgPool {
+    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+    sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await
+        .expect("connexion directe")
+}
+
 pub fn random_id(prefix: &str) -> String {
     format!("{prefix}{}", uuid::Uuid::new_v4().simple())
 }
@@ -70,6 +80,35 @@ pub fn loopback_listener() -> (std::net::TcpListener, u16) {
 }
 
 // ---------------------------------------------------------------- serveur
+
+/// Un démarrage à la fois dans un même binaire de test : la marque d'activation du profil vaut pour toute
+/// la base, et un démarrage sans profil ferme celle qu'un test voisin vient de poser.
+static STARTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Pose la marque d'activation du profil (ADR 0049 § 4), comme le fait `console-admin profile prepare` :
+/// la précédente est fermée. Datée de deux secondes plus tôt : [`Server::token`] émet à la seconde.
+pub async fn prepare(db: &sqlx::PgPool, profile: &Profile) -> uuid::Uuid {
+    let id = uuid::Uuid::new_v4();
+    let mut tx = db.begin().await.expect("transaction");
+    sqlx::query("UPDATE rmm.instance_profile_marks SET closed_at = now() WHERE closed_at IS NULL")
+        .execute(&mut *tx)
+        .await
+        .expect("marque précédente");
+    sqlx::query(
+        "INSERT INTO rmm.instance_profile_marks \
+         (id, profile, revision, digest, prepared_at, prepared_by) \
+         VALUES ($1, $2, $3, $4, now() - interval '2 seconds', 'system:cli')",
+    )
+    .bind(id)
+    .bind(&profile.definition.profile)
+    .bind(i32::try_from(profile.definition.revision).expect("révision"))
+    .bind(&profile.digest)
+    .execute(&mut *tx)
+    .await
+    .expect("marque");
+    tx.commit().await.expect("validation");
+    id
+}
 
 pub struct Server {
     pub operator: SocketAddr,
@@ -100,12 +139,27 @@ impl Server {
     }
 
     /// Serveur dans un profil d'instance (ADR 0049), posé dans la configuration : `RMM_PROFILE`
-    /// refuse le démarrage tant que le profil est incomplet.
+    /// refuse le démarrage tant que le profil est incomplet. L'instance est préparée d'abord.
     pub async fn start_with_profile(
         extra: &[(&'static str, String)],
         profile: Option<Profile>,
     ) -> Self {
+        let starting = STARTING.lock().await;
         let db = database().await;
+        if let Some(profile) = &profile {
+            prepare(&raw_pool().await, profile).await;
+        }
+        let server = Self::start_as_is(db, extra, profile).await;
+        drop(starting);
+        server
+    }
+
+    /// Serveur sur la base telle qu'elle est : la marque d'activation est l'affaire du test.
+    pub async fn start_as_is(
+        db: Database,
+        extra: &[(&'static str, String)],
+        profile: Option<Profile>,
+    ) -> Self {
         let data = tempfile::tempdir().expect("répertoire");
         // Matériel cryptographique créé d'avance : le test connaît l'empreinte à épingler.
         let identity = ServerIdentity::load_or_create(&IdentityFiles {
@@ -222,7 +276,18 @@ impl Server {
 
     /// Jeton Better Auth d'un membre de `org`.
     pub fn token(&self, org: &OrgId, user: &str, role: &str) -> String {
-        let now = time::OffsetDateTime::now_utc().unix_timestamp();
+        self.token_issued_at(org, user, role, time::OffsetDateTime::now_utc())
+    }
+
+    /// Même jeton, émis à `issued_at`, valable cinq minutes.
+    pub fn token_issued_at(
+        &self,
+        org: &OrgId,
+        user: &str,
+        role: &str,
+        issued_at: time::OffsetDateTime,
+    ) -> String {
+        let now = issued_at.unix_timestamp();
         let payload = json!({
             "sub": user,
             "email": format!("{user}@rmm.test"),

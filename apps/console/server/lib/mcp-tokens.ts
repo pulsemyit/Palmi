@@ -32,7 +32,7 @@ export function hostOf(uri: string | undefined): string | null {
  * le `case` garantit qu'aucune n'est convertie.
  */
 const CODE_VALUE = `(case when "value" like '{"type":"authorization_code"%' then "value"::jsonb end)`
-const PENDING_CODE = `"value" like '{"type":"authorization_code"%'`
+export const PENDING_CODE = `"value" like '{"type":"authorization_code"%'`
 
 export interface McpConnection {
   clientId: string
@@ -43,13 +43,16 @@ export interface McpConnection {
   createdAt: string
 }
 
-/** Clients autorisés par `userId` : on part des CONSENTEMENTS (le consentement EST l'autorisation). */
+/**
+ * Clients autorisés par `userId` : on part des CONSENTEMENTS (le consentement EST l'autorisation). Un
+ * consentement qui porte une référence a été invalidé par la préparation au profil certifié (ADR 0049 § 5).
+ */
 export async function listMcpConnections(pool: Pool, userId: string): Promise<McpConnection[]> {
   const res = await pool.query<{ clientId: string; name: string | null; redirectUris: unknown; createdAt: Date }>(
     `select c."clientId", c."name", c."redirectUris", min(k."createdAt") as "createdAt"
        from "oauthConsent" k
        join "oauthClient" c on c."clientId" = k."clientId"
-      where k."userId" = $1
+      where k."userId" = $1 and k."referenceId" is null
       group by c."clientId", c."name", c."redirectUris"
       order by min(k."createdAt") desc, c."clientId" asc`,
     [userId],

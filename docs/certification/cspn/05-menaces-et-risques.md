@@ -44,7 +44,7 @@ Les priorités P0/P1/P2 sont des priorités de préparation : P0 doit être rés
 
 Un administrateur de l'hôte peut accéder à la mémoire et aux données du serveur ; un administrateur local d'un poste peut lire la clé d'identité de son agent. L'audit en base ne prouve donc pas à lui seul une non-répudiation contre cet administrateur. Une trace envoyée hors de son domaine de contrôle apporte une garantie distincte, dans les limites suivantes ([ADR 0045](../../adr/0045-integrite-et-export-du-journal-d-audit.md)).
 
-**Envoi continu du journal d'audit.** Publié en 0.17.30, **désactivé par défaut**, hors de la configuration évaluée ([07](07-administration-utilisation.md), § 7.2) et non revendiqué par la [cible](02-cible-de-securite.md). S'il est activé :
+**Envoi continu du journal d'audit.** Publié en 0.17.30, **désactivé par défaut**, hors de la configuration évaluée ([07](07-administration-utilisation.md), § 7.2) et non revendiqué par la [cible](02-cible-de-securite.md) ; **interdit dans le profil certifié** (note [17](17-inventaire-variantes-exclues.md), DM-15), sans effet tant que le profil n'est pas disponible. S'il est activé :
 
 - **Ce qu'il apporte** : une entrée déjà reçue par le collecteur, puis modifiée ou supprimée en base, se voit à la comparaison (`rmm-server compare-audit`). Il faut pour cela que le collecteur soit tenu par une personne qui n'administre ni le serveur ni la base.
 - **Ce qu'il n'apporte pas** : aucune protection contre un service compromis qui ment ou se tait avant l'envoi, ni contre une personne qui administre à la fois le serveur et le collecteur.

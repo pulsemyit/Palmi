@@ -108,7 +108,7 @@ describe('libellés des événements d’audit', () => {
     // Émise aussi par rmm-server : même nom (ADR 0049).
     expect(actions).toContain(PROFILE_DIVERGED_ACTION)
     // Inscription libre (ADR 0035, ADR 0046).
-    for (const action of [SIGNUP_CONFIGURED_ACTION, SIGNUP_NOTIFIED_ACTION, 'instance.signup.capacity_reached', 'organization.self_service_created']) {
+    for (const action of [SIGNUP_CONFIGURED_ACTION, SIGNUP_NOTIFIED_ACTION, 'instance.signup.capacity_reached', 'organization.self_service_created', 'instance.profile.prepared']) {
       expect([action, has(tree, `audit.actions.${action}`)]).toEqual([action, true])
     }
   })

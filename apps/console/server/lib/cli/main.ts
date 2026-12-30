@@ -9,6 +9,7 @@
 
 import { parseArgs } from 'node:util'
 
+import { CSPN_PROFILE } from '@rmm/shared/profile'
 import type pg from 'pg'
 
 import { isOrgRole } from '../../../shared/access'
@@ -48,6 +49,7 @@ import {
   type CliContext,
   type Outcome,
 } from './operations'
+import { prepareProfile, profileCensus, profileStatus } from './profile'
 import { findSecretArgument, SecretError, type SecretSource } from './secrets'
 
 export interface CliIo {
@@ -90,6 +92,12 @@ Fin de contrat et conservation (issue #234, docs/exploitation/conservation.md)
 Inscription libre d'une instance auto-hébergée (docs/exploitation/inscription-libre.md)
   signup close [--reason <cause>]                  ferme aussitôt, sans passer par un compte de la console ;
                                                    l'ouverture ne se fait que dans la console, écran « Serveur »
+
+Profil d'instance certifié (docs/exploitation/serveur.md ; console et rmm-server arrêtés)
+  profile prepare --dry-run                        recense les accès à invalider, sans rien écrire
+  profile prepare [--reason <cause>]               les invalide sans rien supprimer, ferme toutes les sessions,
+                                                   annule les campagnes et pose la marque exigée par RMM_PROFILE
+  profile status                                   définition de cette version et marque de l'instance
 
 Groupes et jetons d'enrôlement
   group create --org <slug> --name <nom> [--consent prompt|notify|none]
@@ -346,6 +354,28 @@ async function dispatch(ctx: CliContext, command: string, action: string | undef
         { actor: { userId: null, email: null, kind: 'system', system: 'cli' }, ip: null, details: { reason: ctx.reason } },
       )
       io.stdout(closed ? 'inscription libre fermée : comptes, organisations et accords sont gardés' : 'inscription libre déjà fermée : rien à faire')
+      return
+    }
+
+    case 'profile prepare': {
+      await requireRmmSchema(ctx.dataPool)
+      const deps = { pool: ctx.pool, dataPool: ctx.dataPool }
+      const census = await profileCensus(CSPN_PROFILE, deps)
+      const dryRun = values['dry-run'] === true
+      const done = dryRun ? null : await prepareProfile(CSPN_PROFILE, deps, ctx.reason)
+      io.stdout(done ? `instance préparée le ${done.preparedAt.toISOString()} : accès invalidés, rien n'est supprimé` : 'recensement à blanc : rien n’est modifié')
+      for (const line of done?.lines ?? census.lines) io.stdout(`  ${line.label} : ${line.count}`)
+      io.stdout(`  exécutions issues d'une IA encore en cours (signalées, non modifiées) : ${census.aiExecutions}`)
+      const waiting = done?.auditNotExported ?? census.auditNotExported
+      io.stdout(`  entrées d'audit en attente d'envoi au collecteur (gardées en base, non envoyées dans le profil) : ${waiting}`)
+      io.stdout(`  appareils hors profil (conservés, refusés dans le profil) : ${census.offProfileMachines.length}`)
+      for (const m of census.offProfileMachines) io.stdout(`    ${m.organizationId}\t${m.hostname}\t${m.os}\t${m.arch}`)
+      return
+    }
+
+    case 'profile status': {
+      await requireRmmSchema(ctx.dataPool)
+      for (const line of await profileStatus(CSPN_PROFILE, { pool: ctx.pool, dataPool: ctx.dataPool })) io.stdout(line)
       return
     }
 

@@ -855,6 +855,17 @@ mod tests {
         assert_eq!(full.sender, "console.example");
         assert!(full.client.is_some());
 
+        // Sans l'adresse, chaque autre réglage est refusé seul : l'interdire suffit au profil d'instance.
+        for name in [
+            "RMM_AUDIT_EXPORT_CA_FILE",
+            "RMM_AUDIT_EXPORT_CERT_FILE",
+            "RMM_AUDIT_EXPORT_KEY_FILE",
+            "RMM_AUDIT_EXPORT_SERVER_NAME",
+        ] {
+            let error = with(&[(name, "x")]).expect_err(name).to_string();
+            assert!(error.contains(ADDRESS), "{error}");
+        }
+
         for bad in [
             &[CA][..],
             &[(ADDRESS, "journal.exemple.fr")],

@@ -2130,6 +2130,9 @@
           "capacity_reached": "Open sign-up limit reached"
         },
         "profile": {
+          "prepared": "Preparation for the certified instance profile",
+          "entered": "Certified instance profile entered",
+          "exited": "Certified instance profile exited",
           "diverged": "Instance profile differs between a service and Caddy"
         }
       },

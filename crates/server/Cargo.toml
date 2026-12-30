@@ -58,6 +58,8 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 serde_json = "1"
 # Empreintes des fichiers du transfert de bout en bout (lot 6).
 sha2 = "0.10"
+# Marque d'activation du profil d'instance, posée par la console en production (ADR 0049 § 4).
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "uuid"] }
 tempfile = "3"
 time = "0.3"
 tokio = { version = "1", features = ["io-util"] }

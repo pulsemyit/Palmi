@@ -40,9 +40,10 @@ use axum::Router;
 use rmm_server_api::{
     API_PREFIX, ApiConfig, ApiState, CertificateValidity, MCP_PATH, McpConfig, PackageRepository,
 };
-use rmm_server_core::Database;
+use rmm_server_core::repo::instance_profile::ProfileMark;
 use rmm_server_core::repo::retention::PurgeMode;
 use rmm_server_core::store::PackageStore;
+use rmm_server_core::{Database, Profile};
 use rmm_server_gateway::{Gateway, ServerIdentity, bind_listener};
 use rmm_server_relay::{Relay, RelayConfig, SHUTDOWN_DRAIN};
 use rmm_server_tasks::{
@@ -68,6 +69,8 @@ pub const PACKAGES_PATH_PREFIX: &str = "/packages/";
 pub enum RunError {
     #[error("base de données : {0}")]
     Database(#[from] rmm_server_core::Error),
+    #[error(transparent)]
+    Profile(#[from] rmm_server_core::ProfileError),
     #[error("matériel cryptographique : {0}")]
     Identity(#[from] rmm_server_gateway::IdentityError),
     #[error("passerelle : {0}")]
@@ -181,6 +184,8 @@ pub async fn run_with_listeners(
     }
     let db = Database::connect(&config.core.database).await?;
     tracing::info!("base de données prête, migrations appliquées");
+    // Avant toute écriture : une instance non préparée ne démarre pas (ADR 0049 § 4).
+    let profile_mark = apply_profile_mark(&db, config.profile.as_ref()).await?;
     let reset = db.mark_all_machines_offline().await?;
     tracing::info!(
         machines = reset,
@@ -252,6 +257,7 @@ pub async fn run_with_listeners(
                 metrics_enabled: config.metrics_listen.is_some(),
                 hosting: config.hosting,
                 profile: config.profile.clone(),
+                profile_prepared_at: profile_mark.as_ref().map(|mark| mark.prepared_at),
                 ..ApiConfig::default()
             };
             tracing::info!("API de la console montée sous /api/v1");
@@ -461,6 +467,36 @@ pub async fn run_with_listeners(
     }
     tracing::info!("serveur arrêté");
     Ok(())
+}
+
+/// Compare la marque d'activation au profil de la configuration (ADR 0049 § 4). Dans le profil : refus
+/// sans marque de la même définition ; entrée inscrite une fois. Sans profil : une marque
+/// ouverte est fermée, la sortie inscrite au journal de l'instance ; le serveur démarre comme avant.
+async fn apply_profile_mark(
+    db: &Database,
+    profile: Option<&Profile>,
+) -> Result<Option<ProfileMark>, RunError> {
+    let mark = db.open_profile_mark().await?;
+    let Some(profile) = profile else {
+        if let Some(mark) = mark {
+            db.leave_profile(&mark).await?;
+            tracing::warn!(
+                revision = mark.revision,
+                "sortie du profil d'instance certifié : accès invalidés non rétablis"
+            );
+        }
+        return Ok(None);
+    };
+    let mark = profile.check_mark(mark)?;
+    db.enter_profile(&mark).await?;
+    tracing::info!(
+        profile = mark.profile,
+        revision = mark.revision,
+        digest = mark.digest,
+        prepared_at = mark.prepared_at.unix_timestamp(),
+        "instance préparée pour ce profil"
+    );
+    Ok(Some(mark))
 }
 
 /// Écouteur `what` : celui ouvert d'avance s'il y en a un, sinon un nouvel écouteur sur `addr`.

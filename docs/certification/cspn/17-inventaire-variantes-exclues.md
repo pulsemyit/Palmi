@@ -40,6 +40,7 @@ Analyse statique du code ; aucun essai n'a été exécuté pour ce relevé. Le c
 | DM-12 | Carte `c_umrcl4` : périmètre « console, serveur et agent Windows x86_64, en auto-hébergement, sans IA » | « Oui, je confirme ce périmètre » | D-03 confirmé : agent Windows x86_64 seul (§3) |
 | DM-13 | Carte `c_eyiw05` (Q-M) : « En mode certifié, si l'exploitant ouvre la création de compte à tous les réseaux, que dit le dossier CSPN ? » | « Permis, mais signalé comme un écart au profil certifié » | Écart permis et signalé (§5.6), détaillé par l'[ADR 0046](../../adr/0046-inscription-libre-en-auto-hebergement.md), §12. La portée de l'écart reste posée au CESTI (Q-J) |
 | DM-14 | Cartes `c_mb4pop`, `c_c5xqv1`, `c_vynyx3`, `c_gmtunu`, `c_2a67p9` : choix C1 à C5 de l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md) (§11) | « Une paire de clés réservée, hors ligne » ; « Par la console, avec le droit de publier » ; « Oui, refuser de démarrer » ; « Afficher sa date, avertir après 180 jours » ; « Oui, les deux » | Clé et import de la liste (§5.4.3) ; démarrage refusé sans préparation ou après un changement de révision ; liste ancienne datée et signalée ; rien de présélectionné sans version certifiée, retrait d'une version conservé |
+| DM-15 | Carte `c_e7f1x7`, 30 décembre 2026 : que faire de l'envoi continu du journal d'audit vers un collecteur externe ? | « L'interdire dans le profil » | `RMM_AUDIT_EXPORT_ADDRESS` refuse le démarrage dans le profil. Les entrées en attente à la préparation sont signalées et gardées (ADR 0049, §11, C7 et C8) |
 
 **Correspondance avec la [cible](02-cible-de-securite.md) (§6.2).** DM-1 à DM-3 : DS-04. DM-4 : DS-06. DM-5 et DM-8 à DM-10 : DS-07. DM-7, DM-11 et DM-13 : DS-08. DM-6 et DM-12 : confirmation du périmètre.
 
@@ -159,7 +160,7 @@ Les identifiants E-01 à E-10 de la révision 0.1 sont conservés.
 | E-10 | Poser une variable réactive une fonction au redémarrage | Réduit pour Stripe (mode d'exploitation) ; ouvert pour MCP, Feedback, Brevo et Openapi |
 | E-11 | La passerelle admet les agents de tous les systèmes pris en charge | **Corrigé dans le code** pour le profil (DEV-05) ; sans effet tant que le profil n'est pas disponible |
 | E-12 | Formulaires du site public montés même sans Brevo | Ouvert |
-| E-13 | Les accès accordés avant la coupure ne sont pas invalidés d'office (§6) | Ouvert ; détail en accès restreint |
+| E-13 | Les accès accordés avant la coupure ne sont pas invalidés d'office (§6) | **Corrigé dans le code** pour le profil (DEV-09) ; sans effet tant que le profil n'est pas disponible ; détail en accès restreint |
 | E-14 | Aucun réglage ne coupe la mise à jour automatique. Retirer les seules routes laisserait le planificateur suivre une campagne déjà créée | **Corrigé dans rmm-server** pour le profil (lot 2), sans effet tant que le profil n'est pas disponible ; partie agent ouverte (#63) |
 | E-15 | Le catalogue des versions d'agent ne dit pas si une version est certifiée. L'écran d'installation propose la plus récente (`latestFor`, `apps/console/app/utils/install-command.ts:330`) | Ouvert (DM-5) |
 | E-16 | L'état d'un poste repose sur ce que son agent déclare ; le produit ne prouve pas quel binaire y tourne | Limite de conception, à écrire dans la cible |
@@ -167,7 +168,7 @@ Les identifiants E-01 à E-10 de la révision 0.1 sont conservés.
 
 ## 5. Comportement attendu du profil (OR-2)
 
-Tout ce paragraphe est une **spécification à développer**. Sont présents dans le code : l'inscription depuis les réseaux autorisés (§5.5) et le socle du profil (DEV-02), c'est-à-dire sa définition (`crates/server-core/profiles/cspn.json`, révision 6), la lecture de `RMM_PROFILE` et le refus des variables interdites, ainsi que la fermeture des variantes exclues dans rmm-server (lot 2 : DEV-12, et DEV-03 et DEV-04 pour ce composant), le refus des agents hors profil par la passerelle (lot 3 : DEV-05), la fermeture des routes exclues de la console (lot 4 : DEV-06, et DEV-03 et DEV-04 pour ce composant) et le retrait des exemptions de liste d'IP des variantes exclues (lot 5 : DEV-07). Le profil n'étant pas disponible, rien n'est encore fermé sur une instance ; jusqu'au dernier lot, `RMM_PROFILE=cspn` refuse le démarrage (« profil incomplet »). La conception est fixée par l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée le 29 décembre 2026 (DM-14). Seules les conditions de publication (E-17) y restent ouvertes, en accès restreint.
+Tout ce paragraphe est une **spécification à développer**. Sont présents dans le code : l'inscription depuis les réseaux autorisés (§5.5) et le socle du profil (DEV-02), c'est-à-dire sa définition (`crates/server-core/profiles/cspn.json`, révision 7), la lecture de `RMM_PROFILE` et le refus des variables interdites, ainsi que la fermeture des variantes exclues dans rmm-server (lot 2 : DEV-12, et DEV-03 et DEV-04 pour ce composant), le refus des agents hors profil par la passerelle (lot 3 : DEV-05), la fermeture des routes exclues de la console (lot 4 : DEV-06, et DEV-03 et DEV-04 pour ce composant), le retrait des exemptions de liste d'IP des variantes exclues (lot 5 : DEV-07) et la préparation de l'instance, avec sa marque et sa trace (lot 7 : DEV-09 et DEV-10). Le profil n'étant pas disponible, rien n'est encore fermé sur une instance ; jusqu'au dernier lot, `RMM_PROFILE=cspn` refuse le démarrage (« profil incomplet »). La conception est fixée par l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée le 29 décembre 2026 (DM-14). Seules les conditions de publication (E-17) y restent ouvertes, en accès restreint.
 
 ### 5.1 Principes
 
@@ -183,7 +184,7 @@ Tout ce paragraphe est une **spécification à développer**. Sont présents dan
 | --- | --- |
 | Routes exclues (§3) | Non montées : 404, quel que soit le rôle ou le réglage d'organisation |
 | Exemptions de liste d'IP des variantes exclues | Retirées de Caddy **et** de la console |
-| Variables d'une variante exclue (`RMM_MCP_RESOURCE`, `RMM_FEEDBACK_*`, variables Stripe, `RMM_HOSTING_MODE=hosted` ; `BREVO_API_KEY`, `RMM_ESIGN_OPENAPI_ENABLED`). `RMM_SIGNUP_MODE` et `ALTCHA_HMAC_KEY` restent admis (§5.5) | Démarrage **refusé** ; le message cite le nom de la variable, jamais sa valeur |
+| Variables d'une variante exclue (`RMM_MCP_RESOURCE`, `RMM_FEEDBACK_*`, variables Stripe, `RMM_HOSTING_MODE=hosted` ; `BREVO_API_KEY`, `RMM_ESIGN_OPENAPI_ENABLED`) et envoi continu du journal d'audit (`RMM_AUDIT_EXPORT_ADDRESS`, DM-15). `RMM_SIGNUP_MODE` et `ALTCHA_HMAC_KEY` restent admis (§5.5) | Démarrage **refusé** ; le message cite le nom de la variable, jamais sa valeur |
 | `org_ai_access`, page Android d'une organisation | Lus comme coupés ; valeurs conservées ; aucune route ne permet de les modifier |
 | Écrans, menus et interrogations périodiques des variantes exclues | Absents |
 | Appels sortants vers Stripe, Brevo, Openapi, registres, Feedback Hub | Aucun |
@@ -433,8 +434,8 @@ Aucun n'est commencé, sauf DEV-18, dont la première livraison est faite. L'ADR
 | DEV-06 | Formulaires publics, onboarding, signature et registres non montés, sans toucher à l'inscription libre ni à son défi ALTCHA. **Fait** (lot 4) | Console | E-12 |
 | DEV-07 | Exemptions de liste d'IP conditionnelles. **Fait** (lot 5 de l'ADR 0049) : seules restent les deux images des courriels ; une divergence de profil avec Caddy s'inscrit au journal de l'instance. L'exemption de l'inscription ouverte à tous les réseaux vient de DEV-18 (DM-11) | Caddy, Compose, console | E-06, E-08, E-12 |
 | DEV-08 | Écrans, menus et interrogations masqués ; l'écran « Mises à jour des agents » garde les versions et leur publication, sans les campagnes ; profil, révision et état de conformité affichés sur « Serveur » (FR/EN) | Console | E-04 |
-| DEV-09 | Commande de préparation : recensement à blanc, invalidation sans suppression, fermeture de toutes les sessions, annulation des campagnes, contrôle final | CLI, rmm-server, console | E-13, E-14 |
-| DEV-10 | Journal de démarrage et audit d'instance de l'entrée et de la sortie du profil | Console, rmm-server | E-10 |
+| DEV-09 | Commande de préparation : recensement à blanc, invalidation sans suppression, fermeture de toutes les sessions, annulation des campagnes, contrôle final. **Fait** (lot 7) ; la commande refuse d'écrire tant que le profil est incomplet | CLI, rmm-server, console | E-13, E-14 |
+| DEV-10 | Journal de démarrage et audit d'instance de l'entrée et de la sortie du profil. **Fait** (lot 7) | Console, rmm-server | E-10 |
 | DEV-11 | Installation : variable dans le Compose, `.env.example` et le guide | `deploy/`, [06](06-installation-securisee.md) | — |
 | DEV-12 | Partie serveur de DS-06 : routes de campagne et `/packages/agent/…` non montées, planificateur de campagnes arrêté ; `PUT /agent-releases` **reste montée** (DM-8). **Fait** (lot 2) | rmm-server | E-14 |
 | DEV-13 | Tests automatisés des cas du §9, C3 et proxy compris | Tous | — |
@@ -451,7 +452,7 @@ La partie agent de DS-06 (réglage qui n'annonce plus la capacité et refuse l'o
 
 ## 9. Essais à prévoir
 
-Statut de tous les cas : **à écrire ou à exécuter**. P-a, P-c, 26-a (`/mcp` compris, par le lot 2), 26-d, 27-a, 27-b, 27-c, 27-d, 27-f, 27-h, 27-j, IL-c et P-b (journal ; l'affichage relève du lot 6) ont des tests dans le dépôt, ainsi que 26-b, 26-c et 27-g pour rmm-server (ADR 0049, « Test réel ») ; ils restent à jouer sur l'artefact. Ils détaillent TEST-26 et TEST-27 du [plan](08-plan-evaluation-et-recette.md) et se jouent sur l'artefact candidat, profil actif.
+Statut de tous les cas : **à écrire ou à exécuter**. P-a, P-c à P-f, 26-a (`/mcp` compris, par le lot 2), 26-d à 26-f, 27-a, 27-b, 27-c, 27-d à 27-f, 27-h, 27-j, IL-c et P-b (journal ; l'affichage relève du lot 6) ont des tests dans le dépôt, ainsi que 26-b, 26-c et 27-g pour rmm-server (ADR 0049, « Test réel ») ; ils restent à jouer sur l'artefact. Ils détaillent TEST-26 et TEST-27 du [plan](08-plan-evaluation-et-recette.md) et se jouent sur l'artefact candidat, profil actif.
 
 TEST-24 et TEST-25 (accès des agents IA) sont exclus du périmètre avec D-01, option A, et ne sont pas joués sur le candidat ([document 20](20-preuves-et-couverture.md), § 6). L'exclusion elle-même se prouve par TEST-26.
 

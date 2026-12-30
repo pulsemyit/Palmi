@@ -54,6 +54,7 @@ pub mod fleet_updates;
 pub mod groups;
 pub mod help_requests;
 pub mod instance;
+pub mod instance_profile;
 pub mod inventory;
 pub mod ip_allowlist;
 pub mod machines;

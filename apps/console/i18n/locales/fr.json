@@ -2130,6 +2130,9 @@
           "capacity_reached": "Plafond de l’inscription libre atteint"
         },
         "profile": {
+          "prepared": "Préparation au profil d’instance certifié",
+          "entered": "Entrée dans le profil d’instance certifié",
+          "exited": "Sortie du profil d’instance certifié",
           "diverged": "Profil d’instance différent entre un service et Caddy"
         }
       },

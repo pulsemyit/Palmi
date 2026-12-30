@@ -1,6 +1,6 @@
 {
   "profile": "cspn",
-  "revision": 6,
+  "revision": 7,
   "complete": false,
   "forbiddenVariables": [
     {
@@ -73,6 +73,10 @@
     {
       "name": "RMM_ESIGN_OPENAPI_ENABLED",
       "variant": "onboarding"
+    },
+    {
+      "name": "RMM_AUDIT_EXPORT_ADDRESS",
+      "variant": "audit-export"
     }
   ],
   "server": {

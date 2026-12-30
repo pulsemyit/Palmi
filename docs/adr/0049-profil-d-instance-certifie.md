@@ -139,7 +139,10 @@ la préparation. Sans elle, rien ne distingue une instance préparée d'une inst
   console parce que rmm-server n'a aucun droit sur le schéma `auth` (ADR 0031), alors que cette CLI a accès aux deux.
 - **Séquence :** arrêter console et rmm-server ; recenser à blanc ; préparer ; vérifier ; démarrer avec le profil. Services
   arrêtés, aucun accès ne se crée entre-temps, et les agents, sessions distantes et sessions visuelles d'IA sont coupés.
-- La préparation est rejouable. Marque et invalidations tiennent dans une seule transaction, avec leur trace.
+- La préparation est rejouable. Les schémas `auth` et `rmm` relèvent de deux rôles PostgreSQL (ADR 0031) : **deux
+  transactions**, ouvertes ensemble (décision du commanditaire, 30 décembre 2026). Les accès de `auth` sont validés d'abord,
+  puis le parc, la trace et la marque. Un échec entre les deux laisse des accès fermés et **aucune marque** : le démarrage
+  reste refusé et la commande se relance.
 - **Nouvelle installation :** même commande ; le recensement est vide.
 - **Restauration d'une sauvegarde antérieure :** elle ramène d'anciens accès, mais aussi l'absence de marque. Le démarrage
   est donc refusé jusqu'à une nouvelle préparation.
@@ -165,13 +168,17 @@ Lu dans le paquet publié `@better-auth/oauth-provider` 1.7.28, d'empreinte iden
 | M3. Date limite pour toute l'instance, vérifiée par la console | Contrôle à greffer sur chaque chemin de la bibliothèque | Écartée |
 | M4. Déplacer les lignes dans une table d'archive | Les lignes quittent leur table : lecture contestable de « non supprimés » | Écartée |
 
+**Limite acceptée** (30 décembre 2026) : la route `/oauth2/revoke` teste `revoked` avant l'expiration. Hors du profil, un
+client qui y révoque lui-même un ancien jeton de rafraîchissement fait supprimer tous les jetons de cette personne pour ce
+client, nouveaux compris. Elle retire des accès, n'en rend jamais ; un test la fige.
+
 M2 perd la date d'expiration d'origine, qui se recalcule depuis `createdAt` et la durée configurée.
 
 #### Les autres accès
 
 | Accès | Marquage |
 |---|---|
-| Consentements | `referenceId` reçoit une valeur propre à la préparation. La bibliothèque cherche un consentement **sans** référence : elle ne le trouve plus et redemande l'accord. Lignes et portées sont conservées. « Mes connexions » (`mcp-tokens.ts:47`) devra les écarter |
+| Consentements | `referenceId` reçoit une valeur propre à la préparation. La bibliothèque cherche un consentement **sans** référence : elle ne le trouve plus et redemande l'accord. Lignes et portées sont conservées. « Mes connexions » (`mcp-tokens.ts`) les écarte |
 | Clients OAuth | Conservés : sans jeton ni consentement, ils n'ouvrent rien |
 | Codes d'autorisation en attente (10 min) | Expirés ; la purge ordinaire des vérifications expirées les retire ensuite |
 | Sessions des opérateurs | `expiresAt` à l'instant de la préparation ; la purge de conservation les retire à son échéance (`conservation.ts:463`) |
@@ -333,7 +340,8 @@ porte ses tests (DEV-13).
 | 3 | **Développé** le 30 décembre 2026 : contrôle dans `crates/server-gateway/src/handshake.rs`, à partir de la liste `agents` de la définition, transmise par rmm-server. Définition inchangée par ce lot. Sans profil, admission inchangée |
 | 4 | **Développé** le 30 décembre 2026 : intergiciel de la console placé juste après le filtre d'IP (`apps/console/server/lib/profile-routes.ts`), 404 avant tout traitement, refus par défaut sous `/api` et `/.well-known`. Better Auth ne garde du fournisseur OAuth et de Stripe que le schéma des tables. Page publique `/d/<identifiant>` en 404. Définition en révision 3 : chemins Better Auth inclus, `/api/auth/billing/**` exclu, route des icônes incluse. Sans profil, aucune route n'est examinée |
 | 5 | **Développé** le 30 décembre 2026 : dans le profil, Caddy (`profils/cspn.caddy`) et la console n'exemptent de la liste d'IP que les deux images des courriels, liste `kept` de la définition ; hors liste, le webhook Stripe, la page Android et les formulaires répondent 403. Caddy pose `X-Rmm-Profile` (profil et révision) et retire celui du client, y compris sans profil. À l'ouverture de l'écran « Serveur », la console et rmm-server le comparent chacun à leur profil : une divergence s'inscrit au journal de l'instance (`instance.profile.diverged`), une fois par service, de nouveau après un redémarrage. Si la console et rmm-server divergent, l'un des deux diverge aussi de Caddy. L'affichage relève du lot 6, la marque du lot 7, l'exemption de l'inscription ouverte à tous les réseaux de l'ADR 0046. `profils/cspn.caddy` refuse toujours de démarrer (`profil_cspn_incomplet`). Définition inchangée : toute nouvelle révision se reporte dans ce fichier, un test l'exige |
-| 6 à 13 | À développer |
+| 7 | **Développé** le 30 décembre 2026 : `console-admin profile prepare` et `profile status` (`apps/console/server/lib/cli/profile.ts`) ; `prepare` refuse d'écrire tant que `complete` vaut `false`, `--dry-run` reste utilisable. Marque dans `rmm.instance_profile_marks` (migration 0037, additive, autorisée par l'humain le 30 décembre 2026), comparée au démarrage de rmm-server et de la console, révision et empreinte ; la console refuse aussi un jeton OAuth encore actif et ne sert aucune requête avant ce contrôle. rmm-server refuse les jetons antérieurs à la marque et inscrit l'entrée, une fois, et la sortie. Exécutions issues d'une IA encore en cours et agents hors profil : signalés, non modifiés, comme les entrées d'audit en attente d'envoi (C8). Définition en révision 7, reportée dans `profils/cspn.caddy` : `RMM_AUDIT_EXPORT_ADDRESS` interdite (C7) |
+| 6, 8 à 13 | À développer |
 
 - Le lot 1 classe les routes de l'API et de Nitro, et les exemptions de liste d'IP : une route ou une exemption ajoutée sans
   décision fait échouer la CI. Le lot 4 y ajoute les chemins de Better Auth **inclus** : un endpoint apporté par un greffon ou
@@ -360,6 +368,8 @@ Réponses du 29 décembre 2026, par cartes de Sève Desktop, transmises par le p
 | C4 | Que faire d'une liste ancienne ? | « Afficher sa date, avertir après 180 jours » (§ 7) | `c_gmtunu` | 8 |
 | C5 | Rien de présélectionné sans version certifiée ; retrait d'une version conservé ? | « Oui, les deux » (§ 7) | `c_2a67p9` | 2 et 9 |
 | C6 | Conditions de publication (E-17) | **Ouvert**, traité en accès restreint (§ 8) | — | 10 |
+| C7 | Que faire de l'envoi continu du journal d'audit (ADR 0045) dans le profil ? | « L'interdire dans le profil » : `RMM_AUDIT_EXPORT_ADDRESS` refuse le démarrage ; les autres `RMM_AUDIT_EXPORT_*` sont déjà refusées sans elle | `c_e7f1x7`, 30 décembre 2026 | 7 |
+| C8 | Des entrées attendent encore leur envoi à la préparation : que faire ? | « Signaler et continuer » : leur nombre est affiché et inscrit (`audit_entries_not_exported`). Elles restent en base, non envoyées, et suivent la purge ordinaire, comme après une désactivation | Réponse dans la session du lot 7, 30 décembre 2026 | 7 |
 
 Restent au CESTI : le code exclu laissé dans les images (Q-E) et la portée d'un écart permis (Q-J).
 
@@ -412,14 +422,26 @@ directive qui le déclare incomplet, devant des services simulés) :
 | P-b | `crates/server-api/tests/profil_divergence.rs` et `apps/console/tests/unit/proxy-profile.spec.ts` : Caddy sans profil ou d'une autre révision, service sans profil ; une entrée, en-tête lu du seul proxy de confiance. `test-proxy.sh` : le client ne choisit pas l'en-tête. L'affichage reste au lot 6 |
 | Produit inchangé sans la variable | `profile-routes.spec.ts` : chaque exemption toujours servie hors liste ; `test-proxy.sh`, points 1 à 7 ; aucune entrée sans profil des deux côtés |
 
+**Lot 7, tests du dépôt** (profil construit complet dans les tests, vraie base, vraie bibliothèque OAuth) :
+
+| Essai | Preuve |
+|---|---|
+| 26-e | `apps/console/tests/integration/profile-prepare.spec.ts` : jetons d'accès et de rafraîchissement, code en attente et consentement refusés dans le profil puis hors de lui ; mêmes lignes en base ; un ancien jeton rejoué ne coupe pas un accès neuf ; limite de `/oauth2/revoke` figée |
+| 26-f | Même fichier : session visuelle fermée, demandes en attente et en cours de validation closes et tracées, sans exécution |
+| 27-e | `crates/server/tests/profil_agents.rs` : canal d'un agent Linux coupé à l'arrêt, retour refusé dans le profil ; machine et historique conservés |
+| P-d | `crates/server/tests/profil_marque.rs` : démarrage refusé sans marque ou pour une autre définition, entrée inscrite une fois, sortie inscrite, jeton antérieur refusé. Fichier de 26-e : aucun droit rétabli après la sortie |
+| P-e | Fichier de 26-e : toutes les sessions fermées, reconnexion possible |
+| P-f | Même fichier : identifiants des lignes, comptes et parc, identiques avant et après |
+| C7 | `crates/server/tests/demarrage.rs` : `RMM_AUDIT_EXPORT_ADDRESS` refusée et nommée, par `serve` et les sous-commandes. `crates/server/src/config.rs` : chaque autre réglage de l'envoi refusé sans l'adresse. Hors du profil : `crates/server/tests/audit_export_e2e.rs` et `crates/server-tasks/tests/audit_export.rs`, inchangés |
+| C8 | Fichier de 26-e : entrées en attente comptées et inscrites, file et journal intacts, préparation menée à terme |
+| Produit inchangé sans la variable | `crates/server/tests/profil_marque.rs` : ni marque ni trace écrite, jeton ancien admis. `apps/console/tests/unit/profile-gate.spec.ts` : aucun contrôle au démarrage de la console |
+
 Vérifié pour la rédaction de cet ADR, par lecture seule :
 
 - ordre des contrôles d'un jeton de rafraîchissement, suppression de la famille et recherche du consentement, dans le
   paquet exact du fichier de verrouillage ;
 - traitement d'une variable vide et d'un import absent, dans les sources de Caddy 2.11.9 ;
 - place du contrôle d'admission, motifs de refus, droits PostgreSQL et purges, dans le code du dépôt.
-
-À prouver en premier, car la conception en dépend : le rejeu d'un jeton et d'un consentement marqués (lot 7).
 
 ## Conséquences
 

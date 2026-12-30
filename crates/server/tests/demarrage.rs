@@ -49,7 +49,7 @@ fn la_desactivation_contradictoire_est_refusee() {
 /// les sous-commandes, et nomme la variable sans citer sa valeur.
 #[test]
 fn le_profil_d_instance_refuse_le_demarrage_du_binaire() {
-    let cases: [(&[(&str, &str)], &str); 4] = [
+    let cases: [(&[(&str, &str)], &str); 5] = [
         (&[("RMM_PROFILE", "cspn")], "profil incomplet"),
         (&[("RMM_PROFILE", "valeur-temoin")], "RMM_PROFILE invalide"),
         (
@@ -58,6 +58,13 @@ fn le_profil_d_instance_refuse_le_demarrage_du_binaire() {
                 ("RMM_MCP_RESOURCE", "valeur-temoin"),
             ],
             "RMM_MCP_RESOURCE interdite",
+        ),
+        (
+            &[
+                ("RMM_PROFILE", "cspn"),
+                ("RMM_AUDIT_EXPORT_ADDRESS", "valeur-temoin"),
+            ],
+            "RMM_AUDIT_EXPORT_ADDRESS interdite",
         ),
         (
             &[("RMM_PROFILE", "cspn"), ("RMM_HOSTING_MODE", "hosted")],

@@ -118,12 +118,16 @@ const C3_TABLES: [&str; 32] = [
 /// Envoi du journal d'audit au collecteur de l'instance (ADR 0045) : `audit_export_state`,
 /// `audit_export_queue` et `audit_export_ranges` ne portent que des numéros et des identifiants
 /// d'entrées ; aucune fonction qui les lit ne prend de portée d'organisation, aucune route n'y mène.
-const INSTANCE_TABLES: [&str; 5] = [
+///
+/// `instance_profile_marks` : préparations au profil d'instance (ADR 0049 § 4), sans donnée
+/// d'organisation ; lue au démarrage seulement, aucune route n'y mène.
+const INSTANCE_TABLES: [&str; 6] = [
     "agent_releases",
     "audit_export_queue",
     "audit_export_ranges",
     "audit_export_state",
     "instance_audit_log",
+    "instance_profile_marks",
 ];
 
 fn page() -> PageRequest {
