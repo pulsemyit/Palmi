@@ -18,7 +18,7 @@ use crate::error::{Error, Result};
 use crate::ids::MaintenanceWindowId;
 use crate::page::{Page, PageRequest};
 use crate::repo::clean_name;
-use crate::scope::OrgScope;
+use crate::scope::{OrgId, OrgScope};
 
 /// Durée maximale d'une fenêtre.
 pub const MAX_DURATION_MINUTES: u32 = 24 * 60;
@@ -223,6 +223,24 @@ impl From<WindowRow> for MaintenanceWindow {
 
 const WINDOW_COLUMNS: &str =
     "id, name, timezone, days_mask, start_minute, duration_minutes, created_by, created_at";
+
+/// Règle horaire d'une fenêtre de l'organisation, lue dans la transaction de l'appelant.
+pub(crate) async fn window_rule(
+    conn: &mut sqlx::PgConnection,
+    org: &OrgId,
+    id: Uuid,
+) -> Result<WindowRule> {
+    let row: WindowRow = sqlx::query_as(&format!(
+        "SELECT {WINDOW_COLUMNS} FROM rmm.maintenance_windows \
+         WHERE organization_id = $1 AND id = $2"
+    ))
+    .bind(org.as_str())
+    .bind(id)
+    .fetch_optional(conn)
+    .await?
+    .ok_or(Error::NotFound)?;
+    Ok(MaintenanceWindow::from(row).rule)
+}
 
 fn rule_details(name: &str, rule: &WindowRule) -> serde_json::Value {
     json!({

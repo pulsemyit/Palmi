@@ -390,6 +390,106 @@ async fn une_fenetre_fermee_ne_demarre_rien_de_plus_mais_laisse_finir_les_instal
     assert_eq!(scheduler.tick().await.expect("passage").dispatched, 1);
 }
 
+/// #486 : la fenêtre est hebdomadaire ; une relance hors fenêtre doit laisser la prochaine
+/// ouverture entière avant l'échéance, sans raccourcir une échéance plus lointaine.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn relance_avec_fenetre_hebdomadaire_l_echeance_couvre_la_prochaine_ouverture() {
+    let db = database().await;
+    let hub = FakeHub::new();
+    let store = temp_store();
+    let clock = clock_at(AFTERNOON);
+    let scheduler = scheduler(&db, &hub, &clock, config());
+    let fleet = fleet(&db, &hub, 1).await;
+    let version = msi_package(&db, &fleet.scope, &store, "Samedi", &content(64)).await;
+    // Le samedi de 22 h à 2 h, heure de Paris.
+    let window = db
+        .create_maintenance_window(
+            &fleet.scope,
+            NewMaintenanceWindow {
+                name: "Samedi".into(),
+                rule: WindowRule {
+                    timezone: "Europe/Paris".into(),
+                    days_mask: 1 << 5,
+                    start_minute: 22 * 60,
+                    duration_minutes: 4 * 60,
+                },
+            },
+        )
+        .await
+        .expect("fenêtre");
+    let deployment = db
+        .create_deployment(
+            &fleet.scope,
+            NewDeployment {
+                maintenance_window: Some(window.id),
+                ..new_deployment(version.id, DeploymentTargets::Group(fleet.group.id))
+            },
+            clock.now_for_test(),
+        )
+        .await
+        .expect("déploiement");
+    // Samedi 5 décembre à 22 h 30 : l'installation part et échoue.
+    clock.set(datetime!(2026-12-05 21:30 UTC));
+    assert_eq!(scheduler.tick().await.expect("passage").dispatched, 1);
+    let event = package_result(&fleet, 0, deployment.id, failure(), Some(1603));
+    assert!(scheduler.handle_event(&event).await.expect("résultat"));
+
+    // Lundi 14 décembre, échéance passée : relance.
+    let monday = datetime!(2026-12-14 09:00 UTC);
+    clock.set(monday);
+    db.retry_deployment(&fleet.scope, deployment.id, None, monday)
+        .await
+        .expect("relance");
+    let expiry = db
+        .get_deployment(&fleet.scope, deployment.id)
+        .await
+        .expect("lecture")
+        .expires_at;
+    assert_eq!(expiry, monday + time::Duration::days(7));
+    // Samedi 19 à 22 h 30 : elle part.
+    let saturday = datetime!(2026-12-19 21:30 UTC);
+    clock.set(saturday);
+    assert_eq!(scheduler.tick().await.expect("passage").dispatched, 1);
+    let event = package_result(&fleet, 0, deployment.id, failure(), Some(1603));
+    assert!(scheduler.handle_event(&event).await.expect("résultat"));
+
+    // Relance à 23 h, fenêtre ouverte : sept jours tomberaient au milieu de l'ouverture
+    // suivante, l'échéance va jusqu'à sa fermeture (dimanche 27 à 2 h).
+    let open = datetime!(2026-12-19 22:00 UTC);
+    clock.set(open);
+    db.retry_deployment(&fleet.scope, deployment.id, None, open)
+        .await
+        .expect("relance");
+    let expiry = db
+        .get_deployment(&fleet.scope, deployment.id)
+        .await
+        .expect("lecture")
+        .expires_at;
+    assert_eq!(expiry, datetime!(2026-12-27 01:00 UTC));
+
+    // Une échéance plus lointaine déjà posée est gardée.
+    assert_eq!(scheduler.tick().await.expect("passage").dispatched, 1);
+    let event = package_result(&fleet, 0, deployment.id, failure(), Some(1603));
+    assert!(scheduler.handle_event(&event).await.expect("résultat"));
+    let far = datetime!(2027-01-30 12:00 UTC);
+    db.retry_deployment(&fleet.scope, deployment.id, Some(far), open)
+        .await
+        .expect("relance");
+    assert_eq!(scheduler.tick().await.expect("passage").dispatched, 1);
+    let event = package_result(&fleet, 0, deployment.id, failure(), Some(1603));
+    assert!(scheduler.handle_event(&event).await.expect("résultat"));
+    db.retry_deployment(&fleet.scope, deployment.id, None, open)
+        .await
+        .expect("relance");
+    let expiry = db
+        .get_deployment(&fleet.scope, deployment.id)
+        .await
+        .expect("lecture")
+        .expires_at;
+    assert_eq!(expiry, far);
+}
+
 // ------------------------------------------------------------------ critère 4
 
 #[tokio::test(flavor = "multi_thread")]

@@ -3,7 +3,8 @@
 // la fin du journal de l'installeur (lot 5 critère 1) ; journal d'exécution du planificateur ; relance
 // (critère 2 : seules les machines en échec ou hors ligne repartent, celles déjà traitées ne sont pas
 // réinstallées) et annulation. Pas de flux en direct pour les déploiements : la page se rafraîchit
-// toutes les quelques secondes tant que le déploiement est actif.
+// toutes les quelques secondes tant que le déploiement est actif, ou tant que sa lecture échoue : un
+// bandeau date alors les données affichées.
 import type { Schemas } from '@rmm/api-client'
 
 import { apiErrorCode, apiErrorKey } from '~/utils/api-errors'
@@ -36,21 +37,39 @@ const journalGap = ref<'truncated' | 'unread' | null>(null)
 const windowInfo = ref<Schemas['MaintenanceWindowDto'] | null>(null)
 const state = ref<'pending' | 'success' | 'notFound' | 'error'>('pending')
 const errorText = ref<string | null>(null)
+/** La dernière lecture a échoué : les données affichées datent de `readAt`. */
+const stale = ref(false)
+const readAt = ref<Date | null>(null)
+/** La liste des appareils a été lue au moins une fois (complète ou non). */
+const targetsTried = ref(false)
+const windowUnreadable = ref(false)
 
 useBreadcrumbs(['nav.packages', 'packages.tabs.deployments'])
 useHead({ title: () => deployment.value?.name ?? t('deployments.detail.title') })
 
-async function loadTargets() {
+/** Rend `false` si une page manque : la dernière liste complète est alors gardée. */
+async function loadTargets(): Promise<boolean> {
   const all: Schemas['DeploymentTargetDto'][] = []
   let offset: number | null = 0
-  for (let page = 0; page < MAX_TARGET_PAGES && offset !== null; page++) {
-    const from: number = offset
-    const { data } = await api.GET('/deployments/{id}/targets', { params: { path: { id: id.value }, query: { limit: TARGET_PAGE, offset: from } } })
-    if (!data) break
-    all.push(...data.items)
-    offset = data.next_offset ?? null
+  let complete = true
+  try {
+    for (let page = 0; page < MAX_TARGET_PAGES && offset !== null; page++) {
+      const from: number = offset
+      const { data } = await api.GET('/deployments/{id}/targets', { params: { path: { id: id.value }, query: { limit: TARGET_PAGE, offset: from } } })
+      if (!data) {
+        complete = false
+        break
+      }
+      all.push(...data.items)
+      offset = data.next_offset ?? null
+    }
+  } catch {
+    complete = false
   }
-  targets.value = all
+  // Sans liste complète antérieure, ce qui a été lu vaut mieux que rien.
+  if (complete || readAt.value === null) targets.value = all
+  targetsTried.value = true
+  return complete
 }
 
 // Le serveur rend le journal dans l'ordre des identifiants, et il ne fait que s'allonger : après la
@@ -104,53 +123,70 @@ async function load() {
   try {
     const { data, error, response } = await api.GET('/deployments/{id}', { params: { path: { id: id.value } } })
     if (error || !data) {
+      // Serveur injoignable derrière le mandataire : la page reste, datée.
+      if (deployment.value && (response?.status ?? 0) >= 500) {
+        stale.value = true
+        return
+      }
       state.value = response?.status === 404 || response?.status === 400 ? 'notFound' : 'error'
       errorText.value = t(apiErrorKey(error))
       return
     }
     deployment.value = data
     state.value = 'success'
-    await Promise.all([loadTargets(), loadEvents(), loadWindow(data.maintenance_window_id ?? null)])
+    const [complete] = await Promise.all([loadTargets(), loadEvents(), loadWindow(data.maintenance_window_id ?? null)])
+    stale.value = !complete
+    if (complete) readAt.value = new Date()
   } catch (e) {
-    if (!deployment.value) state.value = 'error'
+    if (deployment.value) stale.value = true
+    else state.value = 'error'
     errorText.value = t(apiErrorKey(e))
   }
 }
 
 async function loadWindow(windowId: string | null) {
-  if (!windowId || windowInfo.value?.id === windowId) return
+  if (windowId && windowInfo.value?.id === windowId) return
+  windowUnreadable.value = false
+  if (!windowId) {
+    windowInfo.value = null
+    return
+  }
   try {
     const { data } = await api.GET('/maintenance-windows/{id}', { params: { path: { id: windowId } } })
     windowInfo.value = data ?? null
   } catch {
     windowInfo.value = null
   }
+  windowUnreadable.value = !windowInfo.value
 }
 
 let timer: ReturnType<typeof setInterval> | undefined
 function schedulePolling() {
   clearInterval(timer)
   timer = undefined
-  if (isMoving.value) timer = setInterval(load, POLL_MS)
+  if (isMoving.value || stale.value) timer = setInterval(load, POLL_MS)
 }
 // Annulé, un déploiement bouge encore tant qu'un appareil n'a pas dit si son installation est arrêtée.
 const isMoving = computed(() => !!deployment.value && (isActiveDeployment(deployment.value.status) || deployment.value.counts.running > 0))
-watch(isMoving, schedulePolling)
+watch(() => isMoving.value || stale.value, schedulePolling)
 watch(id, () => {
   events.value = []
   journalGap.value = null
   eventsRead = null
+  stale.value = false
+  readAt.value = null
+  targetsTried.value = false
   void load()
 }, { immediate: true })
 onBeforeUnmount(() => clearInterval(timer))
 
 const hostnames = computed(() => new Map(targets.value.map((tg) => [tg.machine_id, tg.hostname])))
 const canPilot = computed(() => !!deployment.value && can(deploymentCapability(deployment.value.kind)))
-const retryable = computed(() => (deployment.value ? retryableCount(deployment.value.counts) : 0))
+const retryable = computed(() => (deployment.value ? retryableCount(deployment.value.counts, targets.value) : 0))
 const done = computed(() => (deployment.value ? succeededCount(deployment.value.counts) : 0))
 // Fenêtre de maintenance supprimée : le serveur refuse la relance (409), la console ne la propose pas.
 const isWindowDeleted = computed(() => windowDeleted(events.value))
-const canRetry = computed(() => canPilot.value && deployment.value?.status !== 'cancelled' && !isWindowDeleted.value && retryable.value > 0)
+const canRetry = computed(() => canPilot.value && deployment.value?.status !== 'cancelled' && !isWindowDeleted.value && targetsTried.value && retryable.value > 0)
 // Annuler reste permis fonctionnalité coupée (ADR 0026, #311) ; relancer, non.
 const canCancel = computed(() => !!deployment.value && canStop(deploymentCapability(deployment.value.kind)) && isActiveDeployment(deployment.value.status))
 
@@ -262,6 +298,11 @@ const cols = 'grid-cols-[minmax(160px,1.3fr)_200px_90px_minmax(150px,1fr)_80px_m
         </div>
       </div>
 
+      <div v-if="stale" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="status" data-test="stale">
+        <RmmIcon name="info" :size="18" class="text-(--warn)" />
+        <span>{{ readAt ? $t('common.staleData', { date: formatDateTime(readAt, locale) }) : $t('common.partialData') }}</span>
+      </div>
+
       <div v-if="canRetry" class="flex items-center gap-3 px-4 py-3.5 rounded-(--radius) bg-(--warn-soft) flex-wrap" data-test="retry-bar">
         <RmmIcon name="restart-alt" :size="20" class="text-(--warn)" />
         <span class="flex-1 min-w-[240px] text-ui" data-test="retry-explain">{{ $t('deployments.retry.explain', { n: retryable, done }) }}</span>
@@ -275,7 +316,7 @@ const cols = 'grid-cols-[minmax(160px,1.3fr)_200px_90px_minmax(150px,1fr)_80px_m
         </div>
         <div class="rmm-card p-4 flex flex-col gap-1">
           <span class="text-small text-(--text-2)">{{ $t('deployments.detail.window') }}</span>
-          <span class="text-ui font-medium" data-test="deployment-window">{{ windowInfo ? `${windowInfo.name} · ${windowInfo.timezone}` : isWindowDeleted ? $t('deployments.detail.windowDeleted') : $t('deployments.form.noWindow') }}</span>
+          <span class="text-ui font-medium" data-test="deployment-window">{{ windowInfo ? `${windowInfo.name} · ${windowInfo.timezone}` : isWindowDeleted ? $t('deployments.detail.windowDeleted') : !deployment.maintenance_window_id ? $t('deployments.form.noWindow') : windowUnreadable ? $t('deployments.detail.windowUnreadable') : $t('common.loading') }}</span>
           <span v-if="windowInfo?.next_opening_at && deployment.status === 'scheduled'" class="text-small text-(--text-3)">{{ $t('deployments.detail.nextOpening', { date: formatInZone(windowInfo.next_opening_at, windowInfo.timezone, locale) }) }}</span>
         </div>
         <div class="rmm-card p-4 flex flex-col gap-1">
@@ -305,7 +346,7 @@ const cols = 'grid-cols-[minmax(160px,1.3fr)_200px_90px_minmax(150px,1fr)_80px_m
             <div class="rmm-list__head grid gap-4 px-5 py-3 border-b border-(--border) text-small font-medium text-(--text-2)" :class="cols">
               <span>{{ $t('deployments.targets.machine') }}</span><span>{{ $t('deployments.targets.status') }}</span><span>{{ $t('deployments.targets.exitCode') }}</span><span>{{ $t('deployments.targets.date') }}</span><span>{{ $t('deployments.targets.attempts') }}</span><span>{{ $t('deployments.targets.stage') }}</span><span />
             </div>
-            <div v-if="!targets.length" class="px-5 py-10 text-center text-(--text-2)">{{ $t('deployments.targets.empty') }}</div>
+            <div v-if="!targets.length && !stale" class="px-5 py-10 text-center text-(--text-2)">{{ $t('deployments.targets.empty') }}</div>
             <template v-for="tg in targets" :key="tg.machine_id">
               <button type="button" class="rmm-list__row w-full grid gap-4 items-center px-5 py-3 border-b border-(--border) bg-transparent text-left text-ui cursor-pointer hover:bg-(--surface-2)" :class="cols" :aria-expanded="expanded.has(tg.machine_id)" :data-target="tg.machine_id" @click="toggle(tg.machine_id)">
                 <span class="min-w-0 flex items-center gap-2"><span class="rmm-list__title font-medium truncate">{{ tg.hostname }}</span><DeletedMachinePill v-if="tg.machine_deleted" /></span>

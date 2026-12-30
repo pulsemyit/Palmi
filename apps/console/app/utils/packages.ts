@@ -82,8 +82,12 @@ export function isCompatible(content: DeployedContent, machine: { os_family?: Ta
 export const isActiveDeployment = (status: DeploymentStatus): boolean => status === 'scheduled' || status === 'running'
 
 /** Machines qu'une relance ferait repartir (lot 5 critère 2) : en échec ou hors ligne, rien d'autre (ni les
- *  machines « non applicables », dont le système ne convient pas). */
-export const retryableCount = (counts: TargetCounts): number => counts.failed + counts.offline
+ *  machines « non applicables », dont le système ne convient pas). Le décompte du serveur garde les
+ *  machines supprimées, que la relance écarte : la liste par machine les retire. */
+export function retryableCount(counts: TargetCounts, targets: readonly { status: TargetStatus; machine_deleted?: boolean }[] = []): number {
+  const deleted = targets.filter((t) => t.machine_deleted && (t.status === 'failed' || t.status === 'offline')).length
+  return Math.max(0, counts.failed + counts.offline - deleted)
+}
 
 /** Machines traitées (succès, avec ou sans redémarrage requis) : jamais réinstallées par une relance. */
 export const succeededCount = (counts: TargetCounts): number => counts.succeeded + counts.succeeded_reboot_required

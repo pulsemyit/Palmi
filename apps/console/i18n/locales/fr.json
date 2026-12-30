@@ -21,7 +21,9 @@
     "activeFilters": "Filtres actifs",
     "removeFilter": "Retirer le filtre « {filter} »",
     "filterChip": "{label} : {value}",
-    "moreNamed": "Autres actions pour « {name} »"
+    "moreNamed": "Autres actions pour « {name} »",
+    "staleData": "Actualisation impossible. Dernières données lues : {date}.",
+    "partialData": "Actualisation impossible : la liste des appareils est incomplète."
   },
   "emails": {
     "greeting": "Bonjour {name},",
@@ -2735,7 +2737,12 @@
       "catchupExpired": "appareil hors ligne pendant tout le délai de rattrapage : rien n’a été envoyé",
       "superseded": "passage suivant de la tâche planifiée arrivé avant l’envoi : rien n’a été envoyé",
       "taskDeleted": "tâche planifiée supprimée avant l’envoi",
-      "disabledAtRun": "appareil désactivé au passage de la tâche planifiée"
+      "disabledAtRun": "appareil désactivé au passage de la tâche planifiée",
+      "campaignStopped": "campagne arrêtée : seuil d’échecs dépassé",
+      "campaignDeadline": "échéance de la campagne atteinte",
+      "threshold": "seuil d’échecs dépassé : {failures} sur {finished} appareils terminés (seuil {percent} %)",
+      "thresholdLate": "seuil d’échecs dépassé après la clôture (échec rapporté tardivement) : {failures} sur {finished} appareils terminés (seuil {percent} %)",
+      "campaignExpired": "échéance atteinte, appareils non terminés clos : {n}"
     },
     "agentErrors": {
       "Unsupported": "non pris en charge par cet agent",
@@ -2817,7 +2824,8 @@
       "journalEmpty": "Aucune entrée pour l’instant.",
       "journalTruncated": "Journal limité à ses {n} premières entrées : les plus récentes ne sont pas affichées.",
       "journalUnread": "La suite du journal n’a pas pu être lue : des entrées récentes peuvent manquer.",
-      "windowDeleted": "Supprimée : ce déploiement ne peut plus être relancé"
+      "windowDeleted": "Supprimée : ce déploiement ne peut plus être relancé",
+      "windowUnreadable": "Fenêtre illisible"
     },
     "targets": {
       "machine": "Appareil",

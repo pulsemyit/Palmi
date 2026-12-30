@@ -21,7 +21,9 @@
     "activeFilters": "Active filters",
     "removeFilter": "Remove the “{filter}” filter",
     "filterChip": "{label}: {value}",
-    "moreNamed": "More actions for “{name}”"
+    "moreNamed": "More actions for “{name}”",
+    "staleData": "Refresh failed. Last data read: {date}.",
+    "partialData": "Refresh failed: the device list is incomplete."
   },
   "emails": {
     "greeting": "Hello {name},",
@@ -2735,7 +2737,12 @@
       "catchupExpired": "device offline for the whole catch-up period: nothing was sent",
       "superseded": "next run of the scheduled task came before sending: nothing was sent",
       "taskDeleted": "scheduled task deleted before sending",
-      "disabledAtRun": "device disabled when the scheduled task ran"
+      "disabledAtRun": "device disabled when the scheduled task ran",
+      "campaignStopped": "campaign stopped: failure threshold exceeded",
+      "campaignDeadline": "campaign deadline reached",
+      "threshold": "failure threshold exceeded: {failures} of {finished} finished devices (threshold {percent} %)",
+      "thresholdLate": "failure threshold exceeded after closing (failure reported late): {failures} of {finished} finished devices (threshold {percent} %)",
+      "campaignExpired": "deadline reached, unfinished devices closed: {n}"
     },
     "agentErrors": {
       "Unsupported": "not supported by this agent",
@@ -2817,7 +2824,8 @@
       "journalEmpty": "No entry yet.",
       "journalTruncated": "Log limited to its first {n} entries: the most recent ones are not shown.",
       "journalUnread": "The rest of the log could not be read: recent entries may be missing.",
-      "windowDeleted": "Deleted: this deployment can no longer be retried"
+      "windowDeleted": "Deleted: this deployment can no longer be retried",
+      "windowUnreadable": "Window could not be read"
     },
     "targets": {
       "machine": "Device",
