@@ -699,9 +699,7 @@ describe('entretien', () => {
   })
   it('groupe encore lié à une machine retirée ou à une tâche : gardé, ligne retirée, rien à reprendre au passage suivant', async () => {
     const [machine, task] = [await remove('groupe-machine'), await remove('groupe-tache')]
-    // La colonne vient de la migration 0011, et la table des tâches de 0025 : rmm-migrations.ts n'applique ni l'une
-    // ni l'autre. Même clé étrangère que celle de 0025.
-    await dataPool.query(`alter table rmm.machines add column if not exists deleted_at timestamptz`)
+    // La table des tâches vient de la migration 0025, que rmm-migrations.ts n'applique pas : même clé étrangère.
     await dataPool.query(`create table rmm.essai_taches (organization_id text not null, target_group_id uuid, foreign key (organization_id, target_group_id) references rmm.machine_groups (organization_id, id) on delete restrict)`)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {

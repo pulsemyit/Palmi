@@ -1,11 +1,10 @@
 // Branchement sur le schéma `rmm` des services Rust : repli tant que les tables manquent, écriture et
-// lecture dès qu'elles existent. Les tables sont créées ici avec la définition de la migration
-// `crates/server-core/migrations/0004_ip_audit.up.sql` (tâche server-core) quand la base ne les a pas.
+// lecture dès qu'elles existent. Les tables de `rmm` viennent des vraies migrations (rmm-migrations.ts).
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { createMemoryAuditSink, type AuditEntry } from '../../server/lib/audit'
-import { createRmmAuditSink, createRmmOrgIpAllowlist } from '../../server/lib/rmm-schema'
+import { createOrgRemnantsReader, createRmmAuditSink, createRmmOrgIpAllowlist } from '../../server/lib/rmm-schema'
 import { applyRmmMigrations } from './rmm-migrations'
 
 let pool: pg.Pool
@@ -20,11 +19,6 @@ const entry = (organizationId: string | null): AuditEntry => ({
   ip: '192.0.2.10',
   details: { role: 'viewer' },
 })
-
-async function rmmTablesExist(): Promise<boolean> {
-  const r = await pool.query(`select to_regclass('rmm.audit_log') is not null and to_regclass('rmm.ip_allowlist_entries') is not null as ok`)
-  return r.rows[0].ok === true
-}
 
 beforeAll(() => {
   pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 })
@@ -108,25 +102,19 @@ describe('schéma rmm créé APRÈS le démarrage de la console (ordre réel en 
 
 describe('schéma rmm présent', () => {
   beforeAll(async () => {
-    if (await rmmTablesExist()) return
-    await pool.query(`
-      create schema if not exists rmm;
-      create table if not exists rmm.ip_allowlist_entries (
-        id uuid primary key, organization_id text not null check (organization_id <> ''), cidr cidr not null,
-        label text not null, expires_at timestamptz, created_by text not null,
-        created_at timestamptz not null default now(), unique (organization_id, id), unique (organization_id, cidr));
-      create table if not exists rmm.audit_log (
-        id bigint generated always as identity primary key, organization_id text not null check (organization_id <> ''),
-        occurred_at timestamptz not null default clock_timestamp(),
-        actor_kind text not null check (actor_kind in ('user', 'system', 'agent')), actor_id text not null,
-        action text not null, target_kind text, target_id text,
-        outcome text not null check (outcome in ('success', 'failure', 'denied')), source_ip inet,
-        details jsonb not null default '{}'::jsonb);`)
+    // Les vraies migrations, jamais une copie des tables : la base sert ensuite aux autres suites.
+    await applyRmmMigrations(pool)
   })
 
-  beforeAll(async () => {
-    // Journal de l'instance : la vraie migration 0009 (et celles qui manquent encore).
-    await applyRmmMigrations(pool)
+  // Lecture faite à chaque suppression d'organisation : une colonne absente y rend 500 dans toute suite qui
+  // passe après celle-ci (matrice-roles.spec.ts, selon l'ordre).
+  it('les tables posées par rmm-migrations.ts portent les colonnes lues avant de supprimer une organisation', async () => {
+    expect(await createOrgRemnantsReader(pool).remnants(`org-sans-parc-${Date.now().toString(36)}`)).toEqual([])
+  })
+
+  it("le journal d'audit partagé par les suites est celui de la migration 0004 : ajout seul", async () => {
+    const triggers = await pool.query(`select tgname from pg_trigger where tgrelid = 'rmm.audit_log'::regclass and not tgisinternal`)
+    expect(triggers.rows).toEqual([{ tgname: 'audit_log_no_update' }])
   })
 
   it("une action d'organisation est écrite dans rmm.audit_log et pas dans le journal de l'instance", async () => {
