@@ -4,7 +4,7 @@
 | --- | --- |
 | Référence | RMM-CSPN-VAR-001 |
 | Révision / date | 0.12 — 29 décembre 2026 : lot 1 de l'ADR 0049 développé (DEV-02) (0.11, le même jour : conception renvoyée à l'ADR 0049 (acceptée), Q-L et Q-M tranchées, inscription libre accordée à l'ADR 0046 ; 0.10 : 27 décembre ; 0.3 à 0.9 : 24 décembre ; 0.2 : 22 décembre ; 0.1 : 7 décembre) |
-| État | Inventaire statique. **Orientations et règles du profil confirmées par le commanditaire** (§2). Le profil `RMM_PROFILE=cspn` **n'est pas disponible** : seul son socle est développé, et il refuse le démarrage ; aucune exclusion n'est démontrée |
+| État | Inventaire statique. **Orientations et règles du profil confirmées par le commanditaire** (§2). Le profil `RMM_PROFILE=cspn` **n'est pas disponible** : seuls les premiers lots de l'ADR 0049 sont développés, et il refuse le démarrage ; aucune exclusion n'est démontrée |
 | Base examinée | `main` au commit `f0cfde5877a70d1d25459b77264baa0983cd26bd`, version déclarée 0.17.26 (révisions 0.3 à 0.9 : `bfcb4995`, 0.17.20). Les numéros de ligne valent pour ce commit. L'inscription libre (§4.1, §5.5) est relue au commit `03c67087` |
 | Suivi | [#65 — DOS-17](https://github.com/pulsemyit/Palmi/issues/65). Réutilise les correctifs de [#56](https://github.com/pulsemyit/Palmi/issues/56) (OAuth) et de [#57](https://github.com/pulsemyit/Palmi/issues/57) (faculté d'arrêt), tous deux clos |
 
@@ -148,25 +148,25 @@ Les identifiants E-01 à E-10 de la révision 0.1 sont conservés.
 | --- | --- | --- |
 | E-01 | MCP coupé, le serveur d'autorisation OAuth répondait | **Corrigé dans le code** ([#56](https://github.com/pulsemyit/Palmi/issues/56)) ; à éprouver sur l'artefact |
 | E-02 | Découverte OAuth servie sans MCP | **Corrigé dans le code** ; un point reste ouvert quand le MCP est actif, donc hors profil, détail en accès restreint |
-| E-03 | Routes `ai-access`, `ai-actions` et `/api/console/mcp-*` montées sans MCP | Ouvert |
+| E-03 | Routes `ai-access`, `ai-actions` et `/api/console/mcp-*` montées sans MCP | **Corrigé dans rmm-server** pour le profil (lot 2 de l'ADR 0049), sans effet tant que le profil n'est pas disponible ; ouvert pour `/api/console/mcp-*` |
 | E-04 | Écrans IA affichés sans MCP | Ouvert |
 | E-05 | Couper une fonctionnalité retirait la faculté d'arrêter | **Corrigé côté serveur** (#57) ; reste suivi dans #311 (§7) |
 | E-06 | Exemption d'IP du webhook Stripe inconditionnelle | Ouvert |
 | E-07 | Feedback configuré : la console charge un script tiers | Ouvert (#53) ; sans effet si les variables sont absentes, ce que le profil devra imposer |
 | E-08 | Exemptions d'IP de la page Android inconditionnelles | Ouvert |
-| E-09 | Aucune commande d'instance ne coupe les interfaces Android | Ouvert |
+| E-09 | Aucune commande d'instance ne coupe les interfaces Android | **Corrigé dans rmm-server** pour le profil (lot 2), sans effet tant que le profil n'est pas disponible ; ouvert pour la console |
 | E-10 | Poser une variable réactive une fonction au redémarrage | Réduit pour Stripe (mode d'exploitation) ; ouvert pour MCP, Feedback, Brevo et Openapi |
 | E-11 | La passerelle admet les agents de tous les systèmes pris en charge | Ouvert |
 | E-12 | Formulaires du site public montés même sans Brevo | Ouvert |
 | E-13 | Les accès accordés avant la coupure ne sont pas invalidés d'office (§6) | Ouvert ; détail en accès restreint |
-| E-14 | Aucun réglage ne coupe la mise à jour automatique. Retirer les seules routes laisserait le planificateur suivre une campagne déjà créée | Ouvert (DM-4) |
+| E-14 | Aucun réglage ne coupe la mise à jour automatique. Retirer les seules routes laisserait le planificateur suivre une campagne déjà créée | **Corrigé dans rmm-server** pour le profil (lot 2), sans effet tant que le profil n'est pas disponible ; partie agent ouverte (#63) |
 | E-15 | Le catalogue des versions d'agent ne dit pas si une version est certifiée. L'écran d'installation propose la plus récente (`latestFor`, `apps/console/app/utils/install-command.ts:330`) | Ouvert (DM-5) |
 | E-16 | L'état d'un poste repose sur ce que son agent déclare ; le produit ne prouve pas quel binaire y tourne | Limite de conception, à écrire dans la cible |
 | E-17 | Conditions d'usage de la route de publication des versions d'agent dans le profil (§5.4.2) | Ouvert (DM-8), à traiter dans l'ADR ; détail en accès restreint |
 
 ## 5. Comportement attendu du profil (OR-2)
 
-Tout ce paragraphe est une **spécification à développer**. Sont présents dans le code : l'inscription depuis les réseaux autorisés (§5.5) et le socle du profil (DEV-02), c'est-à-dire sa définition (`crates/server-core/profiles/cspn.json`, révision 2), la lecture de `RMM_PROFILE` et le refus des variables interdites. Aucune interface n'est encore fermée ; jusqu'au dernier lot, `RMM_PROFILE=cspn` refuse le démarrage (« profil incomplet »). La conception est fixée par l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée le 29 décembre 2026 (DM-14). Seules les conditions de publication (E-17) y restent ouvertes, en accès restreint.
+Tout ce paragraphe est une **spécification à développer**. Sont présents dans le code : l'inscription depuis les réseaux autorisés (§5.5) et le socle du profil (DEV-02), c'est-à-dire sa définition (`crates/server-core/profiles/cspn.json`, révision 2), la lecture de `RMM_PROFILE` et le refus des variables interdites, ainsi que la fermeture des variantes exclues dans rmm-server (lot 2 : DEV-12, et DEV-03 et DEV-04 pour ce composant). Le profil n'étant pas disponible, rien n'est encore fermé sur une instance ; jusqu'au dernier lot, `RMM_PROFILE=cspn` refuse le démarrage (« profil incomplet »). La conception est fixée par l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée le 29 décembre 2026 (DM-14). Seules les conditions de publication (E-17) y restent ouvertes, en accès restreint.
 
 ### 5.1 Principes
 
@@ -426,8 +426,8 @@ Aucun n'est commencé, sauf DEV-18, dont la première livraison est faite. L'ADR
 | --- | --- | --- | --- |
 | DEV-01 | ADR « profil d'instance » : définition, révision, cohérence entre composants, relation avec `RMM_HOSTING_MODE`, forme du marquage des jetons OAuth, versions d'agent (§5.4) : conditions de la publication (E-17), clé de signature et import de la liste (Q-L) ; décisions DM-1 à DM-14. **Fait** : [ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée ; seul C6 (E-17) reste ouvert, en accès restreint | `docs/adr/` | — |
 | DEV-02 | Lecture de `RMM_PROFILE`, valeur inconnue refusée, variables incompatibles refusées au démarrage. **Fait** (lot 1), avec la définition du profil et le choix du fichier de Caddy ; `cspn` refusé tant que le profil est incomplet | Console, rmm-server, CLI, Caddy | E-07, E-10 |
-| DEV-03 | Routes IA et `/api/console/mcp-*` non montées | rmm-server, console | E-03 |
-| DEV-04 | Page publique, liens et enrôlement Android non montés ; catalogue limité à Windows x86_64 | rmm-server, console | E-09 |
+| DEV-03 | Routes IA et `/api/console/mcp-*` non montées. **Fait pour rmm-server** (lot 2 de l'ADR 0049) | rmm-server, console | E-03 |
+| DEV-04 | Page publique, liens et enrôlement Android non montés ; catalogue limité à Windows x86_64. **Fait pour rmm-server** (lot 2) : lecture et téléchargement ; la publication relève de DEV-17 | rmm-server, console | E-09 |
 | DEV-05 | Refus des autres systèmes et architectures à la poignée de main, audité | Passerelle, protocole | E-11 |
 | DEV-06 | Formulaires publics, onboarding, signature et registres non montés, sans toucher à l'inscription libre ni à son défi ALTCHA | Console | E-12 |
 | DEV-07 | Exemptions de liste d'IP conditionnelles. L'interpolation du Compose distingue « posée » de « vide », pas une valeur d'une autre : la dérivation des chemins est à concevoir. L'exemption de l'inscription ouverte à tous les réseaux vient de DEV-18 (DM-11) | Caddy, Compose, console | E-06, E-08, E-12 |
@@ -435,7 +435,7 @@ Aucun n'est commencé, sauf DEV-18, dont la première livraison est faite. L'ADR
 | DEV-09 | Commande de préparation : recensement à blanc, invalidation sans suppression, fermeture de toutes les sessions, annulation des campagnes, contrôle final | CLI, rmm-server, console | E-13, E-14 |
 | DEV-10 | Journal de démarrage et audit d'instance de l'entrée et de la sortie du profil | Console, rmm-server | E-10 |
 | DEV-11 | Installation : variable dans le Compose, `.env.example` et le guide | `deploy/`, [06](06-installation-securisee.md) | — |
-| DEV-12 | Partie serveur de DS-06 : routes de campagne et `/packages/agent/…` non montées, planificateur de campagnes arrêté ; `PUT /agent-releases` **reste montée** (DM-8) | rmm-server | E-14 |
+| DEV-12 | Partie serveur de DS-06 : routes de campagne et `/packages/agent/…` non montées, planificateur de campagnes arrêté ; `PUT /agent-releases` **reste montée** (DM-8). **Fait** (lot 2) | rmm-server | E-14 |
 | DEV-13 | Tests automatisés des cas du §9, C3 et proxy compris | Tous | — |
 | DEV-14 | Déclaration des versions certifiées : format, outil de signature de l'éditeur, vérification et import (DM-9) ; clé et import fixés par DM-14 | rmm-server, `tools/release/` | E-15 |
 | DEV-15 | Choix de version à l'installation : liste, mention, choix par défaut, avertissement (FR/EN) | Console, API | E-15 |
@@ -450,7 +450,7 @@ La partie agent de DS-06 (réglage qui n'annonce plus la capacité et refuse l'o
 
 ## 9. Essais à prévoir
 
-Statut de tous les cas : **à écrire ou à exécuter**. P-a, P-c, 26-d et 27-a ont des tests dans le dépôt (ADR 0049, « Test réel ») ; ils restent à jouer sur l'artefact. Ils détaillent TEST-26 et TEST-27 du [plan](08-plan-evaluation-et-recette.md) et se jouent sur l'artefact candidat, profil actif.
+Statut de tous les cas : **à écrire ou à exécuter**. P-a, P-c, 26-d et 27-a ont des tests dans le dépôt, ainsi que 26-b, 26-c, 27-c et 27-g pour rmm-server (ADR 0049, « Test réel ») ; ils restent à jouer sur l'artefact. Ils détaillent TEST-26 et TEST-27 du [plan](08-plan-evaluation-et-recette.md) et se jouent sur l'artefact candidat, profil actif.
 
 TEST-24 et TEST-25 (accès des agents IA) sont exclus du périmètre avec D-01, option A, et ne sont pas joués sur le candidat ([document 20](20-preuves-et-couverture.md), § 6). L'exclusion elle-même se prouve par TEST-26.
 

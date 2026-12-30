@@ -42,6 +42,8 @@ use crate::throttle::{Admission, Busy, Throttle};
 
 /// Préfixe du seul chemin servi.
 pub const ARTIFACT_PATH_PREFIX: &str = "/packages";
+/// Route du binaire d'une mise à jour d'agent.
+pub const RELEASE_PATH: &str = "/packages/agent/{campaign}/{machine}/{token}";
 /// Taille des morceaux lus et envoyés.
 const CHUNK: usize = 64 * 1024;
 
@@ -51,6 +53,8 @@ pub struct ArtifactService {
     store: PackageStore,
     throttle: Arc<Throttle>,
     clock: Arc<dyn Clock>,
+    /// [`RELEASE_PATH`] montée.
+    agent_releases: bool,
 }
 
 impl std::fmt::Debug for ArtifactService {
@@ -74,19 +78,25 @@ impl ArtifactService {
             store,
             throttle,
             clock,
+            agent_releases: true,
         }
+    }
+
+    /// `false` : binaires de mise à jour d'agent non servis (profil d'instance, ADR 0049),
+    /// [`RELEASE_PATH`] n'est pas montée et répond `404`.
+    pub fn with_agent_releases(mut self, agent_releases: bool) -> Self {
+        self.agent_releases = agent_releases;
+        self
     }
 }
 
-/// Routeur du dépôt des binaires : un seul chemin.
+/// Routeur du dépôt des binaires : paquets, et binaires de mise à jour d'agent.
 pub fn artifact_router(service: Arc<ArtifactService>) -> Router {
-    Router::new()
-        .route("/packages/{deployment}/{machine}/{token}", get(download))
-        .route(
-            "/packages/agent/{campaign}/{machine}/{token}",
-            get(download_release),
-        )
-        .with_state(service)
+    let mut router = Router::new().route("/packages/{deployment}/{machine}/{token}", get(download));
+    if service.agent_releases {
+        router = router.route(RELEASE_PATH, get(download_release));
+    }
+    router.with_state(service)
 }
 
 fn refused() -> Response {

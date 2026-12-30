@@ -197,6 +197,8 @@ pub struct Scheduler {
     hosting: HostingMode,
     /// Bornes du relevé quotidien des correctifs Windows (issue #346).
     update_scans: UpdateScanLimits,
+    /// Campagnes de mise à jour des agents servies à chaque passage.
+    campaigns: bool,
 }
 
 impl std::fmt::Debug for Scheduler {
@@ -351,6 +353,7 @@ impl Scheduler {
             package_store: None,
             hosting: HostingMode::default(),
             update_scans: UpdateScanLimits::default(),
+            campaigns: true,
         }
     }
 
@@ -386,6 +389,13 @@ impl Scheduler {
     /// Bornes du relevé quotidien des correctifs Windows ([`UpdateScanLimits::default`] sinon).
     pub fn with_update_scans(mut self, limits: UpdateScanLimits) -> Self {
         self.update_scans = limits;
+        self
+    }
+
+    /// `false` : planificateur de campagnes arrêté (profil d'instance, ADR 0049). Une campagne en base
+    /// n'est ni lue ni changée, et aucun ordre de mise à jour d'agent n'est émis.
+    pub fn with_campaigns(mut self, campaigns: bool) -> Self {
+        self.campaigns = campaigns;
         self
     }
 
@@ -473,7 +483,30 @@ impl Scheduler {
         }
         self.expire_commands(now, &mut report).await;
         self.expire_ai_actions(now, &mut report).await;
-        // Campagnes de mise à jour des agents (mécanisme 7) : même passage, même horloge.
+        if self.campaigns {
+            self.tick_campaigns(now, &mut report).await;
+        }
+        if report.dispatched > 0
+            || report.updates_dispatched > 0
+            || report.campaigns_stopped > 0
+            || report.campaigns_expired > 0
+            || report.overdue > 0
+            || report.expired > 0
+            || report.commands_expired > 0
+            || report.ai_actions_expired > 0
+            || report.scheduled_fired > 0
+            || report.scheduled_skipped > 0
+            || report.scheduled_dispatched > 0
+            || report.scheduled_expired > 0
+        {
+            tracing::info!(?report, "passage du planificateur");
+        }
+        count_tick(&report, active_count, running);
+        Ok(report)
+    }
+
+    /// Campagnes de mise à jour des agents (mécanisme 7) : même passage, même horloge.
+    async fn tick_campaigns(&self, now: OffsetDateTime, report: &mut TickReport) {
         match crate::campaigns::tick(
             &self.db,
             self.hub.as_ref(),
@@ -495,23 +528,6 @@ impl Scheduler {
                 report.errors += 1;
             }
         }
-        if report.dispatched > 0
-            || report.updates_dispatched > 0
-            || report.campaigns_stopped > 0
-            || report.campaigns_expired > 0
-            || report.overdue > 0
-            || report.expired > 0
-            || report.commands_expired > 0
-            || report.ai_actions_expired > 0
-            || report.scheduled_fired > 0
-            || report.scheduled_skipped > 0
-            || report.scheduled_dispatched > 0
-            || report.scheduled_expired > 0
-        {
-            tracing::info!(?report, "passage du planificateur");
-        }
-        count_tick(&report, active_count, running);
-        Ok(report)
     }
 
     /// Clôt, dans chaque organisation concernée, les exécutions de commandes sans fin rapportée
@@ -911,6 +927,7 @@ impl Scheduler {
             tick_secs = self.config.tick.as_secs(),
             max_running = self.config.max_running,
             max_running_per_org = self.config.max_running_per_org,
+            campaigns = self.campaigns,
             "planificateur des déploiements démarré"
         );
         loop {

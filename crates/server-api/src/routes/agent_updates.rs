@@ -27,6 +27,7 @@ use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
 use futures_util::Stream;
 use rmm_protocol::handshake::OsFamily;
+use rmm_server_core::profile::AgentPlatform;
 use rmm_server_core::repo::agent_updates::AgentRelease;
 use rmm_server_core::repo::agent_updates::{CampaignTargets, NewAgentRelease, NewCampaign};
 use rmm_server_core::repo::download_links::{DEFAULT_MAX_DOWNLOADS, MAX_LINK_VALIDITY};
@@ -48,6 +49,17 @@ use crate::error::{ApiError, ErrorBody};
 use crate::state::ApiState;
 
 type State = axum::extract::State<ApiState>;
+
+/// Version que montre le catalogue : toutes, ou dans un profil d'instance celles des systèmes et
+/// architectures qu'il admet (ADR 0049). Le retrait, lui, reste possible pour toutes (choix C5).
+fn in_catalogue(state: &ApiState, release: &AgentRelease) -> bool {
+    state.config().profile.as_ref().is_none_or(|profile| {
+        profile.definition.agents.contains(&AgentPlatform {
+            os: release.os_family,
+            arch: release.arch,
+        })
+    })
+}
 
 fn repository_unavailable() -> ApiError {
     ApiError::new(
@@ -75,7 +87,11 @@ pub(crate) async fn list_agent_releases(
         .list_agent_releases(query.include_retired)
         .await?;
     Ok(Json(AgentReleaseListDto {
-        items: releases.into_iter().map(Into::into).collect(),
+        items: releases
+            .into_iter()
+            .filter(|release| in_catalogue(&state, release))
+            .map(Into::into)
+            .collect(),
     }))
 }
 
@@ -274,6 +290,9 @@ pub(crate) async fn download_agent_release(
         .db()
         .get_active_agent_release(AgentReleaseId(id))
         .await?;
+    if !in_catalogue(&state, &release) {
+        return Err(rmm_server_core::Error::NotFound.into());
+    }
     serve_release(&state, &ctx.scope, &release, None).await
 }
 

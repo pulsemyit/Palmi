@@ -37,13 +37,17 @@ pub mod telemetry;
 use std::sync::Arc;
 
 use axum::Router;
-use rmm_server_api::{ApiConfig, ApiState, CertificateValidity, McpConfig, PackageRepository};
+use rmm_server_api::{
+    API_PREFIX, ApiConfig, ApiState, CertificateValidity, MCP_PATH, McpConfig, PackageRepository,
+};
 use rmm_server_core::Database;
 use rmm_server_core::repo::retention::PurgeMode;
 use rmm_server_core::store::PackageStore;
 use rmm_server_gateway::{Gateway, ServerIdentity, bind_listener};
 use rmm_server_relay::{Relay, RelayConfig, SHUTDOWN_DRAIN};
-use rmm_server_tasks::{ArtifactService, AuditExporter, Scheduler, SystemClock, Throttle};
+use rmm_server_tasks::{
+    ArtifactService, AuditExporter, RELEASE_PATH, Scheduler, SystemClock, Throttle,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::config::AppConfig;
@@ -117,7 +121,7 @@ pub fn operator_router(probes: &Probes, api: Option<ApiState>, mcp: Option<Route
     let router = match api {
         Some(state) => probes
             .router()
-            .nest("/api/v1", rmm_server_api::router(state)),
+            .nest(API_PREFIX, rmm_server_api::router(state)),
         None => probes.router(),
     };
     let router = match mcp {
@@ -159,6 +163,21 @@ pub async fn run_with_listeners(
     config.core.log_summary();
     if config.hosting.is_hosted() {
         tracing::info!("mode hébergé : relevé quotidien des appareils facturables actif");
+    }
+    // Profil d'instance (ADR 0049) : ce qu'il n'inclut pas n'est ni monté ni lancé, quels que soient
+    // les autres réglages.
+    let routes = config.profile.as_ref().map(|p| &p.definition.server);
+    let mcp_mounted = routes.is_none_or(|r| r.operator.includes("POST", MCP_PATH));
+    let agent_updates = routes.is_none_or(|r| r.agent.includes("GET", RELEASE_PATH));
+    if let Some(profile) = &config.profile {
+        tracing::info!(
+            profile = profile.definition.profile,
+            revision = profile.definition.revision,
+            digest = profile.digest,
+            mcp = mcp_mounted,
+            agent_updates,
+            "profil d'instance appliqué par rmm-server"
+        );
     }
     let db = Database::connect(&config.core.database).await?;
     tracing::info!("base de données prête, migrations appliquées");
@@ -228,6 +247,7 @@ pub async fn run_with_listeners(
                 server_cert_provided: identity.certificate_provided(),
                 metrics_enabled: config.metrics_listen.is_some(),
                 hosting: config.hosting,
+                profile: config.profile.clone(),
                 ..ApiConfig::default()
             };
             tracing::info!("API de la console montée sous /api/v1");
@@ -245,7 +265,7 @@ pub async fn run_with_listeners(
                 quota_bytes: config.packages.quota_bytes,
                 uploads: rmm_server_api::UploadLimits::default(),
             });
-            if let Some(mcp_settings) = &settings.mcp {
+            if let Some(mcp_settings) = settings.mcp.as_ref().filter(|_| mcp_mounted) {
                 // Second vérificateur sur le même JWKS : émetteur OAuth, audience = ressource MCP.
                 let verifier = jwks_caches.add(
                     "mcp",
@@ -339,12 +359,13 @@ pub async fn run_with_listeners(
         })
         .with_package_store(store.clone())
         // Relevé des appareils facturables, mode hébergé seulement (ADR 0035).
-        .with_hosting(config.hosting),
+        .with_hosting(config.hosting)
+        .with_campaigns(agent_updates),
     );
     let scheduler_task = tokio::spawn(Arc::clone(&scheduler).run(shutdown.clone()));
     // Dépôt des binaires : servi par l'écouteur agents, même nom, même port, même certificat
     // épinglé que le canal de contrôle (préfixe des routes de `artifact_router`).
-    let artifacts = rmm_server_tasks::artifact_router(Arc::new(ArtifactService::new(
+    let artifacts = ArtifactService::new(
         db.clone(),
         store,
         Arc::new(Throttle::with_max_per_org(
@@ -352,7 +373,9 @@ pub async fn run_with_listeners(
             config.packages.max_downloads_per_org,
         )),
         clock,
-    )));
+    )
+    .with_agent_releases(agent_updates);
+    let artifacts = rmm_server_tasks::artifact_router(Arc::new(artifacts));
     gateway.attach_http(PACKAGES_PATH_PREFIX, artifacts)?;
 
     let metrics = metrics_listener.map(|listener| {

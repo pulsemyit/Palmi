@@ -38,9 +38,12 @@ pub mod state;
 mod viewer_lease;
 
 use axum::Router;
+use rmm_server_core::Profile;
+use rmm_server_core::profile::RouteLists;
+use utoipa::openapi::path::Paths;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
-use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouter};
 use utoipa_axum::routes;
 
 pub use error::{ApiError, ErrorBody};
@@ -50,6 +53,9 @@ pub use state::{
     ApiConfig, ApiState, CertificateValidity, McpTokenVerifier, PackageRepository, TokenVerifier,
     UploadLimits,
 };
+
+/// Préfixe de l'API sur l'écouteur opérateur.
+pub const API_PREFIX: &str = "/api/v1";
 
 #[derive(OpenApi)]
 #[openapi(
@@ -83,14 +89,68 @@ impl Modify for BearerAuth {
     }
 }
 
-fn api_router() -> OpenApiRouter<ApiState> {
+/// Montage des routes. Dans un profil d'instance (ADR 0049 § 1), une route qui n'est pas déclarée
+/// incluse n'est pas montée : elle répond `404`, sans authentification ni lecture en base.
+struct Mount<'a> {
+    router: OpenApiRouter<ApiState>,
+    /// Routes de l'écouteur opérateur du profil ; `None` : produit complet.
+    profile: Option<&'a RouteLists>,
+}
+
+impl Mount<'_> {
+    /// Monte les méthodes d'un chemin. Une seule méthode hors profil écarte le groupe entier ; un test
+    /// compare les routes montées à la définition.
+    fn routes(self, routes: UtoipaMethodRouter<ApiState>) -> Self {
+        let mounted = self.profile.is_none_or(|lists| {
+            operations(&routes.1)
+                .iter()
+                .all(|(method, path)| lists.includes(method, path))
+        });
+        if !mounted {
+            return self;
+        }
+        Self {
+            router: self.router.routes(routes),
+            profile: self.profile,
+        }
+    }
+}
+
+/// Opérations déclarées, chemins préfixés de [`API_PREFIX`].
+fn operations(paths: &Paths) -> Vec<(&'static str, String)> {
+    let mut operations = Vec::new();
+    for (path, item) in &paths.paths {
+        for (method, operation) in [
+            ("GET", &item.get),
+            ("POST", &item.post),
+            ("PUT", &item.put),
+            ("PATCH", &item.patch),
+            ("DELETE", &item.delete),
+            ("HEAD", &item.head),
+            ("OPTIONS", &item.options),
+            ("TRACE", &item.trace),
+        ] {
+            if operation.is_some() {
+                operations.push((method, format!("{API_PREFIX}{path}")));
+            }
+        }
+    }
+    operations
+}
+
+/// Routes de l'API ; `profile` : seulement celles qu'inclut ce profil d'instance.
+fn api_router(profile: Option<&Profile>) -> OpenApiRouter<ApiState> {
     use routes::{
         agent_updates, ai_access, ai_actions, billing, deployments, desktop, download_pages,
         features, files, fleet_updates, instance, maintenance, packages, scheduled_tasks, scripts,
         software, terminal, terminal_recordings, windows_updates,
     };
     use routes::{audit, enrollment, eventlogs, executions, groups, ip_allowlist, machines, me};
-    OpenApiRouter::with_openapi(ApiDoc::openapi())
+    let mount = Mount {
+        router: OpenApiRouter::with_openapi(ApiDoc::openapi()),
+        profile: profile.map(|profile| &profile.definition.server.operator),
+    };
+    mount
         .routes(routes!(me::get_me))
         .routes(routes!(machines::list_machines))
         .routes(routes!(machines::get_machine, machines::delete_machine))
@@ -249,18 +309,29 @@ fn api_router() -> OpenApiRouter<ApiState> {
         ))
         .routes(routes!(agent_updates::get_campaign))
         .routes(routes!(agent_updates::cancel_campaign))
+        .router
 }
 
-/// Routeur de l'API, à monter sous `/api/v1` sur l'écouteur opérateur.
+/// Routeur de l'API, à monter sous [`API_PREFIX`] sur l'écouteur opérateur. Le profil d'instance est
+/// celui de [`ApiConfig::profile`].
 pub fn router(state: ApiState) -> Router {
-    let (router, _) = api_router().split_for_parts();
+    let (router, _) = api_router(state.config().profile.as_ref()).split_for_parts();
     router.with_state(state)
 }
 
-/// Contrat OpenAPI de l'API.
+/// Contrat OpenAPI de l'API : celui du produit complet, sans profil (ADR 0049 § 1).
 pub fn openapi() -> utoipa::openapi::OpenApi {
-    let (_, openapi) = api_router().split_for_parts();
+    let (_, openapi) = api_router(None).split_for_parts();
     openapi
+}
+
+/// Routes montées par [`router`], `MÉTHODE /chemin`, avec ou sans profil d'instance.
+pub fn mounted_routes(profile: Option<&Profile>) -> Vec<String> {
+    let (_, openapi) = api_router(profile).split_for_parts();
+    operations(&openapi.paths)
+        .into_iter()
+        .map(|(method, path)| format!("{method} {path}"))
+        .collect()
 }
 
 /// Contrat OpenAPI sérialisé tel qu'il est engagé dans `packages/api-client/openapi.json`.

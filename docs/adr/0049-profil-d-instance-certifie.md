@@ -1,8 +1,8 @@
 # ADR 0049 — Profil d'instance certifié (`RMM_PROFILE=cspn`)
 
 - **Statut :** **acceptée** le 29 décembre 2026. Choix C1 à C5 tranchés par le commanditaire (§ 11) ; C6 reste ouvert, en
-  accès restreint, et ne bloque que le lot 10. **Le profil n'est pas disponible** : seul le
-  lot 1 (socle) est développé, et poser la variable refuse le démarrage (« profil incomplet », § 10)
+  accès restreint, et ne bloque que le lot 10. **Le profil n'est pas disponible** : seuls
+  les lots marqués « Développé » au § 10 le sont, et poser la variable refuse le démarrage (« profil incomplet », § 10)
 - **Date :** 29 décembre 2026
 - **Issue :** #65 (CSPN **DOS-17**, épopée #61), développement DEV-01. Voisines : #63 (DS-06, partie agent), #67
   (révocation), #68 (authentification)
@@ -327,11 +327,13 @@ porte ses tests (DEV-13).
 | Lot | État |
 |---|---|
 | 1 | **Développé** le 29 décembre 2026 : définition `crates/server-core/profiles/cspn.json`, révision 1, et copie dans `packages/shared/` ; `RMM_PROFILE` lue par rmm-server et ses sous-commandes, la console, sa CLI et Caddy. `complete` y vaut `false` : tant qu'il le reste, `cspn` refuse le démarrage des quatre. Aucune route n'est fermée, aucune exemption retirée |
-| 2 à 13 | À développer |
+| 2 | **Développé** le 30 décembre 2026 : rmm-server ne monte que les routes déclarées incluses ; une route oubliée par la définition répond 404. IA, serveur MCP, page et liens Android, campagnes et usage facturable ne sont donc pas montés, ni `/packages/agent/…` ; le planificateur de campagnes ne tourne pas, et une campagne en base reste telle quelle jusqu'à sa préparation (lot 7). Le catalogue ne montre et ne sert que Windows x86_64 ; le retrait reste possible pour toute version (C5). `PUT /agent-releases` est inchangée (lot 10). Définition inchangée |
+| 3 à 13 | À développer |
 
 - Le lot 1 classe les routes de l'API et de Nitro, et les exemptions de liste d'IP : une route ou une exemption ajoutée sans
   décision fait échouer la CI. Pour Better Auth, il ne fixe que les chemins **exclus** ; la liste des chemins inclus vient
-  avec le lot 4. Les routes hors OpenAPI de rmm-server sont déclarées, sans contrôle automatique avant les lots 2 et 3.
+  avec le lot 4. Les routes hors OpenAPI de rmm-server sont déclarées ; depuis le lot 2, un test compare à la définition
+  celles des sondes, du serveur MCP et du dépôt des binaires. `/agent` et `/relay` relèvent de la passerelle.
 - La valeur recommandée des durées de session n'est pas fixée (`null`) : elle vient de #68.
 - Les lots 2, 3, 4 et 8 peuvent avancer en parallèle après le 1. Chaque lot a sa propre tâche.
 - Les lots 7, 8 et 11 ajoutent des tables ou des colonnes : migrations additives, une à la fois, avec l'accord du
@@ -363,6 +365,18 @@ Restent au CESTI : le code exclu laissé dans les images (Q-E) et la portée d'u
 |---|---|
 | P-a, 26-d, 27-a | `crates/server/tests/demarrage.rs` (binaire, `serve` et sous-commandes), `apps/console/tests/unit/profile.spec.ts` (console et CLI), `build/console/smoke.mjs` (image de la console), `deploy/compose/caddy/test-proxy.sh` (Caddy refuse un profil inconnu, vide ou incomplet) |
 | P-c | Configuration identique sans la variable et avec une variable vide, variantes actives comprises (`crates/server/src/config.rs`, `profile.spec.ts`) ; configuration de Caddy identique avec `aucun` et sans la variable, tout le reste de `test-proxy.sh` inchangé ; suites existantes sans la variable |
+
+**Lot 2, tests du dépôt** (profil construit dans la configuration, vraie base ; chaque essai refait le même appel sans
+profil, sur les mêmes données) :
+
+| Essai | Preuve |
+|---|---|
+| 26-b, partie rmm-server | `crates/server-api/tests/profil_routes.rs` : chaque route exclue de l'API en 404 pour les quatre rôles, l'administrateur de l'instance et sans compte. `/api/console/mcp-*` relève du lot 4 |
+| 26-c, partie rmm-server | Même fichier : `org_ai_access` actif en base, sans effet, valeur conservée. `crates/server/tests/profil.rs` : `/mcp` en 404, même avec `RMM_MCP_RESOURCE` |
+| 27-c, partie rmm-server | `profil_routes.rs` : page active et lien créés avant l'activation, en 404. La page de la console et le 403 d'une adresse non admise relèvent des lots 4 et 5 |
+| 27-g | `crates/server-tasks/tests/campagnes.rs` : campagne antérieure, puis version plus récente publiée, aucun ordre émis. `profil.rs` : routes en 404 dans le vrai serveur, y compris le binaire avec un jeton encore valable ; campagne intacte après deux passages. L'agent est simulé : « il garde sa version » reste à constater sur l'artefact |
+| Refus par défaut | `crates/server-api/tests/profil.rs` : les routes montées sont exactement les routes incluses |
+| Produit inchangé sans la variable | Mêmes appels servis sans profil (fichiers ci-dessus), contrat OpenAPI engagé inchangé, suites existantes |
 
 Vérifié pour la rédaction de cet ADR, par lecture seule :
 

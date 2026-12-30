@@ -22,7 +22,9 @@ pub use rmm_server_core::repo::enrollment::{AgentLookup, NewEnrollmentToken};
 pub use rmm_server_core::repo::groups::ConsentMode;
 pub use rmm_server_core::repo::ip_allowlist::NewIpEntry;
 pub use rmm_server_core::repo::machines::{Machine, MachineStatus};
-pub use rmm_server_core::{AuditFilter, Database, DatabaseConfig, OrgId, OrgScope, PageRequest};
+pub use rmm_server_core::{
+    AuditFilter, Database, DatabaseConfig, OrgId, OrgScope, PageRequest, Profile,
+};
 pub use rmm_server_gateway::{IdentityFiles, ServerIdentity};
 pub use rustls::pki_types::ServerName;
 pub use serde_json::{Value, json};
@@ -94,6 +96,15 @@ impl Server {
 
     /// Serveur avec des réglages de plus que ceux du banc.
     pub async fn start_with(extra: &[(&'static str, String)]) -> Self {
+        Self::start_with_profile(extra, None).await
+    }
+
+    /// Serveur dans un profil d'instance (ADR 0049), posé dans la configuration : `RMM_PROFILE`
+    /// refuse le démarrage tant que le profil est incomplet.
+    pub async fn start_with_profile(
+        extra: &[(&'static str, String)],
+        profile: Option<Profile>,
+    ) -> Self {
         let db = database().await;
         let data = tempfile::tempdir().expect("répertoire");
         // Matériel cryptographique créé d'avance : le test connaît l'empreinte à épingler.
@@ -156,12 +167,15 @@ impl Server {
             ("RMM_JWT_AUDIENCE", AUDIENCE.into()),
         ];
         vars.extend(extra.iter().cloned());
-        let config = AppConfig::from_lookup(|name| {
+        let mut config = AppConfig::from_lookup(|name| {
             vars.iter()
                 .find(|(key, _)| *key == name)
                 .map(|(_, value)| value.clone())
         })
         .expect("configuration");
+        if profile.is_some() {
+            config.profile = profile;
+        }
         let shutdown = CancellationToken::new();
         let token = shutdown.clone();
         let handle = std::thread::spawn(move || {

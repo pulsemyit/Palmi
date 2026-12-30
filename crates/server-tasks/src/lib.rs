@@ -40,7 +40,7 @@ use time::OffsetDateTime;
 
 pub use audit_export::{AuditExportConfig, AuditExporter, ClientIdentity, ExportError};
 pub use conservation::{Conservation, ConservationReport};
-pub use download::{ArtifactService, artifact_router};
+pub use download::{ArtifactService, RELEASE_PATH, artifact_router};
 pub use scheduler::{
     DEVICE_USAGE_PERIOD, RETENTION_PURGE_PERIOD, RetentionReport, Scheduler, SchedulerConfig,
     TickReport,

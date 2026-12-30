@@ -3,7 +3,8 @@
 //! - une machine hors ligne n'est jamais servie et ne garde pas sa campagne ouverte : à
 //!   l'échéance, le passage clôt ses machines non terminées et la campagne expire ;
 //! - le retrait d'urgence d'une version coupe aussitôt le téléchargement déjà autorisé ;
-//! - une campagne annulée ou arrêtée conclut ses machines en vol, sans rien envoyer (#463).
+//! - une campagne annulée ou arrêtée conclut ses machines en vol, sans rien envoyer (#463) ;
+//! - profil d'instance certifié (ADR 0049) : planificateur arrêté, aucun ordre, binaire non servi.
 //!
 //! Exécutés l'un après l'autre (`--test-threads=1` dans le job `rust-db`) : un passage parcourt les
 //! campagnes de toutes les organisations.
@@ -92,13 +93,17 @@ fn updates(hub: &FakeHub, fleet: &Fleet, index: usize) -> Vec<AgentUpdate> {
         .collect()
 }
 
-fn router(db: &Database, store: &PackageStore, now: OffsetDateTime) -> axum::Router {
-    artifact_router(Arc::new(ArtifactService::new(
+fn service(db: &Database, store: &PackageStore, now: OffsetDateTime) -> ArtifactService {
+    ArtifactService::new(
         db.clone(),
         store.clone(),
         Arc::new(Throttle::new(0)),
         Arc::new(ManualClock::new(now)),
-    )))
+    )
+}
+
+fn router(db: &Database, store: &PackageStore, now: OffsetDateTime) -> axum::Router {
+    artifact_router(Arc::new(service(db, store, now)))
 }
 
 async fn fetch(router: &axum::Router, path: &str) -> (StatusCode, Vec<u8>) {
@@ -492,4 +497,76 @@ async fn une_campagne_annulee_ou_arretee_conclut_ses_machines_en_vol_sans_rien_e
         assert_eq!(after.counts.in_flight, 0);
         assert_eq!(orders(), 3, "aucun ordre après la clôture");
     }
+}
+
+/// Essai 27-g (ADR 0049) : une campagne d'avant l'activation, puis une version plus récente que l'agent
+/// connecté publiée ensuite. Planificateur de campagnes arrêté, aucun ordre ne part et la campagne ne
+/// change pas ; le même passage, sans profil, envoie l'ordre.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn planificateur_arrete_aucune_mise_a_jour_ne_part() {
+    let db = database().await;
+    let hub = FakeHub::new();
+    let store = temp_store();
+    let fleet = fleet(&db, &hub, 1).await;
+    let version = unique_version("9.8.0-profil");
+    publish(&db, &fleet.scope, &store, &version).await;
+    let campaign = db
+        .create_agent_update_campaign(
+            &fleet.scope,
+            NewCampaign {
+                name: "Avant l'activation".into(),
+                version,
+                targets: CampaignTargets::Group(fleet.group.id),
+                batch_size: None,
+                failure_threshold_percent: None,
+                rollback_after_secs: None,
+                deadline_hours: Some(1),
+            },
+        )
+        .await
+        .expect("campagne");
+    let clock = Arc::new(ManualClock::new(campaign.created_at));
+    let stopped = scheduler(&db, &hub, &clock, config()).with_campaigns(false);
+
+    let report = stopped.tick().await.expect("passage");
+    assert_eq!(report.updates_dispatched, 0);
+    publish(&db, &fleet.scope, &store, &unique_version("99.8.0-profil")).await;
+    // Au-delà de l'échéance : la campagne n'expire pas non plus, elle n'est plus lue.
+    clock.set(campaign.deadline_at + time::Duration::minutes(1));
+    let report = stopped.tick().await.expect("passage");
+    assert_eq!(
+        (report.updates_dispatched, report.campaigns_expired),
+        (0, 0)
+    );
+    assert!(updates(&hub, &fleet, 0).is_empty(), "aucun ordre");
+    assert_eq!(
+        state(&db, &fleet.scope, &campaign).await.status,
+        CampaignStatus::Running
+    );
+    assert_eq!(
+        statuses(&db, &fleet.scope, &campaign).await,
+        [UpdateTargetStatus::Pending]
+    );
+
+    // Sans profil : l'ordre part, et son binaire se télécharge.
+    clock.set(campaign.created_at);
+    scheduler(&db, &hub, &clock, config())
+        .tick()
+        .await
+        .expect("passage");
+    let sent = updates(&hub, &fleet, 0);
+    assert_eq!(sent.len(), 1);
+    let path = &sent[0].artifact.url;
+    let now = campaign.created_at;
+    assert_eq!(
+        fetch(&router(&db, &store, now), path).await.0,
+        StatusCode::OK
+    );
+    // Même jeton, encore valable : la route n'existe pas dans le profil ; celle des paquets, si.
+    let closed = service(&db, &store, now).with_agent_releases(false);
+    let closed = artifact_router(Arc::new(closed));
+    assert_eq!(fetch(&closed, path).await.0, StatusCode::NOT_FOUND);
+    let package = format!("/packages/{0}/{0}/jetoninconnu", uuid::Uuid::new_v4());
+    assert_eq!(fetch(&closed, &package).await.0, StatusCode::FORBIDDEN);
 }

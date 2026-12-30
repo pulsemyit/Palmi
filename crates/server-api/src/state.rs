@@ -9,7 +9,7 @@ use std::time::Duration;
 use rmm_server_auth::{AuthError, Claims, JwksFetcher, JwksVerifier, McpClaims};
 use rmm_server_core::ip::TrustedProxies;
 use rmm_server_core::store::PackageStore;
-use rmm_server_core::{AgentHub, Database, HostingMode};
+use rmm_server_core::{AgentHub, Database, HostingMode, Profile};
 use rmm_server_relay::Relay;
 use time::OffsetDateTime;
 
@@ -85,6 +85,9 @@ pub struct ApiConfig {
     pub metrics_enabled: bool,
     /// Mode d'exploitation (`RMM_HOSTING_MODE`) : l'usage facturable n'est servi qu'en mode hébergé.
     pub hosting: HostingMode,
+    /// Profil d'instance (`RMM_PROFILE`, ADR 0049) : seules ses routes sont montées, et le catalogue
+    /// des versions d'agent se limite à ses systèmes. Absent : produit complet.
+    pub profile: Option<Profile>,
 }
 
 /// Période de validité d'un certificat.
@@ -111,6 +114,7 @@ impl Default for ApiConfig {
             server_cert_provided: false,
             metrics_enabled: false,
             hosting: HostingMode::default(),
+            profile: None,
         }
     }
 }

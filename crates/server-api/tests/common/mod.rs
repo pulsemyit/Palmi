@@ -41,6 +41,7 @@ use rmm_server_core::repo::machines::{Machine, MachineStatus};
 use rmm_server_core::store::PackageStore;
 use rmm_server_core::{
     AgentEvent, AgentHub, Database, DatabaseConfig, DispatchError, HostingMode, OrgId, OrgScope,
+    Profile,
 };
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -604,23 +605,40 @@ impl Resp {
 
 /// Mode hébergé : la seule route qui en dépend (usage facturable) existe, et C3 l'éprouve.
 pub async fn app() -> TestApp {
-    app_with(TrustedProxies::default(), HostingMode::Hosted).await
+    app_with(TrustedProxies::default(), HostingMode::Hosted, None).await
 }
 
 /// Mode auto-hébergé, celui d'une instance sans `RMM_HOSTING_MODE`.
 pub async fn self_hosted_app() -> TestApp {
-    app_with(TrustedProxies::default(), HostingMode::default()).await
+    app_with(TrustedProxies::default(), HostingMode::default(), None).await
+}
+
+/// Profil d'instance certifié (ADR 0049), posé dans la configuration : `RMM_PROFILE=cspn` refuse
+/// encore le démarrage.
+pub async fn profile_app() -> TestApp {
+    let profile = Profile::cspn().expect("définition");
+    app_with(
+        TrustedProxies::default(),
+        HostingMode::default(),
+        Some(profile),
+    )
+    .await
 }
 
 pub async fn app_with_proxy() -> TestApp {
     app_with(
         TrustedProxies::parse(PROXY).expect("proxy"),
         HostingMode::Hosted,
+        None,
     )
     .await
 }
 
-async fn app_with(trusted: TrustedProxies, hosting: HostingMode) -> TestApp {
+async fn app_with(
+    trusted: TrustedProxies,
+    hosting: HostingMode,
+    profile: Option<Profile>,
+) -> TestApp {
     let db = database().await;
     let mut seed = [0u8; 32];
     getrandom::fill(&mut seed).expect("aléa");
@@ -653,6 +671,7 @@ async fn app_with(trusted: TrustedProxies, hosting: HostingMode) -> TestApp {
         max_file_transfer_bytes: 1024 * 1024,
         started_at: Some(std::time::SystemTime::now()),
         hosting,
+        profile,
         ..ApiConfig::default()
     };
     let store = PackageStore::open(

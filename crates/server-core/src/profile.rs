@@ -74,6 +74,15 @@ pub struct RouteLists {
     pub excluded: Vec<String>,
 }
 
+impl RouteLists {
+    /// La route est-elle déclarée incluse ? Refus par défaut : une route non déclarée ne l'est pas.
+    pub fn includes(&self, method: &str, path: &str) -> bool {
+        self.included
+            .iter()
+            .any(|route| route.split_once(' ') == Some((method, path)))
+    }
+}
+
 /// Routes de rmm-server, par écouteur.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
