@@ -71,6 +71,9 @@ pub struct ApiConfig {
     /// Durée maximale d'un export, toutes pages comprises (#114). Au-delà, l'export échoue
     /// (`504 export_timeout`) ; la route est exclue du délai de requête commun.
     pub export_timeout: Duration,
+    /// Durée maximale de l'envoi d'un export au client. Au-delà, l'envoi est interrompu ; la mémoire
+    /// et la place de l'export sont rendues.
+    pub export_send_timeout: Duration,
     /// Exports de journal simultanés au plus par organisation (#303).
     pub export_max_per_org: usize,
     /// Exports de journal simultanés au plus pour l'instance (#303) : la mémoire tenue par les
@@ -111,6 +114,7 @@ impl Default for ApiConfig {
             audit_export_max_records: 50_000,
             export_max_bytes: 64 * 1024 * 1024,
             export_timeout: Duration::from_secs(5 * 60),
+            export_send_timeout: Duration::from_secs(5 * 60),
             export_max_per_org: 2,
             export_max_concurrent: 4,
             max_file_transfer_bytes: 2 * 1024 * 1024 * 1024,

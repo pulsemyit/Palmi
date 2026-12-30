@@ -1124,7 +1124,7 @@
           {
             "name": "action",
             "in": "query",
-            "description": "Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`).",
+            "description": "Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`). 256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1133,6 +1133,7 @@
           {
             "name": "actor_id",
             "in": "query",
+            "description": "256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1141,6 +1142,7 @@
           {
             "name": "target_kind",
             "in": "query",
+            "description": "256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1149,6 +1151,7 @@
           {
             "name": "target_id",
             "in": "query",
+            "description": "256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1183,7 +1186,7 @@
           {
             "name": "via",
             "in": "query",
-            "description": "Canal : `mcp` pour les seules entrées des agents IA (`details.via`). Sans effet sur le\njournal de l'instance.",
+            "description": "Canal : `mcp` pour les seules entrées des agents IA (`details.via`). Sans effet sur le\njournal de l'instance. 256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1246,7 +1249,7 @@
           {
             "name": "action",
             "in": "query",
-            "description": "Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`).",
+            "description": "Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`). 256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1255,6 +1258,7 @@
           {
             "name": "actor_id",
             "in": "query",
+            "description": "256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1263,6 +1267,7 @@
           {
             "name": "target_kind",
             "in": "query",
+            "description": "256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1271,6 +1276,7 @@
           {
             "name": "target_id",
             "in": "query",
+            "description": "256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1305,7 +1311,7 @@
           {
             "name": "via",
             "in": "query",
-            "description": "Canal : `mcp` pour les seules entrées des agents IA (`details.via`). Sans effet sur le\njournal de l'instance.",
+            "description": "Canal : `mcp` pour les seules entrées des agents IA (`details.via`). Sans effet sur le\njournal de l'instance. 256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -3159,7 +3165,7 @@
           {
             "name": "action",
             "in": "query",
-            "description": "Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`).",
+            "description": "Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`). 256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -3168,6 +3174,7 @@
           {
             "name": "actor_id",
             "in": "query",
+            "description": "256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -3176,6 +3183,7 @@
           {
             "name": "target_kind",
             "in": "query",
+            "description": "256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -3184,6 +3192,7 @@
           {
             "name": "target_id",
             "in": "query",
+            "description": "256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"
@@ -3218,7 +3227,7 @@
           {
             "name": "via",
             "in": "query",
-            "description": "Canal : `mcp` pour les seules entrées des agents IA (`details.via`). Sans effet sur le\njournal de l'instance.",
+            "description": "Canal : `mcp` pour les seules entrées des agents IA (`details.via`). Sans effet sur le\njournal de l'instance. 256 caractères au plus.",
             "required": false,
             "schema": {
               "type": "string"

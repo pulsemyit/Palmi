@@ -2,11 +2,12 @@
 //! compte et d'instance, hors organisation ; ADR 0011).
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use axum::Json;
-use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
+use axum::extract::{FromRequest, Request};
 use axum::http::{HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use rmm_server_core::{
     AuditEntry, AuditEvent, AuditExport, AuditFilter, InstanceAuditor, OrgScope, Outcome,
 };
@@ -18,6 +19,7 @@ use uuid::Uuid;
 use crate::auth::{ApiJson, ApiQuery, Need, need};
 use crate::dto::{AuditExportLabelsDto, AuditPageDto, AuditQuery, page_request, parse_time};
 use crate::error::{ApiError, ErrorBody};
+use crate::export_body::export_response;
 use crate::routes::eventlogs::{ExportBusy, ExportSlot, csv_field, export_busy};
 use crate::state::ApiState;
 
@@ -82,13 +84,55 @@ pub(crate) async fn export_audit(
     Need(ctx, _): Need<need::ViewAudit>,
     state: axum::extract::State<ApiState>,
     ApiQuery(query): ApiQuery<AuditQuery>,
-    ApiJson(labels): ApiJson<AuditExportLabelsDto>,
+    request: Request,
 ) -> Result<Response, ApiError> {
-    check_labels(&labels, &LABEL_LIMITS)?;
     let filter = audit_filter(&query)?;
+    let labels = read_labels(request, LABELS_READ_TIMEOUT).await?;
+    check_labels(&labels, &LABEL_LIMITS)?;
+    // Préparation et trace dans une tâche détachée, que le gestionnaire attend : si le client ferme
+    // la connexion, la tentative est quand même inscrite. L'arrêt du serveur l'attend (#415).
+    let state = state.0.clone();
+    let export = state
+        .relay()
+        .clone()
+        .spawn_traced(async move { run_export(&state, &ctx.scope, &query, &filter, labels).await });
+    export.await.map_err(|error| {
+        tracing::error!(%error, "export du journal d'audit interrompu");
+        ApiError::internal()
+    })?
+}
+
+/// Délai de réception des libellés : la route est exclue du délai de requête commun.
+const LABELS_READ_TIMEOUT: Duration = Duration::from_secs(60);
+
+async fn read_labels(request: Request, limit: Duration) -> Result<AuditExportLabelsDto, ApiError> {
+    let read = ApiJson::<AuditExportLabelsDto>::from_request(request, &());
+    let ApiJson(labels) = tokio::time::timeout(limit, read).await.map_err(|_| {
+        ApiError::new(
+            StatusCode::REQUEST_TIMEOUT,
+            "request_timeout",
+            "requête trop longue : abandonnée",
+        )
+    })??;
+    Ok(labels)
+}
+
+/// Prépare le fichier, inscrit la tentative, puis construit la réponse.
+async fn run_export(
+    state: &ApiState,
+    scope: &OrgScope,
+    query: &AuditQuery,
+    filter: &AuditFilter,
+    labels: AuditExportLabelsDto,
+) -> Result<Response, ApiError> {
     // Un export à la fois par organisation, dans les mêmes places que les exports de journaux.
-    let body = match state.exports().try_acquire_audit(ctx.scope.org_id()) {
-        Ok(slot) => prepare_export(&state, &ctx.scope, &filter, labels, slot).await,
+    let body = match state.exports().try_acquire_audit(scope.org_id()) {
+        Ok(slot) => state
+            .relay()
+            .stopping()
+            .run_until_cancelled(prepare_export(state, scope, filter, labels, slot))
+            .await
+            .unwrap_or_else(|| Err(ApiError::server_stopping())),
         Err(ExportBusy::Machine) => Err(ApiError::new(
             StatusCode::CONFLICT,
             "export_in_progress",
@@ -101,7 +145,7 @@ pub(crate) async fn export_audit(
     let mut details = json!({
         "format": "csv",
         "records": body.as_ref().map_or(0, |file| file.records),
-        "filters": filter_summary(&query),
+        "filters": filter_summary(query),
     });
     let outcome = match &body {
         Ok(_) => Outcome::Success,
@@ -113,34 +157,27 @@ pub(crate) async fn export_audit(
     state
         .db()
         .record_audit(
-            &ctx.scope,
+            scope,
             AuditEvent::new("audit.export")
                 .outcome(outcome)
                 .details(details),
         )
         .await?;
     let file = body?;
-    Ok((
-        [
-            (
-                CONTENT_TYPE,
-                HeaderValue::from_static("text/csv; charset=utf-8"),
-            ),
-            (
-                CONTENT_DISPOSITION,
-                HeaderValue::from_static("attachment; filename=\"audit.csv\""),
-            ),
-        ],
+    Ok(export_response(
+        "text/csv; charset=utf-8",
+        HeaderValue::from_static("attachment; filename=\"audit.csv\""),
         file.csv,
-    )
-        .into_response())
+        file.slot,
+        state.config().export_send_timeout,
+    ))
 }
 
-/// Fichier prêt à partir. La place d'export est rendue avec lui, réponse construite.
+/// Fichier prêt à partir, et la place d'export qu'il garde jusqu'à la fin de l'envoi.
 struct PreparedExport {
     records: usize,
     csv: String,
-    _slot: ExportSlot,
+    slot: ExportSlot,
 }
 
 /// Lit les entrées, puis les noms des machines, puis construit le fichier. Toute erreur revient à
@@ -186,7 +223,7 @@ async fn prepare_export(
         Ok(PreparedExport {
             records: entries.len(),
             csv,
-            _slot: slot,
+            slot,
         })
     })
     .await
@@ -408,7 +445,29 @@ pub(crate) async fn list_instance_audit(
     Ok(Json(AuditPageDto::from_page(page)))
 }
 
+/// Longueur maximale d'un filtre, en caractères : comme un libellé de l'export, bien au-delà des
+/// codes et des identifiants inscrits au journal. Les filtres d'un export sont recopiés dans sa trace.
+const MAX_FILTER_CHARS: usize = 256;
+
 fn audit_filter(query: &AuditQuery) -> Result<AuditFilter, ApiError> {
+    for (name, value) in [
+        ("action", &query.action),
+        ("actor_id", &query.actor_id),
+        ("target_kind", &query.target_kind),
+        ("target_id", &query.target_id),
+        ("since", &query.since),
+        ("until", &query.until),
+        ("via", &query.via),
+    ] {
+        if value
+            .as_ref()
+            .is_some_and(|value| value.chars().count() > MAX_FILTER_CHARS)
+        {
+            return Err(ApiError::invalid(format!(
+                "{name} : {MAX_FILTER_CHARS} caractères au plus"
+            )));
+        }
+    }
     Ok(AuditFilter {
         action: query.action.clone().filter(|a| !a.is_empty()),
         actor_id: query.actor_id.clone(),
@@ -427,6 +486,48 @@ mod tests {
     use time::OffsetDateTime;
 
     use super::*;
+
+    #[test]
+    fn un_filtre_trop_long_est_refuse() {
+        let fields: [fn(&mut AuditQuery) -> &mut Option<String>; 7] = [
+            |q| &mut q.action,
+            |q| &mut q.actor_id,
+            |q| &mut q.target_kind,
+            |q| &mut q.target_id,
+            |q| &mut q.via,
+            |q| &mut q.since,
+            |q| &mut q.until,
+        ];
+        for (index, field) in fields.into_iter().enumerate() {
+            let mut query = AuditQuery::default();
+            *field(&mut query) = Some("é".repeat(MAX_FILTER_CHARS + 1));
+            let error = audit_filter(&query).expect_err("au-delà de la borne");
+            assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(error.code(), "invalid");
+            assert!(error.message().contains("256 caractères"), "{error}");
+            // À la borne, un filtre de texte passe ; une date reste soumise à son format.
+            if index < 5 {
+                *field(&mut query) = Some("é".repeat(MAX_FILTER_CHARS));
+                audit_filter(&query).expect("à la borne");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn des_libelles_qui_n_arrivent_pas_sont_abandonnes() {
+        let silent = futures_util::stream::pending::<std::io::Result<axum::body::Bytes>>();
+        let request = Request::builder()
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from_stream(silent))
+            .expect("requête");
+        let read = read_labels(request, Duration::from_millis(50));
+        let error = tokio::time::timeout(Duration::from_secs(5), read)
+            .await
+            .expect("lecture bornée")
+            .expect_err("corps jamais reçu");
+        assert_eq!(error.status(), StatusCode::REQUEST_TIMEOUT);
+        assert_eq!(error.code(), "request_timeout");
+    }
 
     const LIMITS: LabelLimits = LabelLimits {
         key_chars: 4,

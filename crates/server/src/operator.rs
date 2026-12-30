@@ -13,8 +13,8 @@
 //! - **Durée d'une requête** : une requête ordinaire (lecture du corps et traitement compris) qui
 //!   dépasse [`OperatorLimits::request_timeout`] reçoit `408 request_timeout`. Les routes longues
 //!   par nature en sont exclues ([`LONG_ROUTES`]) : WebSockets du relais (terminal, bureau,
-//!   fichiers), flux SSE des exécutions, téléversements (paquets, versions d'agent), export des
-//!   journaux, et la recherche Windows Update, qui attend l'agent jusqu'à 5 minutes avec son propre
+//!   fichiers), flux SSE des exécutions, téléversements (paquets, versions d'agent), exports des
+//!   journaux Windows et du journal d'audit, et la recherche Windows Update, qui attend l'agent jusqu'à 5 minutes avec son propre
 //!   délai. Le téléchargement des paquets par les agents passe par l'écouteur agents.
 //!
 //! HTTP/1.1 seulement, comme avant (le proxy inverse parle HTTP/1.1 à l'amont) ; les mises à niveau
@@ -104,6 +104,8 @@ pub const LONG_ROUTES: &[(Option<Method>, &str)] = &[
     // Export (lecture complète d'un journal par l'agent, puis envoi) : borné par son propre délai
     // et son volume maximal (#114, `ApiConfig::export_timeout` et `export_max_bytes`).
     (None, "/api/v1/machines/{id}/event-logs/export"),
+    // Export du journal d'audit (#453) : mêmes délai et volume maximal.
+    (Some(Method::POST), "/api/v1/audit/export"),
     // Téléversements en flux.
     (Some(Method::PUT), "/api/v1/package-versions/{id}/file"),
     (Some(Method::PUT), "/api/v1/agent-releases"),
@@ -433,6 +435,13 @@ mod tests {
                 }),
             )
             .route(
+                "/audit/export",
+                post(|| async {
+                    tokio::time::sleep(SHORT.request_timeout * 3).await;
+                    "fichier"
+                }),
+            )
+            .route(
                 "/me",
                 any(|ConnectInfo(peer): ConnectInfo<SocketAddr>| async move { peer.to_string() }),
             )
@@ -581,6 +590,27 @@ mod tests {
         let response = String::from_utf8_lossy(&response);
         assert!(response.starts_with("HTTP/1.1 408"), "{response}");
         assert!(response.contains("request_timeout"), "{response}");
+        shutdown.cancel();
+    }
+
+    /// L'export du journal d'audit suit son propre délai (`ApiConfig::export_timeout`).
+    #[tokio::test]
+    async fn l_export_d_audit_n_est_pas_coupe_par_le_delai_de_requete() {
+        let (addr, shutdown, _server) = start().await;
+        let mut stream = TcpStream::connect(addr).await.expect("connexion");
+        stream
+            .write_all(
+                b"POST /api/v1/audit/export HTTP/1.1\r\nHost: console\r\n\
+                  Content-Length: 0\r\nConnection: close\r\n\r\n",
+            )
+            .await
+            .expect("envoi");
+        let response = read_until_closed(&mut stream, Duration::from_secs(5))
+            .await
+            .expect("réponse");
+        let response = String::from_utf8_lossy(&response);
+        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+        assert!(response.ends_with("fichier"), "{response}");
         shutdown.cancel();
     }
 
@@ -802,6 +832,36 @@ mod tests {
         assert!(is_long_route(&Method::PUT, "/api/v1/agent-releases"));
         assert!(!is_long_route(&Method::GET, "/api/v1/agent-releases"));
         assert!(!is_long_route(&Method::GET, "/api/v1/machines/{id}"));
+    }
+
+    /// Un export ajouté au contrat est une route longue, ou figure ici : ceux des correctifs du parc
+    /// n'ont pas de délai propre (lecture en base, 50 000 lignes au plus), le délai commun les borne.
+    #[test]
+    fn chaque_export_a_un_delai_choisi() {
+        const COMMON_TIMEOUT: [&str; 2] = [
+            "/windows-updates/export",
+            "/windows-updates/machines/export",
+        ];
+        let contract = rmm_server_api::openapi();
+        let exports: Vec<_> = contract
+            .paths
+            .paths
+            .iter()
+            .filter(|(path, _)| path.ends_with("/export"))
+            .collect();
+        assert!(exports.len() >= 4, "{} exports", exports.len());
+        for (path, item) in exports {
+            let method = if item.post.is_some() {
+                Method::POST
+            } else {
+                Method::GET
+            };
+            assert_ne!(
+                is_long_route(&method, &format!("/api/v1{path}")),
+                COMMON_TIMEOUT.contains(&path.as_str()),
+                "{method} {path}"
+            );
+        }
     }
 
     #[test]

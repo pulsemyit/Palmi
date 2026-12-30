@@ -14,9 +14,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::Json;
-use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::{HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use rmm_protocol::eventlog::{
     EventCursor, EventLogFilter, EventLogName, EventLogPage, EventLogQuery, EventRecord,
     MAX_PAGE_SIZE,
@@ -37,6 +36,7 @@ use crate::dto::{
     EventRecordDto, ExportFormatDto, parse_time,
 };
 use crate::error::{ApiError, ErrorBody};
+use crate::export_body::export_response;
 use crate::routes::machines::require_enabled;
 use crate::state::ApiState;
 
@@ -442,19 +442,50 @@ pub(crate) async fn export_event_log(
         .max_records
         .unwrap_or(state.config().export_max_records)
         .clamp(1, state.config().export_max_records.max(1));
-    let mut details = filter_summary(&log, &filter);
+    // Lecture et trace dans une tâche détachée, que le gestionnaire attend : si le client ferme la
+    // connexion, la tentative est quand même inscrite. L'arrêt du serveur l'attend (#415).
+    let state = state.0.clone();
+    let format = params.format;
+    let export = state.relay().clone().spawn_traced(async move {
+        run_export(&state, &ctx, &machine, &log, &filter, max_records, format).await
+    });
+    export.await.map_err(|error| {
+        tracing::error!(%error, "export de journal interrompu");
+        ApiError::internal()
+    })?
+}
 
-    // Un seul export à la fois par machine (#114), réponse construite comprise : le jeton se libère
-    // à la fin de la requête, abandon du client compris. Un refus passe par l'audit comme tout autre
-    // échec.
+/// Lit le journal, inscrit la tentative, puis construit la réponse.
+async fn run_export(
+    state: &ApiState,
+    ctx: &Ctx,
+    machine: &Machine,
+    log: &EventLogName,
+    filter: &EventLogFilter,
+    max_records: u32,
+    file_format: ExportFormatDto,
+) -> Result<Response, ApiError> {
+    let mut details = filter_summary(log, filter);
+
+    // Un seul export à la fois par machine (#114), envoi compris : la place suit le fichier jusqu'à
+    // la fin de l'envoi, l'abandon du client ou le délai d'envoi. Un refus passe par l'audit comme
+    // tout autre échec.
     // Plafonds par organisation et pour l'instance (#303) : `409 exports_busy`, audité de même.
-    let slot = state.exports().try_acquire(ctx.scope.org_id(), machine.id);
+    let slot = state
+        .exports()
+        .try_acquire(ctx.scope.org_id(), machine.id)
+        .map_err(export_busy);
     let (records, failure) = match &slot {
-        Ok(_) => collect_records(&state, &machine, &log, &filter, max_records).await,
-        Err(busy) => (Vec::new(), Some(export_busy(*busy))),
+        Ok(_) => state
+            .relay()
+            .stopping()
+            .run_until_cancelled(collect_records(state, machine, log, filter, max_records))
+            .await
+            .unwrap_or_else(|| (Vec::new(), Some(ApiError::server_stopping()))),
+        Err(busy) => (Vec::new(), Some(busy.clone())),
     };
 
-    let format = match params.format {
+    let format = match file_format {
         ExportFormatDto::Csv => "csv",
         ExportFormatDto::Json => "json",
     };
@@ -468,8 +499,8 @@ pub(crate) async fn export_event_log(
     if let Some(error) = &failure {
         details["error"] = json!(error.code());
     }
-    if security_sensitive(&log) {
-        audit_security_read(&ctx, &state, &machine, outcome, details.clone()).await?;
+    if security_sensitive(log) {
+        audit_security_read(ctx, state, machine, outcome, details.clone()).await?;
     }
     state
         .db()
@@ -484,13 +515,14 @@ pub(crate) async fn export_event_log(
     if let Some(error) = failure {
         return Err(error);
     }
+    let slot = slot?;
 
     let filename = format!(
         "{}-{}.{format}",
         safe_file_part(&machine.hostname),
         safe_file_part(log.channel())
     );
-    let (content_type, body) = match params.format {
+    let (content_type, body) = match file_format {
         ExportFormatDto::Csv => ("text/csv; charset=utf-8", to_csv(&records)),
         ExportFormatDto::Json => (
             "application/json",
@@ -502,14 +534,13 @@ pub(crate) async fn export_event_log(
     };
     let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
         .map_err(|_| ApiError::internal())?;
-    Ok((
-        [
-            (CONTENT_TYPE, HeaderValue::from_static(content_type)),
-            (CONTENT_DISPOSITION, disposition),
-        ],
+    Ok(export_response(
+        content_type,
+        disposition,
         body,
-    )
-        .into_response())
+        slot,
+        state.config().export_send_timeout,
+    ))
 }
 
 /// Lit le journal page après page pour un export, dans trois bornes (#114) : `max_records`
@@ -707,8 +738,8 @@ impl ExportSlots {
     }
 }
 
-/// Réservation d'une machine pour un export, rendue à sa destruction (fin de la requête ou abandon
-/// du client). Le jeton ne borne pas la vie des places : il suit un travail confié à un autre fil.
+/// Réservation d'une machine pour un export, rendue à sa destruction (fin ou délai de l'envoi, échec,
+/// abandon du client). Le jeton ne borne pas la vie des places : il suit un travail confié à un autre fil.
 pub(crate) struct ExportSlot {
     busy: Arc<Mutex<Busy>>,
     org: OrgId,

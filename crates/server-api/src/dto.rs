@@ -1583,10 +1583,13 @@ impl From<InstanceAuditEntry> for AuditEntryDto {
 #[derive(Debug, Clone, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct AuditQuery {
-    /// Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`).
+    /// Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`). 256 caractères au plus.
     pub action: Option<String>,
+    /// 256 caractères au plus.
     pub actor_id: Option<String>,
+    /// 256 caractères au plus.
     pub target_kind: Option<String>,
+    /// 256 caractères au plus.
     pub target_id: Option<String>,
     pub outcome: Option<OutcomeDto>,
     /// Début (RFC 3339, inclus).
@@ -1594,7 +1597,7 @@ pub struct AuditQuery {
     /// Fin (RFC 3339, exclue).
     pub until: Option<String>,
     /// Canal : `mcp` pour les seules entrées des agents IA (`details.via`). Sans effet sur le
-    /// journal de l'instance.
+    /// journal de l'instance. 256 caractères au plus.
     pub via: Option<String>,
     pub limit: Option<u32>,
     pub offset: Option<u64>,

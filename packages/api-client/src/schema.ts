@@ -4769,10 +4769,13 @@ export interface operations {
     list_audit: {
         parameters: {
             query?: {
-                /** @description Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`). */
+                /** @description Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`). 256 caractères au plus. */
                 action?: string;
+                /** @description 256 caractères au plus. */
                 actor_id?: string;
+                /** @description 256 caractères au plus. */
                 target_kind?: string;
+                /** @description 256 caractères au plus. */
                 target_id?: string;
                 outcome?: components["schemas"]["OutcomeDto"];
                 /** @description Début (RFC 3339, inclus). */
@@ -4781,7 +4784,7 @@ export interface operations {
                 until?: string;
                 /**
                  * @description Canal : `mcp` pour les seules entrées des agents IA (`details.via`). Sans effet sur le
-                 *     journal de l'instance.
+                 *     journal de l'instance. 256 caractères au plus.
                  */
                 via?: string;
                 limit?: number;
@@ -4814,10 +4817,13 @@ export interface operations {
     export_audit: {
         parameters: {
             query?: {
-                /** @description Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`). */
+                /** @description Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`). 256 caractères au plus. */
                 action?: string;
+                /** @description 256 caractères au plus. */
                 actor_id?: string;
+                /** @description 256 caractères au plus. */
                 target_kind?: string;
+                /** @description 256 caractères au plus. */
                 target_id?: string;
                 outcome?: components["schemas"]["OutcomeDto"];
                 /** @description Début (RFC 3339, inclus). */
@@ -4826,7 +4832,7 @@ export interface operations {
                 until?: string;
                 /**
                  * @description Canal : `mcp` pour les seules entrées des agents IA (`details.via`). Sans effet sur le
-                 *     journal de l'instance.
+                 *     journal de l'instance. 256 caractères au plus.
                  */
                 via?: string;
                 limit?: number;
@@ -6108,10 +6114,13 @@ export interface operations {
     list_instance_audit: {
         parameters: {
             query?: {
-                /** @description Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`). */
+                /** @description Action exacte (`machine.disable`) ou famille terminée par un point (`machine.`). 256 caractères au plus. */
                 action?: string;
+                /** @description 256 caractères au plus. */
                 actor_id?: string;
+                /** @description 256 caractères au plus. */
                 target_kind?: string;
+                /** @description 256 caractères au plus. */
                 target_id?: string;
                 outcome?: components["schemas"]["OutcomeDto"];
                 /** @description Début (RFC 3339, inclus). */
@@ -6120,7 +6129,7 @@ export interface operations {
                 until?: string;
                 /**
                  * @description Canal : `mcp` pour les seules entrées des agents IA (`details.via`). Sans effet sur le
-                 *     journal de l'instance.
+                 *     journal de l'instance. 256 caractères au plus.
                  */
                 via?: string;
                 limit?: number;
