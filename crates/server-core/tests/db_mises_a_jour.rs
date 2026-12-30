@@ -69,14 +69,16 @@ async fn target_status(
     targets[0].status
 }
 
+/// Réserve la machine et rend le jeton (haché) de l'ordre. Tiré au hasard à chaque appel : la colonne
+/// `download_token_hash` est unique pour toute la base, que les essais partagent.
 async fn claim(
     db: &Database,
     system: &OrgScope,
     campaign: &Campaign,
     machine: MachineId,
-    token: [u8; 32],
     now: OffsetDateTime,
-) {
+) -> [u8; 32] {
+    let token = random_key();
     let claimed = db
         .claim_update_targets(
             system,
@@ -88,6 +90,7 @@ async fn claim(
         .await
         .expect("réservation");
     assert_eq!(claimed.len(), 1, "ordre parti");
+    token
 }
 
 /// Issue #463 : la campagne est annulée entre la réservation d'une machine et l'échec de son envoi. La
@@ -113,7 +116,7 @@ async fn un_ordre_non_remis_apres_l_annulation_ne_laisse_pas_la_machine_en_atten
     let now = OffsetDateTime::now_utc();
 
     // Campagne en cours : la machine repart en attente.
-    claim(&db, &system, &campaign, machine, [0x97; 32], now).await;
+    claim(&db, &system, &campaign, machine, now).await;
     db.release_update_target(&system, campaign.id, machine)
         .await
         .expect("ordre non remis");
@@ -122,7 +125,7 @@ async fn un_ordre_non_remis_apres_l_annulation_ne_laisse_pas_la_machine_en_atten
         UpdateTargetStatus::Pending
     );
 
-    claim(&db, &system, &campaign, machine, [0x98; 32], now).await;
+    claim(&db, &system, &campaign, machine, now).await;
     db.cancel_agent_update_campaign(&scope, campaign.id)
         .await
         .expect("annulation");
@@ -157,7 +160,7 @@ async fn un_retour_arriere_ne_reecrit_pas_le_succes_d_une_campagne_passee() {
         .create_agent_update_campaign(&scope, campaign_for(&version, machine, None))
         .await
         .expect("campagne 1");
-    claim(&db, &system, &first, machine, [0x01; 32], start).await;
+    claim(&db, &system, &first, machine, start).await;
     db.set_machine_status(&system, machine, MachineStatus::Online, Some(&version))
         .await
         .expect("reconnexion en V");
@@ -189,7 +192,6 @@ async fn un_retour_arriere_ne_reecrit_pas_le_succes_d_une_campagne_passee() {
         &system,
         &second,
         machine,
-        [0x02; 32],
         start + Duration::seconds(10),
     )
     .await;
@@ -228,7 +230,7 @@ async fn un_retour_arriere_ne_reecrit_pas_le_succes_d_une_campagne_passee() {
         .await
         .expect("campagne 3");
     let later = start + Duration::seconds(30);
-    claim(&db, &system, &third, machine, [0x03; 32], later).await;
+    claim(&db, &system, &third, machine, later).await;
     db.set_machine_status(
         &system,
         machine,
@@ -295,7 +297,7 @@ async fn un_retour_arriere_apres_la_cloture_fait_jouer_le_seuil() {
             )
             .await
             .expect("campagne");
-        claim(&db, &system, &campaign, machine, [0x08; 32], start).await;
+        claim(&db, &system, &campaign, machine, start).await;
         db.set_machine_status(&system, machine, MachineStatus::Online, Some(&version))
             .await
             .expect("connexion d'essai tenue pour installée");
@@ -422,7 +424,7 @@ async fn une_campagne_expire_a_son_echeance_et_clot_ses_machines_non_terminees()
         Duration::hours(2)
     );
     let now = campaign.created_at;
-    claim(&db, &system, &campaign, sent, [0x04; 32], now).await;
+    let token = claim(&db, &system, &campaign, sent, now).await;
 
     let before = db
         .evaluate_campaign(&system, campaign.id, now + Duration::minutes(119))
@@ -457,12 +459,12 @@ async fn une_campagne_expire_a_son_echeance_et_clot_ses_machines_non_terminees()
         "{targets:?}"
     );
     assert_not_found(
-        db.release_grant(campaign.id, sent, &[0x04; 32], now).await,
+        db.release_grant(campaign.id, sent, &token, now).await,
         "téléchargement après l'échéance",
     );
     // Plus rien à réserver ni à évaluer.
     assert!(
-        db.claim_update_targets(&system, campaign.id, &[(offline, [0x05; 32])], now, now)
+        db.claim_update_targets(&system, campaign.id, &[(offline, random_key())], now, now)
             .await
             .expect("réservation")
             .is_empty()
@@ -500,9 +502,9 @@ async fn une_version_retiree_n_est_plus_servie_meme_avec_un_jeton_valable() {
         .await
         .expect("campagne");
     let now = OffsetDateTime::now_utc();
-    claim(&db, &system, &campaign, machine, [0x06; 32], now).await;
+    let token = claim(&db, &system, &campaign, machine, now).await;
     assert!(
-        db.release_grant(campaign.id, machine, &[0x06; 32], now)
+        db.release_grant(campaign.id, machine, &token, now)
             .await
             .is_ok()
     );
@@ -520,8 +522,7 @@ async fn une_version_retiree_n_est_plus_servie_meme_avec_un_jeton_valable() {
         UpdateTargetStatus::Sent
     );
     assert_not_found(
-        db.release_grant(campaign.id, machine, &[0x06; 32], now)
-            .await,
+        db.release_grant(campaign.id, machine, &token, now).await,
         "version retirée",
     );
 }
@@ -547,9 +548,9 @@ async fn une_machine_desactivee_ne_telecharge_plus_le_binaire_de_l_agent() {
         .await
         .expect("campagne");
     let now = OffsetDateTime::now_utc();
-    claim(&db, &system, &campaign, machine, [0x07; 32], now).await;
+    let token = claim(&db, &system, &campaign, machine, now).await;
     assert!(
-        db.release_grant(campaign.id, machine, &[0x07; 32], now)
+        db.release_grant(campaign.id, machine, &token, now)
             .await
             .is_ok()
     );
@@ -558,8 +559,7 @@ async fn une_machine_desactivee_ne_telecharge_plus_le_binaire_de_l_agent() {
         .await
         .expect("désactivation");
     assert_not_found(
-        db.release_grant(campaign.id, machine, &[0x07; 32], now)
-            .await,
+        db.release_grant(campaign.id, machine, &token, now).await,
         "machine désactivée",
     );
 
@@ -567,7 +567,7 @@ async fn une_machine_desactivee_ne_telecharge_plus_le_binaire_de_l_agent() {
         .await
         .expect("réactivation");
     assert!(
-        db.release_grant(campaign.id, machine, &[0x07; 32], now)
+        db.release_grant(campaign.id, machine, &token, now)
             .await
             .is_ok(),
         "réactivée, la mise à jour en vol reprend"
@@ -805,7 +805,7 @@ async fn un_telephone_attend_la_confirmation_de_son_utilisateur_en_vol() {
         .await
         .expect("campagne");
     let start = OffsetDateTime::now_utc();
-    claim(&db, &system, &campaign, machine, [0x0a; 32], start).await;
+    let token = claim(&db, &system, &campaign, machine, start).await;
     for state in [
         UpdateState::Downloading,
         UpdateState::Verified,
@@ -826,7 +826,7 @@ async fn un_telephone_attend_la_confirmation_de_son_utilisateur_en_vol() {
         UpdateTargetStatus::AwaitingUser
     );
     assert!(
-        db.release_grant(campaign.id, machine, &[0x0a; 32], start)
+        db.release_grant(campaign.id, machine, &token, start)
             .await
             .is_ok(),
         "en vol : le jeton de téléchargement reste valable"
@@ -865,7 +865,7 @@ async fn un_telephone_attend_la_confirmation_de_son_utilisateur_en_vol() {
         .await
         .expect("campagne 2");
     let later = start + Duration::seconds(10);
-    claim(&db, &system, &second, machine, [0x0b; 32], later).await;
+    claim(&db, &system, &second, machine, later).await;
     let awaiting = UpdateStatus {
         version: next.clone(),
         state: UpdateState::AwaitingUser,
