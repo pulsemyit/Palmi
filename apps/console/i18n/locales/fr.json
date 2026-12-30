@@ -4050,5 +4050,39 @@
       "action": "Se reconnecter"
     },
     "crumb": "Démarrage"
+  },
+  "quickSearch": {
+    "title": "Recherche rapide",
+    "button": "Rechercher",
+    "open": "Recherche rapide ({shortcut})",
+    "placeholder": "Appareil, script, paquet, tâche, page…",
+    "hint": "Saisissez au moins 2 caractères.",
+    "searching": "Recherche en cours…",
+    "results": "Résultats",
+    "empty": "Aucun résultat.",
+    "count": "{count} résultat | {count} résultats",
+    "more": "Voir {count} autre résultat | Voir les {count} autres résultats",
+    "partial": "Seuls les {n} premiers éléments de la liste ont été parcourus.",
+    "rightsError": "Vos droits n’ont pas pu être lus : seules les pages sont proposées.",
+    "keys": "↑ ↓ choisir un résultat · ← → choisir une page de l’appareil · Entrée ouvrir · Échap fermer",
+    "groups": {
+      "devices": "Appareils",
+      "scripts": "Scripts",
+      "packages": "Paquets",
+      "scheduledTasks": "Tâches planifiées",
+      "pages": "Pages"
+    },
+    "actions": {
+      "open": "Fiche",
+      "terminal": "Terminal",
+      "desktop": "Prise en main",
+      "script": "Lancer un script"
+    },
+    "actionNamed": {
+      "open": "Ouvrir la fiche de {name}",
+      "terminal": "Ouvrir le terminal de {name}",
+      "desktop": "Prendre la main sur {name}",
+      "script": "Lancer un script sur {name}"
+    }
   }
 }
