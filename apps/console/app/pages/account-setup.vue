@@ -216,7 +216,7 @@ async function signOut() {
       </div>
       <label class="flex flex-col gap-1.5">
         <span class="rmm-label">{{ $t('auth.twoFactor.codeLabel') }}</span>
-        <input v-model="tfCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" :placeholder="$t('auth.twoFactor.codePlaceholder')" class="rmm-input rmm-input--lg font-mono" data-test="setup-two-factor-code">
+        <OtpInput v-model="tfCode" :placeholder="$t('auth.twoFactor.codePlaceholder')" class="rmm-input rmm-input--lg font-mono" data-test="setup-two-factor-code" />
       </label>
       <FormError :message="tfError" />
       <button type="submit" class="rmm-btn rmm-btn--primary rmm-btn--lg" :disabled="tfCode.replace(/\D/g, '').length !== 6 || tfPending" data-test="setup-two-factor-verify">{{ $t('accountSetup.twoFactor.activate') }}</button>

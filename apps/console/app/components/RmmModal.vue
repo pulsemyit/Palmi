@@ -27,11 +27,16 @@ const WIDTHS = {
   '560px': 'sm:max-w-[560px]',
   '580px': 'sm:max-w-[580px]',
 } as const
+// Sans `title`, le texte masqué que Nuxt UI ajoute reste vide : la boîte de dialogue est reliée au titre et
+// à la description visibles, lus une seule fois (#527).
+const titleId = useId()
+const descriptionId = useId()
+const contentAria = computed<Record<string, string | undefined>>(() => ({ 'aria-labelledby': titleId, 'aria-describedby': props.description ? descriptionId : undefined }))
 const contentClass = computed(() => `${WIDTHS[props.width]} rounded-(--radius) bg-(--surface) ring-0 border border-(--border) divide-y-0`)
 </script>
 
 <template>
-  <UModal v-model:open="open" :ui="{ content: contentClass }">
+  <UModal v-model:open="open" :content="contentAria" :ui="{ content: contentClass }">
     <template #content>
       <div class="flex flex-col max-h-[calc(100vh-48px)]">
         <div class="flex items-start gap-3.5 px-6 pt-[22px] pb-1">
@@ -39,8 +44,8 @@ const contentClass = computed(() => `${WIDTHS[props.width]} rounded-(--radius) b
             <RmmIcon :name="icon" :size="22" />
           </span>
           <div class="flex-1 min-w-0 flex flex-col gap-1">
-            <h2 class="rmm-h2 text-section! leading-[1.2]">{{ title }}</h2>
-            <p v-if="description" class="m-0 text-ui text-(--text-2)">{{ description }}</p>
+            <h2 :id="titleId" class="rmm-h2 text-section! leading-[1.2]">{{ title }}</h2>
+            <p v-if="description" :id="descriptionId" class="m-0 text-ui text-(--text-2)">{{ description }}</p>
           </div>
           <button type="button" class="rmm-icon-btn grid place-items-center rounded-(--radius-sm) bg-transparent text-(--text-2) cursor-pointer hover:bg-(--surface-2)" :title="$t('common.close')" @click="open = false">
             <RmmIcon name="close" />

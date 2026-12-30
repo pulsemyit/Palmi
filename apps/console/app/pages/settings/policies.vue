@@ -83,6 +83,9 @@ function toLocalInput(iso: string | null | undefined): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+const addExpiresHintId = useId()
+const editExpiresHintId = useId()
+
 // Ajout.
 const cidrInput = ref('')
 const labelInput = ref('')
@@ -95,12 +98,18 @@ const canAdd = computed(() => parsed.value.ok && labelInput.value.trim().length 
 const addPending = ref(false)
 const formError = ref<string | null>(null)
 
+// Refus dit hors de la fenêtre ou du formulaire qui l'a provoqué : la description nomme l'entrée.
+const toastError = (message: string, cidr?: string) => toast.add({ title: message, description: cidr, color: 'error' })
+
 // Confirmation des changements à risque.
 interface PendingChange {
   kind: 'add' | 'delete' | 'update'
   assessment: ChangeAssessment
   cidr: string
-  run: () => Promise<boolean>
+  /** Envoie la modification ; rend le message du refus, ou `null`. */
+  run: () => Promise<string | null>
+  /** Où dire le refus quand aucune fenêtre de confirmation n'est ouverte. */
+  report: (message: string) => void
 }
 const pendingChange = ref<PendingChange | null>(null)
 const acknowledged = ref(false)
@@ -111,8 +120,10 @@ const confirmOpen = computed({
   },
 })
 const confirmPending = ref(false)
+const confirmError = ref<string | null>(null)
 
 async function guard(change: PendingChange) {
+  confirmError.value = null
   if (needsConfirmation(change.assessment)) {
     acknowledged.value = false
     pendingChange.value = change
@@ -125,7 +136,8 @@ async function guard(change: PendingChange) {
     pendingChange.value = change
     return
   }
-  await change.run()
+  const message = await change.run()
+  if (message) change.report(message)
 }
 
 /** La modification en attente touche l'accès (avertissements, case à cocher) ; sinon, simple suppression. */
@@ -135,40 +147,54 @@ async function confirmChange() {
   const change = pendingChange.value
   if (!change || !acknowledged.value) return
   confirmPending.value = true
+  confirmError.value = null
   try {
-    if (await change.run()) pendingChange.value = null
+    const message = await change.run()
+    // Fenêtre fermée avant la réponse : le refus est dit là où il le serait sans confirmation.
+    if (pendingChange.value !== change) {
+      if (message) change.report(message)
+      return
+    }
+    if (message) confirmError.value = message
+    else pendingChange.value = null
   } finally {
     confirmPending.value = false
   }
 }
 
 function submitAdd() {
-  if (!canAdd.value || !parsed.value.ok) return
+  if (!canAdd.value || !parsed.value.ok || addPending.value) return
   const value: ParsedCidr = parsed.value.value
+  const body = { cidr: value.cidr, label: labelInput.value.trim(), expires_at: expiresIso.value }
+  // La réponse peut arriver après une autre saisie : le formulaire porte-t-il encore l'entrée envoyée ?
+  const sent = [cidrInput.value, labelInput.value, expiresInput.value]
+  const sameForm = () => [cidrInput.value, labelInput.value, expiresInput.value].every((field, i) => field === sent[i])
   const added: AllowEntry = { cidr: value.cidr, expires_at: expiresIso.value }
   const assessment = assessChange(asAllow(entries.value), [...asAllow(entries.value), added], clientIp.value, new Date(), value)
   void guard({
     kind: 'add',
     assessment,
     cidr: value.cidr,
+    report: (message) => {
+      if (sameForm()) formError.value = message
+      else toastError(message, value.cidr)
+    },
     run: async () => {
       addPending.value = true
       formError.value = null
       try {
-        const { data, error } = await api.POST('/ip-allowlist', { body: { cidr: value.cidr, label: labelInput.value.trim(), expires_at: expiresIso.value } })
-        if (error || !data) {
-          formError.value = t(apiErrorKey(error))
-          return false
-        }
+        const { data, error } = await api.POST('/ip-allowlist', { body })
+        if (error || !data) return t(apiErrorKey(error))
         toast.add({ title: t('ipAllowlist.added', { cidr: data.cidr }), icon: 'i-material-symbols-check-circle-outline-rounded' })
-        cidrInput.value = ''
-        labelInput.value = ''
-        expiresInput.value = ''
+        if (sameForm()) {
+          cidrInput.value = ''
+          labelInput.value = ''
+          expiresInput.value = ''
+        }
         await load()
-        return true
+        return null
       } catch (e) {
-        formError.value = t(apiErrorKey(e))
-        return false
+        return t(apiErrorKey(e))
       } finally {
         addPending.value = false
       }
@@ -191,19 +217,16 @@ function askDelete(entry: Entry) {
     kind: 'delete',
     assessment: assessChange(asAllow(entries.value), after, clientIp.value, new Date()),
     cidr: entry.cidr,
+    report: (message) => toastError(message, entry.cidr),
     run: async () => {
       try {
         const { error } = await api.DELETE('/ip-allowlist/{id}', { params: { path: { id: entry.id } } })
-        if (error) {
-          toast.add({ title: t(apiErrorKey(error)), color: 'error' })
-          return false
-        }
+        if (error) return t(apiErrorKey(error))
         toast.add({ title: t('ipAllowlist.deleted', { cidr: entry.cidr }), icon: 'i-material-symbols-check-circle-outline-rounded' })
         await load()
-        return true
+        return null
       } catch (e) {
-        toast.add({ title: t(apiErrorKey(e)), color: 'error' })
-        return false
+        return t(apiErrorKey(e))
       }
     },
   })
@@ -220,8 +243,12 @@ const editOpen = computed({
   },
 })
 const editExpiresIso = computed(() => toIso(editExpires.value))
-const editInvalid = computed(() => !editLabel.value.trim() || (!!editExpires.value && (!editExpiresIso.value || new Date(editExpiresIso.value) <= new Date())))
+// La date n'est contrôlée, et envoyée, que si elle change : une entrée expirée reste renommable.
+const expiryChanged = computed(() => !!editing.value && editExpires.value !== toLocalInput(editing.value.expires_at))
+const editExpiryInvalid = computed(() => expiryChanged.value && !!editExpires.value && (!editExpiresIso.value || new Date(editExpiresIso.value) <= new Date()))
+const editInvalid = computed(() => !editLabel.value.trim() || editExpiryInvalid.value)
 const editError = ref<string | null>(null)
+const editPending = ref(false)
 
 function openEdit(entry: Entry) {
   editing.value = entry
@@ -232,28 +259,37 @@ function openEdit(entry: Entry) {
 
 function submitEdit() {
   const entry = editing.value
-  if (!entry || editInvalid.value) return
-  const newExpiry = editExpiresIso.value
+  if (!entry || editInvalid.value || editPending.value) return
+  const label = editLabel.value.trim()
+  // Une autre entrée a pu être ouverte avant la réponse : sa fenêtre n'est ni fermée ni marquée.
+  const sameEntry = () => editing.value?.id === entry.id
+  const changed = expiryChanged.value
+  // Date inchangée : on garde celle du serveur, que le champ tronque à la minute.
+  const newExpiry = changed ? editExpiresIso.value : (entry.expires_at ?? null)
   const after = asAllow(entries.value).map((e) => (e.id === entry.id ? { ...e, expires_at: newExpiry } : e))
   void guard({
     kind: 'update',
     assessment: assessChange(asAllow(entries.value), after, clientIp.value, new Date()),
     cidr: entry.cidr,
+    report: (message) => {
+      if (sameEntry()) editError.value = message
+      else toastError(message, entry.cidr)
+    },
     run: async () => {
+      editPending.value = true
+      editError.value = null
       try {
-        const body = newExpiry ? { label: editLabel.value.trim(), expires_at: newExpiry } : { label: editLabel.value.trim(), clear_expiration: true }
+        const body = !changed ? { label } : newExpiry ? { label, expires_at: newExpiry } : { label, clear_expiration: true }
         const { error } = await api.PATCH('/ip-allowlist/{id}', { params: { path: { id: entry.id } }, body })
-        if (error) {
-          editError.value = t(apiErrorKey(error))
-          return false
-        }
+        if (error) return t(apiErrorKey(error))
         toast.add({ title: t('ipAllowlist.updated', { cidr: entry.cidr }), icon: 'i-material-symbols-check-circle-outline-rounded' })
-        editing.value = null
+        if (sameEntry()) editing.value = null
         await load()
-        return true
+        return null
       } catch (e) {
-        editError.value = t(apiErrorKey(e))
-        return false
+        return t(apiErrorKey(e))
+      } finally {
+        editPending.value = false
       }
     },
   })
@@ -341,8 +377,8 @@ const warnings = computed(() => {
             </label>
             <label class="flex flex-col gap-1.5">
               <span class="rmm-label">{{ $t('ipAllowlist.fields.expires') }}</span>
-              <input v-model="expiresInput" type="datetime-local" class="rmm-input" data-test="ip-expires">
-              <span class="text-small" :class="expiresInvalid ? 'text-(--err)' : 'text-(--text-3)'">{{ expiresInvalid ? $t('ipAllowlist.errors.pastExpiry') : $t('ipAllowlist.fields.expiresHint') }}</span>
+              <input v-model="expiresInput" type="datetime-local" class="rmm-input" :aria-invalid="expiresInvalid" :aria-describedby="addExpiresHintId" data-test="ip-expires">
+              <span :id="addExpiresHintId" class="text-small" :class="expiresInvalid ? 'text-(--err)' : 'text-(--text-3)'">{{ expiresInvalid ? $t('ipAllowlist.errors.pastExpiry') : $t('ipAllowlist.fields.expiresHint') }}</span>
             </label>
           </div>
           <div v-if="parsed.ok && parsed.value.catchAll" role="alert" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--err-soft) text-ui" data-test="catch-all-warning">
@@ -370,7 +406,7 @@ const warnings = computed(() => {
       width="480px"
       :title="$t('ipAllowlist.editTitle', { cidr: editing?.cidr ?? '' })"
       :primary-label="$t('common.save')"
-      :primary-disabled="editInvalid"
+      :primary-disabled="editInvalid || editPending"
       @primary="submitEdit"
     >
       <label class="flex flex-col gap-1.5">
@@ -379,8 +415,8 @@ const warnings = computed(() => {
       </label>
       <label class="flex flex-col gap-1.5">
         <span class="rmm-label">{{ $t('ipAllowlist.fields.expires') }}</span>
-        <input v-model="editExpires" type="datetime-local" class="rmm-input" data-test="edit-expires">
-        <span class="text-small text-(--text-3)">{{ $t('ipAllowlist.fields.expiresHint') }}</span>
+        <input v-model="editExpires" type="datetime-local" class="rmm-input" :aria-invalid="editExpiryInvalid" :aria-describedby="editExpiresHintId" data-test="edit-expires">
+        <span :id="editExpiresHintId" class="text-small" :class="editExpiryInvalid ? 'text-(--err)' : 'text-(--text-3)'" data-test="edit-expires-hint">{{ editExpiryInvalid ? $t('ipAllowlist.errors.pastExpiry') : $t('ipAllowlist.fields.expiresHint') }}</span>
       </label>
       <FormError :message="editError" />
     </RmmModal>
@@ -405,6 +441,7 @@ const warnings = computed(() => {
         <input v-model="acknowledged" type="checkbox" class="mt-0.5 accent-(--err)" data-test="acknowledge">
         <span>{{ $t('ipAllowlist.confirm.acknowledge') }}</span>
       </label>
+      <FormError :message="confirmError" />
     </RmmModal>
   </SettingsShell>
 </template>
