@@ -1,6 +1,6 @@
 {
   "profile": "cspn",
-  "revision": 1,
+  "revision": 2,
   "complete": false,
   "forbiddenVariables": [
     {
@@ -173,7 +173,12 @@
         "GET /api/v1/terminal-recordings/{id}/events",
         "GET /api/v1/terminal-sessions/{id}/viewer",
         "POST /api/v1/terminal-sessions/{id}/viewers",
-        "POST /api/v1/windows-update-deployments"
+        "POST /api/v1/windows-update-deployments",
+        "GET /api/v1/windows-updates",
+        "GET /api/v1/windows-updates/export",
+        "GET /api/v1/windows-updates/machines",
+        "GET /api/v1/windows-updates/machines/export",
+        "GET /api/v1/windows-updates/{update_id}/machines"
       ],
       "excluded": [
         "POST /mcp",

@@ -37,6 +37,7 @@ use rmm_server_core::repo::deployments::{
 };
 use rmm_server_core::repo::download_pages::PasswordChange;
 use rmm_server_core::repo::enrollment::NewEnrollmentToken;
+use rmm_server_core::repo::fleet_updates::FleetUpdateFilter;
 use rmm_server_core::repo::groups::{ConsentMode, GroupUpdate};
 use rmm_server_core::repo::help_requests::HelpCloseReason;
 use rmm_server_core::repo::inventory::SoftwareNameMatch;
@@ -2756,6 +2757,48 @@ async fn lot5_a_reaches_nothing_of_b(
     db.remove_pending_updates(a, machine_b, &["upd-b".to_owned()])
         .await
         .expect("suppression sans effet");
+    // Vue de tout le parc (#450) : la machine de B et son correctif n'y paraissent pas.
+    let page = PageRequest::first(200);
+    let filter = FleetUpdateFilter::default();
+    let fleet = db
+        .fleet_updates(a, &filter, page, now)
+        .await
+        .expect("correctifs du parc");
+    assert!(fleet.page.items.iter().all(|u| u.update_id != "upd-b"));
+    assert_eq!(
+        db.fleet_update_machines(a, "upd-b", None, page, now)
+            .await
+            .expect("machines d'un correctif")
+            .total,
+        0
+    );
+    let listed = db
+        .fleet_machines(a, &filter, page, now)
+        .await
+        .expect("appareils du parc");
+    assert!(listed.page.items.iter().all(|m| m.machine_id != machine_b));
+    let rows = db
+        .export_fleet_updates(a, &filter, now)
+        .await
+        .expect("export par correctif");
+    assert!(rows.iter().all(|r| r.update.update_id != "upd-b"));
+    let rows = db
+        .export_fleet_machines(a, &filter, now)
+        .await
+        .expect("export par appareil");
+    assert!(rows.iter().all(|m| m.machine_id != machine_b));
+    // Le groupe de B, désigné par A, ne compte aucune machine.
+    let summary = db
+        .fleet_scan_summary(a, Some(group_b), now)
+        .await
+        .expect("état des relevés");
+    assert_eq!(summary.machines, 0);
+    // Témoin : B, lui, voit sa machine.
+    let rows = db
+        .export_fleet_updates(scope_b, &filter, now)
+        .await
+        .expect("export de B");
+    assert!(rows.iter().any(|r| r.machine.machine_id == machine_b));
     covered.insert("machine_pending_updates");
 }
 

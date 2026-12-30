@@ -220,6 +220,7 @@ async function exportCsv() {
 const moreItems = computed<MoreMenuItem[]>(() => {
   const items: MoreMenuItem[] = [
     { label: t('software.action'), icon: 'i-material-symbols-apps-outline-rounded', to: '/devices/software', test: 'more-software' },
+    { label: t('fleetUpdates.action'), icon: 'i-material-symbols-update-rounded', to: '/devices/updates', test: 'more-fleet-updates' },
   ]
   if (can('manage_enrollment')) items.push({ label: t('enrollment.tokensAction'), icon: 'i-material-symbols-key-outline-rounded', to: '/devices/enrollment', test: 'more-enrollment' })
   items.push({ label: t('devices.export'), icon: 'i-material-symbols-download-outline-rounded', disabled: exporting.value || total.value === 0, test: 'more-export', onSelect: () => void exportCsv() })

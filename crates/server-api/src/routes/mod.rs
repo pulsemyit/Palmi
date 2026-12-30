@@ -14,6 +14,7 @@ pub(crate) mod eventlogs;
 pub(crate) mod executions;
 pub(crate) mod features;
 pub(crate) mod files;
+pub(crate) mod fleet_updates;
 pub(crate) mod groups;
 pub(crate) mod instance;
 pub(crate) mod ip_allowlist;

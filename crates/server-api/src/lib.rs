@@ -26,6 +26,7 @@ pub mod dto_billing;
 pub mod dto_download_pages;
 pub mod dto_features;
 pub mod dto_files;
+pub mod dto_fleet_updates;
 pub mod dto_instance;
 pub mod dto_lot5;
 pub mod dto_scheduled_tasks;
@@ -85,8 +86,8 @@ impl Modify for BearerAuth {
 fn api_router() -> OpenApiRouter<ApiState> {
     use routes::{
         agent_updates, ai_access, ai_actions, billing, deployments, desktop, download_pages,
-        features, files, instance, maintenance, packages, scheduled_tasks, scripts, software,
-        terminal, terminal_recordings, windows_updates,
+        features, files, fleet_updates, instance, maintenance, packages, scheduled_tasks, scripts,
+        software, terminal, terminal_recordings, windows_updates,
     };
     use routes::{audit, enrollment, eventlogs, executions, groups, ip_allowlist, machines, me};
     OpenApiRouter::with_openapi(ApiDoc::openapi())
@@ -217,6 +218,12 @@ fn api_router() -> OpenApiRouter<ApiState> {
         .routes(routes!(deployments::cancel_deployment))
         .routes(routes!(windows_updates::get_windows_updates))
         .routes(routes!(windows_updates::refresh_windows_updates))
+        // Correctifs manquants de tout le parc (#450).
+        .routes(routes!(fleet_updates::list_fleet_updates))
+        .routes(routes!(fleet_updates::list_fleet_update_machines))
+        .routes(routes!(fleet_updates::export_fleet_updates))
+        .routes(routes!(fleet_updates::list_fleet_machines))
+        .routes(routes!(fleet_updates::export_fleet_machines))
         // Mécanisme 7 : versions d'agent publiées et campagnes de mise à jour.
         .routes(routes!(
             agent_updates::list_agent_releases,

@@ -4,7 +4,7 @@
 export const USER_DOC_LOCALES = ['fr', 'en'] as const
 export type UserDocLocale = (typeof USER_DOC_LOCALES)[number]
 
-export const USER_DOC_PAGES = ['getting-started', 'windows', 'linux', 'macos', 'android', 'update-uninstall', 'troubleshooting', 'scripts', 'ai-actions', 'terminal-sessions'] as const
+export const USER_DOC_PAGES = ['getting-started', 'windows', 'linux', 'macos', 'android', 'update-uninstall', 'troubleshooting', 'scripts', 'ai-actions', 'terminal-sessions', 'windows-updates'] as const
 export type UserDocSlug = (typeof USER_DOC_PAGES)[number]
 
 export const isUserDocSlug = (value: string): value is UserDocSlug => (USER_DOC_PAGES as readonly string[]).includes(value)
@@ -36,4 +36,5 @@ export const USER_DOC_META: Record<UserDocSlug, { group: UserDocGroup; icon: str
   scripts: { group: 'manage', icon: 'code', layout: 'steps', tags: ['.ps1', '.cmd', '.sh'] },
   'ai-actions': { group: 'manage', icon: 'hub', layout: 'steps' },
   'terminal-sessions': { group: 'manage', icon: 'terminal', layout: 'steps' },
+  'windows-updates': { group: 'manage', icon: 'update', layout: 'steps' },
 }
