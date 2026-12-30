@@ -7954,7 +7954,7 @@
       },
       "AuditExportLabelsDto": {
         "type": "object",
-        "description": "Mots affichés par la console, à écrire dans l'export CSV du journal d'audit à la place des codes.\nLe serveur ne lit ni les traductions ni les noms des membres (ADR 0031) : sans eux, le fichier\nporte les codes et les identifiants.",
+        "description": "Mots affichés par la console, à écrire dans l'export CSV du journal d'audit à la place des codes.\nLe serveur ne lit ni les traductions ni les noms des membres (ADR 0031) : sans eux, le fichier\nporte les codes et les identifiants.\n\nAu plus 10 000 entrées par dictionnaire, 128 caractères par clé et 256 par libellé ou en-tête ;\nau-delà, `400 invalid`.",
         "properties": {
           "actions": {
             "type": "object",

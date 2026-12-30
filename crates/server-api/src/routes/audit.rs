@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::auth::{ApiJson, ApiQuery, Need, need};
 use crate::dto::{AuditExportLabelsDto, AuditPageDto, AuditQuery, page_request, parse_time};
 use crate::error::{ApiError, ErrorBody};
-use crate::routes::eventlogs::{ExportBusy, csv_field, export_busy};
+use crate::routes::eventlogs::{ExportBusy, ExportSlot, csv_field, export_busy};
 use crate::state::ApiState;
 
 /// Entrées du journal d'audit, du plus récent au plus ancien.
@@ -84,60 +84,23 @@ pub(crate) async fn export_audit(
     ApiQuery(query): ApiQuery<AuditQuery>,
     ApiJson(labels): ApiJson<AuditExportLabelsDto>,
 ) -> Result<Response, ApiError> {
-    if !labels.columns.is_empty() && labels.columns.len() != CSV_COLUMNS.len() {
-        return Err(ApiError::invalid("columns : onze en-têtes attendus"));
-    }
+    check_labels(&labels, &LABEL_LIMITS)?;
     let filter = audit_filter(&query)?;
-    let config = state.config();
-    let max_records = config.audit_export_max_records;
     // Un export à la fois par organisation, dans les mêmes places que les exports de journaux.
-    let slot = state.exports().try_acquire_audit(ctx.scope.org_id());
-    let read = match &slot {
-        Ok(_) => {
-            let read =
-                state
-                    .db()
-                    .export_audit(&ctx.scope, &filter, max_records, config.export_max_bytes);
-            match tokio::time::timeout(config.export_timeout, read).await {
-                Ok(result) => match result? {
-                    AuditExport::Entries(entries) => Ok(entries),
-                    AuditExport::TooManyRecords => Err(ApiError::new(
-                        StatusCode::UNPROCESSABLE_ENTITY,
-                        "export_too_many_records",
-                        format!("plus de {max_records} entrées : réduire la période"),
-                    )),
-                    AuditExport::TooLarge => Err(ApiError::new(
-                        StatusCode::UNPROCESSABLE_ENTITY,
-                        "export_too_large",
-                        "export trop volumineux : réduire la période",
-                    )),
-                },
-                Err(_) => Err(ApiError::new(
-                    StatusCode::GATEWAY_TIMEOUT,
-                    "export_timeout",
-                    "l'export du journal d'audit a dépassé sa durée maximale : réduire la période",
-                )),
-            }
-        }
+    let body = match state.exports().try_acquire_audit(ctx.scope.org_id()) {
+        Ok(slot) => prepare_export(&state, &ctx.scope, &filter, labels, slot).await,
         Err(ExportBusy::Machine) => Err(ApiError::new(
             StatusCode::CONFLICT,
             "export_in_progress",
             "un export du journal d'audit est déjà en cours pour cette organisation",
         )),
-        Err(busy) => Err(export_busy(*busy)),
-    };
-    let body = match read {
-        Ok(entries) => {
-            let names = machine_names(&state, &ctx.scope, &entries).await?;
-            Ok((entries.len(), to_csv(&entries, &names, &labels)?))
-        }
-        Err(error) => Err(error),
+        Err(busy) => Err(export_busy(busy)),
     };
 
     // La trace précède la réponse : sans elle, le fichier ne part pas.
     let mut details = json!({
         "format": "csv",
-        "records": body.as_ref().map_or(0, |(records, _)| *records),
+        "records": body.as_ref().map_or(0, |file| file.records),
         "filters": filter_summary(&query),
     });
     let outcome = match &body {
@@ -156,7 +119,7 @@ pub(crate) async fn export_audit(
                 .details(details),
         )
         .await?;
-    let (_, csv) = body?;
+    let file = body?;
     Ok((
         [
             (
@@ -168,9 +131,135 @@ pub(crate) async fn export_audit(
                 HeaderValue::from_static("attachment; filename=\"audit.csv\""),
             ),
         ],
-        csv,
+        file.csv,
     )
         .into_response())
+}
+
+/// Fichier prêt à partir. La place d'export est rendue avec lui, réponse construite.
+struct PreparedExport {
+    records: usize,
+    csv: String,
+    _slot: ExportSlot,
+}
+
+/// Lit les entrées, puis les noms des machines, puis construit le fichier. Toute erreur revient à
+/// l'appelant, qui l'inscrit au journal avant de la rendre.
+async fn prepare_export(
+    state: &ApiState,
+    scope: &OrgScope,
+    filter: &AuditFilter,
+    labels: AuditExportLabelsDto,
+    slot: ExportSlot,
+) -> Result<PreparedExport, ApiError> {
+    let config = state.config();
+    let max_records = config.audit_export_max_records;
+    let max_bytes = config.export_max_bytes;
+    let read = state
+        .db()
+        .export_audit(scope, filter, max_records, max_bytes);
+    let read = tokio::time::timeout(config.export_timeout, read)
+        .await
+        .map_err(|_| {
+            ApiError::new(
+                StatusCode::GATEWAY_TIMEOUT,
+                "export_timeout",
+                "l'export du journal d'audit a dépassé sa durée maximale : réduire la période",
+            )
+        })??;
+    let entries = match read {
+        AuditExport::Entries(entries) => entries,
+        AuditExport::TooManyRecords => {
+            return Err(ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "export_too_many_records",
+                format!("plus de {max_records} entrées : réduire la période"),
+            ));
+        }
+        AuditExport::TooLarge => return Err(export_too_large()),
+    };
+    let names = machine_names(state, scope, &entries).await?;
+    // Des dizaines de mégaoctets à mettre en forme : hors du fil asynchrone. La place suit le
+    // travail, qui va à son terme même si le client abandonne la requête.
+    tokio::task::spawn_blocking(move || -> Result<PreparedExport, ApiError> {
+        let csv = to_csv(&entries, &names, &labels, max_bytes)?;
+        Ok(PreparedExport {
+            records: entries.len(),
+            csv,
+            _slot: slot,
+        })
+    })
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "construction de l'export d'audit interrompue");
+        ApiError::internal()
+    })?
+}
+
+fn export_too_large() -> ApiError {
+    ApiError::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "export_too_large",
+        "export trop volumineux : réduire la période",
+    )
+}
+
+/// Bornes des libellés reçus de la console. Les longueurs sont en caractères Unicode.
+struct LabelLimits {
+    key_chars: usize,
+    label_chars: usize,
+    entries: usize,
+}
+
+/// Une clé est un code d'action (33 caractères au plus aujourd'hui) ou un identifiant de membre (32).
+/// Un libellé est un mot de l'écran (71 au plus), un nom (100 à la saisie) ou, à défaut de nom, une
+/// adresse de courriel (254). Le plus grand dictionnaire est celui des membres de l'organisation.
+/// La console tient les mêmes bornes (`AUDIT_LABEL_LIMITS`, `audit-export.ts`).
+const LABEL_LIMITS: LabelLimits = LabelLimits {
+    key_chars: 128,
+    label_chars: 256,
+    entries: 10_000,
+};
+
+fn check_labels(labels: &AuditExportLabelsDto, limits: &LabelLimits) -> Result<(), ApiError> {
+    let LabelLimits {
+        key_chars,
+        label_chars,
+        entries,
+    } = *limits;
+    if !labels.columns.is_empty() && labels.columns.len() != CSV_COLUMNS.len() {
+        return Err(ApiError::invalid("columns : onze en-têtes attendus"));
+    }
+    let longer = |text: &str, max: usize| text.chars().count() > max;
+    if labels.columns.iter().any(|c| longer(c, label_chars)) {
+        return Err(ApiError::invalid(format!(
+            "columns : {label_chars} caractères au plus par en-tête"
+        )));
+    }
+    for (name, words) in [
+        ("actions", &labels.actions),
+        ("actors", &labels.actors),
+        ("actor_kinds", &labels.actor_kinds),
+        ("target_kinds", &labels.target_kinds),
+        ("outcomes", &labels.outcomes),
+    ] {
+        if words.len() > entries {
+            return Err(ApiError::invalid(format!(
+                "{name} : {entries} entrées au plus"
+            )));
+        }
+        if words.keys().any(|key| longer(key, key_chars)) {
+            return Err(ApiError::invalid(format!(
+                "{name} : {key_chars} caractères au plus par clé"
+            )));
+        }
+        if words.values().any(|label| longer(label, label_chars)) {
+            return Err(ApiError::invalid(format!(
+                "{name} : {label_chars} caractères au plus par libellé"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Filtres posés, recopiés dans la trace de l'export. Sous la clé `filters` : une clé `via` à la
@@ -214,19 +303,26 @@ async fn machine_names(
 /// Fichier CSV (UTF-8 avec BOM, pour les tableurs) : mêmes règles de cellule que l'export des
 /// journaux Windows. Les dates sont en UTC (RFC 3339, suffixe `Z`) ; les détails sont ceux que
 /// l'écran affiche, en JSON.
+///
+/// Le fichier fait au plus `max_bytes` octets, guillemets et échappement compris : chaque ligne est
+/// comptée avant d'être ajoutée, et la première de trop arrête la construction.
 fn to_csv(
     entries: &[AuditEntry],
     machines: &HashMap<Uuid, String>,
     labels: &AuditExportLabelsDto,
+    max_bytes: usize,
 ) -> Result<String, ApiError> {
     let header: Vec<String> = if labels.columns.is_empty() {
         CSV_COLUMNS.iter().map(|c| csv_field(c)).collect()
     } else {
         labels.columns.iter().map(|c| csv_field(c)).collect()
     };
-    let mut out = String::from("\u{feff}");
-    out.push_str(&header.join(","));
-    out.push_str("\r\n");
+    let mut out = String::new();
+    push_line(
+        &mut out,
+        &format!("\u{feff}{}\r\n", header.join(",")),
+        max_bytes,
+    )?;
     let word = |words: &HashMap<String, String>, code: &str| {
         words.get(code).map_or(code, String::as_str).to_owned()
     };
@@ -271,10 +367,18 @@ fn to_csv(
             details,
         ];
         let line: Vec<String> = fields.iter().map(|f| csv_field(f)).collect();
-        out.push_str(&line.join(","));
-        out.push_str("\r\n");
+        push_line(&mut out, &format!("{}\r\n", line.join(",")), max_bytes)?;
     }
     Ok(out)
+}
+
+/// Ajoute une ligne si le fichier reste dans `max_bytes` ; sinon, le tampon ne grandit pas.
+fn push_line(out: &mut String, line: &str, max_bytes: usize) -> Result<(), ApiError> {
+    if out.len().saturating_add(line.len()) > max_bytes {
+        return Err(export_too_large());
+    }
+    out.push_str(line);
+    Ok(())
 }
 
 /// Journal de l'**instance** : actions de compte (connexion, double authentification, mot de
@@ -315,4 +419,127 @@ fn audit_filter(query: &AuditQuery) -> Result<AuditFilter, ApiError> {
         until: parse_time("until", query.until.as_deref())?,
         via: query.via.clone().filter(|v| !v.is_empty()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use rmm_server_core::OrgId;
+    use time::OffsetDateTime;
+
+    use super::*;
+
+    const LIMITS: LabelLimits = LabelLimits {
+        key_chars: 4,
+        label_chars: 6,
+        entries: 2,
+    };
+
+    fn words(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+
+    /// Les mêmes mots, tour à tour dans chaque dictionnaire.
+    fn in_each_dictionary(pairs: &[(&str, &str)]) -> [AuditExportLabelsDto; 5] {
+        let mut all: [AuditExportLabelsDto; 5] = std::array::from_fn(|_| Default::default());
+        all[0].actions = words(pairs);
+        all[1].actors = words(pairs);
+        all[2].actor_kinds = words(pairs);
+        all[3].target_kinds = words(pairs);
+        all[4].outcomes = words(pairs);
+        all
+    }
+
+    fn assert_refused(labels: &AuditExportLabelsDto) {
+        let error = check_labels(labels, &LIMITS).expect_err("au-delà de la borne");
+        assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(error.code(), "invalid");
+    }
+
+    #[test]
+    fn a_la_borne_les_libelles_sont_acceptes() {
+        // En caractères, non en octets : « é » en fait deux.
+        for labels in in_each_dictionary(&[("éééé", "éééééé"), ("b", "")]) {
+            check_labels(&labels, &LIMITS).expect("à la borne");
+        }
+        let labels = AuditExportLabelsDto {
+            columns: vec!["éééééé".into(); CSV_COLUMNS.len()],
+            ..Default::default()
+        };
+        check_labels(&labels, &LIMITS).expect("à la borne");
+    }
+
+    #[test]
+    fn une_cle_trop_longue_est_refusee() {
+        in_each_dictionary(&[("abcde", "x")])
+            .iter()
+            .for_each(assert_refused);
+    }
+
+    #[test]
+    fn un_libelle_trop_long_est_refuse() {
+        in_each_dictionary(&[("a", "abcdefg")])
+            .iter()
+            .for_each(assert_refused);
+        let mut columns = vec!["x".to_owned(); CSV_COLUMNS.len()];
+        columns[3] = "abcdefg".into();
+        assert_refused(&AuditExportLabelsDto {
+            columns,
+            ..Default::default()
+        });
+    }
+
+    #[test]
+    fn trop_d_entrees_dans_un_dictionnaire_sont_refusees() {
+        in_each_dictionary(&[("a", "x"), ("b", "x"), ("c", "x")])
+            .iter()
+            .for_each(assert_refused);
+    }
+
+    fn entry(details: Value) -> AuditEntry {
+        AuditEntry {
+            id: 1,
+            event_id: Uuid::nil(),
+            organization_id: OrgId::new("org-essai").expect("organisation"),
+            occurred_at: OffsetDateTime::UNIX_EPOCH,
+            actor_kind: "user".into(),
+            actor_id: "u1".into(),
+            action: "script.update".into(),
+            target_kind: None,
+            target_id: None,
+            outcome: Outcome::Success,
+            source_ip: None,
+            details,
+        }
+    }
+
+    /// La borne porte sur le fichier écrit : guillemets doublés et libellés compris, à l'octet près.
+    #[test]
+    fn le_volume_compte_est_celui_du_fichier() {
+        let entries = [entry(json!({ "a": "\"\"\"" })), entry(json!({}))];
+        let labels = AuditExportLabelsDto {
+            actors: words(&[("u1", "Dupont; \"Camille\"")]),
+            ..Default::default()
+        };
+        let names = HashMap::new();
+        let whole = to_csv(&entries, &names, &labels, usize::MAX).expect("sans borne");
+        assert!(whole.contains("\"Dupont; \"\"Camille\"\"\""), "{whole}");
+        let exact = to_csv(&entries, &names, &labels, whole.len()).expect("à la borne");
+        assert_eq!(exact, whole);
+        for max_bytes in [whole.len() - 1, 10] {
+            let error = to_csv(&entries, &names, &labels, max_bytes).expect_err("un octet de trop");
+            assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(error.code(), "export_too_large");
+        }
+    }
+
+    #[test]
+    fn une_ligne_de_trop_n_agrandit_pas_le_tampon() {
+        let mut out = String::from("abc");
+        let capacity = out.capacity();
+        push_line(&mut out, "defg", 6).expect_err("au-delà");
+        assert_eq!((out.as_str(), out.capacity()), ("abc", capacity));
+    }
 }

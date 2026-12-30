@@ -217,6 +217,24 @@ describe('Journal d’audit', () => {
     expect(saved).toHaveLength(0)
   })
 
+  it.each([
+    [400, 'invalid', 'Le serveur a refusé cette demande d’export'],
+    [422, 'export_too_large', 'Le fichier serait trop volumineux'],
+  ])('refus de borne (%i %s) : message clair, sans fichier', async (status, code, message) => {
+    h.client = createFakeClient({
+      'GET /audit': () => ok({ items: [], next_offset: null }),
+      'POST /audit/export': () => fail(status, code),
+    }).client
+    const w = await mount(AuditPage, { route: '/audit' })
+    await waitFor(() => w.find('[data-test="empty"]').exists())
+    await w.get('[data-test="audit-export"]').trigger('click')
+    await waitFor(() => w.find('[data-test="audit-export-error"]').exists())
+    const text = w.get('[data-test="audit-export-error"]').text()
+    expect(text).toContain(message)
+    expect(text).toContain('aucun fichier n’a été produit')
+    expect(saved).toHaveLength(0)
+  })
+
   it('sans la capacité view_audit : écran refusé', async () => {
     h.capabilities.value = ['view_machines']
     h.client = createFakeClient({}).client

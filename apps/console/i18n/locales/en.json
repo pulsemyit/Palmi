@@ -2115,6 +2115,7 @@
         "details": "Details"
       },
       "errors": {
+        "invalid": "The server rejected this export request: no file was produced. Check the filters, reload the page, then try again.",
         "export_too_many_records": "More than {max} entries match: no file was produced. Narrow the period (“From” and “To” filters).",
         "export_too_large": "The file would be too large: no file was produced. Narrow the period (“From” and “To” filters).",
         "export_in_progress": "An audit log export is already running for this organization. Try again in a moment.",

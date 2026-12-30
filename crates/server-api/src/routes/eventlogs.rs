@@ -10,7 +10,7 @@
 //! - L'export (CSV ou JSON) garde les champs d'origine (lot 3 critère 4).
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::Json;
@@ -629,7 +629,7 @@ fn record_bytes(record: &EventRecord) -> usize {
 pub(crate) struct ExportSlots {
     per_org: usize,
     total: usize,
-    busy: Mutex<Busy>,
+    busy: Arc<Mutex<Busy>>,
 }
 
 /// Ce qu'un export en cours occupe : une machine (journaux Windows) ou le journal d'audit d'une
@@ -662,7 +662,7 @@ impl ExportSlots {
         Self {
             per_org: per_org.max(1),
             total: total.max(1),
-            busy: Mutex::default(),
+            busy: Arc::default(),
         }
     }
 
@@ -671,17 +671,17 @@ impl ExportSlots {
         &self,
         org: &OrgId,
         machine: MachineId,
-    ) -> Result<ExportSlot<'_>, ExportBusy> {
+    ) -> Result<ExportSlot, ExportBusy> {
         self.acquire(org, SlotKey::Machine(machine))
     }
 
     /// Réserve l'export du journal d'audit d'une organisation : un seul à la fois par organisation.
-    pub(crate) fn try_acquire_audit(&self, org: &OrgId) -> Result<ExportSlot<'_>, ExportBusy> {
+    pub(crate) fn try_acquire_audit(&self, org: &OrgId) -> Result<ExportSlot, ExportBusy> {
         self.acquire(org, SlotKey::Audit(org.clone()))
     }
 
     /// `ExportBusy::Machine` : la même ressource (machine ou journal d'audit) est déjà exportée.
-    fn acquire(&self, org: &OrgId, key: SlotKey) -> Result<ExportSlot<'_>, ExportBusy> {
+    fn acquire(&self, org: &OrgId, key: SlotKey) -> Result<ExportSlot, ExportBusy> {
         {
             let mut busy = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
             if busy.keys.contains(&key) {
@@ -700,7 +700,7 @@ impl ExportSlots {
         // Le jeton n'est construit qu'une fois la réservation faite et le verrou rendu : un jeton
         // détruit aussitôt libérerait la place d'un autre export (et reprendrait le verrou).
         Ok(ExportSlot {
-            slots: self,
+            busy: Arc::clone(&self.busy),
             org: org.clone(),
             key,
         })
@@ -708,20 +708,16 @@ impl ExportSlots {
 }
 
 /// Réservation d'une machine pour un export, rendue à sa destruction (fin de la requête ou abandon
-/// du client).
-pub(crate) struct ExportSlot<'a> {
-    slots: &'a ExportSlots,
+/// du client). Le jeton ne borne pas la vie des places : il suit un travail confié à un autre fil.
+pub(crate) struct ExportSlot {
+    busy: Arc<Mutex<Busy>>,
     org: OrgId,
     key: SlotKey,
 }
 
-impl Drop for ExportSlot<'_> {
+impl Drop for ExportSlot {
     fn drop(&mut self) {
-        let mut busy = self
-            .slots
-            .busy
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut busy = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
         busy.keys.remove(&self.key);
         if let Some(count) = busy.orgs.get_mut(&self.org) {
             *count = count.saturating_sub(1);

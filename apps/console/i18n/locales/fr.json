@@ -2115,6 +2115,7 @@
         "details": "Détails"
       },
       "errors": {
+        "invalid": "Le serveur a refusé cette demande d’export : aucun fichier n’a été produit. Vérifiez les filtres, rechargez la page, puis réessayez.",
         "export_too_many_records": "Plus de {max} entrées correspondent : aucun fichier n’a été produit. Réduisez la période (filtres « Du » et « Au »).",
         "export_too_large": "Le fichier serait trop volumineux : aucun fichier n’a été produit. Réduisez la période (filtres « Du » et « Au »).",
         "export_in_progress": "Un export du journal d’audit est déjà en cours pour cette organisation. Réessayez dans un instant.",
