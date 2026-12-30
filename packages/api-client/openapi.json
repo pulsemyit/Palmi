@@ -6766,6 +6766,386 @@
           }
         }
       }
+    },
+    "/windows-updates": {
+      "get": {
+        "tags": [
+          "windows-updates"
+        ],
+        "summary": "Correctifs manquants dans le parc, les plus graves puis les plus répandus d'abord.",
+        "operationId": "list_fleet_updates",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/UpdateSeverityDto"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Fragment du titre ou du numéro KB (200 caractères au plus).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "outdated",
+            "in": "query",
+            "description": "Vue « par appareil » seulement : les appareils sans relevé récent.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetUpdatePageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/windows-updates/export": {
+      "get": {
+        "tags": [
+          "windows-updates"
+        ],
+        "summary": "Export de la vue « par correctif » filtrée : une ligne par correctif et par machine. Au-delà de\n50 000 lignes, refusé (`400`) plutôt que tronqué.",
+        "operationId": "export_fleet_updates",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/UpdateSeverityDto"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outdated",
+            "in": "query",
+            "description": "Vue « par appareil » seulement : les appareils sans relevé récent.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetUpdateExportDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/windows-updates/machines": {
+      "get": {
+        "tags": [
+          "windows-updates"
+        ],
+        "summary": "Vue « par appareil » : relevé à refaire d'abord, puis les plus chargées.",
+        "operationId": "list_fleet_machines",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/UpdateSeverityDto"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Fragment du titre ou du numéro KB (200 caractères au plus).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "outdated",
+            "in": "query",
+            "description": "Vue « par appareil » seulement : les appareils sans relevé récent.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetMachinePageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/windows-updates/machines/export": {
+      "get": {
+        "tags": [
+          "windows-updates"
+        ],
+        "summary": "Export de la vue « par appareil » filtrée.",
+        "operationId": "export_fleet_machines",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/UpdateSeverityDto"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outdated",
+            "in": "query",
+            "description": "Vue « par appareil » seulement : les appareils sans relevé récent.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetMachineExportDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/windows-updates/{update_id}/machines": {
+      "get": {
+        "tags": [
+          "windows-updates"
+        ],
+        "summary": "Machines où manque un correctif. Liste vide si aucune machine de l'organisation ne l'attend.",
+        "operationId": "list_fleet_update_machines",
+        "parameters": [
+          {
+            "name": "update_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetUpdateMachinePageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9437,6 +9817,289 @@
         ],
         "description": "Issue d'une opération de fichiers : le contenu demandé, ou le refus de l'agent."
       },
+      "FleetMachineExportDto": {
+        "type": "object",
+        "description": "Export de la vue « par appareil ».",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FleetUpdateMachineDto"
+            }
+          }
+        }
+      },
+      "FleetMachinePageDto": {
+        "type": "object",
+        "description": "Page de la vue « par appareil ».",
+        "required": [
+          "items",
+          "total",
+          "summary"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FleetUpdateMachineDto"
+            }
+          },
+          "next_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "summary": {
+            "$ref": "#/components/schemas/FleetScanSummaryDto"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "FleetScanSummaryDto": {
+        "type": "object",
+        "description": "Fraîcheur des relevés du parc (ou du groupe filtré), hors filtres de correctif.",
+        "required": [
+          "machines",
+          "never",
+          "failed",
+          "stale"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "machines": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Machines Windows actives.",
+            "minimum": 0
+          },
+          "never": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "stale": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "FleetUpdateDto": {
+        "type": "object",
+        "description": "Un correctif, regroupé par `update_id` (identifiant Windows Update), sur tout le parc.",
+        "required": [
+          "update_id",
+          "title",
+          "kb_article_ids",
+          "severity",
+          "reboot_required",
+          "min_revision",
+          "max_revision",
+          "machine_count"
+        ],
+        "properties": {
+          "kb_article_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Numéros KB, sans le préfixe."
+          },
+          "machine_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "max_revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "min_revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Révisions relevées : différentes si les machines n'ont pas vu la même publication.",
+            "minimum": 0
+          },
+          "reboot_required": {
+            "type": "boolean"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/UpdateSeverityDto"
+          },
+          "title": {
+            "type": "string"
+          },
+          "update_id": {
+            "type": "string"
+          }
+        }
+      },
+      "FleetUpdateExportDto": {
+        "type": "object",
+        "description": "Export de la vue « par correctif ».",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FleetUpdateExportRowDto"
+            }
+          }
+        }
+      },
+      "FleetUpdateExportRowDto": {
+        "type": "object",
+        "description": "Un correctif sur une machine.",
+        "required": [
+          "update",
+          "machine"
+        ],
+        "properties": {
+          "machine": {
+            "$ref": "#/components/schemas/FleetUpdateMachineDto"
+          },
+          "update": {
+            "$ref": "#/components/schemas/FleetUpdateDto"
+          }
+        }
+      },
+      "FleetUpdateMachineDto": {
+        "type": "object",
+        "description": "Une machine du parc et l'état de son relevé.",
+        "required": [
+          "machine_id",
+          "hostname",
+          "group_id",
+          "scan_status"
+        ],
+        "properties": {
+          "collected_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Dernier relevé abouti ; absent si la machine n'a jamais été relevée."
+          },
+          "group_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "last_failure_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_failure_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`timeout`, `agent`, ou un code Windows (`0x8024402C`)."
+          },
+          "machine_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pending_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Correctifs en attente (qui répondent aux filtres) ; absent si jamais relevée.",
+            "minimum": 0
+          },
+          "scan_status": {
+            "$ref": "#/components/schemas/ScanStatusDto"
+          }
+        }
+      },
+      "FleetUpdateMachinePageDto": {
+        "type": "object",
+        "description": "Page des machines où manque un correctif.",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FleetUpdateMachineDto"
+            }
+          },
+          "next_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "FleetUpdatePageDto": {
+        "type": "object",
+        "description": "Page des correctifs du parc.",
+        "required": [
+          "items",
+          "total",
+          "summary"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FleetUpdateDto"
+            }
+          },
+          "next_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "summary": {
+            "$ref": "#/components/schemas/FleetScanSummaryDto"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Correctifs qui répondent aux filtres.",
+            "minimum": 0
+          }
+        }
+      },
       "GroupDto": {
         "type": "object",
         "required": [
@@ -11688,6 +12351,16 @@
           "viewer"
         ]
       },
+      "ScanStatusDto": {
+        "type": "string",
+        "description": "État du relevé : `never` (jamais relevé), `failed` (dernier essai en échec), `stale` (plus de\n48 heures), `current`.",
+        "enum": [
+          "never",
+          "failed",
+          "stale",
+          "current"
+        ]
+      },
       "ScheduledTaskDto": {
         "type": "object",
         "description": "Tâche planifiée : un script de la bibliothèque lancé à intervalle régulier.",
@@ -12506,6 +13179,17 @@
         "enum": [
           "to_agent",
           "from_agent"
+        ]
+      },
+      "UpdateSeverityDto": {
+        "type": "string",
+        "description": "Gravité MSRC ; `unspecified` : absente ou inconnue.",
+        "enum": [
+          "critical",
+          "important",
+          "moderate",
+          "low",
+          "unspecified"
         ]
       },
       "UpdateTargetStatusDto": {

@@ -3132,6 +3132,78 @@
       "awaiting_user": "L’application est téléchargée et vérifiée : l’utilisateur doit confirmer l’installation sur le téléphone (Android l’exige)."
     }
   },
+  "fleetUpdates": {
+    "action": "Correctifs du parc",
+    "title": "Correctifs du parc",
+    "subtitle": "Correctifs Windows manquants sur les appareils actifs de l’organisation, d’après leur dernier relevé.",
+    "views": {
+      "updates": "Par correctif",
+      "devices": "Par appareil"
+    },
+    "search": "Rechercher un titre ou un KB",
+    "allSeverities": "Toutes les gravités",
+    "unspecified": "Non précisée",
+    "columns": {
+      "update": "Correctif",
+      "devices": "Appareils concernés",
+      "pending": "En attente",
+      "lastScan": "Dernier relevé",
+      "scanStatus": "Relevé"
+    },
+    "status": {
+      "never": "Jamais relevé",
+      "failed": "Relevé en échec",
+      "stale": "Relevé ancien",
+      "current": "Relevé récent"
+    },
+    "outdated": "{n} appareil sur {total} sans relevé récent : ce qui lui manque peut ne pas figurer ici. | {n} appareils sur {total} sans relevé récent : ce qui leur manque peut ne pas figurer ici.",
+    "outdatedDetail": "Jamais relevés : {never} · en échec : {failed} · relevés de plus de 48 heures : {stale}.",
+    "seeDevices": "Voir les appareils",
+    "installElsewhere": "Pour n’installer que certains correctifs, ouvrez un appareil depuis la liste d’un correctif.",
+    "revisions": "Révisions {min} à {max}",
+    "deviceCount": "{n} appareil | {n} appareils",
+    "scannedAt": "Dernier relevé : {date}",
+    "noScan": "aucun relevé abouti",
+    "failedAt": "Échec le {date} : {reason}",
+    "total": {
+      "updates": "{n} correctif | {n} correctifs",
+      "devices": "{n} appareil | {n} appareils"
+    },
+    "empty": "Aucun correctif en attente sur l’appareil relevé récemment ({n}). | Aucun correctif en attente sur les {n} appareils relevés récemment.",
+    "emptyIncomplete": "Aucun correctif connu, mais aucun appareil n’a de relevé récent.",
+    "emptyFiltered": "Aucun résultat pour ces filtres.",
+    "noDevices": "Aucun appareil Windows actif.",
+    "loadError": "Impossible de charger les correctifs du parc.",
+    "export": "Exporter en CSV",
+    "exportTooLarge": "Trop de lignes à exporter : affinez les filtres.",
+    "csv": {
+      "filename": {
+        "updates": "correctifs-par-correctif.csv",
+        "devices": "correctifs-par-appareil.csv"
+      },
+      "update": "Correctif",
+      "kb": "KB",
+      "severity": "Gravité",
+      "reboot": "Redémarrage demandé",
+      "updateId": "Identifiant Windows Update",
+      "device": "Appareil",
+      "group": "Groupe",
+      "pending": "Correctifs en attente",
+      "status": "Relevé",
+      "collectedAt": "Dernier relevé",
+      "failedAt": "Dernier échec",
+      "yes": "oui",
+      "no": "non"
+    },
+    "outdatedFilter": "Sans relevé récent",
+    "installTruncated": "Le déploiement ne prendra que les {max} premiers appareils de la liste.",
+    "installWarning": "Tous les correctifs en attente de ces appareils seront installés.",
+    "shownOf": "{shown} sur {total}",
+    "seeAll": "Voir tous",
+    "nonePending": "Aucun correctif en attente au dernier relevé",
+    "noScanYet": "Aucun relevé encore : le serveur en demande un par jour à chaque appareil Windows connecté.",
+    "clearFilters": "Effacer les filtres"
+  },
   "files": {
     "roots": "Racines",
     "parent": "Dossier parent",

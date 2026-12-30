@@ -1625,6 +1625,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/windows-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Correctifs manquants dans le parc, les plus graves puis les plus répandus d'abord. */
+        get: operations["list_fleet_updates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/windows-updates/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export de la vue « par correctif » filtrée : une ligne par correctif et par machine. Au-delà de
+         *     50 000 lignes, refusé (`400`) plutôt que tronqué.
+         */
+        get: operations["export_fleet_updates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/windows-updates/machines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Vue « par appareil » : relevé à refaire d'abord, puis les plus chargées. */
+        get: operations["list_fleet_machines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/windows-updates/machines/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export de la vue « par appareil » filtrée. */
+        get: operations["export_fleet_machines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/windows-updates/{update_id}/machines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Machines où manque un correctif. Liste vide si aucune machine de l'organisation ne l'attend. */
+        get: operations["list_fleet_update_machines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2566,6 +2654,103 @@ export interface components {
             /** @enum {string} */
             result: "failed";
         });
+        /** @description Export de la vue « par appareil ». */
+        FleetMachineExportDto: {
+            rows: components["schemas"]["FleetUpdateMachineDto"][];
+        };
+        /** @description Page de la vue « par appareil ». */
+        FleetMachinePageDto: {
+            items: components["schemas"]["FleetUpdateMachineDto"][];
+            /** Format: int64 */
+            next_offset?: number | null;
+            summary: components["schemas"]["FleetScanSummaryDto"];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description Fraîcheur des relevés du parc (ou du groupe filtré), hors filtres de correctif. */
+        FleetScanSummaryDto: {
+            /** Format: int64 */
+            failed: number;
+            /**
+             * Format: int64
+             * @description Machines Windows actives.
+             */
+            machines: number;
+            /** Format: int64 */
+            never: number;
+            /** Format: int64 */
+            stale: number;
+        };
+        /** @description Un correctif, regroupé par `update_id` (identifiant Windows Update), sur tout le parc. */
+        FleetUpdateDto: {
+            /** @description Numéros KB, sans le préfixe. */
+            kb_article_ids: string[];
+            /** Format: int64 */
+            machine_count: number;
+            /** Format: int32 */
+            max_revision: number;
+            /**
+             * Format: int32
+             * @description Révisions relevées : différentes si les machines n'ont pas vu la même publication.
+             */
+            min_revision: number;
+            reboot_required: boolean;
+            severity: components["schemas"]["UpdateSeverityDto"];
+            title: string;
+            update_id: string;
+        };
+        /** @description Export de la vue « par correctif ». */
+        FleetUpdateExportDto: {
+            rows: components["schemas"]["FleetUpdateExportRowDto"][];
+        };
+        /** @description Un correctif sur une machine. */
+        FleetUpdateExportRowDto: {
+            machine: components["schemas"]["FleetUpdateMachineDto"];
+            update: components["schemas"]["FleetUpdateDto"];
+        };
+        /** @description Une machine du parc et l'état de son relevé. */
+        FleetUpdateMachineDto: {
+            /**
+             * Format: date-time
+             * @description Dernier relevé abouti ; absent si la machine n'a jamais été relevée.
+             */
+            collected_at?: string | null;
+            /** Format: uuid */
+            group_id: string;
+            hostname: string;
+            /** Format: date-time */
+            last_failure_at?: string | null;
+            /** @description `timeout`, `agent`, ou un code Windows (`0x8024402C`). */
+            last_failure_code?: string | null;
+            /** Format: uuid */
+            machine_id: string;
+            /**
+             * Format: int64
+             * @description Correctifs en attente (qui répondent aux filtres) ; absent si jamais relevée.
+             */
+            pending_count?: number | null;
+            scan_status: components["schemas"]["ScanStatusDto"];
+        };
+        /** @description Page des machines où manque un correctif. */
+        FleetUpdateMachinePageDto: {
+            items: components["schemas"]["FleetUpdateMachineDto"][];
+            /** Format: int64 */
+            next_offset?: number | null;
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description Page des correctifs du parc. */
+        FleetUpdatePageDto: {
+            items: components["schemas"]["FleetUpdateDto"][];
+            /** Format: int64 */
+            next_offset?: number | null;
+            summary: components["schemas"]["FleetScanSummaryDto"];
+            /**
+             * Format: int64
+             * @description Correctifs qui répondent aux filtres.
+             */
+            total: number;
+        };
         GroupDto: {
             consent_mode: components["schemas"]["ConsentModeDto"];
             /** Format: date-time */
@@ -3376,6 +3561,12 @@ export interface components {
          * @enum {string}
          */
         RoleDto: "owner" | "admin" | "technician" | "viewer";
+        /**
+         * @description État du relevé : `never` (jamais relevé), `failed` (dernier essai en échec), `stale` (plus de
+         *     48 heures), `current`.
+         * @enum {string}
+         */
+        ScanStatusDto: "never" | "failed" | "stale" | "current";
         /** @description Tâche planifiée : un script de la bibliothèque lancé à intervalle régulier. */
         ScheduledTaskDto: {
             /**
@@ -3690,6 +3881,11 @@ export interface components {
         TokenStateDto: "active" | "expired" | "exhausted" | "revoked";
         /** @enum {string} */
         TransferDirectionDto: "to_agent" | "from_agent";
+        /**
+         * @description Gravité MSRC ; `unspecified` : absente ou inconnue.
+         * @enum {string}
+         */
+        UpdateSeverityDto: "critical" | "important" | "moderate" | "low" | "unspecified";
         /** @enum {string} */
         UpdateTargetStatusDto: "pending" | "sent" | "downloading" | "verified" | "awaiting_user" | "succeeded" | "rejected" | "rolled_back" | "unsupported" | "failed" | "skipped" | "cancelled";
         /**
@@ -8254,6 +8450,177 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_fleet_updates: {
+        parameters: {
+            query?: {
+                group_id?: string;
+                severity?: components["schemas"]["UpdateSeverityDto"];
+                /** @description Fragment du titre ou du numéro KB (200 caractères au plus). */
+                q?: string;
+                limit?: number;
+                offset?: number;
+                /** @description Vue « par appareil » seulement : les appareils sans relevé récent. */
+                outdated?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetUpdatePageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_fleet_updates: {
+        parameters: {
+            query?: {
+                group_id?: string;
+                severity?: components["schemas"]["UpdateSeverityDto"];
+                q?: string;
+                /** @description Vue « par appareil » seulement : les appareils sans relevé récent. */
+                outdated?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetUpdateExportDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_fleet_machines: {
+        parameters: {
+            query?: {
+                group_id?: string;
+                severity?: components["schemas"]["UpdateSeverityDto"];
+                /** @description Fragment du titre ou du numéro KB (200 caractères au plus). */
+                q?: string;
+                limit?: number;
+                offset?: number;
+                /** @description Vue « par appareil » seulement : les appareils sans relevé récent. */
+                outdated?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetMachinePageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_fleet_machines: {
+        parameters: {
+            query?: {
+                group_id?: string;
+                severity?: components["schemas"]["UpdateSeverityDto"];
+                q?: string;
+                /** @description Vue « par appareil » seulement : les appareils sans relevé récent. */
+                outdated?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetMachineExportDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_fleet_update_machines: {
+        parameters: {
+            query?: {
+                group_id?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                update_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetUpdateMachinePageDto"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

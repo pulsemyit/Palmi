@@ -1810,6 +1810,36 @@ async fn lot5_routes(probe: &mut Probe<'_>, a: &Fleet, b: &Fleet, lot5: &Lot5OfB
             None,
         )
         .await;
+    // Vue de tout le parc (#450) : ni le correctif ni la machine de B (marqueurs vérifiés).
+    probe
+        .list("/windows-updates", "/windows-updates", &[])
+        .await;
+    probe
+        .list(
+            "/windows-updates/{update_id}/machines",
+            "/windows-updates/upd-bravo/machines",
+            &[],
+        )
+        .await;
+    probe
+        .list(
+            "/windows-updates/machines",
+            &format!("/windows-updates/machines?group_id={}", b.group.id),
+            &[],
+        )
+        .await;
+    for (template, uri) in [
+        ("/windows-updates/export", "/windows-updates/export"),
+        (
+            "/windows-updates/machines/export",
+            "/windows-updates/machines/export",
+        ),
+    ] {
+        probe
+            .hit(Method::GET, template, uri, None)
+            .await
+            .expect(StatusCode::OK);
+    }
     // (La session de terminal ouverte plus haut par le test lui-même a envoyé un `OpenChannel`.)
     assert!(
         probe.app.hub.sent_to(&b.agent()).iter().all(|m| !matches!(

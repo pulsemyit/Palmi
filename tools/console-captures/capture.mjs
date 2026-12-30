@@ -64,6 +64,22 @@ const SCRIPTS = [
 ]
 
 /** Données fictives propres à ces captures, essayées avant celles de la landing. */
+// Correctifs du parc (#450) : correctifs et appareils inventés.
+const fleetUpdate = (key, title, kb, severity, reboot, machines, maxRevision = 200) => ({
+  update_id: `inventé-${key}`, title, kb_article_ids: [kb], severity, reboot_required: reboot,
+  min_revision: 200, max_revision: maxRevision, machine_count: machines,
+})
+const fleetDevice = (n, hostname, status, pending, collected, failure = null) => ({
+  machine_id: id(n), hostname, group_id: id(101), scan_status: status, pending_count: pending,
+  collected_at: collected, last_failure_at: failure, last_failure_code: failure ? '0x8024402C' : null,
+})
+const fleetDevices = [
+  fleetDevice(208, 'PORTABLE-07', 'failed', 3, ago(60 * 26), ago(90)),
+  fleetDevice(201, 'PC-ACCUEIL', 'stale', 2, ago(60 * 24 * 5)),
+  fleetDevice(206, 'PC-ATELIER-03', 'never', null, null),
+  fleetDevice(203, 'PC-COMPTA-02', 'current', 4, ago(130)),
+]
+
 function extraRoutes (base) {
   // Un poste désactivé dans la liste, pour la troisième pastille d'état.
   const disable = (m) => (m && m.id === M.portable7 ? { ...m, disabled_at: ago(60 * 24 * 3) } : m)
@@ -147,6 +163,21 @@ function extraRoutes (base) {
       ],
       next_offset: null,
     })],
+    // Correctifs du parc (#450).
+    ['GET', /^\/windows-updates$/, () => ({
+      items: [
+        fleetUpdate('a1', '2026-12 Mise à jour cumulative pour Windows 11 Version 24H2 pour les systèmes x64', '5048667', 'critical', true, 3),
+        fleetUpdate('a2', '2026-12 Mise à jour cumulative pour .NET Framework 3.5 et 4.8.1', '5049622', 'important', true, 2, 201),
+        fleetUpdate('a3', 'Mise à jour de la plateforme Microsoft Defender Antivirus', '4052623', 'unspecified', false, 2),
+        fleetUpdate('a4', 'Outil de suppression de logiciels malveillants Windows x64', '890830', 'moderate', false, 1),
+      ],
+      next_offset: null, total: 4, summary: { machines: 4, never: 1, failed: 1, stale: 1 },
+    })],
+    ['GET', /^\/windows-updates\/machines$/, (_m, query) => {
+      const items = query.get('outdated') ? fleetDevices.filter((d) => d.scan_status !== 'current') : fleetDevices
+      return { items, next_offset: null, total: items.length, summary: { machines: 4, never: 1, failed: 1, stale: 1 } }
+    }],
+    ['GET', /^\/windows-updates\/[^/]+\/machines$/, () => ({ items: fleetDevices.filter((d) => d.scan_status !== 'never'), next_offset: null, total: 3 })],
     ['GET', /^\/agent-releases$/, () => ({
       items: [
         { id: id(1501), version: '0.9.0', os_family: 'windows', arch: 'x86_64', kind: 'binary', file_name: 'rmm-agent-0.9.0-windows-x86_64.exe', notes: '', published_at: ago(60 * 24 * 5), retired_at: null, sha256: 'ab'.repeat(32), size_bytes: 9_400_000 },
@@ -194,6 +225,10 @@ async function openRowMenu (page, test) {
 
 // Écrans touchés par les lots 3 (#129, #131, #166) et 4 (#125). `auth: false` : capturé déconnecté.
 const SCREENS = [
+  { key: 'parc-correctifs', path: '/devices/updates', waitFor: 'text=KB5048667' },
+  { key: 'parc-correctifs-appareils-d-un-correctif', path: '/devices/updates', prepare: async (page) => { await page.locator('[data-test=show-devices]').first().click(); await page.waitForSelector('[data-test=update-device]') } },
+  { key: 'parc-correctifs-par-appareil', path: '/devices/updates?view=devices', waitFor: '[data-test=device-row]' },
+  { key: 'parc-correctifs-sans-releve-recent', path: '/devices/updates?view=devices&scan=outdated', waitFor: '[data-test=device-row]' },
   { key: 'connexion', path: '/login', auth: false, waitFor: 'input[type=email]' },
   { key: 'appareils', path: '/devices', waitFor: 'text=PORTABLE-07' },
   { key: 'appareil', path: `/devices/${M.compta2}`, waitFor: 'text=PC-COMPTA-02' },

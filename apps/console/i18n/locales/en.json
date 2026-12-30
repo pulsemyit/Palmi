@@ -3132,6 +3132,78 @@
       "awaiting_user": "The app is downloaded and verified: the user must confirm the installation on the phone (Android requires it)."
     }
   },
+  "fleetUpdates": {
+    "action": "Fleet updates",
+    "title": "Fleet updates",
+    "subtitle": "Windows updates missing on the organization’s active devices, as of their last scan.",
+    "views": {
+      "updates": "By update",
+      "devices": "By device"
+    },
+    "search": "Search a title or KB",
+    "allSeverities": "All severities",
+    "unspecified": "Unspecified",
+    "columns": {
+      "update": "Update",
+      "devices": "Affected devices",
+      "pending": "Pending",
+      "lastScan": "Last scan",
+      "scanStatus": "Scan"
+    },
+    "status": {
+      "never": "Never scanned",
+      "failed": "Scan failed",
+      "stale": "Old scan",
+      "current": "Recent scan"
+    },
+    "outdated": "{n} of {total} devices without a recent scan: what it is missing may not be listed here. | {n} of {total} devices without a recent scan: what they are missing may not be listed here.",
+    "outdatedDetail": "Never scanned: {never} · failed: {failed} · scans older than 48 hours: {stale}.",
+    "seeDevices": "View devices",
+    "installElsewhere": "To install only some updates, open a device from an update’s list.",
+    "revisions": "Revisions {min} to {max}",
+    "deviceCount": "{n} device | {n} devices",
+    "scannedAt": "Last scan: {date}",
+    "noScan": "no successful scan",
+    "failedAt": "Failed on {date}: {reason}",
+    "total": {
+      "updates": "{n} update | {n} updates",
+      "devices": "{n} device | {n} devices"
+    },
+    "empty": "No pending update on the {n} recently scanned device. | No pending update on the {n} recently scanned devices.",
+    "emptyIncomplete": "No known update, but no device has a recent scan.",
+    "emptyFiltered": "No result for these filters.",
+    "noDevices": "No active Windows device.",
+    "loadError": "Could not load the fleet updates.",
+    "export": "Export as CSV",
+    "exportTooLarge": "Too many rows to export: narrow the filters.",
+    "csv": {
+      "filename": {
+        "updates": "fleet-updates-by-update.csv",
+        "devices": "fleet-updates-by-device.csv"
+      },
+      "update": "Update",
+      "kb": "KB",
+      "severity": "Severity",
+      "reboot": "Restart required",
+      "updateId": "Windows Update identifier",
+      "device": "Device",
+      "group": "Group",
+      "pending": "Pending updates",
+      "status": "Scan",
+      "collectedAt": "Last scan",
+      "failedAt": "Last failure",
+      "yes": "yes",
+      "no": "no"
+    },
+    "outdatedFilter": "No recent scan",
+    "installTruncated": "The deployment will only take the first {max} devices of the list.",
+    "installWarning": "All pending updates of these devices will be installed.",
+    "shownOf": "{shown} of {total}",
+    "seeAll": "Show all",
+    "nonePending": "No pending update at the last scan",
+    "noScanYet": "No scan yet: the server asks every connected Windows device for one a day.",
+    "clearFilters": "Clear filters"
+  },
   "files": {
     "roots": "Roots",
     "parent": "Parent folder",

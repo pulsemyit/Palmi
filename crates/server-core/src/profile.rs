@@ -242,7 +242,8 @@ mod tests {
             .expect_err("profil incomplet")
             .to_string();
         assert!(message.contains("profil incomplet"), "{message}");
-        assert!(message.contains("révision 1,"), "{message}");
+        let revision = format!("révision {},", profile.definition.revision);
+        assert!(message.contains(&revision), "{message}");
         assert!(message.contains(&profile.digest), "{message}");
     }
 

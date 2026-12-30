@@ -520,6 +520,36 @@ const ROUTES: &[(&str, &str, &str, Option<Capability>)] = &[
         Some(ViewMachines),
     ),
     (
+        "GET",
+        "/windows-updates",
+        "/windows-updates",
+        Some(ViewMachines),
+    ),
+    (
+        "GET",
+        "/windows-updates/{update_id}/machines",
+        "/windows-updates/inconnu/machines",
+        Some(ViewMachines),
+    ),
+    (
+        "GET",
+        "/windows-updates/export",
+        "/windows-updates/export",
+        Some(ViewMachines),
+    ),
+    (
+        "GET",
+        "/windows-updates/machines",
+        "/windows-updates/machines",
+        Some(ViewMachines),
+    ),
+    (
+        "GET",
+        "/windows-updates/machines/export",
+        "/windows-updates/machines/export",
+        Some(ViewMachines),
+    ),
+    (
         "POST",
         "/machines/{id}/windows-updates/refresh",
         "/machines/{id}/windows-updates/refresh",

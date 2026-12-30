@@ -50,6 +50,7 @@ pub mod download_links;
 pub mod download_pages;
 pub mod enrollment;
 pub mod features;
+pub mod fleet_updates;
 pub mod groups;
 pub mod help_requests;
 pub mod instance;
