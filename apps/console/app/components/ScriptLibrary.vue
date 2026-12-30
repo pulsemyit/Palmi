@@ -7,7 +7,7 @@
 // (`manage_scripts`, rien n'est enregistré sans le bouton du formulaire), téléchargement
 // (`run_commands`, la capacité qui permet de lire les scripts).
 import type { Schemas } from '@rmm/api-client'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ErrorState from '~/components/ErrorState.vue'
@@ -95,19 +95,37 @@ function rowMenu(s: Script): MoreMenuItem[] {
 }
 
 // Recherche et filtre : la saisie filtre aussitôt ; la page les range dans son adresse et les rend en
-// propriétés (retour arrière, lien partagé).
+// propriétés (retour arrière, lien partagé). La recherche n'y est envoyée qu'après une courte pause :
+// chaque changement d'adresse est une navigation, avec sa vérification de session (#484).
 const query = ref(props.q ?? '')
 const shellFilter = ref<Shell | ''>(props.shell ?? '')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+// Filtres envoyés à la page et pas encore revenus par l'adresse.
+let sent: ScriptFilters | undefined
+function cancelSearch() {
+  clearTimeout(searchTimer)
+}
 watch(
-  () => [props.q, props.shell] as const,
+  () => [props.q ?? '', props.shell ?? ''] as const,
   ([q, shell]) => {
-    query.value = q ?? ''
-    shellFilter.value = shell ?? ''
+    const echo = sent?.q === q && sent.shell === shell
+    sent = undefined
+    // Notre propre envoi qui revient : le champ a pu avancer depuis, l'adresse ne le réécrit pas.
+    if (echo) return
+    query.value = q
+    shellFilter.value = shell
   },
 )
 function filtersChanged() {
-  emit('filter', { q: query.value, shell: shellFilter.value })
+  cancelSearch()
+  sent = { q: query.value, shell: shellFilter.value }
+  emit('filter', sent)
 }
+function searchChanged() {
+  cancelSearch()
+  searchTimer = setTimeout(filtersChanged, 250)
+}
+onBeforeUnmount(cancelSearch)
 function clearFilters() {
   query.value = ''
   shellFilter.value = ''
@@ -300,7 +318,7 @@ async function confirmDelete() {
 // ligne et décalait les en-têtes (recette du 9/12, écart H). Sous 960 px, « ⋯ » passe à 44 px (#166 § 6) :
 // la colonne s'élargit d'autant pour qu'il ne se tasse pas.
 const cols = 'grid-cols-[minmax(260px,2fr)_120px_140px_136px] max-[959.98px]:grid-cols-[minmax(260px,2fr)_120px_140px_148px]'
-defineExpose({ openNew, openImport, canManage })
+defineExpose({ openNew, openImport, canManage, cancelSearch })
 </script>
 
 <template>
@@ -309,7 +327,7 @@ defineExpose({ openNew, openImport, canManage })
       <!-- Au téléphone (#125), la recherche prend toute la ligne. -->
       <label class="flex-1 min-w-[220px] max-sm:basis-full flex items-center gap-2 h-10 px-3 rounded-(--radius-sm) bg-(--surface) border border-(--border) text-(--text-3) focus-within:border-(--accent) focus-within:shadow-[0_0_0_3px_var(--accent-soft)]">
         <RmmIcon name="search" :size="18" />
-        <input v-model="query" type="search" class="flex-1 min-w-0 border-none bg-transparent outline-none text-(--text) text-ui" :placeholder="t('scripts.search')" :aria-label="t('scripts.search')" data-test="script-search" @input="filtersChanged">
+        <input v-model="query" type="search" class="flex-1 min-w-0 border-none bg-transparent outline-none text-(--text) text-ui" :placeholder="t('scripts.search')" :aria-label="t('scripts.search')" data-test="script-search" @input="searchChanged">
       </label>
       <select v-model="shellFilter" class="rmm-input cursor-pointer w-auto! max-sm:flex-1" :aria-label="t('scripts.fields.shell')" data-test="script-shell-filter" @change="filtersChanged">
         <option value="">{{ t('scripts.allShells') }}</option>
