@@ -155,11 +155,11 @@ export const EN = {
       {
         title: 'What are the limits?',
         body: points([
-          { icon: 'i-download', title: 'No software export', text: 'The CSV export covers the device list. The software list cannot be exported from the console.' },
+          { icon: 'i-download', title: 'No fleet-wide software export', text: 'The device list and the software list of one device can be exported as CSV. There is no software export for the whole fleet.' },
           { icon: 'i-inventory-2', title: 'One program at a time', text: 'There is no report of all the software in the fleet. The console search needs the exact name.' },
           { icon: 'i-history', title: 'No history, no alert', text: 'Each inventory replaces the previous one. PALMI does not flag a program added or removed.' },
           { icon: 'i-policy', title: 'No licence management', text: 'PALMI does not count licences and does not uninstall software.' },
-          { icon: 'i-computer', title: '5,000 programs at most', text: 'Above that, on one device, the new inventory is not saved.' }
+          { icon: 'i-computer', title: '5,000 programs at most', text: 'Above that, on one device, only the first 5,000 programs by name are kept.' }
         ])
       },
       {
@@ -396,6 +396,14 @@ export const EN = {
         ], 'Settings of a scheduled task')
       },
       {
+        title: 'What can you do with an existing task?',
+        body: points([
+          { icon: 'i-rocket-launch', title: 'Run now', text: 'After confirmation, a run starts right away, without moving the next one. Outside the task’s maintenance window, it is refused.' },
+          { icon: 'i-sync', title: 'Pause and resume', text: 'A paused task has no scheduled runs until you resume it. Pending sends are cancelled; a script already sent is not stopped.' },
+          { icon: 'i-inventory-2', title: 'Duplicate', text: 'The form opens already filled in. The copy is paused: create it, then resume it when it should run.' }
+        ])
+      },
+      {
         title: 'What becomes of each run?',
         alt: true,
         body: prose('<p>Each run is an ordinary execution: output, exit code and duration per device, and a trace in the <a href="/en/features/audit-log/">audit log</a>.</p>')
@@ -531,7 +539,7 @@ export const EN = {
         title: 'What do you see after installing?',
         body: points([
           { icon: 'i-check-circle', title: 'Result for each update', text: 'The log of each device gives the Windows identifier of the update, success or failure, and the error code.' },
-          { icon: 'i-policy', title: 'Restart flagged', text: 'The agent never restarts the computer. While a pending restart blocks Windows Update, nothing new is installed.' },
+          { icon: 'i-policy', title: 'Restart flagged', text: 'The agent never restarts the computer on its own. While a pending restart blocks Windows Update, nothing new is installed.' },
           { icon: 'i-sync', title: 'Retry', text: 'Failed or offline devices are run again without redoing the successes.' },
           { icon: 'i-history', title: 'Cancel', text: 'Waiting devices receive nothing. An update installation already under way runs to the end.' }
         ])
@@ -568,7 +576,7 @@ export const EN = {
     faq: [{
       titre: 'Frequently asked questions',
       questions: [
-        { q: 'Does PALMI restart computers?', a: '<p>No. The console says a restart is required. You decide when. The computer’s own Windows settings may still schedule one.</p>' },
+        { q: 'Does PALMI restart computers?', a: '<p>Not on its own. The console says a restart is required. With the right to run scripts, you can request it from the page of an online device. The computer’s own Windows settings may still schedule one.</p>' },
         { q: 'Do you need a WSUS server?', a: '<p>No. The agent queries the source configured on the computer: Windows Update, or your WSUS server if the computer uses it.</p>' },
         { q: 'Are security updates installed by themselves?', a: '<p>Not by PALMI. It collects them every day, but a person starts the installation. Windows Update keeps its own settings.</p>' },
         { q: 'What if the computer is off?', a: '<p>The installation waits for it until it expires, 7 days after the start by default. Then the device is marked offline and can be run again.</p>' }
@@ -946,7 +954,7 @@ export const EN = {
       {
         title: 'Can you switch from one to the other?',
         alt: true,
-        body: prose('<p>It is the same software on both sides. At the end of a hosted contract, the terms of sale provide for handing over the data that can be exported in the existing formats: the device list as CSV, and Windows event logs as CSV or JSON, device by device. The organization’s audit log can be exported as CSV from the console; terminal recordings and detailed inventory cannot be exported.</p>')
+        body: prose('<p>It is the same software on both sides. At the end of a hosted contract, the terms of sale provide for handing over the data that can be exported in the existing formats: the device list as CSV, and Windows event logs as CSV or JSON, device by device. The organization’s audit log can be exported as CSV from the console, and so can the software list, device by device. Terminal recordings and the rest of the detailed inventory cannot be exported.</p>')
       }
     ]
   },

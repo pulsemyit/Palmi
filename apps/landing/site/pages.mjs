@@ -7,7 +7,7 @@ import { MAJ_DOCS, STRUCTURE_DOCS } from './docs-commun.mjs'
 import { DOCS_EN } from './docs-en.mjs'
 import { DOCS_FR } from './docs-fr.mjs'
 import { GUIDE_KEY, MAJ_GUIDE } from './vs-guide.mjs'
-import { MAJ_VS, VS, VS_KEYS } from './vs.mjs'
+import { MAJ_INDEX, MAJ_VS, VS, VS_KEYS } from './vs.mjs'
 
 /**
  * Structure : clé, parent (fil d'Ariane), icône du sprite, trois fonctions voisines (« Autres fonctions ») et
@@ -26,7 +26,7 @@ const VOIR_VS = [...(FR.tarifs ? ['tarifs'] : []), 'hebergement', 'fonctionnalit
 /** Comparatifs qui renvoient aussi au guide de choix (#424). */
 const GUIDE_DEPUIS = ['palmi-vs-tactical-rmm', 'palmi-vs-meshcentral']
 const COMPARATIFS = [
-  { key: 'comparatifs', parent: 'accueil', icon: 'i-check-circle', vs: true, maj: MAJ_GUIDE },
+  { key: 'comparatifs', parent: 'accueil', icon: 'i-check-circle', vs: true, maj: MAJ_INDEX },
   // guide de choix (#424) : sous l'index, sans être un « PALMI vs X » (`guide`)
   { key: GUIDE_KEY, parent: 'comparatifs', icon: 'i-check-circle', vs: true, guide: true, maj: MAJ_GUIDE },
   ...VS_KEYS.map((key) => ({ key, parent: 'comparatifs', icon: 'i-check-circle', vs: true, maj: MAJ_VS, voir: GUIDE_DEPUIS.includes(key) ? [...VOIR_VS, GUIDE_KEY] : VOIR_VS }))
@@ -35,15 +35,15 @@ const COMPARATIFS = [
 const STRUCTURE = [
   { key: 'accueil', home: true, maj: '2026-12-28' },
   { key: 'fonctionnalites', parent: 'accueil', icon: 'i-inventory-2', maj: '2026-12-25' },
-  { key: 'inventaire', parent: 'fonctionnalites', icon: 'i-inventory-2', voisines: ['agent', 'deploiement-logiciels', 'correctifs-windows'], voir: ['msp'], maj: '2026-12-29' },
+  { key: 'inventaire', parent: 'fonctionnalites', icon: 'i-inventory-2', voisines: ['agent', 'deploiement-logiciels', 'correctifs-windows'], voir: ['msp'], maj: '2026-12-30' },
   { key: 'agent', parent: 'fonctionnalites', icon: 'i-computer', voisines: ['inventaire', 'bureau-a-distance', 'deploiement-logiciels'], voir: ['securite'] },
   { key: 'bureau-a-distance', parent: 'fonctionnalites', icon: 'i-screen-share', voisines: ['terminal-a-distance', 'transfert-de-fichiers', 'journal-d-audit'], voir: ['securite', 'comparatifs'] },
   { key: 'terminal-a-distance', parent: 'fonctionnalites', icon: 'i-terminal', voisines: ['scripts', 'bureau-a-distance', 'journal-d-audit'], voir: ['securite'] },
   { key: 'transfert-de-fichiers', parent: 'fonctionnalites', icon: 'i-folder-open', voisines: ['bureau-a-distance', 'terminal-a-distance', 'scripts'], voir: ['securite'] },
   { key: 'scripts', parent: 'fonctionnalites', icon: 'i-terminal', voisines: ['taches-planifiees', 'terminal-a-distance', 'agents-ia'], voir: ['msp', 'comparatifs'] },
-  { key: 'taches-planifiees', parent: 'fonctionnalites', icon: 'i-sync', voisines: ['scripts', 'fenetres-de-maintenance', 'deploiement-logiciels'], voir: ['msp'] },
+  { key: 'taches-planifiees', parent: 'fonctionnalites', icon: 'i-sync', voisines: ['scripts', 'fenetres-de-maintenance', 'deploiement-logiciels'], voir: ['msp'], maj: '2026-12-30' },
   { key: 'deploiement-logiciels', parent: 'fonctionnalites', icon: 'i-rocket-launch', voisines: ['correctifs-windows', 'fenetres-de-maintenance', 'inventaire'], voir: ['msp', 'comparatifs'], maj: '2026-12-29' },
-  { key: 'correctifs-windows', parent: 'fonctionnalites', icon: 'i-system-update-alt', voisines: ['fenetres-de-maintenance', 'deploiement-logiciels', 'journaux-windows'], voir: ['msp', 'comparatifs'], maj: '2026-12-27' },
+  { key: 'correctifs-windows', parent: 'fonctionnalites', icon: 'i-system-update-alt', voisines: ['fenetres-de-maintenance', 'deploiement-logiciels', 'journaux-windows'], voir: ['msp', 'comparatifs'], maj: '2026-12-30' },
   { key: 'fenetres-de-maintenance', parent: 'fonctionnalites', icon: 'i-policy', voisines: ['correctifs-windows', 'deploiement-logiciels', 'taches-planifiees'], voir: ['msp'] },
   { key: 'journaux-windows', parent: 'fonctionnalites', icon: 'i-receipt-long', voisines: ['correctifs-windows', 'terminal-a-distance', 'journal-d-audit'], voir: ['securite'] , maj: '2026-12-26' },
   { key: 'journal-d-audit', parent: 'fonctionnalites', icon: 'i-history', voisines: ['terminal-a-distance', 'bureau-a-distance', 'scripts'], voir: ['securite', 'msp'], maj: '2026-12-27' },
@@ -51,7 +51,7 @@ const STRUCTURE = [
   { key: 'msp', parent: 'accueil', icon: 'i-apartment', voir: ['comparatifs'] },
   { key: 'securite', parent: 'accueil', icon: 'i-vpn-key', maj: '2026-12-27' },
   { key: 'open-source', parent: 'accueil', icon: 'i-check-circle', maj: '2026-12-28', voir: [GUIDE_KEY] },
-  { key: 'hebergement', parent: 'accueil', icon: 'i-dns', maj: '2026-12-22' },
+  { key: 'hebergement', parent: 'accueil', icon: 'i-dns', maj: '2026-12-30' },
   { key: 'tarifs', parent: 'accueil', icon: 'i-receipt-long', maj: '2026-12-22', voir: ['comparatifs'] },
   { key: 'faq', parent: 'accueil', icon: 'i-check-circle', maj: '2026-12-25' },
   // documentation d'auto-hébergement (issue #211) : docs-commun.mjs, docs-fr.mjs, docs-en.mjs
