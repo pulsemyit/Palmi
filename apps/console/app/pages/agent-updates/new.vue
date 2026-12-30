@@ -9,7 +9,7 @@
 // (MachinePicker), arbitrage du brandbook (#122, #133).
 import type { Schemas } from '@rmm/api-client'
 
-import { type Machine, useMachines } from '~/composables/useMachines'
+import { useMachineSelection } from '~/composables/useMachineSelection'
 import { useMachineGroups } from '~/composables/useMachineGroups'
 import { CAMPAIGN_LIMITS, publishedVersions } from '~/utils/agent-updates'
 import { apiErrorKey } from '~/utils/api-errors'
@@ -22,7 +22,7 @@ const route = useRoute()
 const toast = useToast()
 const { can, status: meStatus } = useRmmMe()
 const { groups } = useMachineGroups()
-const { machines: known, resolve } = useMachines()
+const { selected, unread, goneCount, loading: readingSelection, machineIds, load: loadSelection, retry: retrySelection, forget } = useMachineSelection()
 
 useBreadcrumbs(['nav.packages', 'agentUpdates.new'])
 useHead({ title: () => t('agentUpdates.new') })
@@ -36,7 +36,6 @@ const version = ref('')
 const coverage = computed(() => releases.value.filter((r) => r.version === version.value && !r.retired_at).map((r) => `${t(`agentUpdates.os.${r.os_family}`)} ${r.arch}`))
 
 const targetMode = ref<string>('machines')
-const selected = ref<Machine[]>([])
 const groupId = ref('')
 const targetOptions = computed(() => [
   { value: 'machines', label: t('deployments.form.targetMachines'), icon: 'devices' },
@@ -55,30 +54,26 @@ watch(suggestedName, (value) => {
   if (!nameEdited.value) name.value = value
 }, { immediate: true })
 
-onMounted(async () => {
-  const tasks: Promise<unknown>[] = [(async () => {
-    try {
-      const { data } = await api.GET('/agent-releases', { params: { query: { include_retired: false } } })
-      releases.value = data?.items ?? []
-    } catch {
-      // Catalogue injoignable : la liste reste vide, le formulaire ne peut pas être envoyé.
-      releases.value = []
-    }
-    if (!version.value) version.value = versions.value[0] ?? ''
-  })()]
-  if (initialIds.length) {
-    tasks.push(resolve(initialIds).then(() => {
-      selected.value = initialIds.map((id) => known.value[id]).filter((m): m is Machine => !!m)
-    }))
+const releasesState = ref<'loading' | 'ready' | 'error'>('loading')
+async function loadReleases() {
+  releasesState.value = 'loading'
+  try {
+    const { data } = await api.GET('/agent-releases', { params: { query: { include_retired: false } } })
+    releases.value = data?.items ?? []
+    releasesState.value = data ? 'ready' : 'error'
+  } catch {
+    releasesState.value = 'error'
   }
-  await Promise.all(tasks)
-})
+  if (!version.value) version.value = versions.value[0] ?? ''
+}
+onMounted(() => Promise.all([loadReleases(), loadSelection(initialIds)]))
 
 const problems = computed(() => {
   const list: string[] = []
   if (!name.value.trim()) list.push('name')
   if (!version.value) list.push('version')
-  if (targetMode.value === 'machines' ? selected.value.length === 0 : !groupId.value) list.push('target')
+  if (targetMode.value === 'machines' ? machineIds.value.length === 0 : !groupId.value) list.push('target')
+  if (targetMode.value === 'machines' && readingSelection.value) list.push('reading')
   if (!inRange(batchSize.value, CAMPAIGN_LIMITS.batchSize.min, CAMPAIGN_LIMITS.batchSize.max)) list.push('batch')
   if (!inRange(threshold.value, CAMPAIGN_LIMITS.threshold.min, CAMPAIGN_LIMITS.threshold.max)) list.push('threshold')
   if (!inRange(rollbackAfter.value, CAMPAIGN_LIMITS.rollbackAfter.min, CAMPAIGN_LIMITS.rollbackAfter.max)) list.push('rollback')
@@ -99,7 +94,7 @@ async function submit() {
       body: {
         name: name.value.trim(),
         version: version.value,
-        machine_ids: targetMode.value === 'machines' ? selected.value.map((m) => m.id) : null,
+        machine_ids: targetMode.value === 'machines' ? machineIds.value : null,
         group_id: targetMode.value === 'group' ? groupId.value : null,
         batch_size: batchSize.value,
         failure_threshold_percent: threshold.value,
@@ -134,21 +129,28 @@ async function submit() {
 
     <div v-if="meStatus === 'success' && !can('manage_machines')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="forbidden">{{ $t('agentUpdates.form.forbidden') }}</div>
     <form v-else class="rmm-card p-6 flex flex-col gap-[22px]" @submit.prevent="submit">
-      <label class="flex flex-col gap-1.5">
-        <span class="rmm-label">{{ $t('agentUpdates.form.version') }}</span>
-        <select v-model="version" class="rmm-input cursor-pointer font-mono" data-test="version">
-          <option value="" disabled>{{ $t('agentUpdates.form.chooseVersion') }}</option>
-          <option v-for="v in versions" :key="v" :value="v">{{ v }}</option>
-        </select>
-        <span v-if="!versions.length" class="text-small text-(--warn)" data-test="no-release">{{ $t('agentUpdates.form.noRelease') }}</span>
-        <span v-else-if="coverage.length" class="text-small text-(--text-2)" data-test="coverage">{{ $t('agentUpdates.form.coverage', { systems: coverage.join(', ') }) }}</span>
-        <span v-if="showProblems && problems.includes('version')" class="text-small text-(--err)">{{ $t('agentUpdates.form.problems.version') }}</span>
-      </label>
+      <div class="flex flex-col gap-1.5">
+        <label class="flex flex-col gap-1.5">
+          <span class="rmm-label">{{ $t('agentUpdates.form.version') }}</span>
+          <select v-model="version" class="rmm-input cursor-pointer font-mono" data-test="version">
+            <option value="" disabled>{{ $t('agentUpdates.form.chooseVersion') }}</option>
+            <option v-for="v in versions" :key="v" :value="v">{{ v }}</option>
+          </select>
+          <span v-if="releasesState === 'loading'" class="text-small text-(--text-2)" data-test="releases-loading">{{ $t('common.loading') }}</span>
+          <span v-else-if="releasesState === 'ready' && !versions.length" class="text-small text-(--warn)" data-test="no-release">{{ $t('agentUpdates.form.noRelease') }}</span>
+          <span v-else-if="coverage.length" class="text-small text-(--text-2)" data-test="coverage">{{ $t('agentUpdates.form.coverage', { systems: coverage.join(', ') }) }}</span>
+          <span v-if="showProblems && problems.includes('version')" class="text-small text-(--err)">{{ $t('agentUpdates.form.problems.version') }}</span>
+        </label>
+        <ErrorState v-if="releasesState === 'error'" compact :title="$t('agentUpdates.form.loadError')" data-test="releases-error" @retry="loadReleases" />
+      </div>
 
       <div class="flex flex-col gap-2">
         <span class="rmm-label">{{ $t('deployments.form.target') }}</span>
         <SegmentedControl v-model="targetMode" :options="targetOptions" class="self-start" />
-        <MachinePicker v-if="targetMode === 'machines'" v-model="selected" />
+        <template v-if="targetMode === 'machines'">
+          <UnreadMachines :unread="unread" :gone="goneCount" :loading="readingSelection" :attempted="showProblems" @retry="retrySelection" @remove="forget" />
+          <MachinePicker v-model="selected" />
+        </template>
         <select v-else v-model="groupId" class="rmm-input cursor-pointer" data-test="group">
           <option value="" disabled>{{ $t('deployments.form.chooseGroup') }}</option>
           <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>

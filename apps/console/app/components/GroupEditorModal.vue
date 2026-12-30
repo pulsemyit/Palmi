@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Boîte « Nouveau groupe d'appareils » / « Modifier le groupe » (maquette §3.5) : nom et mode de
 // consentement à la prise en main (S9). Les trois modes du CDC sont proposés, dont « notification »
-// qui manquait à la maquette (écart E24). Suppression d'un groupe vide seulement (le serveur répond 409).
+// qui manquait à la maquette (écart E24). Suppression d'un groupe vide qu'aucune tâche planifiée ne vise (sinon le serveur répond 409).
 import { CONSENT_MODES, useGroupEditor, useMachineGroups, type ConsentMode } from '~/composables/useMachineGroups'
 import { apiErrorCode, apiErrorKey } from '~/utils/api-errors'
 
@@ -67,6 +67,8 @@ async function remove() {
     await reload()
     if (route.path === '/devices' && route.query.group === group.id) await navigateTo('/devices')
   } catch (e) {
+    // L'erreur s'écrit dans la boîte du groupe : la confirmation ne doit pas la cacher.
+    confirmDelete.value = false
     error.value = t(apiErrorKey(e))
   } finally {
     pending.value = false

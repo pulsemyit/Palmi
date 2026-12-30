@@ -236,6 +236,55 @@ describe('formulaire de lancement prérempli', () => {
     expect(value(w.get('[data-test=script-body]'))).toBe('Get-Date # exécuté')
   })
 
+  it('dit la limite de 1 000 appareils avant l’envoi, sans rien tronquer (#489)', async () => {
+    const results = Array.from({ length: 1001 }, (_, i) => result(i + 1, 'completed'))
+    const fake = api({ results, park: results.map((_, i) => machine(i + 1)) })
+    const w = mountWith(ExecutionLauncher, fake, rerun('all'))
+    await vi.waitFor(() => expect(w.findAll('[data-test=selected-machines] [data-machine]')).toHaveLength(1001), { timeout: 30_000, interval: 100 })
+    await w.findAll('[data-test=inline-parameter-value]')[1]!.setValue('k')
+
+    const notice = w.get('[data-test=too-many]').text()
+    expect(notice).toContain('1000')
+    expect(notice).toContain('1001')
+    expect(w.get('[data-test=run]').attributes('disabled')).toBeDefined()
+    await w.get('form').trigger('submit')
+    await settle()
+    expect(fake.posted).toEqual([])
+
+    await w.get('[data-test=selected-machines] [data-machine] button').trigger('click')
+    expect(w.find('[data-test=too-many]').exists()).toBe(false)
+    await w.get('form').trigger('submit')
+    await settle()
+    expect(fake.posted[0]!.machine_ids).toHaveLength(1000)
+  }, 60_000)
+
+  it('relecture impossible à l’envoi : rien ne part, et le script n’est pas dit supprimé (#489)', async () => {
+    let cut = false
+    const { fake, w } = await launcher({
+      results: [result(1, 'completed')],
+      park: [machine(1)],
+      exec: execution({ script_id: SCRIPT }),
+      script: () => {
+        if (cut) throw new TypeError('network')
+        return libraryScript()
+      },
+    })
+    await w.findAll('[data-test=parameter-value]')[1]!.setValue('k')
+
+    cut = true
+    await w.get('form').trigger('submit')
+    await settle()
+    expect(fake.posted).toEqual([])
+    expect(w.find('[data-test=rerun-library-missing]').exists()).toBe(false)
+    expect(w.text()).toContain('n’a pas pu être consultée : rien n’a été envoyé')
+    expect(w.findAll('[data-test=parameter-value]').map(value)).toEqual(['C:', 'k'])
+
+    cut = false
+    await w.get('form').trigger('submit')
+    await settle()
+    expect(fake.posted[0]).toMatchObject({ script_id: SCRIPT })
+  })
+
   it('ne préremplit rien d’une exécution que l’organisation ne voit pas', async () => {
     const fake = fakeApi([me(['view_machines', 'run_commands']), route('GET', '/machines', () => json({ items: [], total: 0, next_offset: null })), route('GET', '/scripts', () => json({ items: [], next_offset: null }))])
     const w = mountWith(ExecutionLauncher, fake, rerun('all'))

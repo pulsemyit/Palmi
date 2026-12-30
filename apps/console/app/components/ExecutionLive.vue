@@ -225,14 +225,15 @@ const headline = computed(() => {
       <div v-for="(run, i) in runs" :key="run.machineId" :class="i ? 'border-t border-(--border)' : ''" :data-run="run.machineId">
         <button type="button" class="w-full grid grid-cols-[20px_minmax(0,1fr)_auto_110px_90px] max-sm:grid-cols-[20px_minmax(0,1fr)_auto] max-sm:gap-y-1 items-center gap-3 px-5 py-3 bg-transparent text-left cursor-pointer hover:bg-(--surface-2)" :aria-expanded="!!expanded[run.machineId]" @click="toggle(run.machineId)">
           <RmmIcon name="chevron-right" :size="18" class="text-(--text-3) transition-transform" :class="expanded[run.machineId] ? 'rotate-90' : ''" />
-          <span class="min-w-0 flex flex-col">
-            <span class="min-w-0 flex items-center gap-2"><span class="font-semibold truncate" data-test="machine-name">{{ run.hostname ?? nameOf(run.machineId) }}</span><DeletedMachinePill v-if="run.machineDeleted" /></span>
+          <!-- Au téléphone, le nom prend toute la ligne et la pastille d'état passe dessous (#489). -->
+          <span class="min-w-0 flex flex-col max-sm:col-span-2">
+            <span class="min-w-0 flex flex-wrap items-center gap-x-2"><span class="max-w-full font-semibold truncate" data-test="machine-name">{{ run.hostname ?? nameOf(run.machineId) }}</span><DeletedMachinePill v-if="run.machineDeleted" /></span>
             <!-- Non exécutée : motif réel du serveur (rattrapage échu, machine désactivée…), traduit ;
                  sans motif, la machine était hors ligne au lancement. -->
             <span v-if="run.status === 'offline'" class="text-small text-(--warn)" data-test="offline-reason">{{ run.failureReason ? translateReason(run.failureReason, t) : t('executions.live.offlineRow') }}</span>
             <span v-else-if="run.failureReason" class="text-small text-(--err) truncate">{{ translateReason(run.failureReason, t) }}</span>
           </span>
-          <ExecutionStatusPill :status="run.status" :exit-code="run.exitCode" :waiting-reason="run.waitingReason" :failure-reason="run.failureReason" />
+          <ExecutionStatusPill class="max-sm:col-start-2 max-sm:justify-self-start" :status="run.status" :exit-code="run.exitCode" :waiting-reason="run.waitingReason" :failure-reason="run.failureReason" />
           <span class="font-mono text-ui text-(--text-2) max-sm:col-start-2" :class="exitCodeIsRed(run) ? 'text-(--err)!' : ''" data-test="exit-code">{{ run.exitCode === null ? '—' : t('executions.live.exitCode', { code: run.exitCode }) }}</span>
           <span class="font-mono text-ui text-(--text-2) text-right" data-test="duration">{{ duration(run.durationMs) }}</span>
         </button>
