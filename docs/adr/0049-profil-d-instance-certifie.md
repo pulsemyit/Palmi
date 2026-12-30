@@ -331,12 +331,14 @@ porte ses tests (DEV-13).
 | 1 | **Développé** le 29 décembre 2026 : définition `crates/server-core/profiles/cspn.json`, révision 1, et copie dans `packages/shared/` ; `RMM_PROFILE` lue par rmm-server et ses sous-commandes, la console, sa CLI et Caddy. `complete` y vaut `false` : tant qu'il le reste, `cspn` refuse le démarrage des quatre. Aucune route n'est fermée, aucune exemption retirée |
 | 2 | **Développé** le 30 décembre 2026 : rmm-server ne monte que les routes déclarées incluses ; une route oubliée par la définition répond 404. IA, serveur MCP, page et liens Android, campagnes et usage facturable ne sont donc pas montés, ni `/packages/agent/…` ; le planificateur de campagnes ne tourne pas, et une campagne en base reste telle quelle jusqu'à sa préparation (lot 7). Le catalogue ne montre et ne sert que Windows x86_64 ; le retrait reste possible pour toute version (C5). `PUT /agent-releases` est inchangée (lot 10). Définition inchangée |
 | 3 | **Développé** le 30 décembre 2026 : contrôle dans `crates/server-gateway/src/handshake.rs`, à partir de la liste `agents` de la définition, transmise par rmm-server. Définition inchangée par ce lot. Sans profil, admission inchangée |
-| 4 à 13 | À développer |
+| 4 | **Développé** le 30 décembre 2026 : intergiciel de la console placé juste après le filtre d'IP (`apps/console/server/lib/profile-routes.ts`), 404 avant tout traitement, refus par défaut sous `/api` et `/.well-known`. Better Auth ne garde du fournisseur OAuth et de Stripe que le schéma des tables. Page publique `/d/<identifiant>` en 404. Définition en révision 3 : chemins Better Auth inclus, `/api/auth/billing/**` exclu, route des icônes incluse. Sans profil, aucune route n'est examinée |
+| 5 à 13 | À développer |
 
 - Le lot 1 classe les routes de l'API et de Nitro, et les exemptions de liste d'IP : une route ou une exemption ajoutée sans
-  décision fait échouer la CI. Pour Better Auth, il ne fixe que les chemins **exclus** ; la liste des chemins inclus vient
-  avec le lot 4. Les routes hors OpenAPI de rmm-server sont déclarées ; depuis le lot 2, un test compare à la définition
-  celles des sondes, du serveur MCP et du dépôt des binaires. `/agent` et `/relay` relèvent de la passerelle.
+  décision fait échouer la CI. Le lot 4 y ajoute les chemins de Better Auth **inclus** : un endpoint apporté par un greffon ou
+  une montée de version, et non classé, la fait échouer aussi. Les routes hors OpenAPI de rmm-server sont déclarées ; depuis
+  le lot 2, un test compare à la définition celles des sondes, du serveur MCP et du dépôt des binaires. `/agent` et `/relay`
+  relèvent de la passerelle.
 - La valeur recommandée des durées de session n'est pas fixée (`null`) : elle vient de #68.
 - Les lots 2, 3, 4 et 8 peuvent avancer en parallèle après le 1. Chaque lot a sa propre tâche.
 - Les lots 7, 8 et 11 ajoutent des tables ou des colonnes : migrations additives, une à la fois, avec l'accord du
@@ -388,6 +390,16 @@ profil, sur les mêmes données) :
 | 27-d | `crates/server-gateway/tests/profil.rs` : Linux, macOS, Android et Windows aarch64 refusés, à l'enrôlement comme à la reconnexion ; jeton non consommé, puis utilisé par un agent Windows x86_64 ; refus tracé et borné. `crates/server/tests/profil_agents.rs` : rmm-server transmet le profil de sa configuration |
 | 27-f | Mêmes fichiers : un agent simulé qui annonce Windows x86_64 s'enrôle, reçoit un ordre et se reconnecte. L'agent Windows réel reste à essayer sur l'artefact |
 | Produit inchangé sans la variable | Les mêmes agents s'enrôlent sans profil (deux fichiers ci-dessus) ; suites existantes de la passerelle inchangées |
+
+**Lot 4, tests du dépôt** (profil construit dans la configuration, MCP et Stripe configurés pour montrer que le profil prime) :
+
+| Essai | Preuve |
+|---|---|
+| 26-a (console) | `apps/console/tests/integration/profile-routes.spec.ts` : chaque point OAuth et de découverte en 404, sans compte puis connecté, aucun client créé ; clés publiques et jeton d'API conservés. `/mcp` relève de rmm-server (lot 2) |
+| 27-b | Même fichier : webhook et facturation en 404, aucun appel à Stripe. `apps/console/tests/unit/profile-routes.spec.ts` : 403 depuis une adresse non admise pour la facturation. **Reste au lot 5** : le webhook garde son exemption de liste d'IP et répond 404, pas encore 403 |
+| 27-h | Les deux fichiers : formulaires, onboarding et callback en 404, `ALTCHA_HMAC_KEY` et `BREVO_API_KEY` posées |
+| IL-c | Les deux fichiers : inscription ouverte, son défi admis, celui des formulaires refusé et l'inverse ; routes des formulaires en 404 |
+| Produit inchangé sans la variable | Toute route, incluse ou exclue, atteint son gestionnaire ; mêmes endpoints de Better Auth et mêmes tables ; suites existantes inchangées |
 
 Vérifié pour la rédaction de cet ADR, par lecture seule :
 

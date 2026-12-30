@@ -166,7 +166,7 @@ Les identifiants E-01 à E-10 de la révision 0.1 sont conservés.
 
 ## 5. Comportement attendu du profil (OR-2)
 
-Tout ce paragraphe est une **spécification à développer**. Sont présents dans le code : l'inscription depuis les réseaux autorisés (§5.5) et le socle du profil (DEV-02), c'est-à-dire sa définition (`crates/server-core/profiles/cspn.json`, révision 2), la lecture de `RMM_PROFILE` et le refus des variables interdites, ainsi que la fermeture des variantes exclues dans rmm-server (lot 2 : DEV-12, et DEV-03 et DEV-04 pour ce composant) et le refus des agents hors profil par la passerelle (lot 3 : DEV-05). Le profil n'étant pas disponible, rien n'est encore fermé sur une instance ; jusqu'au dernier lot, `RMM_PROFILE=cspn` refuse le démarrage (« profil incomplet »). La conception est fixée par l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée le 29 décembre 2026 (DM-14). Seules les conditions de publication (E-17) y restent ouvertes, en accès restreint.
+Tout ce paragraphe est une **spécification à développer**. Sont présents dans le code : l'inscription depuis les réseaux autorisés (§5.5) et le socle du profil (DEV-02), c'est-à-dire sa définition (`crates/server-core/profiles/cspn.json`, révision 3), la lecture de `RMM_PROFILE` et le refus des variables interdites, ainsi que la fermeture des variantes exclues dans rmm-server (lot 2 : DEV-12, et DEV-03 et DEV-04 pour ce composant), le refus des agents hors profil par la passerelle (lot 3 : DEV-05) et la fermeture des routes exclues de la console (lot 4 : DEV-06, et DEV-03 et DEV-04 pour ce composant). Le profil n'étant pas disponible, rien n'est encore fermé sur une instance ; jusqu'au dernier lot, `RMM_PROFILE=cspn` refuse le démarrage (« profil incomplet »). La conception est fixée par l'[ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée le 29 décembre 2026 (DM-14). Seules les conditions de publication (E-17) y restent ouvertes, en accès restreint.
 
 ### 5.1 Principes
 
@@ -426,10 +426,10 @@ Aucun n'est commencé, sauf DEV-18, dont la première livraison est faite. L'ADR
 | --- | --- | --- | --- |
 | DEV-01 | ADR « profil d'instance » : définition, révision, cohérence entre composants, relation avec `RMM_HOSTING_MODE`, forme du marquage des jetons OAuth, versions d'agent (§5.4) : conditions de la publication (E-17), clé de signature et import de la liste (Q-L) ; décisions DM-1 à DM-14. **Fait** : [ADR 0049](../../adr/0049-profil-d-instance-certifie.md), acceptée ; seul C6 (E-17) reste ouvert, en accès restreint | `docs/adr/` | — |
 | DEV-02 | Lecture de `RMM_PROFILE`, valeur inconnue refusée, variables incompatibles refusées au démarrage. **Fait** (lot 1), avec la définition du profil et le choix du fichier de Caddy ; `cspn` refusé tant que le profil est incomplet | Console, rmm-server, CLI, Caddy | E-07, E-10 |
-| DEV-03 | Routes IA et `/api/console/mcp-*` non montées. **Fait pour rmm-server** (lot 2 de l'ADR 0049) | rmm-server, console | E-03 |
-| DEV-04 | Page publique, liens et enrôlement Android non montés ; catalogue limité à Windows x86_64. **Fait pour rmm-server** (lot 2) : lecture et téléchargement ; la publication relève de DEV-17 | rmm-server, console | E-09 |
+| DEV-03 | Routes IA et `/api/console/mcp-*` non montées. **Fait** pour rmm-server (lot 2 de l'ADR 0049) et pour la console (lot 4) | rmm-server, console | E-03 |
+| DEV-04 | Page publique, liens et enrôlement Android non montés ; catalogue limité à Windows x86_64. **Fait** pour rmm-server (lot 2), lecture et téléchargement, et pour la page publique de la console (lot 4) ; la publication relève de DEV-17 | rmm-server, console | E-09 |
 | DEV-05 | Refus des autres systèmes et architectures à la poignée de main, audité. **Fait** (lot 3 de l'ADR 0049), sans changement du protocole | Passerelle | E-11 |
-| DEV-06 | Formulaires publics, onboarding, signature et registres non montés, sans toucher à l'inscription libre ni à son défi ALTCHA | Console | E-12 |
+| DEV-06 | Formulaires publics, onboarding, signature et registres non montés, sans toucher à l'inscription libre ni à son défi ALTCHA. **Fait** (lot 4) | Console | E-12 |
 | DEV-07 | Exemptions de liste d'IP conditionnelles. L'interpolation du Compose distingue « posée » de « vide », pas une valeur d'une autre : la dérivation des chemins est à concevoir. L'exemption de l'inscription ouverte à tous les réseaux vient de DEV-18 (DM-11) | Caddy, Compose, console | E-06, E-08, E-12 |
 | DEV-08 | Écrans, menus et interrogations masqués ; l'écran « Mises à jour des agents » garde les versions et leur publication, sans les campagnes ; profil, révision et état de conformité affichés sur « Serveur » (FR/EN) | Console | E-04 |
 | DEV-09 | Commande de préparation : recensement à blanc, invalidation sans suppression, fermeture de toutes les sessions, annulation des campagnes, contrôle final | CLI, rmm-server, console | E-13, E-14 |
@@ -450,7 +450,7 @@ La partie agent de DS-06 (réglage qui n'annonce plus la capacité et refuse l'o
 
 ## 9. Essais à prévoir
 
-Statut de tous les cas : **à écrire ou à exécuter**. P-a, P-c, 26-d, 27-a, 27-d et 27-f ont des tests dans le dépôt, ainsi que 26-b, 26-c, 27-c et 27-g pour rmm-server (ADR 0049, « Test réel ») ; ils restent à jouer sur l'artefact. Ils détaillent TEST-26 et TEST-27 du [plan](08-plan-evaluation-et-recette.md) et se jouent sur l'artefact candidat, profil actif.
+Statut de tous les cas : **à écrire ou à exécuter**. P-a, P-c, 26-a (`/mcp` compris, par le lot 2), 26-d, 27-a, 27-b (sauf le 403 du webhook), 27-d, 27-f, 27-h et IL-c ont des tests dans le dépôt, ainsi que 26-b, 26-c, 27-c et 27-g pour rmm-server (ADR 0049, « Test réel ») ; ils restent à jouer sur l'artefact. Ils détaillent TEST-26 et TEST-27 du [plan](08-plan-evaluation-et-recette.md) et se jouent sur l'artefact candidat, profil actif.
 
 TEST-24 et TEST-25 (accès des agents IA) sont exclus du périmètre avec D-01, option A, et ne sont pas joués sur le candidat ([document 20](20-preuves-et-couverture.md), § 6). L'exclusion elle-même se prouve par TEST-26.
 

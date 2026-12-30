@@ -93,8 +93,9 @@ export interface AuthDeps {
   /**
    * `mcpEnabled` : serveur MCP servi (`RMM_MCP_RESOURCE` posée, ADR 0018). Absent ou faux : le serveur
    * d'autorisation OAuth (`/oauth2/*`, documents `.well-known`) répond 404, inscription comprise.
+   * `profile` : profil d'instance certifié (ADR 0049) ; ni serveur d'autorisation ni facturation montés.
    */
-  config: Pick<ConsoleConfig, 'baseUrl' | 'secret' | 'jwtIssuer' | 'jwtAudience' | 'production'> & Partial<Pick<ConsoleConfig, 'mcpRedirectOrigins' | 'mcpEnabled'>>
+  config: Pick<ConsoleConfig, 'baseUrl' | 'secret' | 'jwtIssuer' | 'jwtAudience' | 'production'> & Partial<Pick<ConsoleConfig, 'mcpRedirectOrigins' | 'mcpEnabled' | 'profile'>>
   /** Rôle `rmm` : schéma `auth` (Better Auth). Jamais utilisé pour le schéma `rmm` (issue #22). */
   pool: Pool
   /**
@@ -482,6 +483,15 @@ function isDenial(error: { status?: unknown; statusCode?: unknown }): boolean {
   return error.statusCode === 401 || error.statusCode === 403 || error.status === 'UNAUTHORIZED' || error.status === 'FORBIDDEN'
 }
 
+/**
+ * Greffon exclu du profil certifié (ADR 0049) : réduit à son schéma, pour que les tables et leurs données restent
+ * les mêmes avec et sans le profil. Le type reste celui du greffon : ses endpoints n'existent alors pas, et les
+ * routes qui les appellent sont fermées avant (`profile-routes.ts`).
+ */
+function mountedUnlessCertified<T extends { schema?: unknown }>(profile: ConsoleConfig['profile'] | undefined, plugin: T): T {
+  return profile ? ({ id: 'rmm-oauth-schema', schema: plugin.schema } as unknown as T) : plugin
+}
+
 export function buildAuthOptions(deps: AuthDeps) {
   const { config, pool, mailer, audit } = deps
   const mcpResource = mcpResourceUrl(config.baseUrl)
@@ -512,7 +522,8 @@ export function buildAuthOptions(deps: AuthDeps) {
   /** Refus déjà audités par le crochet de base `verification` (issue #150) : pas de seconde entrée. */
   const auditedRefusals = new WeakSet<object>()
   // Le schéma de la facturation existe toujours (migration stable) ; ses routes, seulement si configurée.
-  const billing = deps.billing
+  // Le profil certifié prime sur la configuration (ADR 0049).
+  const billing = deps.billing && !config.profile
     ? billingPlugins({ billing: deps.billing, pool, audit, recordAudit: (ctx, returned) => recordAudit(ctx as HookCtx, returned) })
     : [billingSchemaPlugin()]
 
@@ -1335,7 +1346,8 @@ export function buildAuthOptions(deps: AuthDeps) {
       // réécrite à chaque démarrage depuis la configuration) : sans elle, le fournisseur émettrait un jeton
       // opaque, que rmm-server refuse. Une seule ressource : le lien client → ressource n'apporte rien
       // (`enforcePerClientResources: false`, figé par tests/integration/mcp-oauth.spec.ts).
-      oauthProvider({
+      // Profil certifié (ADR 0049) : schéma seul, aucun endpoint, crochet ni ressource.
+      mountedUnlessCertified(config.profile, oauthProvider({
         loginPage: '/login',
         consentPage: '/consent',
         scopes: [...MCP_OAUTH_SCOPES],
@@ -1367,7 +1379,7 @@ export function buildAuthOptions(deps: AuthDeps) {
             orgs: orgs.map((o) => ({ id: o.id, role: o.role })),
           }
         },
-      }),
+      })),
       ...billing,
       // Onboarding d'une structure (issue #253) : schéma seul, routes Nitro (server/lib/onboarding/handlers.ts).
       onboardingSchemaPlugin(),

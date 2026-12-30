@@ -21,6 +21,12 @@ function routeOf(path: string): string {
   return `${method.toUpperCase()} ${route.replace(/\/index$/, '').replace(/\[\.\.\.\w+\]/g, '**').replace(/\[(\w+)\]/g, ':$1')}`
 }
 
+/**
+ * Routes servies sans fichier sous `server/` : les icônes de l'interface (@nuxt/icon) et la page publique de
+ * téléchargement Android, seule page fermée par le serveur (DEV-04) ; les autres écrans relèvent du lot 6.
+ */
+const ROUTES_WITHOUT_FILE = ['GET /api/_nuxt_icon/:collection', 'GET /d/:slug']
+
 function nitroRoutes(): string[] {
   return ['api', 'routes'].flatMap((dir) =>
     readdirSync(`${SERVER_DIR}/${dir}`, { recursive: true, withFileTypes: true })
@@ -31,7 +37,11 @@ function nitroRoutes(): string[] {
 
 describe('définition du profil cspn', () => {
   it('chaque route Nitro est déclarée incluse ou exclue, une seule fois', () => {
-    expect([...routes.nitro.included, ...routes.nitro.excluded].sort()).toEqual(nitroRoutes().sort())
+    expect([...routes.nitro.included, ...routes.nitro.excluded].sort()).toEqual([...nitroRoutes(), ...ROUTES_WITHOUT_FILE].sort())
+  })
+
+  it('les routes exclues sont fermées juste après le filtre d’IP, avant toute autre garde', () => {
+    expect(readdirSync(`${SERVER_DIR}/middleware`).sort().slice(0, 2)).toEqual(['00.ip-filter.ts', '00.profile.ts'])
   })
 
   it('chaque exemption de liste d’IP de la console est classée', () => {

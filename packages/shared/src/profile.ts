@@ -16,7 +16,7 @@ export interface ForbiddenVariable {
 }
 
 export interface RouteLists {
-  /** Routes `MÉTHODE /chemin`. */
+  /** Routes `MÉTHODE /chemin` ; chemins seuls pour Better Auth. */
   included: string[]
   excluded: string[]
 }
@@ -28,7 +28,7 @@ export interface ProfileDefinition {
   complete: boolean
   forbiddenVariables: ForbiddenVariable[]
   server: { operator: RouteLists; agent: RouteLists }
-  console: { nitro: RouteLists; betterAuth: { excluded: string[] } }
+  console: { nitro: RouteLists; betterAuth: RouteLists }
   ipExemptions: { removed: string[]; kept: string[] }
   agents: { os: string; arch: string }[]
   allowedDeviations: { id: string; scope: string; recommended: string | null }[]

@@ -96,13 +96,8 @@ pub struct ServerRoutes {
 pub struct ConsoleRoutes {
     /// Routes Nitro (`ANY` : toute méthode), chemins au format de h3.
     pub nitro: RouteLists,
-    pub better_auth: ExcludedPaths,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ExcludedPaths {
-    pub excluded: Vec<String>,
+    /// Chemins de Better Auth sous `/api/auth`, sans méthode.
+    pub better_auth: RouteLists,
 }
 
 /// Exemptions de la liste d'IP de l'instance, communes à Caddy et à la console.

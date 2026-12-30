@@ -707,14 +707,18 @@ describe('méta-tests C3 console', () => {
     expect({ unclassified, both, stale, unknown }).toEqual({ unclassified: [], both: [], stale: [], unknown: [] })
   })
 
-  it('profil cspn (ADR 0049) : chaque chemin exclu désigne des endpoints réels, OAuth et facturation compris', () => {
+  it('profil cspn (ADR 0049) : chaque endpoint de Better Auth est déclaré inclus ou exclu, une seule fois', () => {
     const exposed = Object.values(auth.api as Record<string, { path?: unknown }>)
       .map((endpoint) => endpoint?.path)
       .filter((path): path is string => typeof path === 'string')
-    const prefixes = CSPN_PROFILE.definition.console.betterAuth.excluded.map((path) => path.replace(/^\/api\/auth/, '').replace(/\*\*$/, ''))
+    const { included, excluded } = CSPN_PROFILE.definition.console.betterAuth
+    const local = (path: string) => path.replace(/^\/api\/auth/, '')
+    const prefixes = excluded.map((path) => local(path).replace(/\*\*$/, ''))
     for (const prefix of prefixes) expect(exposed.some((path) => path.startsWith(prefix)), prefix).toBe(true)
-    const forgotten = exposed.filter((path) => /oauth|openid|stripe|subscription/.test(path) && !prefixes.some((prefix) => path.startsWith(prefix)))
-    expect(forgotten).toEqual([])
+    const remaining = [...new Set(exposed)].filter((path) => !prefixes.some((prefix) => path.startsWith(prefix)))
+    // Un endpoint ajouté sans décision, un chemin disparu ou un chemin à la fois inclus et exclu font échouer ce test.
+    expect(remaining.sort()).toEqual(included.map(local).sort())
+    expect(remaining.filter((path) => /oauth|openid|stripe|subscription|billing/.test(path))).toEqual([])
   })
 
   it("chaque route de server/api/** est éprouvée, ou déclarée sans ressource d'organisation", () => {
