@@ -57,4 +57,88 @@ describe('Bibliothèque de scripts', () => {
     await waitFor(() => useRouter().currentRoute.value.query.q === 'disque')
     expect(w.findAll('[data-script]')).toHaveLength(1)
   })
+
+  // #484 : l'adresse attend la fin de la frappe ; l'écran, lui, suit chaque lettre.
+  const open = async (route = '/scripts') => {
+    const w = await mount(ScriptsPage, { route })
+    await waitFor(() => w.find('[data-script], [data-test=script-no-match]').exists())
+    const field = w.get('[data-test=script-search]')
+    return { w, field, value: () => (field.element as HTMLInputElement).value }
+  }
+  const pause = (ms = 400) => new Promise((r) => setTimeout(r, ms))
+  const address = () => useRouter().currentRoute.value.query
+
+  it('ne change l’adresse qu’une fois pour dix lettres à la suite', async () => {
+    const { w, field, value } = await open()
+    const replace = vi.spyOn(useRouter(), 'replace')
+    for (let i = 1; i <= 10; i++) await field.setValue('impression'.slice(0, i))
+    expect(value()).toBe('impression')
+    expect(w.findAll('[data-script]')).toHaveLength(0)
+    await pause()
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(address()).toEqual({ q: 'impression' })
+
+    // Effacer les filtres abandonne l'attente : une seule navigation de plus.
+    await field.setValue('impressions')
+    await w.get('[data-test=clear-filters]').trigger('click')
+    await pause()
+    expect(replace).toHaveBeenCalledTimes(2)
+    expect(value()).toBe('')
+    expect(address()).toEqual({})
+
+    // Le démontage aussi.
+    await field.setValue('disque')
+    w.unmount()
+    await pause()
+    expect(replace).toHaveBeenCalledTimes(2)
+    replace.mockRestore()
+  })
+
+  it('change aussitôt d’interpréteur, avec la recherche en cours', async () => {
+    const { w, field } = await open()
+    const replace = vi.spyOn(useRouter(), 'replace')
+    await field.setValue('memoire')
+    await w.get('[data-test=script-shell-filter]').setValue('bash')
+    expect(replace).toHaveBeenCalledTimes(1)
+    await pause()
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(address()).toEqual({ q: 'memoire', shell: 'bash' })
+    replace.mockRestore()
+  })
+
+  it('ne réécrit pas le champ avec une adresse déjà dépassée par la frappe', async () => {
+    const { field, value } = await open()
+    // Navigation lente, comme quand la vérification de session tarde.
+    const stop = useRouter().beforeEach(() => pause(300))
+    await field.setValue('dis')
+    await pause(350)
+    await field.setValue('disqu')
+    await waitFor(() => address().q === 'dis')
+    expect(value()).toBe('disqu')
+    await waitFor(() => address().q === 'disqu')
+    stop()
+  })
+
+  it('suit l’adresse quand elle change d’ailleurs (retour, lien), même après une recherche envoyée', async () => {
+    const { field, value } = await open('/scripts?q=disque')
+    await field.setValue('mem')
+    await pause()
+    await useRouter().replace('/scripts?q=disque')
+    await waitFor(() => value() === 'disque')
+    await field.setValue('disques')
+    await useRouter().replace('/scripts?q=mem')
+    await pause()
+    expect(value()).toBe('mem')
+    expect(address()).toEqual({ q: 'mem' })
+  })
+
+  it('abandonne l’attente dès qu’on quitte la page', async () => {
+    const { field } = await open()
+    const stop = useRouter().beforeEach(() => pause(300))
+    await field.setValue('disque')
+    await useRouter().push('/devices')
+    await pause()
+    expect(useRouter().currentRoute.value.path).toBe('/devices')
+    stop()
+  })
 })

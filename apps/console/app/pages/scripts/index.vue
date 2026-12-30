@@ -20,6 +20,13 @@ function filter(next: ScriptFilters) {
 }
 
 const library = ref<InstanceType<typeof ScriptLibrary> | null>(null)
+// L'ancienne page reste montée tant que la suivante se charge : sans cet abandon, la recherche en
+// attente partirait alors et annulerait le départ.
+onBeforeUnmount(
+  router.beforeEach((to) => {
+    if (to.path !== route.path) library.value?.cancelSearch()
+  }),
+)
 
 async function run(script: Schemas['ScriptDto']) {
   await navigateTo(executionLink([], script.id))
