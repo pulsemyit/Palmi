@@ -640,7 +640,18 @@ pub async fn app_with_audit_export(max_records: u32, timeout: Duration) -> TestA
         TrustedProxies::default(),
         HostingMode::default(),
         None,
-        Some((max_records, timeout)),
+        Some((max_records, timeout, 64 * 1024 * 1024)),
+    )
+    .await
+}
+
+/// Application dont un export fait au plus `max_bytes` octets.
+pub async fn app_with_export_max_bytes(max_bytes: usize) -> TestApp {
+    app_configured(
+        TrustedProxies::default(),
+        HostingMode::default(),
+        None,
+        Some((1_000, EXPORT_TIMEOUT, max_bytes)),
     )
     .await
 }
@@ -657,7 +668,7 @@ async fn app_configured(
     trusted: TrustedProxies,
     hosting: HostingMode,
     profile: Option<Profile>,
-    audit_export: Option<(u32, Duration)>,
+    audit_export: Option<(u32, Duration, usize)>,
 ) -> TestApp {
     let db = database().await;
     let mut seed = [0u8; 32];
@@ -694,9 +705,9 @@ async fn app_configured(
         profile,
         ..ApiConfig::default()
     };
-    if let Some((max_records, timeout)) = audit_export {
+    if let Some((max_records, timeout, max_bytes)) = audit_export {
         config.audit_export_max_records = max_records;
-        config.export_max_bytes = 64 * 1024 * 1024;
+        config.export_max_bytes = max_bytes;
         config.export_timeout = timeout;
     }
     let store = PackageStore::open(

@@ -1989,6 +1989,9 @@ export interface components {
          * @description Mots affichés par la console, à écrire dans l'export CSV du journal d'audit à la place des codes.
          *     Le serveur ne lit ni les traductions ni les noms des membres (ADR 0031) : sans eux, le fichier
          *     porte les codes et les identifiants.
+         *
+         *     Au plus 10 000 entrées par dictionnaire, 128 caractères par clé et 256 par libellé ou en-tête ;
+         *     au-delà, `400 invalid`.
          */
         AuditExportLabelsDto: {
             /** @description Action en clair, par code (`machine.disable`). */

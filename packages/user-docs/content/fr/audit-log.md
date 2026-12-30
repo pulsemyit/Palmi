@@ -16,11 +16,12 @@ Le fichier reprend les filtres affichés, sur toutes les pages et non sur la seu
 
 ## Limite d’un export
 
-Un export porte sur **50 000 entrées au plus**, et sur un volume limité de détails. Au-delà, aucun fichier n’est produit : la console le dit, et il faut réduire la période avec les filtres **Du** et **Au**. Un fichier n’est jamais coupé.
+Un export porte sur **50 000 entrées au plus**, et le fichier fait **64 Mio au plus**. Au-delà, aucun fichier n’est produit : la console le dit, et il faut réduire la période avec les filtres **Du** et **Au**. Un fichier n’est jamais coupé.
 
 ## Ce qu’il faut savoir
 
 - Chaque export, réussi ou refusé, est inscrit au journal (**Journal d’audit exporté**), avec les filtres et le nombre d’entrées.
+- Les noms très longs sont abrégés à 256 caractères. Au-delà de 10 000 membres, une partie des auteurs peut n’apparaître que par son identifiant.
 - Les valeurs masquées à l’écran le restent dans le fichier.
 - Une cellule qui commencerait par `=`, `+`, `-` ou `@` est précédée d’une apostrophe, pour qu’un tableur ne la lise pas comme une formule.
 - Un tableur peut tronquer à l’affichage une cellule très longue, par exemple un script entier dans les détails. Le fichier, lui, est complet.

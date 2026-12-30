@@ -44,6 +44,16 @@ async fn record(app: &TestApp, fleet: &Fleet, action: &'static str, details: Val
         .expect("audit");
 }
 
+/// L'unique export de ces essais est inscrit en échec, avec son code.
+async fn assert_failure_recorded(app: &TestApp, token: &str, code: &str) {
+    let trace = app.get("/audit?action=audit.export", token).await.json();
+    let items = trace["items"].as_array().expect("items");
+    assert_eq!(items.len(), 1, "{trace}");
+    assert_eq!(items[0]["outcome"], "failure");
+    assert_eq!(items[0]["details"]["error"], code);
+    assert_eq!(items[0]["details"]["records"], 0);
+}
+
 /// Entrées du journal, en SQL : assez pour mesurer et pour dépasser une page.
 async fn seed_sql(fleet: &Fleet, count: i32) {
     let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
@@ -221,6 +231,76 @@ async fn un_volume_au_dela_de_la_borne_d_octets_est_refuse() {
     let refused = export(&app, &token, "action=script.", json!({})).await;
     refused.expect(StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(refused.code(), "export_too_large");
+}
+
+/// Une entrée que la lecture accepte, mais dont l'échappement fait dépasser le fichier.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_fichier_au_dela_de_la_borne_est_refuse_et_inscrit() {
+    let app = app_with_export_max_bytes(5_000).await;
+    let f = fleet(&app, "PC-01").await;
+    let token = app.token(&f.org, &random_user(), "admin");
+    // 2 000 guillemets : 4 000 octets en JSON, 6 000 dans une cellule CSV.
+    let quotes = "\"".repeat(2_000);
+    record(&app, &f, "script.update", json!({ "script": quotes })).await;
+
+    let refused = export(&app, &token, "action=script.", json!({})).await;
+    refused.expect(StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(refused.code(), "export_too_large");
+    assert!(!refused.text().contains("script.update"));
+    assert_failure_recorded(&app, &token, "export_too_large").await;
+}
+
+/// La lecture réussit, la construction échoue : une date antérieure à l'an 0 n'a pas d'écriture
+/// RFC 3339. L'erreur rendue laisse la même trace que les autres refus.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_echec_apres_la_lecture_est_inscrit() {
+    let app = app().await;
+    let f = fleet(&app, "PC-01").await;
+    let token = app.token(&f.org, &random_user(), "admin");
+    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+    let pool = sqlx::PgPool::connect(&url).await.expect("connexion");
+    sqlx::query(
+        "INSERT INTO rmm.audit_log \
+         (organization_id, occurred_at, actor_kind, actor_id, action, outcome, details) \
+         VALUES ($1, '0002-06-01 00:00:00+00 BC', 'user', 'auteur', 'script.update', 'success', '{}')",
+    )
+    .bind(f.org.as_str())
+    .execute(&pool)
+    .await
+    .expect("entrée");
+
+    let failed = export(&app, &token, "action=script.", json!({})).await;
+    failed.expect(StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(failed.code(), "internal");
+    assert_failure_recorded(&app, &token, "internal").await;
+}
+
+/// Les bornes des libellés sont tenues par la route, avant toute lecture.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_libelle_hors_borne_est_refuse_par_la_route() {
+    let app = app().await;
+    let f = fleet(&app, "PC-01").await;
+    let token = app.token(&f.org, &random_user(), "admin");
+    export(
+        &app,
+        &token,
+        "",
+        json!({ "actors": { "u1": "é".repeat(256) } }),
+    )
+    .await
+    .expect(StatusCode::OK);
+    let refused = export(
+        &app,
+        &token,
+        "",
+        json!({ "actors": { "u1": "é".repeat(257) } }),
+    )
+    .await;
+    refused.expect(StatusCode::BAD_REQUEST);
+    assert_eq!(refused.code(), "invalid");
 }
 
 /// Le journal de l'organisation seulement : rien d'une autre, même en visant ses identifiants.

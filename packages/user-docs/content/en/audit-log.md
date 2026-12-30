@@ -16,11 +16,12 @@ The file follows the filters on screen, across every page and not only the page 
 
 ## Limit of an export
 
-An export holds **up to 50,000 entries**, and a limited volume of details. Beyond that, no file is produced: the console says so, and you narrow the period with the **From** and **To** filters. A file is never cut.
+An export holds **up to 50,000 entries**, and the file is **at most 64 MiB**. Beyond that, no file is produced: the console says so, and you narrow the period with the **From** and **To** filters. A file is never cut.
 
 ## Good to know
 
 - Every export, successful or refused, is written to the log (**Audit log exported**), with the filters and the number of entries.
+- Very long names are shortened to 256 characters. Beyond 10,000 members, some actors may appear by identifier only.
 - Values masked on screen stay masked in the file.
 - A cell that would start with `=`, `+`, `-` or `@` gets a leading apostrophe, so that a spreadsheet does not read it as a formula.
 - A spreadsheet may cut off a very long cell on screen, for instance a whole script in the details. The file itself is complete.
