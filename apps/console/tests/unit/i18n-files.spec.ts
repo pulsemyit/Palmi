@@ -21,6 +21,7 @@ const keys = [
   ...FILES_ERROR_KEYS.map((k) => `files.errors.${k}`),
   ...['hashing', 'transferring', 'verifying'].map((p) => `files.transfers.phase.${p}`),
   ...['newFolder', 'upload', 'download', 'delete'].map((a) => `files.actions.${a}`),
+  ...['failedOne', 'failedMany', 'stoppedOne', 'stoppedMany', 'moreOne', 'moreMany'].map((k) => `files.delete.${k}`),
   ...['b', 'kb', 'mb', 'gb', 'tb'].map((u) => `files.units.${u}`),
 ]
 

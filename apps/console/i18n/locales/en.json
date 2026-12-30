@@ -3245,7 +3245,9 @@
       "title": "New folder",
       "name": "Name",
       "placeholder": "New folder",
-      "create": "Create"
+      "create": "Create",
+      "failed": "Folder “{name}” was not created.",
+      "unconfirmed": "Creation of folder “{name}” is unconfirmed: the server is not responding."
     },
     "upload": {
       "title": "Upload files",
@@ -3258,7 +3260,13 @@
     "delete": {
       "title": "Delete item",
       "description": "The selected files and empty folders are deleted from the device. A non-empty folder is never deleted.",
-      "titleMany": "Delete {n} items"
+      "titleMany": "Delete {n} items",
+      "failedOne": "Not deleted: {names}.",
+      "failedMany": "Not deleted: {names}.",
+      "stoppedOne": "Deletion stopped, the server is not responding. Not deleted or unconfirmed: {names}.",
+      "stoppedMany": "Deletion stopped, the server is not responding. Not deleted or unconfirmed: {names}.",
+      "moreOne": "{names} and {n} other",
+      "moreMany": "{names} and {n} others"
     },
     "transfers": {
       "starting": "Preparing…",
@@ -3303,7 +3311,8 @@
     },
     "pathCollapsed": "Full path: {path}",
     "search": {
-      "placeholder": "Search this folder"
+      "placeholder": "Search this folder",
+      "noResult": "No results"
     },
     "copied": "Path copied to the clipboard."
   },

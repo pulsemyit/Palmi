@@ -3245,7 +3245,9 @@
       "title": "Nouveau dossier",
       "name": "Nom",
       "placeholder": "Nouveau dossier",
-      "create": "Créer"
+      "create": "Créer",
+      "failed": "Dossier « {name} » non créé.",
+      "unconfirmed": "Création du dossier « {name} » sans confirmation : le serveur ne répond pas."
     },
     "upload": {
       "title": "Envoyer des fichiers",
@@ -3258,7 +3260,13 @@
     "delete": {
       "title": "Supprimer l’élément",
       "description": "Les fichiers et les dossiers vides sélectionnés sont supprimés de l’appareil. Un dossier non vide n’est jamais supprimé.",
-      "titleMany": "Supprimer {n} éléments"
+      "titleMany": "Supprimer {n} éléments",
+      "failedOne": "Non supprimé : {names}.",
+      "failedMany": "Non supprimés : {names}.",
+      "stoppedOne": "Suppression arrêtée, le serveur ne répond pas. Non supprimé ou sans confirmation : {names}.",
+      "stoppedMany": "Suppression arrêtée, le serveur ne répond pas. Non supprimés ou sans confirmation : {names}.",
+      "moreOne": "{names} et {n} autre",
+      "moreMany": "{names} et {n} autres"
     },
     "transfers": {
       "starting": "Préparation…",
@@ -3303,7 +3311,8 @@
     },
     "pathCollapsed": "Chemin complet : {path}",
     "search": {
-      "placeholder": "Rechercher dans ce dossier"
+      "placeholder": "Rechercher dans ce dossier",
+      "noResult": "Aucun résultat"
     },
     "copied": "Chemin copié dans le presse-papiers."
   },

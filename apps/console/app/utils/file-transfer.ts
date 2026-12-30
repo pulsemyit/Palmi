@@ -161,6 +161,8 @@ export function runLeg(options: LegOptions): Promise<LegOutcome> {
   return new Promise<LegOutcome>((resolve) => {
     const create = options.createSocket ?? browserWebSocket
     const sleep = options.sleep ?? defaultSleep
+    // Annulé avant d'ouvrir : aucun WebSocket.
+    if (options.signal?.aborted) return resolve({ kind: 'failed', key: 'cancelled', canonical: null })
     const socket = create(viewerSocketUrl(options.apiBase, options.viewer.path), viewerSubprotocols(options.viewer, options.jwt)) as TransferSocket
     socket.binaryType = 'arraybuffer'
     let ended = false
@@ -179,10 +181,6 @@ export function runLeg(options: LegOptions): Promise<LegOutcome> {
     const abort = () => {
       if (socket.readyState === OPEN) socket.send(encodeAbort())
       finish({ kind: 'failed', key: 'cancelled', canonical: null })
-    }
-    if (options.signal?.aborted) {
-      abort()
-      return
     }
     options.signal?.addEventListener('abort', abort)
 
@@ -297,6 +295,34 @@ async function open(deps: TransferDeps, machineId: string, body: Schemas['NewFil
   return { ok: true as const, session: data }
 }
 
+/** Attend `work`, ou échoue dès l'annulation : « Annuler » répond même si rien ne revient. */
+function abortable<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return work
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(new DOMException('abandon', 'AbortError'))
+    if (signal.aborted) abort()
+    else signal.addEventListener('abort', abort, { once: true })
+    void work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+  })
+}
+
+/**
+ * Les essais d'un transfert. Une coupure est une jambe fermée trop tôt ou une exception (API, jeton,
+ * WebSocket) : l'essai suivant reprend. Un refus rendu par le serveur ou l'agent finit tout de suite.
+ */
+async function withResumes(deps: TransferDeps, signal: AbortSignal | undefined, leg: (attempt: number) => Promise<LegOutcome>): Promise<Exclude<LegOutcome, { kind: 'interrupted' }>> {
+  const cancelled = { kind: 'failed', key: 'cancelled', canonical: null } as const
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    // `null` : exception, comptée comme une coupure.
+    const outcome = await abortable(leg(attempt), signal).catch(() => null)
+    if (outcome && outcome.kind !== 'interrupted') return outcome
+    // L'attente ne lève que sur une annulation, relue juste après.
+    if (!signal?.aborted) await abortable((deps.sleep ?? defaultSleep)(500 * attempt), signal).catch(() => null)
+    if (signal?.aborted) return cancelled
+  }
+  return { kind: 'failed', key: 'interrupted', canonical: null }
+}
+
 /** Envoie un fichier vers `path` sur le poste, avec reprise après coupure. */
 export async function uploadFile(
   deps: TransferDeps,
@@ -310,7 +336,7 @@ export async function uploadFile(
     return { ok: false, key: request.signal?.aborted ? 'cancelled' : 'generic', canonical: null }
   }
   const transferId = (deps.newTransferId ?? newId)()
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  const outcome = await withResumes(deps, request.signal, async (attempt) => {
     const opened = await open(deps, request.machineId, {
       direction: 'to_agent',
       path: request.path,
@@ -321,8 +347,8 @@ export async function uploadFile(
       // Reprise : l'agent reprend au plus à ce qu'il a gardé et l'annonce dans `ready`.
       resume_from: attempt === 1 ? 0 : size,
     })
-    if (!opened.ok) return { ok: false, key: opened.key, canonical: null }
-    const outcome = await runLeg({
+    if (!opened.ok) return { kind: 'failed', key: opened.key, canonical: null }
+    return runLeg({
       apiBase: deps.apiBase,
       viewer: opened.session.viewer,
       jwt: await deps.getToken(),
@@ -333,12 +359,9 @@ export async function uploadFile(
       signal: request.signal,
       onProgress: (transferred) => request.onProgress?.({ phase: transferred >= size ? 'verifying' : 'transferring', transferred, size, attempt }),
     })
-    if (outcome.kind === 'done') return { ok: true, path: outcome.path, sha256: outcome.digest.sha256 }
-    if (outcome.kind === 'failed') return { ok: false, key: outcome.key, canonical: outcome.canonical }
-    if (request.signal?.aborted) return { ok: false, key: 'cancelled', canonical: null }
-    await (deps.sleep ?? defaultSleep)(500 * attempt)
-  }
-  return { ok: false, key: 'interrupted', canonical: null }
+  })
+  if (outcome.kind === 'failed') return { ok: false, key: outcome.key, canonical: outcome.canonical }
+  return { ok: true, path: outcome.path, sha256: outcome.digest.sha256 }
 }
 
 /** Récupère le fichier `path` du poste, avec reprise après coupure et contrôle d'empreinte. */
@@ -350,7 +373,7 @@ export async function downloadFile(
   const hasher = new Sha256()
   let received = 0
   const transferId = (deps.newTransferId ?? newId)()
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  const outcome = await withResumes(deps, request.signal, async (attempt) => {
     const opened = await open(deps, request.machineId, {
       direction: 'from_agent',
       path: request.path,
@@ -358,8 +381,8 @@ export async function downloadFile(
       transfer_id: transferId,
       resume_from: received,
     })
-    if (!opened.ok) return { ok: false, key: opened.key, canonical: null }
-    const outcome = await runLeg({
+    if (!opened.ok) return { kind: 'failed', key: opened.key, canonical: null }
+    return runLeg({
       apiBase: deps.apiBase,
       viewer: opened.session.viewer,
       jwt: await deps.getToken(),
@@ -376,16 +399,11 @@ export async function downloadFile(
       },
       onProgress: (transferred, size) => request.onProgress?.({ phase: 'transferring', transferred, size, attempt }),
     })
-    if (outcome.kind === 'done') {
-      const sha256 = hasher.hex()
-      if (outcome.digest.sha256 !== sha256 || outcome.digest.size !== received) return { ok: false, key: 'integrity', canonical: null }
-      return { ok: true, blob: new Blob(parts as BlobPart[]), sha256 }
-    }
-    if (outcome.kind === 'failed') return { ok: false, key: outcome.key, canonical: outcome.canonical }
-    if (request.signal?.aborted) return { ok: false, key: 'cancelled', canonical: null }
-    await (deps.sleep ?? defaultSleep)(500 * attempt)
-  }
-  return { ok: false, key: 'interrupted', canonical: null }
+  })
+  if (outcome.kind === 'failed') return { ok: false, key: outcome.key, canonical: outcome.canonical }
+  const sha256 = hasher.hex()
+  if (outcome.digest.sha256 !== sha256 || outcome.digest.size !== received) return { ok: false, key: 'integrity', canonical: null }
+  return { ok: true, blob: new Blob(parts as BlobPart[]), sha256 }
 }
 
 /** Remonte d'un niveau : le parent annoncé par la liste, sinon les racines (`null`). */

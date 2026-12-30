@@ -66,6 +66,8 @@ interface Transfer {
 }
 const transfers = ref<Transfer[]>([])
 let nextTransfer = 1
+/** Noms cités dans un message d'échec avant « et N autres ». */
+const NAMES_SHOWN = 3
 
 const newFolderOpen = ref(false)
 const newFolderName = ref('')
@@ -174,7 +176,11 @@ function startTransfer(name: string, direction: Transfer['direction'], run: (tra
   const transfer: Transfer = { id: nextTransfer++, name, direction, progress: null, status: 'running', error: null, controller: new AbortController() }
   transfers.value = [transfer, ...transfers.value]
   const live = transfers.value[0] as Transfer
-  void run(live)
+  // Filet : quoi qu'il arrive, un transfert ne reste pas « en cours ».
+  void run(live).catch(() => {
+    live.status = 'failed'
+    live.error = errorText(live.controller.signal.aborted ? 'cancelled' : 'generic')
+  })
 }
 
 function percent(transfer: Transfer): number {
@@ -253,21 +259,52 @@ async function createFolder() {
   if (!directory || !nameValid.value) return
   newFolderOpen.value = false
   actionError.value = null
-  const path = joinPath(directory, newFolderName.value, windows.value)
+  const name = newFolderName.value
   newFolderName.value = ''
-  const { data, error, response } = await client.POST('/machines/{id}/files/directories', { params: { path: { id: props.machine.id } }, body: { path } })
-  if (!data) actionError.value = errorText(filesErrorKey(response?.status, errorCode(error)))
-  else if (data.result === 'failed') actionError.value = failureText(data)
+  try {
+    const { data, error, response } = await client.POST('/machines/{id}/files/directories', { params: { path: { id: props.machine.id } }, body: { path: joinPath(directory, name, windows.value) } })
+    const reason = !data ? errorText(filesErrorKey(response?.status, errorCode(error))) : data.result === 'failed' ? failureText(data) : null
+    if (reason) actionError.value = `${t('files.newFolder.failed', { name })} ${reason}`
+  } catch {
+    actionError.value = t('files.newFolder.unconfirmed', { name })
+  }
   refresh()
+}
+
+/** Les premiers noms, puis « et N autres ». */
+function nameList(all: string[]): string {
+  const names = all.slice(0, NAMES_SHOWN).join(', ')
+  const n = all.length - NAMES_SHOWN
+  if (n <= 0) return names
+  return t(n === 1 ? 'files.delete.moreOne' : 'files.delete.moreMany', { names, n })
 }
 
 async function remove() {
   deleteOpen.value = false
   actionError.value = null
-  for (const entry of selectedEntries.value) {
-    const { data, error, response } = await client.POST('/machines/{id}/files/delete', { params: { path: { id: props.machine.id } }, body: { path: entry.path } })
-    if (!data) actionError.value = errorText(filesErrorKey(response?.status, errorCode(error)))
-    else if (data.result === 'failed') actionError.value = failureText(data)
+  const targets = selectedEntries.value
+  const failed: string[] = []
+  const reasons = new Set<string>()
+  let stopped = false
+  for (const [index, entry] of targets.entries()) {
+    try {
+      const { data, error, response } = await client.POST('/machines/{id}/files/delete', { params: { path: { id: props.machine.id } }, body: { path: entry.path } })
+      const reason = !data ? errorText(filesErrorKey(response?.status, errorCode(error))) : data.result === 'failed' ? failureText(data) : null
+      if (reason) {
+        failed.push(entry.name)
+        reasons.add(reason)
+      }
+    } catch {
+      // Sans réponse, les suivants n'en auraient pas davantage : arrêt, et tout ce qui reste est nommé.
+      failed.push(...targets.slice(index).map((e) => e.name))
+      stopped = true
+      break
+    }
+  }
+  if (failed.length) {
+    const one = failed.length === 1
+    const key = stopped ? (one ? 'files.delete.stoppedOne' : 'files.delete.stoppedMany') : one ? 'files.delete.failedOne' : 'files.delete.failedMany'
+    actionError.value = [t(key, { names: nameList(failed) }), ...reasons].join(' ')
   }
   refresh()
 }
@@ -469,7 +506,10 @@ defineExpose({ load, upload, download, createFolder, remove, uploadFiles, overwr
 
       <div class="grid grid-cols-[28px_minmax(0,1fr)_110px_160px] gap-4 max-sm:grid-cols-[28px_minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-0.5 px-5 py-2.5 border-b border-(--border) text-small font-medium text-(--text-2)">
         <span />
-        <span>{{ t('files.columns.name') }}</span>
+        <span>
+          {{ t('files.columns.name') }}
+          <span v-if="loading && listing" role="status" class="ml-2 font-normal text-(--text-3)" data-test="files-loading">{{ t('common.loading') }}</span>
+        </span>
         <span class="text-right">{{ t('files.columns.size') }}</span>
         <span class="max-sm:col-start-2">{{ t('files.columns.modified') }}</span>
       </div>
@@ -493,7 +533,7 @@ defineExpose({ load, upload, download, createFolder, remove, uploadFiles, overwr
           <span class="text-right font-mono text-small text-(--text-2)">{{ entry.kind === 'file' ? formatSize(entry.size, units) : '—' }}</span>
           <span class="text-ui text-(--text-2) max-sm:col-start-2 max-sm:text-small" data-test="files-modified">{{ formatDate(entry.modified) }}</span>
         </div>
-        <div v-if="entries.length === 0" class="px-5 py-14 text-center text-(--text-2)" data-test="files-empty">{{ t('files.empty') }}</div>
+        <div v-if="entries.length === 0" class="px-5 py-14 text-center text-(--text-2)" data-test="files-empty">{{ search.trim() ? t('files.search.noResult') : t('files.empty') }}</div>
       </template>
       <div class="px-5 py-2.5 text-small text-(--text-2)" data-test="files-footer">
         {{ footer }}<template v-if="listing?.truncated"> · {{ t('files.truncated') }}</template>

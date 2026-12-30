@@ -405,7 +405,7 @@ describe('Détail d’un appareil', () => {
     exposed.newFolderName = 'Nouveau'
     await exposed.createFolder()
     await waitFor(() => w.find('[data-test="files-action-error"]').exists())
-    expect(w.get('[data-test="files-action-error"]').text()).toBe('Un élément porte déjà ce nom (cochez « Remplacer »).')
+    expect(w.get('[data-test="files-action-error"]').text()).toBe('Dossier « Nouveau » non créé. Un élément porte déjà ce nom (cochez « Remplacer »).')
     expect(fake.callsTo('POST', '/machines/{id}/files/directories')[0]?.options.body).toEqual({ path: 'C:\\Temp\\Nouveau' })
   })
 
