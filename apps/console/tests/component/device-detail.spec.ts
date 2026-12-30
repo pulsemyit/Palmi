@@ -546,4 +546,19 @@ describe('Détail d’un appareil', () => {
     expect(await show('2026-11-27T09:00:00Z')).toBe('Aucun logiciel remonté par l’inventaire.')
     expect(await show(null)).toBe('Aucun inventaire reçu de cet appareil : ses logiciels ne sont pas connus.')
   })
+
+  it('onglet Logiciels : dit que la liste est limitée quand elle atteint la borne (#488)', async () => {
+    const show = async (count: number) => {
+      const fake = api()
+      const items = Array.from({ length: count }, (_, i) => ({ name: `logiciel-${i}`, publisher: null, version: null, install_date: null }))
+      fake.routes['GET /machines/{id}/software'] = () => ok({ items, next_offset: null })
+      h.client = fake.client
+      const w = await mount(SoftwareTab, { route: `/devices/${M.id}/software`, ...context() })
+      await waitFor(() => w.find('[data-test="software-row"]').exists(), 30_000)
+      return w.find('[data-test="software-limited"]')
+    }
+    expect((await show(4999)).exists()).toBe(false)
+    await resetApp()
+    expect((await show(5000)).text()).toBe('Liste limitée à 5 000 logiciels : l’appareil peut en compter davantage.')
+  }, 90_000)
 })

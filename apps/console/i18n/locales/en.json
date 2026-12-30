@@ -1355,6 +1355,7 @@
     "software": {
       "search": "Name, publisher or version",
       "count": "{shown} of {total} programs",
+      "limited": "List limited to 5,000 programs: the device may have more.",
       "empty": "No software reported by the inventory.",
       "neverCollected": "No inventory received from this device: its software is unknown.",
       "noMatch": "No software matches this search.",
