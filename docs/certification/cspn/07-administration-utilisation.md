@@ -330,7 +330,7 @@ Une action de compte (console) est inscrite **après** avoir été faite. Si l'�
 
   Ce relevé prouve l'état du journal **au moment où il est fait**, pas ce qui a pu être retiré avant. Un numéro d'entrée absent n'est pas une anomalie à lui seul : une opération annulée en consomme un.
 
-Conservation par défaut : 365 jours pour l'audit et les enregistrements ([conservation](../../exploitation/conservation.md)). Relever ce qui doit durer davantage avant l'échéance. **En fin de contrat, le journal de l'organisation est supprimé 30 jours après la résiliation, même récent** : faire le relevé avant.
+Conservation par défaut : 365 jours pour l'audit et les enregistrements ([conservation](../../exploitation/conservation.md)). Relever ce qui doit durer davantage avant l'échéance. **En fin de contrat, le journal de l'organisation est supprimé 30 jours après la résiliation, même récent** : faire le relevé avant. Si l'envoi continu est activé et le collecteur en panne à cette date, les entrées non envoyées sont supprimées aussi ; leur nombre, sans leur contenu, reste au journal de l'instance (`organization.data_purged`, champ `audit_entries_not_exported`).
 
 ### 7.3 Limites et alertes
 
@@ -346,6 +346,7 @@ Le produit n'envoie aucune alerte sur son journal. À surveiller par l'exploitan
 | `instance.retention.purge` avec l'issue `failure`, ou une valeur `retention_days` inattendue | Audit de l'instance | Lire le journal de `rmm-server` ; confirmer le changement de réglage |
 | « des fins de session n'ont pas pu être inscrites » | Sortie de `rmm-server`, à l'arrêt | Relever les sessions ouvertes sans entrée de fin |
 | `rmm_db_errors_total` ou `rmm_audit_write_failures_total` en hausse | Métriques | Vérifier la base |
+| Envoi continu activé : `organization.data_purged` avec `audit_entries_not_exported` | Audit de l'instance | Des entrées d'une organisation résiliée ont été supprimées sans avoir été envoyées : noter le nombre au registre et rétablir le collecteur |
 | Envoi continu activé : `rmm_audit_export_oldest_pending_timestamp_seconds` ancien, `rmm_audit_export_missing_total` en hausse | Métriques | Vérifier le collecteur, puis comparer ([guide](../../exploitation/envoi-du-journal-d-audit.md)) |
 
 Ajouter des seuils pour les reconnexions anormales, les changements de privilège et les exécutions de masse. Garder l'hôte synchronisé (H-07) : `rmm-server` date ses entrées avec l'horloge de la base, la console avec la sienne.

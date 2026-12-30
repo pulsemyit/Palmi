@@ -10,7 +10,9 @@
 //! - Une ligne de la file donne toujours un message. Si son entrée a disparu, le message le dit
 //!   (`"kind": "missing"`) au lieu de laisser un numéro vide.
 //! - Une ligne ne quitte la file qu'une fois l'envoi confirmé ; d'ici là, la purge épargne son entrée
-//!   ([`ORGANIZATION_PENDING`], [`INSTANCE_PENDING`]).
+//!   ([`ORGANIZATION_PENDING`], [`INSTANCE_PENDING`]). Seule exception : l'échéance d'une fin de contrat efface
+//!   toutes les entrées de l'organisation et inscrit le nombre de celles qui n'étaient pas confirmées ; leurs
+//!   lignes restent en file et partent en `missing`.
 //!
 //! **Désactivé (défaut)** : les déclencheurs sont inactifs, rien n'entre en file et la purge ne regarde
 //! rien d'autre que l'âge des entrées.
@@ -67,7 +69,7 @@ macro_rules! pending_sql {
 }
 pub(crate) use pending_sql;
 
-/// Entrée d'organisation (alias `t`) en attente d'envoi : jamais purgée.
+/// Entrée d'organisation (alias `t`) en attente d'envoi : purgée seulement à l'échéance d'une fin de contrat.
 pub const ORGANIZATION_PENDING: &str = pending_sql!("organization");
 /// Entrée de l'instance (alias `t`) en attente d'envoi : jamais purgée.
 pub const INSTANCE_PENDING: &str = pending_sql!("instance");
@@ -232,7 +234,8 @@ fn entry_content(journal: Journal, row: &EntryRow) -> Map<String, Value> {
     }
 }
 
-/// Entrée disparue de la base avant son envoi (purgée pendant une désactivation, ou supprimée à la main).
+/// Entrée disparue de la base avant son envoi (purgée à l'échéance d'une fin de contrat ou
+/// pendant une désactivation, ou supprimée à la main).
 fn missing_content(journal: &str, entry_id: i64, event_id: Uuid) -> Map<String, Value> {
     let mut map = Map::new();
     map.insert("schema".into(), SCHEMA_VERSION.into());
@@ -829,6 +832,16 @@ impl Collected {
                 self.repeated += 1;
                 return Some(());
             }
+            // Reçue sans être confirmée, puis effacée (fin de contrat) : le numéro est revenu en `missing`.
+            // Le collecteur a l'original ; son absence de la base se contrôle comme pour toute entrée.
+            Some(first)
+                if missing
+                    && first.get("kind") == Some(&json!("entry"))
+                    && first.get("event_id") == content.get("event_id") =>
+            {
+                self.repeated += 1;
+                return Some(());
+            }
             Some(_) => {
                 self.conflicts.push(format!(
                     "suite {stream}, numéro {seq} : deux contenus différents"
@@ -904,7 +917,7 @@ pub struct Comparison {
     pub conflicts: Vec<String>,
     /// Lignes illisibles (numéros), souvent un message coupé par le collecteur.
     pub unreadable: Vec<usize>,
-    /// Entrées annoncées disparues avant leur envoi.
+    /// Entrées annoncées disparues avant leur envoi, que le collecteur n'a pas.
     pub missing: Vec<Uuid>,
     /// Entrées dont le contenu en base n'est plus celui qui a été envoyé.
     pub modified: Vec<Uuid>,
@@ -990,6 +1003,25 @@ mod tests {
         assert_eq!(job["correlation_id"], "j-1");
         assert_eq!(job["machine_id"], "m-2");
         assert_eq!(job["on_behalf_of"], Value::Null);
+    }
+
+    #[test]
+    fn une_entree_recue_puis_annoncee_disparue_n_est_pas_une_contradiction() {
+        let stream = Uuid::from_u128(1);
+        let missing = |event: u128| {
+            numbered(
+                missing_content("organization", 7, Uuid::from_u128(event)),
+                stream,
+                1,
+            )
+        };
+        let entry = line(stream, 1, 10, "a");
+        let result = Collected::parse(&format!("{entry}\n{}", missing(10))).check();
+        assert!(result.is_clean(), "{result:?}");
+        assert_eq!((result.entries, result.repeated), (1, 1));
+        // Une autre entrée sous le même numéro reste une contradiction.
+        let result = Collected::parse(&format!("{entry}\n{}", missing(11))).check();
+        assert_eq!(result.conflicts.len(), 1);
     }
 
     #[test]

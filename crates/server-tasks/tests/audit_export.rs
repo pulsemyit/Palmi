@@ -20,8 +20,13 @@ use rmm_server_core::audit_export::Comparison;
 use rmm_server_core::repo::ai_actions::{AiActionTargets, NewAiActionRequest};
 use rmm_server_core::repo::commands::{NewCommandJob, ParameterInput};
 use rmm_server_core::repo::groups::ConsentMode;
-use rmm_server_core::repo::retention::PurgeMode;
-use rmm_server_core::{AuditEvent, Database, OrgId, OrgScope, Outcome, PageRequest, metrics};
+use rmm_server_core::repo::retention::{
+    ORGANIZATION_DATA_PURGED_ACTION, PurgeMode, UNSENT_AUDIT_ENTRIES,
+};
+use rmm_server_core::{
+    AuditEvent, AuditFilter, Database, InstanceAuditor, OrgId, OrgScope, Outcome, PageRequest,
+    metrics,
+};
 use rmm_server_tasks::{AuditExportConfig, AuditExporter, ClientIdentity, Conservation};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -166,6 +171,44 @@ impl Bench {
         .await
         .expect("purge");
         assert_eq!(report.errors, 0, "{report:?}");
+    }
+
+    /// Résilie l'organisation (ce que fait la console), à effacer dans `due_in_days` jours.
+    async fn end_contract(&self, due_in_days: i32) {
+        sqlx::query(
+            "INSERT INTO rmm.organization_contracts \
+             (organization_id, ended_at, ended_by, purge_due_at) \
+             VALUES ($1, now() + make_interval(days => $2 - 30), 'usr', \
+             now() + make_interval(days => $2)) \
+             ON CONFLICT (organization_id) DO UPDATE \
+             SET ended_at = excluded.ended_at, purge_due_at = excluded.purge_due_at",
+        )
+        .bind(self.org.as_str())
+        .bind(due_in_days)
+        .execute(&self.pool)
+        .await
+        .expect("résiliation");
+    }
+
+    /// Détails des entrées `organization.data_purged` de l'organisation, de la plus récente à la plus ancienne,
+    /// comme l'exploitant les lit.
+    async fn purge_traces(&self) -> Vec<Value> {
+        self.db
+            .list_instance_audit(
+                &InstanceAuditor::system(),
+                &AuditFilter {
+                    action: Some(ORGANIZATION_DATA_PURGED_ACTION.to_owned()),
+                    target_id: Some(self.org.as_str().to_owned()),
+                    ..AuditFilter::default()
+                },
+                PageRequest::first(50),
+            )
+            .await
+            .expect("journal de l'instance")
+            .items
+            .into_iter()
+            .map(|entry| entry.details)
+            .collect()
     }
 
     async fn count(&self) -> i64 {
@@ -337,11 +380,11 @@ async fn essai_2_un_lot_non_confirme_repart_a_l_identique() {
     reset(&bench.pool).await;
 }
 
-/// Fin de contrat pendant une panne : les données partent à l'échéance, sauf les entrées d'audit pas encore
-/// envoyées, supprimées dès leur confirmation.
+/// Fin de contrat pendant une panne. Avant l'échéance, tout attend. À l'échéance, tout part, et le nombre
+/// d'entrées jamais envoyées reste, une seule fois. Une organisation active n'est pas touchée.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
-async fn la_fin_de_contrat_attend_l_envoi_des_seules_entrees_d_audit() {
+async fn la_fin_de_contrat_efface_les_entrees_non_envoyees_et_garde_leur_nombre() {
     let mut bench = Bench::start().await;
     let exporter = bench.exporter();
     exporter.pass().await.expect("activation");
@@ -350,34 +393,179 @@ async fn la_fin_de_contrat_attend_l_envoi_des_seules_entrees_d_audit() {
     bench.collector.stop().await;
     bench
         .db
-        .create_group(&bench.scope, "Dernier", ConsentMode::Prompt)
+        .create_group(&bench.scope, "Nom confidentiel", ConsentMode::Prompt)
         .await
         .expect("groupe");
-    sqlx::query(
-        "INSERT INTO rmm.organization_contracts (organization_id, ended_at, ended_by, purge_due_at) \
-         VALUES ($1, now() - interval '31 days', 'usr', now() - interval '1 day')",
-    )
-    .bind(bench.org.as_str())
-    .execute(&bench.pool)
-    .await
-    .expect("résiliation");
+    bench.record_old().await;
+    let active = OrgScope::system_for(random_org(), "test");
+    bench
+        .db
+        .record_audit(&active, AuditEvent::new("test.active"))
+        .await
+        .expect("entrée d'une organisation active");
+
+    bench.end_contract(1).await;
     bench.purge().await;
-    let groups: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM rmm.machine_groups WHERE organization_id = $1")
-            .bind(bench.org.as_str())
+    assert_eq!(bench.count().await, 3, "rien avant l'échéance");
+    assert!(bench.purge_traces().await.is_empty());
+
+    bench.end_contract(-1).await;
+    let simulated = bench
+        .db
+        .purge_ended_organization(&bench.org, OffsetDateTime::now_utc(), PurgeMode::DryRun)
+        .await
+        .expect("mode test")
+        .expect("échue");
+    assert_eq!(simulated.unsent_audit_entries, 2);
+    assert_eq!(bench.count().await, 3, "le mode test n'efface rien");
+    bench.purge().await;
+    assert_eq!(bench.count().await, 0, "tout part à l'échéance");
+    let expected = json!([{
+        "counts": { "audit_log": 3, "machine_groups": 1 },
+        UNSENT_AUDIT_ENTRIES: 2,
+    }]);
+    assert_eq!(json!(bench.purge_traces().await), expected);
+    bench.purge().await;
+    assert_eq!(
+        json!(bench.purge_traces().await),
+        expected,
+        "tâche rejouée : ni nouvelle trace, ni double compte"
+    );
+    let kept: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM rmm.audit_log WHERE organization_id = $1")
+            .bind(active.org_id().as_str())
             .fetch_one(&bench.pool)
             .await
-            .expect("groupes");
-    assert_eq!(groups, 0, "données supprimées à l'échéance");
-    assert_eq!(bench.count().await, 1, "seule l'entrée non envoyée reste");
+            .expect("compte");
+    assert_eq!(kept, 1, "l'organisation active garde son entrée en attente");
 
+    // Au retour du collecteur : numéros continus, disparitions annoncées, et la trace avec son nombre.
     bench.collector.restart().await;
     exporter.pass().await.expect("reprise");
+    let messages = bench.collector.messages();
+    assert_continuous(&messages);
+    assert!(!bench.collector.text().contains("Nom confidentiel"));
+    let trace = messages
+        .iter()
+        .find(|m| m["action"] == ORGANIZATION_DATA_PURGED_ACTION)
+        .expect("trace envoyée");
+    assert_eq!(trace["details"], expected[0]);
+    let comparison = bench.compare().await;
+    assert_eq!(comparison.missing.len(), 2, "{comparison:?}");
+    assert!(comparison.gaps.is_empty() && comparison.conflicts.is_empty());
+    assert!(comparison.not_in_database.is_empty(), "{comparison:?}");
     bench.purge().await;
-    assert_eq!(bench.count().await, 0, "supprimée dès son envoi confirmé");
+    assert_eq!(json!(bench.purge_traces().await), expected);
+    reset(&bench.pool).await;
+}
+
+/// Collecteur revenu avant l'échéance : tout est parti, rien n'est perdu ni annoncé perdu.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn la_fin_de_contrat_n_annonce_aucune_perte_si_le_collecteur_revient_avant_l_echeance() {
+    let mut bench = Bench::start().await;
+    let exporter = bench.exporter();
+    exporter.pass().await.expect("activation");
+    bench.collector.stop().await;
+    bench.record("test.during").await;
+    bench.end_contract(1).await;
+    bench.purge().await;
+    bench.collector.restart().await;
+    exporter.pass().await.expect("reprise");
+    assert_eq!(bench.received_actions(), ["test.during"]);
+
+    bench.end_contract(-1).await;
+    bench.purge().await;
+    assert_eq!(bench.count().await, 0);
+    assert_eq!(
+        json!(bench.purge_traces().await),
+        json!([{ "counts": { "audit_log": 1 } }]),
+        "rien à envoyer : aucun nombre d'entrées perdues"
+    );
+    exporter.pass().await.expect("passage");
     let comparison = bench.compare().await;
     assert!(comparison.is_clean(), "{comparison:?}");
-    assert_eq!(comparison.purged, 2);
+    assert_eq!(comparison.purged, 1);
+    reset(&bench.pool).await;
+}
+
+/// Envoi désactivé : la fin de contrat efface tout et n'annonce aucune perte, même s'il reste des lignes en
+/// file d'une activation passée.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn la_fin_de_contrat_n_annonce_aucune_perte_quand_l_envoi_est_desactive() {
+    let bench = Bench::start().await;
+    bench.db.enable_audit_export().await.expect("activation");
+    bench.record("test.queued").await;
+    bench
+        .db
+        .disable_audit_export()
+        .await
+        .expect("désactivation");
+    bench.record("test.after").await;
+    bench.end_contract(-1).await;
+    bench.purge().await;
+    assert_eq!(bench.count().await, 0);
+    assert_eq!(
+        json!(bench.purge_traces().await),
+        json!([{ "counts": { "audit_log": 2 } }])
+    );
+    reset(&bench.pool).await;
+}
+
+/// L'effacement et sa trace vont ensemble : si la trace ne peut pas s'écrire, rien n'est effacé. Ici, une entrée
+/// antérieure à l'activation, pas encore versée en file, compte aussi. Puis une entrée validée pendant la
+/// suppression, que celle-ci n'a pas vue, part au passage suivant avec sa propre trace.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn la_fin_de_contrat_n_efface_rien_sans_sa_trace() {
+    let bench = Bench::start().await;
+    bench.record("test.before_activation").await;
+    bench.db.enable_audit_export().await.expect("activation");
+    bench.end_contract(-1).await;
+
+    let name = format!("refus_{}", uuid::Uuid::new_v4().simple());
+    run(
+        &bench.pool,
+        &format!(
+            "CREATE FUNCTION rmm.{name}() RETURNS trigger LANGUAGE plpgsql AS \
+             $$ BEGIN RAISE EXCEPTION 'trace refusée (essai)'; END $$"
+        ),
+    )
+    .await;
+    run(
+        &bench.pool,
+        &format!(
+            "CREATE TRIGGER {name} BEFORE INSERT ON rmm.instance_audit_log FOR EACH ROW \
+             WHEN (NEW.action = 'organization.data_purged' AND NEW.target_id = '{}') \
+             EXECUTE FUNCTION rmm.{name}()",
+            bench.org.as_str()
+        ),
+    )
+    .await;
+    let now = OffsetDateTime::now_utc();
+    let refused = bench
+        .db
+        .purge_ended_organization(&bench.org, now, PurgeMode::Apply)
+        .await;
+    run(&bench.pool, &format!("DROP FUNCTION rmm.{name}() CASCADE")).await;
+    refused.expect_err("trace refusée");
+    assert_eq!(bench.count().await, 1, "rien n'est effacé sans trace");
+
+    bench.purge().await;
+    assert_eq!(bench.count().await, 0);
+    let first = json!({ "counts": { "audit_log": 1 }, UNSENT_AUDIT_ENTRIES: 1 });
+    assert_eq!(json!(bench.purge_traces().await), json!([first]));
+
+    bench.record_old().await;
+    bench.purge().await;
+    assert_eq!(bench.count().await, 0, "entrée tardive effacée");
+    bench.purge().await;
+    assert_eq!(
+        json!(bench.purge_traces().await),
+        json!([first, first]),
+        "une trace par entrée tardive, sans recompter la première"
+    );
     reset(&bench.pool).await;
 }
 

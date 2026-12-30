@@ -116,7 +116,7 @@ sont le point de départ du développement ; ce qui a été construit est au § 
   d'écarter une répétition.
 - **Horloge.** Hôte synchronisé (H-07). L'écart entre la date de l'événement et celle de la réception révèle une
   dérive ou un retard.
-- **Rétention.** Une entrée non exportée n'est pas purgée. La copie exportée a sa propre durée, fixée par le
+- **Rétention.** Une entrée non exportée n'est pas purgée, sauf à l'échéance d'une fin de contrat (§ « Mise en œuvre de B »). La copie exportée a sa propre durée, fixée par le
   destinataire. En fin de contrat, elle survit à J+30 : c'est à prévoir dans l'accord de sous-traitance.
 - **Panne.** L'export ne bloque ni une action ni l'écriture locale. Le retard se voit (âge de la plus ancienne
   entrée non exportée) et déclenche une alerte.
@@ -183,8 +183,16 @@ Guide : [envoi du journal d'audit](../exploitation/envoi-du-journal-d-audit.md).
   arrêté.
 - **Activation sans blocage.** Poser le déclencheur demande un verrou bref sur les deux journaux. L'activation
   y renonce après 500 ms et réessaie : c'est elle qui attend, jamais une action.
-- **Purge.** Une entrée en attente est gardée, fin de contrat comprise ; elle est supprimée au passage qui suit son
-  envoi. Une panne prolongée du collecteur retient donc des entrées d'audit après J+30.
+- **Purge.** Une entrée en attente est gardée au-delà de sa rétention, tant que son organisation est active ou que
+  l'échéance de sa fin de contrat n'est pas atteinte.
+- **Fin de contrat pendant une panne.** Décision de l'humain (carte c_32bcvu, 29 décembre 2026) : « Les effacer à 30
+  jours, avec une trace du nombre perdu ». À l'échéance (J+30 par défaut), les entrées non envoyées sont effacées avec
+  les autres données. Leur nombre est inscrit au journal de l'instance, dans l'entrée `organization.data_purged`
+  (`audit_entries_not_exported`), par la même transaction : ni effacement sans trace, ni trace sans effacement.
+  Aucun contenu n'y figure, seulement l'identifiant de l'organisation, déjà gardé avec la fin de contrat. La trace a la
+  durée du journal de l'instance et part elle aussi au collecteur. Les lignes de la file restent : le collecteur
+  reçoit leurs numéros avec `kind: missing`, sans trou. Le nombre compte les entrées **sans confirmation** ; un lot reçu
+  juste avant l'effacement, mais pas encore confirmé, y est inclus.
 - **Alertes.** Le produit expose les métriques ; les règles sont proposées dans le guide (non-objectif : pas de
   supervision). Le trou de numérotation ne se constate que chez le collecteur, ou par la comparaison.
 - **Comparaison** : `rmm-server compare-audit`.
@@ -197,7 +205,7 @@ Avec un collecteur TLS de test. Références : `T` = `crates/server-tasks/tests/
 | Essai | Où |
 | --- | --- |
 | 1 | `T` : `essai_1_meme_echantillon_malgre_des_validations_dans_le_desordre` |
-| 2 | `T` : `essai_2_une_panne_du_collecteur_ne_perd_rien_et_se_voit`, `essai_2_un_lot_non_confirme_repart_a_l_identique`, `la_fin_de_contrat_attend_l_envoi_des_seules_entrees_d_audit` |
+| 2 | `T` : `essai_2_une_panne_du_collecteur_ne_perd_rien_et_se_voit`, `essai_2_un_lot_non_confirme_repart_a_l_identique`, `la_fin_de_contrat_efface_les_entrees_non_envoyees_et_garde_leur_nombre`, `la_fin_de_contrat_n_annonce_aucune_perte_si_le_collecteur_revient_avant_l_echeance`, `la_fin_de_contrat_n_annonce_aucune_perte_quand_l_envoi_est_desactive`, `la_fin_de_contrat_n_efface_rien_sans_sa_trace` |
 | 3 | `T` : `essai_3_une_entree_modifiee_ou_supprimee_en_base_est_signalee` |
 | 4 | `T` : `essai_4_les_traces_attendues_sont_des_deux_cotes` ; `S` : `essai_4_ce_que_l_arret_du_serveur_inscrit_arrive_au_collecteur` |
 | 5 | `T` : `essai_5_aucun_secret_temoin_n_arrive_chez_le_collecteur` |
@@ -206,7 +214,8 @@ Avec un collecteur TLS de test. Références : `T` = `crates/server-tasks/tests/
 
 1. Même échantillon dans l'interface et chez le collecteur, sans doublon ni trou, avec des transactions
    simultanées validées dans le désordre.
-2. Collecteur arrêté puis relancé : reprise complète, alerte pendant la panne, aucune entrée purgée avant export.
+2. Collecteur arrêté puis relancé : reprise complète, alerte pendant la panne, aucune entrée purgée avant export, sauf à
+   l'échéance d'une fin de contrat, où leur nombre est inscrit.
 3. Entrée supprimée ou modifiée en base par son administrateur : écart signalé par la comparaison.
 4. Action réussie, refusée, faite sous l'identité d'un membre, expirée, puis arrêt du serveur : traces attendues
    des deux côtés.

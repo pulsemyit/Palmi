@@ -8,7 +8,9 @@
 //!
 //! **Fin de contrat : `purge_due_at` de `rmm.organization_contracts`.** Une organisation résiliée par
 //! l'opérateur de l'instance (console) perd **toutes** ses données du parc à l'échéance (fin de
-//! contrat + 30 jours par défaut) : [`Database::purge_ended_organization`]. La ligne de fin de contrat
+//! contrat + 30 jours par défaut) : [`Database::purge_ended_organization`]. Les entrées d'audit que le
+//! collecteur externe n'a pas confirmées partent aussi ; leur nombre, seul, reste au journal de l'instance
+//! ([`UNSENT_AUDIT_ENTRIES`], ADR 0045). La ligne de fin de contrat
 //! reste (identifiants et client Stripe détaché seulement). Le schéma `auth` (organisation, membres,
 //! comptes, facturation) n'est pas lisible par rmm-server (ADR 0031) : la console le traite ensuite.
 //!
@@ -22,6 +24,7 @@ use std::collections::BTreeMap;
 
 use rmm_protocol::ids::AgentId;
 use serde_json::{Value, json};
+use sqlx::PgConnection;
 use time::OffsetDateTime;
 
 use crate::audit::{AuditEvent, insert_instance};
@@ -41,6 +44,14 @@ pub const RETENTION_PURGE_ACTION: &str = "instance.retention.purge";
 
 /// Données du parc d'une organisation supprimées à l'échéance de sa fin de contrat.
 pub const ORGANIZATION_DATA_PURGED_ACTION: &str = "organization.data_purged";
+
+/// Détail de [`ORGANIZATION_DATA_PURGED_ACTION`] : entrées d'audit effacées sans que le collecteur externe en
+/// ait confirmé la réception (ADR 0045). Absent s'il n'y en a aucune, ou si l'envoi est désactivé.
+pub const UNSENT_AUDIT_ENTRIES: &str = "audit_entries_not_exported";
+
+/// Compteur des entrées d'une organisation déjà supprimée, validées pendant cette suppression
+/// ([`Database::purge_history`]).
+pub const ENDED_ORGANIZATION_AUDIT_ENTRIES: &str = "ended_organization_audit_entries";
 
 /// Purge réelle, ou mode test : ce qui serait supprimé est compté et journalisé, rien n'est supprimé.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -98,25 +109,13 @@ pub const DEPLOYMENTS: HistoryRule = HistoryRule {
 };
 
 /// Journaux d'audit des organisations. Une entrée qui attend son envoi au collecteur externe est gardée
-/// jusqu'à sa confirmation (ADR 0045) ; envoi désactivé, seul l'âge compte.
+/// jusqu'à sa confirmation (ADR 0045), au plus tard jusqu'à l'échéance d'une fin de contrat ; envoi désactivé,
+/// seul l'âge compte.
 pub const AUDIT_LOG: HistoryRule = HistoryRule {
     kind: "audit_entries",
     table: "rmm.audit_log",
     predicate: concat!(
         "t.occurred_at < now() - make_interval(days => $1) AND NOT ",
-        pending_sql!("organization")
-    ),
-};
-
-/// Entrées d'une organisation résiliée que la suppression de ses données a laissées parce qu'elles
-/// attendaient leur envoi (ADR 0045) : supprimées dès leur envoi confirmé, sans attendre la rétention.
-pub const ENDED_ORGANIZATION_AUDIT_LOG: HistoryRule = HistoryRule {
-    kind: "ended_organization_audit_entries",
-    table: "rmm.audit_log",
-    predicate: concat!(
-        "$1::int IS NOT NULL AND EXISTS (SELECT 1 FROM rmm.organization_contracts c \
-           WHERE c.organization_id = t.organization_id AND c.data_purged_at IS NOT NULL \
-           AND t.occurred_at <= c.data_purged_at) AND NOT ",
         pending_sql!("organization")
     ),
 };
@@ -149,12 +148,11 @@ pub const DOWNLOAD_LINKS: HistoryRule = HistoryRule {
 };
 
 /// Toutes les règles de l'historique, dans l'ordre d'un passage.
-pub const HISTORY_RULES: [HistoryRule; 8] = [
+pub const HISTORY_RULES: [HistoryRule; 7] = [
     TERMINAL_RECORDINGS,
     COMMAND_JOBS,
     DEPLOYMENTS,
     AUDIT_LOG,
-    ENDED_ORGANIZATION_AUDIT_LOG,
     INSTANCE_AUDIT_LOG,
     AI_ACTION_REQUESTS,
     DOWNLOAD_LINKS,
@@ -250,6 +248,8 @@ pub struct OrganizationPurge {
     pub organization_id: String,
     /// Lignes par table (avant suppression ; cascades comprises).
     pub counts: BTreeMap<&'static str, u64>,
+    /// Entrées d'audit, comprises dans `counts`, dont le collecteur externe n'a pas confirmé la réception.
+    pub unsent_audit_entries: u64,
     /// Fichiers de paquets cités par l'organisation : supprimés du dépôt par l'appelant s'ils ne
     /// sont plus cités ailleurs (`Database::remove_package_file_if_unused`).
     pub package_files: Vec<[u8; 32]>,
@@ -275,14 +275,51 @@ pub fn counts_json(counts: &BTreeMap<&'static str, u64>) -> Value {
     )
 }
 
-/// Lignes de `table` que la fin de contrat laisse : les entrées d'audit pas encore envoyées au collecteur
-/// externe, supprimées ensuite par [`ENDED_ORGANIZATION_AUDIT_LOG`].
-fn kept_entries(table: &str) -> String {
-    if table == "audit_log" {
-        format!(" AND NOT {ORGANIZATION_PENDING}")
-    } else {
-        String::new()
+/// Efface les entrées d'audit de `org`, toutes ou jusqu'à `until`. Rend le nombre d'entrées effacées et, parmi
+/// elles, celles qui attendaient encore leur envoi. Une seule requête : les deux nombres portent exactement
+/// sur les lignes effacées, même si l'envoi confirme un lot au même moment.
+async fn erase_audit_entries(
+    conn: &mut PgConnection,
+    org: &OrgId,
+    until: Option<OffsetDateTime>,
+) -> Result<(u64, u64)> {
+    let (erased, unsent): (i64, i64) = sqlx::query_as(&format!(
+        "WITH erased AS (DELETE FROM rmm.audit_log t WHERE t.organization_id = $1 \
+           AND ($2::timestamptz IS NULL OR t.occurred_at <= $2) \
+           RETURNING {ORGANIZATION_PENDING} AS unsent) \
+         SELECT count(*), count(*) FILTER (WHERE unsent) FROM erased"
+    ))
+    .bind(org.as_str())
+    .bind(until)
+    .fetch_one(conn)
+    .await?;
+    Ok((
+        u64::try_from(erased).unwrap_or(0),
+        u64::try_from(unsent).unwrap_or(0),
+    ))
+}
+
+/// Inscrit au journal de l'instance, dans la transaction de la suppression, ce qui a été supprimé : des
+/// compteurs et l'identifiant de l'organisation, jamais de contenu.
+async fn record_data_purged(
+    conn: &mut PgConnection,
+    org: &OrgId,
+    counts: &BTreeMap<&'static str, u64>,
+    unsent: u64,
+) -> Result<()> {
+    let mut details = json!({ "counts": counts_json(counts) });
+    if unsent > 0 {
+        details[UNSENT_AUDIT_ENTRIES] = json!(unsent);
+        tracing::warn!(
+            organization = org.as_str(),
+            unsent,
+            "fin de contrat : entrées d'audit effacées sans envoi confirmé au collecteur"
+        );
     }
+    let event = AuditEvent::new(ORGANIZATION_DATA_PURGED_ACTION)
+        .target("organization", org.as_str())
+        .details(details);
+    insert_instance(conn, &Actor::System(RETENTION_ACTOR), None, &event).await
 }
 
 impl Database {
@@ -357,6 +394,12 @@ impl Database {
             }
             report.counts.insert(rule.kind, rows);
         }
+        let mut rows = 0;
+        if let Err(error) = self.purge_late_audit_entries(mode, &mut rows).await {
+            report.errors += 1;
+            tracing::warn!(%error, rows, "entrées d'audit tardives d'organisations supprimées : purge en échec");
+        }
+        report.counts.insert(ENDED_ORGANIZATION_AUDIT_ENTRIES, rows);
         tracing::info!(
             retention_days,
             dry_run = mode.is_dry_run(),
@@ -366,6 +409,42 @@ impl Database {
             "purge de l'historique"
         );
         report
+    }
+
+    /// Entrées d'audit datées d'avant la suppression de leur organisation, mais validées pendant celle-ci :
+    /// elle ne les a pas vues. Effacées au passage suivant, envoyées ou non ; celles qui ne l'étaient pas
+    /// ont leur propre trace, dans la même transaction. `rows` reçoit les lignes au fil des organisations.
+    async fn purge_late_audit_entries(&self, mode: PurgeMode, rows: &mut u64) -> Result<()> {
+        if mode.is_dry_run() {
+            let count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM rmm.organization_contracts c \
+                 JOIN rmm.audit_log t ON t.organization_id = c.organization_id \
+                   AND t.occurred_at <= c.data_purged_at",
+            )
+            .fetch_one(self.pool())
+            .await?;
+            *rows = u64::try_from(count).unwrap_or(0);
+            return Ok(());
+        }
+        let late: Vec<(String, OffsetDateTime)> = sqlx::query_as(
+            "SELECT c.organization_id, c.data_purged_at FROM rmm.organization_contracts c \
+             WHERE c.data_purged_at IS NOT NULL AND EXISTS (SELECT 1 FROM rmm.audit_log t \
+               WHERE t.organization_id = c.organization_id AND t.occurred_at <= c.data_purged_at)",
+        )
+        .fetch_all(self.pool())
+        .await?;
+        for (org, purged_at) in late {
+            let org = OrgId::new(org)?;
+            let mut tx = self.pool().begin().await?;
+            let (erased, unsent) = erase_audit_entries(&mut tx, &org, Some(purged_at)).await?;
+            if unsent > 0 {
+                let counts = BTreeMap::from([("audit_log", erased)]);
+                record_data_purged(&mut tx, &org, &counts, unsent).await?;
+            }
+            tx.commit().await?;
+            *rows += erased;
+        }
+        Ok(())
     }
 
     /// Supprime les exécutions et les déploiements terminés plus vieux que la rétention
@@ -426,8 +505,8 @@ impl Database {
     /// Supprime (ou compte, en mode test) toutes les données du parc de `org`, dont la fin de
     /// contrat est échue. Une seule transaction : tout ou rien, et la marque `data_purged_at` avec
     /// l'entrée `organization.data_purged` du journal de l'instance (identifiants et compteurs
-    /// seulement). Idempotente : une organisation déjà traitée, non résiliée ou pas encore échue
-    /// n'est pas touchée (`None`). Les fichiers de paquets sont rendus à l'appelant, qui les retire
+    /// seulement, dont [`UNSENT_AUDIT_ENTRIES`]). Idempotente : une organisation déjà traitée, non
+    /// résiliée ou pas encore échue n'est pas touchée (`None`). Les fichiers de paquets sont rendus à l'appelant, qui les retire
     /// du dépôt après validation.
     pub async fn purge_ended_organization(
         &self,
@@ -480,8 +559,7 @@ impl Database {
 
         for (table, column, _) in &ORGANIZATION_TABLES {
             let count: i64 = sqlx::query_scalar(&format!(
-                "SELECT count(*) FROM rmm.{table} t WHERE {column} = $1{}",
-                kept_entries(table)
+                "SELECT count(*) FROM rmm.{table} WHERE {column} = $1"
             ))
             .bind(org.as_str())
             .fetch_one(&mut *tx)
@@ -492,10 +570,19 @@ impl Database {
         }
 
         if mode.is_dry_run() {
+            let unsent: i64 = sqlx::query_scalar(&format!(
+                "SELECT count(*) FROM rmm.audit_log t \
+                 WHERE t.organization_id = $1 AND {ORGANIZATION_PENDING}"
+            ))
+            .bind(org.as_str())
+            .fetch_one(&mut *tx)
+            .await?;
+            purge.unsent_audit_entries = u64::try_from(unsent).unwrap_or(0);
             tx.rollback().await?;
             tracing::info!(
                 organization = org.as_str(),
                 total = purge.total(),
+                unsent_audit_entries = purge.unsent_audit_entries,
                 counts = %counts_json(&purge.counts),
                 "fin de contrat : données du parc à supprimer (mode test)"
             );
@@ -516,21 +603,17 @@ impl Database {
         .map(|key| AgentId::from_public_key(&key))
         .collect();
         for (table, column, direct) in &ORGANIZATION_TABLES {
-            if *direct {
-                sqlx::query(&format!(
-                    "DELETE FROM rmm.{table} t WHERE {column} = $1{}",
-                    kept_entries(table)
-                ))
-                .bind(org.as_str())
-                .execute(&mut *tx)
-                .await?;
+            if *table == "audit_log" {
+                let (erased, unsent) = erase_audit_entries(&mut tx, org, None).await?;
+                purge.counts.insert(table, erased);
+                purge.unsent_audit_entries = unsent;
+            } else if *direct {
+                sqlx::query(&format!("DELETE FROM rmm.{table} WHERE {column} = $1"))
+                    .bind(org.as_str())
+                    .execute(&mut *tx)
+                    .await?;
             }
         }
-        let awaiting_export: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM rmm.audit_log WHERE organization_id = $1")
-                .bind(org.as_str())
-                .fetch_one(&mut *tx)
-                .await?;
         sqlx::query(
             "UPDATE rmm.organization_contracts SET data_purged_at = now() \
              WHERE organization_id = $1",
@@ -538,17 +621,7 @@ impl Database {
         .bind(org.as_str())
         .execute(&mut *tx)
         .await?;
-        let event = AuditEvent::new(ORGANIZATION_DATA_PURGED_ACTION)
-            .target("organization", org.as_str())
-            .details(if awaiting_export > 0 {
-                json!({
-                    "counts": counts_json(&purge.counts),
-                    "audit_entries_awaiting_export": awaiting_export,
-                })
-            } else {
-                json!({ "counts": counts_json(&purge.counts) })
-            });
-        insert_instance(&mut tx, &Actor::System(RETENTION_ACTOR), None, &event).await?;
+        record_data_purged(&mut tx, org, &purge.counts, purge.unsent_audit_entries).await?;
         tx.commit().await?;
         tracing::info!(
             organization = org.as_str(),
