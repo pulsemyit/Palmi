@@ -2,7 +2,8 @@
 //! binaires, contre une vraie base, agents joués par [`common::FakeHub`] :
 //! - une machine hors ligne n'est jamais servie et ne garde pas sa campagne ouverte : à
 //!   l'échéance, le passage clôt ses machines non terminées et la campagne expire ;
-//! - le retrait d'urgence d'une version coupe aussitôt le téléchargement déjà autorisé.
+//! - le retrait d'urgence d'une version coupe aussitôt le téléchargement déjà autorisé ;
+//! - une campagne annulée ou arrêtée conclut ses machines en vol, sans rien envoyer (#463).
 //!
 //! Exécutés l'un après l'autre (`--test-threads=1` dans le job `rust-db`) : un passage parcourt les
 //! campagnes de toutes les organisations.
@@ -20,14 +21,15 @@ use axum::http::{Request, StatusCode};
 use common::*;
 use http_body_util::BodyExt;
 use rmm_protocol::messages::ServerMessage;
-use rmm_protocol::update::AgentUpdate;
+use rmm_protocol::update::{AgentUpdate, UpdateState, UpdateStatus};
 use rmm_server_core::repo::agent_updates::{
     AgentRelease, Campaign, CampaignStatus, CampaignTargets, NewAgentRelease, NewCampaign,
     UpdateTargetStatus,
 };
+use rmm_server_core::repo::machines::MachineStatus;
 use rmm_server_core::store::PackageStore;
 use rmm_server_core::{Database, OrgScope};
-use rmm_server_tasks::campaigns::tick;
+use rmm_server_tasks::campaigns::{lost_after, tick};
 use rmm_server_tasks::{ArtifactService, ManualClock, Throttle, artifact_router};
 use time::OffsetDateTime;
 use tower::ServiceExt as _;
@@ -345,4 +347,149 @@ async fn le_retrait_d_une_version_coupe_le_telechargement_en_cours() {
     .expect("passage");
     let after: usize = (0..2).map(|i| updates(&hub, &fleet, i).len()).sum();
     assert_eq!(after, 1, "plus aucun ordre après le retrait");
+}
+
+/// Issue #463 : une campagne annulée, ou arrêtée par son seuil, finit de suivre les machines dont la
+/// mise à jour était partie (succès à la reconnexion en version cible, échec sans nouvelle dans le
+/// délai), sans changer d'état ni rien envoyer. Une campagne en cours d'une autre organisation vers
+/// la même version n'en est pas touchée.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_campagne_annulee_ou_arretee_conclut_ses_machines_en_vol_sans_rien_envoyer() {
+    let db = database().await;
+    let hub = FakeHub::new();
+    let store = temp_store();
+    let version = unique_version("9.8.0-close");
+    let publisher = fleet(&db, &hub, 1).await;
+    publish(&db, &publisher.scope, &store, &version).await;
+    let campaign_of = async |fleet: &Fleet, batch_size| {
+        db.create_agent_update_campaign(
+            &fleet.scope,
+            NewCampaign {
+                name: "En vol".into(),
+                version: version.clone(),
+                targets: CampaignTargets::Group(fleet.group.id),
+                batch_size: Some(batch_size),
+                failure_threshold_percent: Some(0),
+                rollback_after_secs: Some(300),
+                deadline_hours: None,
+            },
+        )
+        .await
+        .expect("campagne")
+    };
+    let status_of = async |fleet: &Fleet, campaign: &Campaign, index: usize| {
+        db.list_agent_update_targets(&fleet.scope, campaign.id)
+            .await
+            .expect("cibles")
+            .into_iter()
+            .find(|t| t.machine_id == fleet.machines[index].id)
+            .expect("cible")
+            .status
+    };
+
+    for expected in [CampaignStatus::Cancelled, CampaignStatus::Stopped] {
+        let witness = fleet(&db, &hub, 1).await;
+        let running = campaign_of(&witness, 1).await;
+        let fleet = fleet(&db, &hub, 4).await;
+        let campaign = campaign_of(&fleet, 3).await;
+        let start = campaign.created_at;
+        let pass = async |at| {
+            tick(&db, hub.as_ref(), Some(BASE_URL), GRACE, at)
+                .await
+                .expect("passage");
+        };
+        let orders = || {
+            (0..4)
+                .map(|i| updates(&hub, &fleet, i).len())
+                .sum::<usize>()
+        };
+        pass(start).await;
+        let served: Vec<usize> = (0..4)
+            .filter(|i| !updates(&hub, &fleet, *i).is_empty())
+            .collect();
+        let [back, silent, refusing] = served[..] else {
+            panic!("lot de trois machines : {served:?}");
+        };
+        let waiting = (0..4).find(|i| !served.contains(i)).expect("en attente");
+
+        // Un refus : au-dessus du seuil (0 %), il arrête la campagne au passage suivant.
+        if expected == CampaignStatus::Cancelled {
+            db.cancel_agent_update_campaign(&fleet.scope, campaign.id)
+                .await
+                .expect("annulation");
+        } else {
+            let rejected = UpdateStatus {
+                version: version.clone(),
+                state: UpdateState::Rejected {
+                    reason: "empreinte différente".into(),
+                },
+            };
+            assert!(
+                db.record_agent_update_status(
+                    &fleet.scope,
+                    fleet.machines[refusing].id,
+                    &rejected,
+                    start,
+                )
+                .await
+                .expect("refus")
+            );
+            pass(start).await;
+        }
+        let closed = state(&db, &fleet.scope, &campaign).await;
+        assert_eq!(closed.status, expected);
+        assert_eq!(
+            status_of(&fleet, &campaign, waiting).await,
+            UpdateTargetStatus::Cancelled
+        );
+
+        // Reconnectée en version cible : réussie. Dans le délai, l'autre reste en vol.
+        db.set_machine_status(
+            &fleet.scope,
+            fleet.machines[back].id,
+            MachineStatus::Online,
+            Some(&version),
+        )
+        .await
+        .expect("reconnexion");
+        pass(start + time::Duration::minutes(1)).await;
+        assert_eq!(
+            status_of(&fleet, &campaign, back).await,
+            UpdateTargetStatus::Succeeded,
+            "{expected:?}"
+        );
+        assert_eq!(
+            status_of(&fleet, &campaign, silent).await,
+            UpdateTargetStatus::Sent
+        );
+        assert_eq!(
+            status_of(&witness, &running, 0).await,
+            UpdateTargetStatus::Sent,
+            "campagne d'une autre organisation"
+        );
+
+        // Sans nouvelle au-delà du délai (deux retours arrière et la marge) : échouée, mais jamais
+        // avec la portée d'une autre organisation.
+        let late = lost_after(300, GRACE) + time::Duration::seconds(1);
+        db.close_campaign_targets(&witness.scope, campaign.id, start + late, start + late)
+            .await
+            .expect("clôture sans effet");
+        assert_eq!(
+            status_of(&fleet, &campaign, silent).await,
+            UpdateTargetStatus::Sent
+        );
+        pass(start + late).await;
+        assert_eq!(
+            status_of(&fleet, &campaign, silent).await,
+            UpdateTargetStatus::Failed
+        );
+
+        let after = state(&db, &fleet.scope, &campaign).await;
+        assert_eq!(after.status, expected, "la campagne garde son état");
+        assert_eq!(after.finished_at, closed.finished_at);
+        assert_eq!(after.stop_reason, closed.stop_reason);
+        assert_eq!(after.counts.in_flight, 0);
+        assert_eq!(orders(), 3, "aucun ordre après la clôture");
+    }
 }

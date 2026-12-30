@@ -411,11 +411,12 @@ pub struct UpdateDispatch {
     pub update_signature: Option<String>,
 }
 
-/// Campagne active vue par le planificateur.
+/// Campagne à suivre par le planificateur : en cours, ou close avec des machines encore en vol.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SchedulerCampaign {
     pub org: OrgId,
     pub id: UpdateCampaignId,
+    pub status: CampaignStatus,
     pub version: String,
     pub batch_size: u32,
     pub rollback_after_secs: u32,
@@ -1316,20 +1317,27 @@ impl Database {
     // ------------------------------------------------------------------------------------------
     // Planificateur (portée système de chaque organisation)
 
-    /// Campagnes en cours, toutes organisations (le planificateur prend ensuite la portée système
-    /// de chacune).
-    pub async fn scheduler_running_campaigns(&self) -> Result<Vec<SchedulerCampaign>> {
-        let rows: Vec<(String, Uuid, String, i32, i32)> = sqlx::query_as(
-            "SELECT organization_id, id, version, batch_size, rollback_after_secs \
-             FROM rmm.agent_update_campaigns WHERE status = 'running' ORDER BY created_at, id",
+    /// Campagnes à suivre, toutes organisations (le planificateur prend ensuite la portée système
+    /// de chacune) : celles en cours, et celles annulées ou arrêtées dont des machines sont encore en
+    /// vol, pour en constater l'issue seulement (#463).
+    pub async fn scheduler_campaigns(&self) -> Result<Vec<SchedulerCampaign>> {
+        let rows: Vec<(String, Uuid, String, String, i32, i32)> = sqlx::query_as(
+            "SELECT c.organization_id, c.id, c.status, c.version, c.batch_size, \
+             c.rollback_after_secs FROM rmm.agent_update_campaigns c \
+             WHERE c.status = 'running' OR (c.status IN ('cancelled', 'stopped') \
+               AND EXISTS (SELECT 1 FROM rmm.agent_update_targets t \
+                 WHERE t.organization_id = c.organization_id AND t.campaign_id = c.id \
+                 AND t.status IN ('sent', 'downloading', 'verified', 'awaiting_user'))) \
+             ORDER BY c.created_at, c.id",
         )
         .fetch_all(self.pool())
         .await?;
         rows.into_iter()
-            .map(|(org, id, version, batch_size, rollback)| {
+            .map(|(org, id, status, version, batch_size, rollback)| {
                 Ok(SchedulerCampaign {
                     org: OrgId::new(org)?,
                     id: UpdateCampaignId(id),
+                    status: CampaignStatus::parse(&status)?,
                     version,
                     batch_size: positive(batch_size),
                     rollback_after_secs: positive(rollback),
@@ -1578,24 +1586,45 @@ impl Database {
     }
 
     /// L'ordre n'a pas pu être remis (agent déconnecté entre la réservation et l'envoi) : la
-    /// machine repart en attente.
+    /// machine repart en attente, ou est close `cancelled` si la campagne a été close entre-temps :
+    /// plus rien ne la sortirait de l'attente. La campagne est verrouillée avant la cible (ordre des
+    /// verrous du module [`crate::repo`]).
     pub async fn release_update_target(
         &self,
         scope: &OrgScope,
         id: UpdateCampaignId,
         machine: MachineId,
     ) -> Result<()> {
+        let org = scope.org_id().as_str();
+        let mut tx = self.pool().begin().await?;
+        let status: Option<String> = sqlx::query_scalar(
+            "SELECT status FROM rmm.agent_update_campaigns \
+             WHERE organization_id = $1 AND id = $2 FOR UPDATE",
+        )
+        .bind(org)
+        .bind(id.0)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(status) = status else {
+            return Ok(());
+        };
+        let closed = CampaignStatus::parse(&status)? != CampaignStatus::Running;
         sqlx::query(
-            "UPDATE rmm.agent_update_targets SET status = 'pending', dispatched_at = NULL, \
-             download_token_hash = NULL, download_token_expires_at = NULL \
+            "UPDATE rmm.agent_update_targets SET dispatched_at = NULL, \
+             download_token_hash = NULL, download_token_expires_at = NULL, \
+             status = CASE WHEN $4 THEN 'cancelled' ELSE 'pending' END, \
+             reason = CASE WHEN $4 THEN 'campagne close avant la remise de l''ordre' END, \
+             finished_at = CASE WHEN $4 THEN now() END \
              WHERE organization_id = $1 AND campaign_id = $2 AND machine_id = $3 \
              AND status = 'sent'",
         )
-        .bind(scope.org_id().as_str())
+        .bind(org)
         .bind(id.0)
         .bind(machine.0)
-        .execute(self.pool())
+        .bind(closed)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(())
     }
 

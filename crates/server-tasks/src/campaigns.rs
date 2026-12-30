@@ -1,6 +1,8 @@
 //! Déploiement progressif des mises à jour d'agent (CDC §4.3 mécanisme 7 ; ADR 0007).
 //!
-//! Un passage, pour chaque campagne en cours, toutes organisations :
+//! Un passage, pour chaque campagne à suivre, toutes organisations. Une campagne annulée ou arrêtée
+//! dont des machines sont encore en vol n'a que l'étape 1 : leur issue est constatée, rien n'est
+//! envoyé et la campagne garde son état (#463).
 //!
 //! 1. clôt les machines dont l'issue est connue (reconnectée avec la version cible : `succeeded`)
 //!    ou perdue (envoyée depuis plus de deux délais de retour arrière et la marge de résultat, sans
@@ -57,7 +59,7 @@ pub fn lost_after(rollback_after_secs: u32, result_grace: Duration) -> time::Dur
     time::Duration::seconds(i64::from(rollback_after_secs) * 2) + to_time(result_grace)
 }
 
-/// Un passage sur toutes les campagnes en cours.
+/// Un passage sur toutes les campagnes à suivre.
 pub async fn tick(
     db: &Database,
     hub: &dyn AgentHub,
@@ -66,7 +68,7 @@ pub async fn tick(
     now: OffsetDateTime,
 ) -> Result<CampaignReport, Error> {
     let mut report = CampaignReport::default();
-    for campaign in db.scheduler_running_campaigns().await? {
+    for campaign in db.scheduler_campaigns().await? {
         let id = campaign.id;
         let scope = OrgScope::system_for(campaign.org.clone(), "agent-updates");
         if let Err(error) = tick_campaign(
@@ -102,6 +104,9 @@ async fn tick_campaign(
     let lost = lost_after(campaign.rollback_after_secs, result_grace);
     db.close_campaign_targets(scope, campaign.id, now, now - lost)
         .await?;
+    if campaign.status != CampaignStatus::Running {
+        return Ok(());
+    }
     let state = db.evaluate_campaign(scope, campaign.id, now).await?;
     match state.status {
         CampaignStatus::Running => {}

@@ -93,7 +93,7 @@ L'exclusion de l'IA, de Stripe, du Feedback Hub et des autres agents vient du ch
 | Formulaires du site public | `BREVO_API_KEY` (`apps/console/server/lib/lead.ts:65`) | Routes montées, 503 (`lead.ts:248`, `altcha.ts:139`) |
 | Onboarding, signature, registres d'entreprises | `RMM_ESIGN_OPENAPI_ENABLED=true` et ses clés (`apps/console/server/lib/onboarding/config.ts:103-134`). Le Compose livré ne transmet pas ce drapeau à la console | 404 `ONBOARDING_DISABLED`, sauf l'état `GET /api/console/onboarding`, qui répond `enabled: false` |
 | Inscription libre (ADR 0035 et 0046) | En auto-hébergement, un bouton de l'écran « Serveur », réservé à l'administrateur de l'instance. En mode hébergé, `RMM_SIGNUP_MODE=self-service`, refusé au démarrage hors `RMM_HOSTING_MODE=hosted` (`apps/console/server/lib/signup/config.ts:114`) | 404 sur `/api/public/signup*` et `/api/console/signup` ; page `/inscription` servie |
-| Mise à jour automatique de l'agent | **Aucune commande** : campagne créée par un administrateur, suivie par le planificateur (`crates/server-tasks/src/campaigns.rs:92`) | Sans objet |
+| Mise à jour automatique de l'agent | **Aucune commande** : campagne créée par un administrateur, suivie par le planificateur (`crates/server-tasks/src/campaigns.rs:93`) | Sans objet |
 | Six fonctionnalités d'organisation (ADR 0026) | `PUT /api/v1/features`, actives par défaut | Refus `403 feature_disabled` ; aucune ne concerne l'IA, le MCP ou Android |
 
 **Paramètre d'instance.** `RMM_HOSTING_MODE` (`self-hosted` ou `hosted`) est désormais lu par la console et par rmm-server, et une valeur inconnue empêche le démarrage. C'est un précédent utile pour `RMM_PROFILE`. Il ne porte que sur la facturation : aucun paramètre d'instance ne prime sur les réglages d'organisation de l'IA ou de la page Android.
@@ -219,7 +219,7 @@ La décision A + B retire « les routes de mise à jour ». Le même catalogue s
 
 Depuis la 0.17.25, l'agent n'accepte une mise à jour automatique que si elle porte une signature détachée de l'éditeur ([ADR 0044](../../adr/0044-signature-detachee-des-mises-a-jour.md)). Cette vérification dit d'où vient le binaire. Elle ne coupe pas la mise à jour et ne remplace aucune des deux barrières.
 
-Publier ne pousse rien par soi-même : seul le planificateur de campagnes émet l'ordre `UpdateAgent` (`crates/server-tasks/src/campaigns.rs:162`). L'essai 27-g doit le prouver avec une version publiée après l'activation et plus récente que l'agent connecté.
+Publier ne pousse rien par soi-même : seul le planificateur de campagnes émet l'ordre `UpdateAgent` (`crates/server-tasks/src/campaigns.rs:167`). L'essai 27-g doit le prouver avec une version publiée après l'activation et plus récente que l'agent connecté.
 
 « Toutes les versions » s'entend de toutes les versions Windows x86_64 présentes au catalogue et non retirées. Un agent dont la version de protocole n'est pas celle du serveur reste refusé (`crates/server-gateway/src/handshake.rs:140-146`).
 
