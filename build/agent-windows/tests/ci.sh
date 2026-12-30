@@ -252,10 +252,15 @@ mkdir -p "$work/bin"
 cat > "$work/bin/osslsigncode" <<'FAKE'
 #!/bin/sh
 printf '%s\n' "$@" > "$FAKE_DIR/ossl.args"
+echo appel >> "$FAKE_DIR/ossl.calls"
+# Les FAKE_CRL_FAILURES premiers appels ne joignent pas le serveur de la CRL.
+if [ "$(wc -l < "$FAKE_DIR/ossl.calls")" -le "${FAKE_CRL_FAILURES:-0}" ]; then cat "$FAKE_DIR/ossl-crl-ko"; exit 1; fi
 cat "$FAKE_DIR/ossl.out"
 exit "${FAKE_OSSL_CODE:-0}"
 FAKE
-chmod +x "$work/bin/osslsigncode"
+# Attentes entre deux tentatives : relevées, jamais subies.
+printf '%s\n' '#!/bin/sh' 'echo "$1" >> "$FAKE_DIR/sleep.calls"' > "$work/bin/sleep"
+chmod +x "$work/bin/osslsigncode" "$work/bin/sleep"
 cat > "$work/ossl-ok" <<'OUT'
 PE checksum   : 00104960
 
@@ -297,6 +302,7 @@ Succeeded
 OUT
 fake_verify() { # <sortie simulée> [code] : verify.sh sur un binaire quelconque
   cp "$1" "$work/ossl.out"
+  : > "$work/ossl.calls"; : > "$work/sleep.calls"
   FAKE_DIR="$work" FAKE_OSSL_CODE="${2:-0}" PATH="$work/bin:$PATH" sh "$scripts/verify.sh" "$work/win-nu/x86_64-pc-windows-msvc/rmm-agent.exe" > "$work/verify.log" 2>&1
 }
 check "verify.sh : signature PULSE MyIT horodatée acceptée" 'fake_verify "$work/ossl-ok"'
@@ -321,6 +327,36 @@ printf 'No signature found\nFailed\n' > "$work/ossl-nu"
 check "verify.sh : binaire non signé refusé" '! fake_verify "$work/ossl-nu" 1'
 check "verify.sh : sortie qui ne conclut pas Succeeded refusée" \
   'sed "/^Succeeded$/d" "$work/ossl-ok" > "$work/ossl-sans-fin" && ! fake_verify "$work/ossl-sans-fin"'
+
+# CRL de l'horodatage injoignable (coupure DNS du run r_m5gs0pihypgrmr5y, 2026-12-30) : lignes relevées dans
+# son journal. Seul cet échec est réessayé ; tout autre refus est immédiat.
+crl_url="http://www.microsoft.com/pkiops/crl/Microsoft%20Public%20RSA%20Timestamping%20CA%202020.crl"
+awk -v url="$crl_url" '
+  /^Timestamp Server Signature CRL verification: ok$/ {
+    print "HTTP failure: Failed to get data from " url; print "Failed to get CRL from " url; print ""
+    print "F8C43E6DB37F0000:error:10080002:BIO routines:BIO_lookup_ex:system lib:crypto/bio/bio_addr.c:772:Try again"
+    next }
+  /^Timestamp serial number: / { next }
+  { sub(/^Timestamp Server Signature verification: ok$/, "Timestamp Server Signature verification: failed")
+    sub(/^Succeeded$/, "Failed"); print }' "$work/ossl-ok" > "$work/ossl-crl-ko"
+calls() { wc -l < "$work/ossl.calls" | tr -d ' '; }
+waits() { tr '\n' ' ' < "$work/sleep.calls"; }
+check "verify.sh : CRL injoignable deux fois puis rétablie, signature acceptée au 3e essai" \
+  'FAKE_CRL_FAILURES=2 fake_verify "$work/ossl-ok" && [ "$(calls)" = 3 ] && [ "$(waits)" = "5 10 " ]'
+check "verify.sh : CRL toujours injoignable refusée après 5 tentatives, message clair" \
+  '! FAKE_CRL_FAILURES=99 fake_verify "$work/ossl-ok" && [ "$(calls)" = 5 ] && [ "$(waits)" = "5 10 20 40 " ] && tail -n 1 "$work/verify.log" | grep -q "liste de révocation (CRL) injoignable après 5 tentatives"'
+check "verify.sh : CRL injoignable refusée même avec un code de sortie 0 et toutes les lignes de réussite" \
+  '{ echo "Failed to get CRL from $crl_url"; cat "$work/ossl-ok"; } > "$work/ossl-crl-0" && ! fake_verify "$work/ossl-crl-0" 0 && [ "$(calls)" = 5 ]'
+check "verify.sh : CRL rétablie mais autre signataire, refusé" \
+  '! FAKE_CRL_FAILURES=1 fake_verify "$work/ossl-autre" && [ "$(calls)" = 2 ] && grep -q "seul CN=PULSE MyIT" "$work/verify.log"'
+sed 's/^Timestamp Server Signature CRL verification: ok$/Timestamp Server Signature CRL verification: failed/; s/^Timestamp Server Signature verification: ok$/Timestamp Server Signature verification: failed/; s/^Succeeded$/Failed/' "$work/ossl-ok" > "$work/ossl-revoque"
+check "verify.sh : CRL rétablie mais certificat révoqué, refusé" \
+  '! FAKE_CRL_FAILURES=1 fake_verify "$work/ossl-revoque" 1 && [ "$(calls)" = 2 ]'
+sed "s|^Failed to get CRL from|Failed to decode CRL from|; /^HTTP failure/d" "$work/ossl-crl-ko" > "$work/ossl-crl-illisible"
+for refus in revoque ts-ko chaine-ko crl-illisible nu; do
+  check "verify.sh : refus « $refus » immédiat, sans nouvelle tentative" \
+    '! fake_verify "$work/ossl-$refus" 1 && [ "$(calls)" = 1 ] && [ -z "$(waits)" ]'
+done
 
 # sign.sh : jsign simulé (java) ; les trois valeurs arrivent par l'environnement, jamais en argument, et
 # sont masquées dans le journal, même quand jsign les cite.

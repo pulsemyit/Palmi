@@ -37,8 +37,20 @@ actual_root=$(openssl x509 -in "$root" -outform DER | sha256sum | cut -d' ' -f1 
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
-status=0
-osslsigncode verify -in "$binary" -CAfile "$ca_file" -TSA-CAfile "$root" > "$work/verify.log" 2>&1 || status=$?
+# Seul l'échec de TÉLÉCHARGEMENT d'une CRL (coupure passagère du DNS ou du réseau) est réessayé, par une
+# vérification entière : 5 tentatives, 75 s d'attente en tout. Tout autre refus (chaîne, horodatage,
+# certificat révoqué, CRL illisible) est immédiat, et une CRL toujours injoignable reste un refus.
+crl_missing() { grep -q '^Failed to get CRL from ' "$work/verify.log"; }
+attempt=1
+for wait in 5 10 20 40 0; do
+  status=0
+  osslsigncode verify -in "$binary" -CAfile "$ca_file" -TSA-CAfile "$root" > "$work/verify.log" 2>&1 || status=$?
+  crl_missing || break
+  [ "$wait" -ne 0 ] || { cat "$work/verify.log" >&2; fail "liste de révocation (CRL) injoignable après $attempt tentatives, signature refusée"; }
+  echo "verify.sh : liste de révocation (CRL) injoignable (tentative $attempt), nouvel essai dans $wait s" >&2
+  sleep "$wait"
+  attempt=$((attempt + 1))
+done
 if [ "$status" -ne 0 ]; then
   cat "$work/verify.log" >&2
   fail "osslsigncode verify a échoué ($status)"
