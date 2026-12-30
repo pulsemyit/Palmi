@@ -5,7 +5,9 @@
 //! - Une machine hors ligne est signalée et **pas** mise en file (lot 2 critère 5) : marquée hors
 //!   ligne à la création si la base la voit hors ligne, ou dès que la passerelle refuse l'envoi.
 //! - Le suivi en direct est un flux SSE alimenté par [`rmm_server_core::AgentHub::subscribe`],
-//!   **filtré par organisation**, par exécution et par machine visée.
+//!   **filtré par organisation**, par exécution et par machine visée. Une fin écrite en base sans
+//!   message de l'agent (session perdue, délai dépassé) y arrive par une relecture périodique : l'état
+//!   en base fait foi (#463).
 
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
@@ -19,7 +21,8 @@ use rmm_protocol::command::{CommandStatus, ParameterValue, RunCommand, ScriptPar
 use rmm_protocol::ids::JobId;
 use rmm_protocol::messages::{AgentMessage, ServerMessage};
 use rmm_server_core::repo::commands::{
-    CommandJob, MAX_STORED_OUTPUT_BYTES, NewCommandJob, ParameterInput, ResultStatus,
+    CommandJob, CommandResult, MAX_MACHINES_PER_JOB, MAX_STORED_OUTPUT_BYTES, NewCommandJob,
+    ParameterInput, ResultStatus,
 };
 use rmm_server_core::repo::scripts::ParameterSpec;
 use rmm_server_core::{
@@ -29,6 +32,7 @@ use rmm_server_core::{
 use serde_json::json;
 use time::OffsetDateTime;
 use tokio::sync::{broadcast, mpsc};
+use tokio::time::{Instant, timeout_at};
 use tokio_stream::wrappers::ReceiverStream;
 use uuid::Uuid;
 
@@ -50,6 +54,10 @@ const SSE_QUEUE: usize = 64;
 /// se reconnecte et reçoit un `snapshot`) et l'abonnement aux messages des agents est rendu, au lieu
 /// de retenir indéfiniment ce qu'ils diffusent.
 const SSE_SEND_TIMEOUT: Duration = Duration::from_secs(10);
+/// Intervalle entre deux relectures de l'état en base par un suivi en direct (#463) : une fin que
+/// l'agent n'a pas rapportée (session perdue, délai dépassé) n'est diffusée par personne. Une lecture
+/// sans sortie, bornée à [`MAX_MACHINES_PER_JOB`] lignes, par flux ouvert.
+const STORED_STATE_INTERVAL: Duration = Duration::from_secs(10);
 /// Morceau de sortie relayé en direct, au plus, en octets (#112). Les agents lisent la sortie par
 /// morceaux de 8 Kio (au plus 24 Kio une fois décodés en UTF-8) : seul un agent modifié dépasse
 /// cette borne. La sortie enregistrée n'est pas touchée ; un flux retient ainsi au plus
@@ -471,9 +479,20 @@ pub(crate) async fn execution_events(
     let (tx, rx) = mpsc::channel(SSE_QUEUE);
     // L'arrêt du serveur termine le flux (#415) : la console le rouvre comme après une coupure.
     let stopping = state.relay().stopping();
+    let (db, scope, job) = (state.db().clone(), ctx.scope.clone(), job.id);
     tokio::spawn(async move {
+        // Mêmes machines que l'instantané : le premier lot, par identifiant croissant.
+        let stored = || db.list_command_result_states(&scope, job, None);
         stopping
-            .run_until_cancelled(relay(events, filter, snapshot, tx, SSE_SEND_TIMEOUT))
+            .run_until_cancelled(relay(
+                events,
+                filter,
+                snapshot,
+                tx,
+                SSE_SEND_TIMEOUT,
+                STORED_STATE_INTERVAL,
+                stored,
+            ))
             .await;
     });
     let stream = ReceiverStream::new(rx);
@@ -531,6 +550,33 @@ impl StreamFilter {
         }
     }
 
+    /// Fins lues en base pour les machines encore attendues : état et motif enregistrés. Un résultat
+    /// toujours `pending` ou `running` reste attendu, même si la machine est hors ligne : le serveur
+    /// sait rattraper une brève coupure. Un passage remis en file n'est plus attendu, sans être fini
+    /// (voir [`is_terminal`]).
+    fn accept_stored(&mut self, results: Vec<CommandResult>) -> Vec<ExecutionEventDto> {
+        results
+            .into_iter()
+            .filter(|r| is_terminal(r.status) && self.remaining.remove(&r.machine_id))
+            .filter(|r| r.status != ResultStatus::Queued)
+            .map(|r| ExecutionEventDto::Finished {
+                machine_id: r.machine_id.0,
+                status: r.status.into(),
+                exit_code: r.exit_code,
+                failure_reason: r.failure_reason,
+                // Sans durée rapportée par l'agent : le temps écoulé jusqu'à la clôture, zéro si le
+                // démarrage n'a jamais été vu.
+                duration_ms: r.duration_ms.unwrap_or_else(|| {
+                    r.started_at
+                        .zip(r.finished_at)
+                        .and_then(|(from, to)| u64::try_from((to - from).whole_milliseconds()).ok())
+                        .unwrap_or(0)
+                }),
+                output_truncated: r.output_truncated,
+            })
+            .collect()
+    }
+
     fn done(&self) -> bool {
         self.remaining.is_empty()
     }
@@ -562,16 +608,23 @@ fn sse_event(event: &ExecutionEventDto) -> Event {
 /// Relaie les messages des agents vers le flux SSE jusqu'à la fin de l'exécution, la fermeture de
 /// la passerelle ou le départ du client.
 ///
+/// Toutes les `check_every`, `stored` relit l'état en base : lui seul dit qu'une machine dont l'agent
+/// n'a rien rapporté a fini (#463). Une lecture en échec ne termine rien, la suivante la remplace.
+///
 /// Chaque événement est remis sous `send_timeout` (#112) : un client qui ne lit plus ferme le flux
 /// au lieu de bloquer cette tâche, dont l'abonnement retiendrait sinon tout ce que les agents
 /// diffusent.
-async fn relay(
+async fn relay<F>(
     mut events: broadcast::Receiver<AgentEvent>,
     mut filter: StreamFilter,
     snapshot: ExecutionEventDto,
     tx: mpsc::Sender<Result<Event, Infallible>>,
     send_timeout: Duration,
-) {
+    check_every: Duration,
+    stored: impl Fn() -> F,
+) where
+    F: Future<Output = rmm_server_core::Result<Vec<CommandResult>>>,
+{
     if tx
         .send_timeout(Ok(sse_event(&snapshot)), send_timeout)
         .await
@@ -579,22 +632,39 @@ async fn relay(
     {
         return;
     }
+    let mut next_check = Instant::now() + check_every;
     while !filter.done() {
-        let event = match events.recv().await {
-            Ok(event) => match filter.accept(event) {
-                Some(event) => event,
-                None => continue,
-            },
-            Err(broadcast::error::RecvError::Lagged(missed)) => {
-                ExecutionEventDto::Lagged { missed }
+        // Comparé avant de lire un message : un flot continu ne repousse pas la relecture.
+        let accepted = if Instant::now() >= next_check {
+            if tx.is_closed() {
+                return;
             }
-            Err(broadcast::error::RecvError::Closed) => return,
+            let closed = match stored().await {
+                Ok(results) => filter.accept_stored(results),
+                Err(error) => {
+                    tracing::warn!(%error, "suivi en direct : état en base illisible");
+                    Vec::new()
+                }
+            };
+            next_check = Instant::now() + check_every;
+            closed
+        } else {
+            match timeout_at(next_check, events.recv()).await {
+                Err(_) => continue,
+                Ok(Ok(event)) => filter.accept(event).into_iter().collect(),
+                Ok(Err(broadcast::error::RecvError::Lagged(missed))) => {
+                    vec![ExecutionEventDto::Lagged { missed }]
+                }
+                Ok(Err(broadcast::error::RecvError::Closed)) => return,
+            }
         };
-        if let Err(error) = tx.send_timeout(Ok(sse_event(&event)), send_timeout).await {
-            if matches!(error, mpsc::error::SendTimeoutError::Timeout(_)) {
-                tracing::debug!("client du suivi en direct qui ne lit plus : flux fermé");
+        for event in accepted {
+            if let Err(error) = tx.send_timeout(Ok(sse_event(&event)), send_timeout).await {
+                if matches!(error, mpsc::error::SendTimeoutError::Timeout(_)) {
+                    tracing::debug!("client du suivi en direct qui ne lit plus : flux fermé");
+                }
+                return;
             }
-            return;
         }
     }
     if tx
@@ -640,8 +710,11 @@ pub(crate) async fn cancel_execution(
 }
 
 /// Annule `job` : passages en file clos, ordre envoyé aux machines qui n'ont pas fini, entrée
-/// `command.cancel`. Une lecture en échec n'empêche ni les autres ordres ni l'entrée, écrite en
-/// échec ; l'erreur est rendue ensuite. Rend les machines prévenues.
+/// `command.cancel`. Une lecture en échec n'empêche ni les ordres des machines déjà lues ni l'entrée,
+/// écrite en échec ; l'erreur est rendue ensuite. Rend les machines prévenues.
+///
+/// Les machines sont lues par lots : un passage planifié sur un groupe peut en viser plus que
+/// [`MAX_MACHINES_PER_JOB`] (#463).
 async fn cancel_job(
     state: &ApiState,
     scope: &OrgScope,
@@ -652,32 +725,43 @@ async fn cancel_job(
     let mut notified = Vec::new();
     let mut unreachable = Vec::new();
     let mut failure = None;
-    // L'état suffit pour annuler : pas de sortie chargée (#93).
-    let results = match state.db().list_command_result_states(scope, job.id).await {
-        Ok(results) => results,
-        Err(error) => {
-            failure = Some(error);
-            Vec::new()
-        }
-    };
-    for result in results.iter().filter(|r| !is_terminal(r.status)) {
-        let machine = match state.db().get_machine(scope, result.machine_id).await {
-            Ok(machine) => machine,
+    let mut after = None;
+    loop {
+        // L'état suffit pour annuler : pas de sortie chargée (#93).
+        let results = match state
+            .db()
+            .list_command_result_states(scope, job.id, after)
+            .await
+        {
+            Ok(results) => results,
             Err(error) => {
-                tracing::warn!(machine_id = %result.machine_id, %error, "annulation : machine illisible");
-                unreachable.push(result.machine_id);
                 failure = Some(error);
-                continue;
+                break;
             }
         };
-        let order = ServerMessage::CancelCommand { job_id: job.id };
-        match state.hub().send(&machine.agent_id, order) {
-            Ok(()) => notified.push(result.machine_id),
-            Err(error) => {
-                tracing::info!(machine_id = %result.machine_id, %error, "annulation non remise");
-                unreachable.push(result.machine_id);
+        for result in results.iter().filter(|r| !is_terminal(r.status)) {
+            let machine = match state.db().get_machine(scope, result.machine_id).await {
+                Ok(machine) => machine,
+                Err(error) => {
+                    tracing::warn!(machine_id = %result.machine_id, %error, "annulation : machine illisible");
+                    unreachable.push(result.machine_id);
+                    failure = Some(error);
+                    continue;
+                }
+            };
+            let order = ServerMessage::CancelCommand { job_id: job.id };
+            match state.hub().send(&machine.agent_id, order) {
+                Ok(()) => notified.push(result.machine_id),
+                Err(error) => {
+                    tracing::info!(machine_id = %result.machine_id, %error, "annulation non remise");
+                    unreachable.push(result.machine_id);
+                }
             }
         }
+        if results.len() < MAX_MACHINES_PER_JOB {
+            break;
+        }
+        after = results.last().map(|r| r.machine_id);
     }
     let event = AuditEvent::new("command.cancel")
         .target("command_job", job.id)
@@ -751,6 +835,8 @@ mod tests {
             ExecutionEventDto::Snapshot { results: vec![] },
             tx,
             Duration::from_millis(100),
+            Duration::from_secs(60),
+            || std::future::ready(Ok(Vec::new())),
         ));
         for seq in 0..3 {
             events
@@ -763,6 +849,61 @@ mod tests {
             .expect("tâche");
         assert_eq!(events.receiver_count(), 0, "abonnement rendu");
         drop(rx);
+    }
+
+    fn stored(status: ResultStatus) -> CommandResult {
+        CommandResult {
+            job_id: JobId::new_random(),
+            machine_id: machine(),
+            hostname: None,
+            machine_deleted: false,
+            status,
+            exit_code: None,
+            failure_reason: None,
+            started_at: None,
+            finished_at: None,
+            duration_ms: None,
+            stdout: String::new(),
+            stderr: String::new(),
+            output_truncated: false,
+        }
+    }
+
+    /// #463 : seule une fin écrite en base termine le flux sans message de l'agent. Un résultat encore
+    /// attendu (brève coupure) ou une lecture en échec le laissent ouvert.
+    #[tokio::test]
+    async fn seule_une_fin_ecrite_en_base_termine_le_flux_sans_message_de_l_agent() {
+        let (_events, receiver) = broadcast::channel(16);
+        let (tx, mut rx) = mpsc::channel(8);
+        let reads = std::sync::atomic::AtomicUsize::new(0);
+        let read = || {
+            let nth = reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            std::future::ready(match nth {
+                0 => Ok(vec![stored(ResultStatus::Pending)]),
+                1 => Err(rmm_server_core::Error::NotFound),
+                2 => Ok(vec![stored(ResultStatus::Running)]),
+                _ => Ok(vec![stored(ResultStatus::Failed)]),
+            })
+        };
+        let snapshot = ExecutionEventDto::Snapshot { results: vec![] };
+        let followed = relay(
+            receiver,
+            filter(JobId::new_random()),
+            snapshot,
+            tx,
+            Duration::from_secs(5),
+            Duration::from_millis(5),
+            read,
+        );
+        tokio::time::timeout(Duration::from_secs(5), followed)
+            .await
+            .expect("flux terminé");
+        assert_eq!(reads.into_inner(), 4, "ouvert jusqu'à la fin en base");
+        let mut sent = 0;
+        while rx.recv().await.is_some() {
+            sent += 1;
+        }
+        assert_eq!(sent, 3, "snapshot, finished, end");
     }
 
     /// #112 : un morceau de sortie démesuré (agent modifié) est ramené à la borne du direct, sur une

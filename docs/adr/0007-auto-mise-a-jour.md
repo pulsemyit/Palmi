@@ -255,7 +255,11 @@ Bornes (revue de sécurité, migration `0008`) : chaque campagne a une **échéa
 7 jours par défaut, de 1 heure à 90 jours) au-delà de laquelle ses machines non terminées sont closes et
 elle passe `expired` ; le **retrait** d'une version est toujours possible (retrait d'urgence, portée de
 l'instance) : il clôt les machines qui attendent ou reçoivent ce binaire dans toutes les organisations,
-et le dépôt refuse dès lors de le servir. Test de bout en bout :
+et le dépôt refuse dès lors de le servir. Une campagne **annulée** ou **arrêtée** n'envoie plus rien et garde
+son état, mais le planificateur suit ses machines en vol jusqu'à leur issue, avec les règles d'une campagne
+en cours : `succeeded` à la reconnexion en version cible, `failed` sans nouvelle au bout de `lost_after` ;
+un ordre qui n'a pas pu être remis après la clôture clôt sa machine `cancelled` (issue #463). Test de bout en
+bout :
 `crates/server/tests/agent_update_e2e.rs` (succès, binaire altéré refusé, retour arrière rapporté et
 campagne arrêtée).
 

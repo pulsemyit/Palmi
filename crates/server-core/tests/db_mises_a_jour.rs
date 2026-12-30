@@ -90,6 +90,51 @@ async fn claim(
     assert_eq!(claimed.len(), 1, "ordre parti");
 }
 
+/// Issue #463 : la campagne est annulée entre la réservation d'une machine et l'échec de son envoi. La
+/// machine est close avec elle : remise en attente, elle y resterait sans fin. L'agent n'a rien reçu.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_ordre_non_remis_apres_l_annulation_ne_laisse_pas_la_machine_en_attente() {
+    let db = database().await;
+    let org = random_org();
+    let scope = owner(&org);
+    let system = OrgScope::system_for(org.clone(), "test");
+    let group = group(&db, &scope, "Postes").await;
+    let machine = enrolled_machine(&db, &scope, &group, "PC-1")
+        .await
+        .machine
+        .id;
+    let version = unique_version("9.2.0-non-remis");
+    publish(&db, &scope, &version, [0xe7; 32]).await;
+    let campaign = db
+        .create_agent_update_campaign(&scope, campaign_for(&version, machine, None))
+        .await
+        .expect("campagne");
+    let now = OffsetDateTime::now_utc();
+
+    // Campagne en cours : la machine repart en attente.
+    claim(&db, &system, &campaign, machine, [0x07; 32], now).await;
+    db.release_update_target(&system, campaign.id, machine)
+        .await
+        .expect("ordre non remis");
+    assert_eq!(
+        target_status(&db, &scope, campaign.id).await,
+        UpdateTargetStatus::Pending
+    );
+
+    claim(&db, &system, &campaign, machine, [0x08; 32], now).await;
+    db.cancel_agent_update_campaign(&scope, campaign.id)
+        .await
+        .expect("annulation");
+    db.release_update_target(&system, campaign.id, machine)
+        .await
+        .expect("ordre non remis");
+    assert_eq!(
+        target_status(&db, &scope, campaign.id).await,
+        UpdateTargetStatus::Cancelled
+    );
+}
+
 /// Campagne 1 vers V réussie, rétrogradation, campagne 2 vers V qui revient en arrière : seule la
 /// cible de la campagne 2 (tentative la plus récente) change ; celle de la campagne 1 reste
 /// `succeeded`.

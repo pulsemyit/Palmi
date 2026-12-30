@@ -704,21 +704,26 @@ impl Database {
         Ok(page.into_page(results))
     }
 
-    /// État de chaque machine visée par l'exécution, **sans sa sortie** (rendue vide) : de quoi
-    /// filtrer un flux ou annuler. Au plus [`MAX_MACHINES_PER_JOB`] lignes, quelques centaines
-    /// d'octets chacune.
+    /// État des machines visées par l'exécution, **sans leur sortie** (rendue vide) : de quoi
+    /// terminer un flux ou annuler. Au plus [`MAX_MACHINES_PER_JOB`] lignes, quelques centaines
+    /// d'octets chacune, par identifiant de machine croissant : un passage planifié peut viser plus de
+    /// machines, la suite se lit avec `after` (dernière machine du lot précédent). Un lot incomplet est
+    /// le dernier.
     pub async fn list_command_result_states(
         &self,
         scope: &OrgScope,
         job: JobId,
+        after: Option<MachineId>,
     ) -> Result<Vec<CommandResult>> {
         let rows: Vec<ResultRow> = sqlx::query_as(&format!(
             "SELECT {RESULT_STATE_COLUMNS} FROM rmm.command_results \
-             WHERE organization_id = $1 AND job_id = $2 ORDER BY machine_id LIMIT $3"
+             WHERE organization_id = $1 AND job_id = $2 \
+             AND ($4::uuid IS NULL OR machine_id > $4) ORDER BY machine_id LIMIT $3"
         ))
         .bind(scope.org_id().as_str())
         .bind(job.0)
         .bind(i64::try_from(MAX_MACHINES_PER_JOB).unwrap_or(i64::MAX))
+        .bind(after.map(|machine| machine.0))
         .fetch_all(self.pool())
         .await?;
         rows.into_iter().map(CommandResult::try_from).collect()

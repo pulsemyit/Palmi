@@ -497,12 +497,14 @@ async fn c3_l_organisation_a_ne_voit_ni_ne_modifie_aucune_ressource_de_b() {
         db.get_command_result(&a, job_b.id, machine_b).await,
         "get_command_result",
     );
-    assert!(
-        db.list_command_result_states(&a, job_b.id)
-            .await
-            .expect("états")
-            .is_empty()
-    );
+    for after in [None, Some(MachineId(uuid::Uuid::nil()))] {
+        assert!(
+            db.list_command_result_states(&a, job_b.id, after)
+                .await
+                .expect("états")
+                .is_empty()
+        );
+    }
     assert!(
         db.command_results_snapshot(&a, job_b.id)
             .await
@@ -894,7 +896,7 @@ async fn c3_l_organisation_a_ne_voit_ni_ne_modifie_aucune_ressource_de_b() {
     assert_eq!(results.items[0].status, ResultStatus::Pending);
     assert!(results.items[0].failure_reason.is_none());
     assert_eq!(
-        db.list_command_result_states(&b, job_b.id)
+        db.list_command_result_states(&b, job_b.id, None)
             .await
             .expect("états")
             .len(),

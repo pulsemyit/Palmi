@@ -14,7 +14,7 @@ use http_body_util::BodyExt;
 use rmm_protocol::command::{
     CommandFinished, CommandOutput, CommandStatus, ExecContext, OutputStream, Shell,
 };
-use rmm_protocol::ids::JobId;
+use rmm_protocol::ids::{AgentId, JobId};
 use rmm_protocol::messages::{AgentMessage, ServerMessage};
 use rmm_server_core::AgentEvent;
 use rmm_server_core::repo::machines::MachineStatus;
@@ -638,6 +638,217 @@ async fn l_annulation_est_envoyee_aux_machines_qui_n_ont_pas_fini_et_auditee() {
     assert_eq!(detail.json()["context"], "logged_on_user");
     let list = app.get("/executions", &viewer).await;
     assert_eq!(list.json()["items"][0]["id"], job.as_str());
+}
+
+/// Lit le flux SSE jusqu'à l'événement `kind` (compris) et rend les événements reçus. Délai pour le
+/// tout : le maintien de connexion envoie des trames sans fin.
+async fn read_events_until(body: &mut axum::body::Body, kind: &str) -> Vec<Value> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let mut text = String::new();
+    loop {
+        let events: Vec<Value> = text
+            .split_inclusive('\n')
+            .filter(|line| line.ends_with('\n'))
+            .filter_map(|line| line.strip_prefix("data: "))
+            .map(|data| serde_json::from_str(data).expect("événement JSON"))
+            .collect();
+        if events.iter().any(|e| e["type"] == kind) {
+            return events;
+        }
+        let frame = tokio::time::timeout_at(deadline, body.frame())
+            .await
+            .unwrap_or_else(|_| panic!("« {kind} » jamais reçu : {text}"))
+            .unwrap_or_else(|| panic!("flux fermé avant « {kind} » : {text}"))
+            .expect("trame");
+        if let Some(data) = frame.data_ref() {
+            text.push_str(&String::from_utf8_lossy(data));
+        }
+    }
+}
+
+/// Issue #463 : la fin écrite en base sans message de l'agent (session perdue) arrive au suivi en
+/// direct, avec son état et son motif. L'autre machine, vue hors ligne mais dont le résultat est
+/// toujours attendu, ne termine pas le flux. Celui d'une autre organisation n'en voit rien.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn le_suivi_se_termine_avec_l_etat_et_le_motif_ecrits_en_base() {
+    let app = app().await;
+    let f = fleet(&app, "PC-PERDU").await;
+    let second = enroll(&app, &f.scope, &f.group, &["PC-COUPURE".to_owned()])
+        .await
+        .pop()
+        .expect("machine");
+    let other = fleet(&app, "PC-AUTRE-ORG").await;
+    let open = async |org: &rmm_server_core::OrgId, machines: &[uuid::Uuid]| {
+        let token = app.token(org, &random_user(), "technician");
+        let resp = app.post("/executions", &token, run_body(machines)).await;
+        resp.expect(StatusCode::CREATED);
+        let job: JobId =
+            serde_json::from_value(resp.json()["execution"]["id"].clone()).expect("id");
+        let uri = format!("/executions/{job}/events");
+        let stream = app
+            .send(ip(PEER), &[], Method::GET, &uri, Some(&token), None)
+            .await;
+        assert_eq!(stream.status(), StatusCode::OK);
+        (job, stream.into_body())
+    };
+    let (_, mut foreign) = open(&other.org, &[other.machine.id.0]).await;
+    let (job, mut body) = open(&f.org, &[f.machine.id.0, second.id.0]).await;
+
+    // Session perdue : la passerelle clôt le résultat en base, sans rien diffuser.
+    app.db
+        .fail_inflight_commands(&f.scope, f.machine.id)
+        .await
+        .expect("fin de session");
+    // Brève coupure de l'autre machine : hors ligne, son résultat reste attendu.
+    app.db
+        .set_machine_status(&f.scope, second.id, MachineStatus::Offline, None)
+        .await
+        .expect("hors ligne");
+    app.hub.set_online(second.agent_id, false);
+
+    let events = read_events_until(&mut body, "finished").await;
+    let kinds: Vec<&str> = events.iter().filter_map(|e| e["type"].as_str()).collect();
+    assert_eq!(kinds, ["snapshot", "finished"]);
+    assert_eq!(events[1]["machine_id"], json!(f.machine.id));
+    assert_eq!(events[1]["status"], "failed");
+    assert_eq!(
+        events[1]["failure_reason"],
+        rmm_server_core::repo::commands::SESSION_LOST_REASON
+    );
+
+    // Revenue, l'autre machine rapporte sa fin : le flux se termine alors seulement.
+    app.hub.emit(AgentEvent {
+        org: f.org.clone(),
+        machine: second.id,
+        agent: second.agent_id,
+        message: AgentMessage::CommandFinished(CommandFinished {
+            job_id: job,
+            status: CommandStatus::Completed { exit_code: 0 },
+            context: ExecContext::LoggedOnUser,
+            started_at: OffsetDateTime::now_utc(),
+            duration_ms: 40,
+            output_truncated: false,
+        }),
+    });
+    let events = read_events_until(&mut body, "end").await;
+    let kinds: Vec<&str> = events.iter().filter_map(|e| e["type"].as_str()).collect();
+    assert_eq!(kinds, ["finished", "end"]);
+    assert_eq!(events[0]["machine_id"], json!(second.id));
+    assert_eq!(events[0]["status"], "completed");
+
+    // Autre organisation : son instantané, et rien d'autre.
+    let events = read_events_until(&mut foreign, "snapshot").await;
+    assert_eq!(events.len(), 1);
+    while let Ok(frame) = tokio::time::timeout(Duration::from_millis(200), foreign.frame()).await {
+        let frame = frame.expect("flux ouvert").expect("trame");
+        let data = String::from_utf8_lossy(frame.data_ref().expect("données")).into_owned();
+        assert!(!data.contains("data:"), "{data}");
+    }
+}
+
+/// Issue #463 : l'annulation d'un passage planifié prévient toutes les machines encore en cours, même
+/// au-delà des 1 000 d'une lecture ; ni une machine qui a fini, ni une autre organisation.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn l_annulation_previent_toutes_les_machines_au_dela_de_mille() {
+    const MORE: i32 = 1_100;
+    let app = app().await;
+    let f = fleet(&app, "PC-MILLE").await;
+    let other = fleet(&app, "PC-AUTRE-ORG").await;
+    let other_token = app.token(&other.org, &random_user(), "technician");
+    app.post("/executions", &other_token, run_body(&[other.machine.id.0]))
+        .await
+        .expect(StatusCode::CREATED);
+
+    // Enrôlées d'un bloc : une par une, plus de mille enrôlements ralentiraient l'essai pour rien.
+    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+    let pool = sqlx::PgPool::connect(&url).await.expect("connexion");
+    let keys: Vec<Vec<u8>> = sqlx::query_scalar(
+        "INSERT INTO rmm.machines (id, organization_id, group_id, agent_id, public_key, hostname, \
+         agent_version, status) \
+         SELECT gen_random_uuid(), $1, $2, sha256(sha256(convert_to($1 || n, 'UTF8'))), \
+         sha256(convert_to($1 || n, 'UTF8')), 'PC-' || n, '0.1.0', 'online' \
+         FROM generate_series(1, $3) AS n RETURNING public_key",
+    )
+    .bind(f.org.as_str())
+    .bind(f.group.id.0)
+    .bind(MORE)
+    .fetch_all(&pool)
+    .await
+    .expect("machines");
+    for key in keys {
+        let key: [u8; 32] = key.try_into().expect("clé");
+        app.hub.set_online(AgentId::from_public_key(&key), true);
+    }
+
+    let script = app
+        .db
+        .create_script(
+            &f.scope,
+            NewScript {
+                name: "Long".into(),
+                description: String::new(),
+                shell: Shell::PowerShell,
+                body: "Start-Sleep 600".into(),
+                parameters: Vec::new(),
+            },
+        )
+        .await
+        .expect("script");
+    let task = app
+        .db
+        .create_scheduled_task(
+            &f.scope,
+            NewScheduledTask {
+                name: "Tout le groupe".into(),
+                script_id: script.id,
+                targets: ScheduledTargets::Group(f.group.id),
+                context: ExecContext::System,
+                cron: "0 3 * * *".into(),
+                timezone: "Europe/Paris".into(),
+                catchup_minutes: 60,
+                timeout_secs: 600,
+                maintenance_window_id: None,
+                enabled: true,
+            },
+            OffsetDateTime::now_utc(),
+        )
+        .await
+        .expect("tâche");
+    let Some(FireOutcome::Fired { job_id, .. }) = app
+        .db
+        .fire_scheduled_task(&f.scope, task.id, task.next_run_at.expect("passage"))
+        .await
+        .expect("passage")
+    else {
+        panic!("le passage devait créer une exécution");
+    };
+    // Tous les ordres sont partis ; une machine a déjà fini.
+    sqlx::query(
+        "UPDATE rmm.command_results SET dispatched_at = now(), \
+         status = CASE WHEN machine_id = $3 THEN 'completed' ELSE 'pending' END \
+         WHERE organization_id = $1 AND job_id = $2",
+    )
+    .bind(f.org.as_str())
+    .bind(job_id.0)
+    .bind(f.machine.id.0)
+    .execute(&pool)
+    .await
+    .expect("ordres partis");
+
+    let token = app.token(&f.org, &random_user(), "technician");
+    let cancel = app
+        .post(&format!("/executions/{job_id}/cancel"), &token, json!({}))
+        .await;
+    cancel.expect(StatusCode::ACCEPTED);
+    let notified: std::collections::HashSet<String> =
+        serde_json::from_value(cancel.json()["notified"].clone()).expect("machines prévenues");
+    assert_eq!(notified.len(), usize::try_from(MORE).expect("nombre"));
+    assert!(!notified.contains(&f.machine.id.to_string()), "déjà finie");
+    let is_cancel = |m: &ServerMessage| matches!(m, ServerMessage::CancelCommand { .. });
+    assert!(!app.hub.sent_to(&f.agent()).iter().any(is_cancel));
+    assert!(!app.hub.sent_to(&other.agent()).iter().any(is_cancel));
 }
 
 /// #97 : paramètres d'un script (variables d'environnement), secrets jamais conservés ni

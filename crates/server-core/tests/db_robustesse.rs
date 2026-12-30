@@ -544,11 +544,17 @@ async fn issue93_les_lectures_de_resultats_sont_bornees_en_volume() {
 
     // État pour l'annulation : aucune sortie chargée.
     let states = db
-        .list_command_result_states(&scope, created.job.id)
+        .list_command_result_states(&scope, created.job.id, None)
         .await
         .expect("états");
     assert_eq!(states.len(), 12);
     assert_eq!(volume(&states), 0);
+    // Suite d'un lot : les machines après celle donnée, sans elle.
+    let rest = db
+        .list_command_result_states(&scope, created.job.id, Some(states[4].machine_id))
+        .await
+        .expect("suite");
+    assert_eq!(rest, states[5..]);
     assert!(states.iter().all(|r| r.status == ResultStatus::Pending));
 }
 

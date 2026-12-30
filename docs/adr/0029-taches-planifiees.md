@@ -85,7 +85,9 @@ Une tâche récurrente doit au contraire attendre le retour d'un poste éteint o
 
 - Le suivi en direct (SSE) d'une exécution ne compte pas les machines `queued` : il se termine quand les
   machines envoyées ont fini ; un envoi plus tardif se lit dans le détail de l'exécution.
-- L'annulation d'une exécution clôt aussi ses attentes (`cancelled`, sans agent à prévenir).
+- L'annulation d'une exécution clôt aussi ses attentes (`cancelled`, sans agent à prévenir). Les machines
+  déjà servies sont prévenues toutes, lues par lots de 1 000 : un passage sur un groupe peut en viser plus
+  (issue #463).
 - Paramètres de script (issue #97) : une exécution planifiée ne peut pas porter de secret (sa valeur
   n'est jamais conservée). La planification d'un script qui déclare un paramètre secret ou sans valeur
   par défaut sera refusée quand les paramètres seront intégrés.
