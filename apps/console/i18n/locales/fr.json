@@ -981,6 +981,26 @@
     "deleted": "Script « {name} » supprimé.",
     "empty": "La bibliothèque est vide. Ajoutez un script pour le réutiliser.",
     "loadError": "Impossible de charger la bibliothèque.",
+    "search": "Rechercher un nom ou une description",
+    "allShells": "Tous les interpréteurs",
+    "countFiltered": "{shown} sur {count}",
+    "noMatch": "Aucun script ne correspond à cette recherche.",
+    "clearFilters": "Effacer la recherche et le filtre",
+    "duplicate": "Dupliquer",
+    "download": "Télécharger",
+    "copySuffix": "(copie)",
+    "copySuffixNumbered": "(copie {n})",
+    "import": {
+      "action": "Importer",
+      "errors": {
+        "extension": "« {file} » n’a pas été importé : choisissez un fichier .ps1, .cmd, .bat ou .sh.",
+        "tooBig": "« {file} » est trop gros : un script fait au plus 256 Kio.",
+        "empty": "« {file} » est vide.",
+        "binary": "« {file} » n’est pas un fichier texte.",
+        "encoding": "L’encodage de « {file} » n’est pas pris en charge. Enregistrez-le en UTF-8, puis importez-le de nouveau.",
+        "read": "Impossible de lire « {file} »."
+      }
+    },
     "columns": {
       "name": "Nom",
       "shell": "Interpréteur",

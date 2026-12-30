@@ -2,8 +2,12 @@
 // Bibliothèque de scripts réutilisables (lot 2) : liste, ajout, modification, suppression (capacité
 // `manage_scripts`) et lancement (capacité `run_commands`, l'écran de lancement reçoit le script).
 // Boîtes au style de la maquette (RmmModal).
+//
+// #454 : recherche et filtre (gardés par la page dans son adresse), duplication et import
+// (`manage_scripts`, rien n'est enregistré sans le bouton du formulaire), téléchargement
+// (`run_commands`, la capacité qui permet de lire les scripts).
 import type { Schemas } from '@rmm/api-client'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ErrorState from '~/components/ErrorState.vue'
@@ -12,17 +16,20 @@ import RmmIcon from '~/components/RmmIcon.vue'
 import RmmModal from '~/components/RmmModal.vue'
 import RmmMoreMenu from '~/components/RmmMoreMenu.vue'
 import { useCapabilities } from '~/composables/useCapabilities'
+import { saveBlob } from '~/utils/event-log-query'
 import { SHELLS, type Shell } from '~/utils/execution-state'
 import type { MoreMenuItem } from '~/utils/more-menu'
 import { errorCode, useRmmClient } from '~/utils/rmm-client'
+import { IMPORT_EXTENSIONS, MAX_FILE_BYTES, type ScriptFilters, decodeScriptFile, filterScripts, freeName, importExtension, scriptFileBytes, scriptFileName } from '~/utils/script-library'
 import { MAX_PARAMETERS, type ParameterSpec, declaredParameters, nameProblem, sameParameters } from '~/utils/script-parameters'
 
 type Script = Schemas['ScriptDto']
 
 // `newInHeader` : la page place « Nouveau script » dans son en-tête (bouton principal en haut à droite de
-// chaque page, #125) et ouvre le formulaire par `openNew` ; la bibliothèque n'affiche alors pas le sien.
-const props = defineProps<{ newInHeader?: boolean }>()
-const emit = defineEmits<{ run: [script: Script] }>()
+// chaque page, #125) et ouvre le formulaire par `openNew` ; la bibliothèque n'affiche alors pas le sien
+// (ni son « Importer », que la page ouvre par `openImport`).
+const props = defineProps<{ newInHeader?: boolean; q?: string; shell?: Shell | '' }>()
+const emit = defineEmits<{ run: [script: Script]; filter: [filters: ScriptFilters] }>()
 const { t, locale } = useI18n()
 const client = useRmmClient()
 const { has } = useCapabilities()
@@ -60,12 +67,20 @@ onMounted(load)
 
 const canManage = computed(() => has('manage_scripts'))
 const canRun = computed(() => has('run_commands'))
-// Modifier et Supprimer sont dans le « ⋯ » de chaque ligne, à toutes les largeurs (#125, arbitrages de la
+// Les actions d'une ligne sont dans son « ⋯ », à toutes les largeurs (#125, arbitrages de la
 // designeuse) : Supprimer n'est jamais une icône seule ; il est en dernier, en rouge, et la confirmation
-// nomme le script. Sans la gestion des scripts, une seule action : consulter.
+// nomme le script.
 function rowMenu(s: Script): MoreMenuItem[] {
+  const download: MoreMenuItem[] = canRun.value
+    ? [{ label: t('scripts.download'), icon: 'i-material-symbols-download-rounded', test: 'more-download-script', onSelect: () => downloadScript(s) }]
+    : []
+  if (!canManage.value) {
+    return [{ label: t('scripts.view'), icon: 'i-material-symbols-visibility-outline-rounded', test: 'view-script', onSelect: () => openEdit(s) }, ...download]
+  }
   return [
     { label: t('scripts.edit'), icon: 'i-material-symbols-edit-outline-rounded', test: 'more-edit-script', onSelect: () => openEdit(s) },
+    { label: t('scripts.duplicate'), icon: 'i-material-symbols-content-copy-outline-rounded', test: 'more-duplicate-script', onSelect: () => openDuplicate(s) },
+    ...download,
     {
       label: t('scripts.delete'),
       icon: 'i-material-symbols-delete-outline-rounded',
@@ -77,6 +92,32 @@ function rowMenu(s: Script): MoreMenuItem[] {
       },
     },
   ]
+}
+
+// Recherche et filtre : la saisie filtre aussitôt ; la page les range dans son adresse et les rend en
+// propriétés (retour arrière, lien partagé).
+const query = ref(props.q ?? '')
+const shellFilter = ref<Shell | ''>(props.shell ?? '')
+watch(
+  () => [props.q, props.shell] as const,
+  ([q, shell]) => {
+    query.value = q ?? ''
+    shellFilter.value = shell ?? ''
+  },
+)
+function filtersChanged() {
+  emit('filter', { q: query.value, shell: shellFilter.value })
+}
+function clearFilters() {
+  query.value = ''
+  shellFilter.value = ''
+  filtersChanged()
+}
+const filtered = computed(() => query.value.trim() !== '' || shellFilter.value !== '')
+const shown = computed(() => filterScripts(scripts.value, { q: query.value, shell: shellFilter.value }))
+
+function downloadScript(script: Script) {
+  saveBlob(new Blob([scriptFileBytes(script.body, script.shell)], { type: 'application/octet-stream' }), scriptFileName(script.name, script.shell))
 }
 const dateFmt = computed(() => new Intl.DateTimeFormat(locale.value === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'medium' }))
 
@@ -127,6 +168,56 @@ function openEdit(script: Script) {
   form.value = { name: script.name, description: script.description, shell: script.shell, body: script.body, parameters: rows(script.parameters ?? []) }
   formError.value = null
   editorOpen.value = true
+}
+
+/** Copie à relire avant d'enregistrer : nom libre, paramètres compris (un secret n'a pas de valeur). */
+function openDuplicate(script: Script) {
+  openNew()
+  form.value = {
+    name: freeName(script.name, scripts.value.map((s) => s.name), (n) => ` ${n === 1 ? t('scripts.copySuffix') : t('scripts.copySuffixNumbered', { n })}`),
+    description: script.description,
+    shell: script.shell,
+    body: script.body,
+    parameters: rows(script.parameters ?? []).map((p) => (p.secret ? { ...p, default: '' } : p)),
+  }
+}
+
+// Import : le fichier préremplit le formulaire ; seul son bouton enregistre, rien n'est lancé.
+const fileInput = ref<HTMLInputElement | null>(null)
+const importError = ref<string | null>(null)
+function openImport() {
+  fileInput.value?.click()
+}
+async function importFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  // Choisir de nouveau le même fichier (corrigé) doit redéclencher l'import.
+  input.value = ''
+  if (!file || !canManage.value) return
+  importError.value = null
+  notice.value = null
+  let result: ReturnType<typeof decodeScriptFile>
+  try {
+    // Extension et taille d'abord : un fichier énorme n'est pas lu.
+    if (!importExtension(file.name)) result = { ok: false, problem: 'extension' }
+    else if (file.size > MAX_FILE_BYTES) result = { ok: false, problem: 'tooBig' }
+    else result = decodeScriptFile(file.name, new Uint8Array(await file.arrayBuffer()))
+  } catch {
+    importError.value = t('scripts.import.errors.read', { file: file.name })
+    return
+  }
+  if (!result.ok) {
+    importError.value = t(`scripts.import.errors.${result.problem}`, { file: file.name })
+    return
+  }
+  openNew()
+  form.value = {
+    name: freeName(result.name, scripts.value.map((s) => s.name), (n) => (n === 1 ? '' : ` (${n})`)),
+    description: '',
+    shell: result.shell,
+    body: result.body,
+    parameters: [],
+  }
 }
 
 function saveErrorKey(code: string | undefined): string {
@@ -209,18 +300,31 @@ async function confirmDelete() {
 // ligne et décalait les en-têtes (recette du 9/12, écart H). Sous 960 px, « ⋯ » passe à 44 px (#166 § 6) :
 // la colonne s'élargit d'autant pour qu'il ne se tasse pas.
 const cols = 'grid-cols-[minmax(260px,2fr)_120px_140px_136px] max-[959.98px]:grid-cols-[minmax(260px,2fr)_120px_140px_148px]'
-defineExpose({ openNew, canManage })
+defineExpose({ openNew, openImport, canManage })
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex items-center gap-3 flex-wrap">
-      <span class="text-ui text-(--text-2)">{{ t('scripts.count', { count: scripts.length }) }}</span>
-      <span class="flex-1" />
+      <!-- Au téléphone (#125), la recherche prend toute la ligne. -->
+      <label class="flex-1 min-w-[220px] max-sm:basis-full flex items-center gap-2 h-10 px-3 rounded-(--radius-sm) bg-(--surface) border border-(--border) text-(--text-3) focus-within:border-(--accent) focus-within:shadow-[0_0_0_3px_var(--accent-soft)]">
+        <RmmIcon name="search" :size="18" />
+        <input v-model="query" type="search" class="flex-1 min-w-0 border-none bg-transparent outline-none text-(--text) text-ui" :placeholder="t('scripts.search')" :aria-label="t('scripts.search')" data-test="script-search" @input="filtersChanged">
+      </label>
+      <select v-model="shellFilter" class="rmm-input cursor-pointer w-auto! max-sm:flex-1" :aria-label="t('scripts.fields.shell')" data-test="script-shell-filter" @change="filtersChanged">
+        <option value="">{{ t('scripts.allShells') }}</option>
+        <option v-for="sh in SHELLS" :key="sh" :value="sh">{{ t(`executions.shell.${sh}`) }}</option>
+      </select>
+      <span class="text-ui text-(--text-2)" aria-live="polite" data-test="script-count">{{ filtered ? t('scripts.countFiltered', { shown: shown.length, count: scripts.length }) : t('scripts.count', { count: scripts.length }) }}</span>
+      <button v-if="canManage && !props.newInHeader" type="button" class="rmm-btn" data-test="import-script" @click="openImport">
+        <RmmIcon name="upload" :size="18" />{{ t('scripts.import.action') }}
+      </button>
       <button v-if="canManage && !props.newInHeader" type="button" class="rmm-btn rmm-btn--primary" data-test="new-script" @click="openNew">
         <RmmIcon name="add" :size="18" />{{ t('scripts.new') }}
       </button>
+      <input v-if="canManage" ref="fileInput" type="file" :accept="IMPORT_EXTENSIONS.join(',')" class="hidden" data-test="import-file" @change="importFile">
     </div>
+    <FormError :message="importError" />
     <div v-if="notice" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--ok-soft) text-ui" role="status">
       <RmmIcon name="check-circle" :size="18" class="text-(--ok)" /><span>{{ notice }}</span>
     </div>
@@ -233,7 +337,11 @@ defineExpose({ openNew, canManage })
         <ErrorState v-if="failed" :title="t('scripts.loadError')" @retry="load" />
         <div v-else-if="loading && !scripts.length" class="px-5 py-16 text-center text-(--text-2)">{{ t('common.loading') }}</div>
         <div v-else-if="!scripts.length" class="px-5 py-16 text-center text-(--text-2)">{{ t('scripts.empty') }}</div>
-        <div v-for="s in scripts" :key="s.id" class="rmm-list__row grid gap-4 items-center px-5 py-3.5 border-b border-(--border)" :class="cols" :data-script="s.id">
+        <div v-else-if="!shown.length" class="px-5 py-16 flex flex-col items-center gap-3 text-(--text-2)" data-test="script-no-match">
+          {{ t('scripts.noMatch') }}
+          <button type="button" class="rmm-btn" data-test="clear-filters" @click="clearFilters">{{ t('scripts.clearFilters') }}</button>
+        </div>
+        <div v-for="s in shown" :key="s.id" class="rmm-list__row grid gap-4 items-center px-5 py-3.5 border-b border-(--border)" :class="cols" :data-script="s.id">
           <div class="min-w-0 flex flex-col">
             <span class="rmm-list__title font-semibold truncate">{{ s.name }}</span>
             <span class="text-ui text-(--text-2) truncate">{{ s.description }}</span>
@@ -245,10 +353,7 @@ defineExpose({ openNew, canManage })
             <button v-if="canRun" type="button" class="rmm-btn h-8!" data-test="run-script" @click="emit('run', s)">
               <RmmIcon name="play-arrow" :size="18" />{{ t('scripts.run') }}
             </button>
-            <RmmMoreMenu v-if="canManage" :items="rowMenu(s)" :label="t('scripts.moreNamed', { name: s.name })" trigger-class="flex-none size-11 min-[960px]:size-8 grid place-items-center rounded-(--radius-sm) bg-transparent text-(--text-2) cursor-pointer hover:bg-(--surface-2)" />
-            <button v-else type="button" class="size-11 min-[960px]:size-8 grid place-items-center rounded-(--radius-sm) bg-transparent text-(--text-2) cursor-pointer hover:bg-(--surface-2)" :title="t('scripts.view')" :aria-label="t('scripts.view')" data-test="view-script" @click="openEdit(s)">
-              <RmmIcon name="visibility" :size="18" />
-            </button>
+            <RmmMoreMenu :items="rowMenu(s)" :label="t('scripts.moreNamed', { name: s.name })" trigger-class="flex-none size-11 min-[960px]:size-8 grid place-items-center rounded-(--radius-sm) bg-transparent text-(--text-2) cursor-pointer hover:bg-(--surface-2)" />
           </div>
         </div>
       </div>
