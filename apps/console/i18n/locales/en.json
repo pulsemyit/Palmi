@@ -981,6 +981,26 @@
     "deleted": "Script “{name}” deleted.",
     "empty": "The library is empty. Add a script to reuse it.",
     "loadError": "Unable to load the library.",
+    "search": "Search a name or description",
+    "allShells": "All interpreters",
+    "countFiltered": "{shown} of {count}",
+    "noMatch": "No script matches this search.",
+    "clearFilters": "Clear search and filter",
+    "duplicate": "Duplicate",
+    "download": "Download",
+    "copySuffix": "(copy)",
+    "copySuffixNumbered": "(copy {n})",
+    "import": {
+      "action": "Import",
+      "errors": {
+        "extension": "“{file}” was not imported: choose a .ps1, .cmd, .bat or .sh file.",
+        "tooBig": "“{file}” is too large: a script is at most 256 KiB.",
+        "empty": "“{file}” is empty.",
+        "binary": "“{file}” is not a text file.",
+        "encoding": "The encoding of “{file}” is not supported. Save it as UTF-8, then import it again.",
+        "read": "Could not read “{file}”."
+      }
+    },
     "columns": {
       "name": "Name",
       "shell": "Shell",
