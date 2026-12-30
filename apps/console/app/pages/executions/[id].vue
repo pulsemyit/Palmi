@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // Détail d'une exécution : auteur, shell, contexte (affiché en clair, lot 2 critère 4), délai, script,
-// puis le suivi par machine (en direct tant qu'elle n'est pas terminée), avec l'annulation. Une
+// puis le suivi par machine (en direct tant qu'elle n'est pas terminée), avec l'annulation, la relance
+// et l'export des résultats (#455). Une
 // exécution née d'une demande d'un agent IA (MCP v2) dit qui l'a proposée et qui l'a validée ; un passage
 // d'une tâche planifiée dit « par une tâche planifiée », avec un lien vers la tâche (recette du 9/12, écart Q).
 // Largeur de lecture `max-w-read` (1 080 px, écart N).
 import type { Schemas } from '@rmm/api-client'
 
+import ExecutionFollowUp from '~/components/ExecutionFollowUp.vue'
 import ExecutionLive from '~/components/ExecutionLive.vue'
 import { errorCode, useRmmClient } from '~/utils/rmm-client'
 import { SCHEDULER_AUTHOR } from '~/utils/scheduled-tasks'
@@ -83,7 +85,11 @@ const dateFmt = computed(() => new Intl.DateTimeFormat(locale.value === 'en' ? '
         <summary class="px-5 py-3 cursor-pointer font-medium">{{ $t('executions.detail.script') }}</summary>
         <div class="px-5 py-3 border-t border-(--border)"><ScriptViewer :script="execution.script" /></div>
       </details>
-      <ExecutionLive :execution-id="execution.id" />
+      <ExecutionLive :execution-id="execution.id">
+        <template #actions="{ runs, settled }">
+          <ExecutionFollowUp :execution-id="execution.id" :runs="runs" :settled="settled" @rerun="(to) => navigateTo(to)" />
+        </template>
+      </ExecutionLive>
     </template>
   </div>
 </template>

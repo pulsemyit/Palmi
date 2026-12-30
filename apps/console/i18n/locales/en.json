@@ -962,6 +962,61 @@
       "maintenance_window": "Waiting: window closed",
       "disabled": "Waiting: disabled",
       "dispatching": "Waiting: about to be sent"
+    },
+    "rerun": {
+      "action": "Run again…",
+      "title": "Run the script again",
+      "description": "The launch form opens prefilled: nothing is sent until you confirm.",
+      "prepare": "Prepare the run",
+      "scopes": {
+        "failed": "Failed devices ({n})",
+        "notRun": "Devices that did not run the script ({n})",
+        "all": "All devices ({n})"
+      },
+      "partial": "Counts cover the first {n} devices only: the form will carry over all of them.",
+      "goneCount": "{count} removed or moved device is left out. | {count} removed or moved devices are left out.",
+      "loading": "Reading the execution to run again…",
+      "loadError": "The execution to run again could not be read.",
+      "from": {
+        "failed": "Running again on the failed devices.",
+        "notRun": "Running again on the devices that did not run the script.",
+        "all": "Running again on all devices."
+      },
+      "origin": "Open the original execution",
+      "gone": "{count} device removed from the fleet or moved out of the organization is left out: {names}. | {count} devices removed from the fleet or moved out of the organization are left out: {names}.",
+      "empty": "No device to carry over: pick some below.",
+      "choose": "Script version to run",
+      "changed": "The library script has changed since this execution. Choose the version to run.",
+      "executed": "The script as it was executed",
+      "current": "The current library version",
+      "missing": "The library script no longer exists: the executed text is used.",
+      "unknown": "The library could not be checked: the executed text is used.",
+      "changedMeanwhile": "The library script has just changed: nothing was sent. Check the version to run.",
+      "secretAgain": "Secret value to enter again."
+    },
+    "export": {
+      "action": "Export results (CSV)",
+      "pending": "Exporting…",
+      "error": "The export failed: no file was produced. Try again.",
+      "filename": "execution-{id}.csv",
+      "deleted": "{name} (removed from the fleet)",
+      "completedWithError": "Failed",
+      "columns": {
+        "device": "Device",
+        "status": "Status",
+        "exitCode": "Exit code",
+        "duration": "Duration (ms)",
+        "started": "Started",
+        "finished": "Finished",
+        "truncated": "Output truncated",
+        "stdout": "Output",
+        "stderr": "Errors"
+      },
+      "truncated": {
+        "no": "no",
+        "agent": "yes: during execution",
+        "export": "yes: cut by the export"
+      }
     }
   },
   "scripts": {

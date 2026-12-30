@@ -203,6 +203,8 @@ const headline = computed(() => {
       <button v-if="canCancel" type="button" class="rmm-btn rmm-btn--danger" :disabled="cancelling" data-test="cancel" @click="cancel">
         <RmmIcon name="stop-circle" :size="18" />{{ t('executions.live.cancel') }}
       </button>
+      <!-- Suites (#455) : `settled` seulement quand plus aucune machine n'est en cours ni en attente. -->
+      <slot v-if="phase !== 'connecting'" name="actions" :runs="runs" :settled="phase === 'done' && summary.active === 0" />
     </div>
 
     <div v-if="cancelNotice" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--surface-2) text-ui" role="status" data-test="cancel-notice">
