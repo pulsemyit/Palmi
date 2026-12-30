@@ -164,19 +164,81 @@ pub struct MachineFilter {
     pub include_disabled: bool,
     /// Seulement les machines dont l'utilisateur a une demande d'aide ouverte (lot 13).
     pub help_requested: bool,
+    /// Seulement les machines hors ligne pas vues depuis ce nombre de jours, ou jamais vues (#452).
+    pub not_seen_days: Option<u16>,
+    /// Seulement les machines dont un volume retenu ([`USABLE_VOLUMES_SQL`]) a strictement moins que
+    /// ce pourcentage de place libre (#452).
+    pub disk_free_below: Option<u8>,
+    /// Seulement les machines sans inventaire, ou dont le dernier a plus de
+    /// [`STALE_INVENTORY_DAYS`] jours (#452).
+    pub stale_inventory: bool,
 }
 
-/// Conditions SQL de [`MachineFilter`], paramètres `$2` à `$8` (`$1` : l'organisation). Les
-/// machines retirées du parc n'y figurent jamais.
-const MACHINE_FILTER_SQL: &str = "deleted_at IS NULL \
-     AND ($2::uuid IS NULL OR group_id = $2) \
-     AND ($3::text IS NULL OR status = $3) \
-     AND ($4::text IS NULL OR os_family = $4) \
-     AND ($5::text IS NULL OR lower(hostname) LIKE $5 ESCAPE '\\') \
-     AND ($6 OR disabled_at IS NULL) \
-     AND ($7::text IS NULL OR agent_version = $7) \
-     AND (NOT $8 OR EXISTS (SELECT 1 FROM rmm.machine_help_requests h \
-          WHERE h.organization_id = $1 AND h.machine_id = machines.id AND h.closed_at IS NULL))";
+/// Âge au-delà duquel un inventaire est « ancien » (#452). L'agent l'envoie à chaque connexion et
+/// après chaque installation, sans période : un mois sans nouvel inventaire mérite une vérification.
+pub const STALE_INVENTORY_DAYS: i32 = 30;
+
+/// Volumes exploitables de l'instantané de `machine_inventories i` (#452), une ligne `(mount_point, total, free)` par
+/// volume. Une donnée absente ou incohérente (liste qui n'en est pas une, taille nulle ou non
+/// numérique, plus de place libre que de place) écarte le volume, jamais la requête. Sont écartés
+/// aussi ceux qui ne sont pas le disque du poste : partages réseau, systèmes de fichiers en lecture
+/// seule par nature, volumes amovibles ou externes reconnus à leur point de montage (`/Volumes/`,
+/// `/media/`, `/run/media/`). Windows et Android ne remontent que leur stockage fixe. L'agent ne dit
+/// pas si un volume est monté en lecture seule.
+pub(crate) const USABLE_VOLUMES_SQL: &str = "SELECT v.mount_point, v.total, v.free FROM (SELECT d->>'mount_point' AS mount_point, \
+           lower(coalesce(d->>'file_system', '')) AS file_system, \
+           CASE WHEN jsonb_typeof(d->'total_bytes') = 'number' \
+                THEN (d->>'total_bytes')::numeric END AS total, \
+           CASE WHEN jsonb_typeof(d->'free_bytes') = 'number' \
+                THEN (d->>'free_bytes')::numeric END AS free \
+         FROM jsonb_array_elements(CASE WHEN jsonb_typeof(i.snapshot->'disks') = 'array' \
+              THEN i.snapshot->'disks' ELSE '[]'::jsonb END) AS d) v \
+         WHERE v.mount_point IS NOT NULL AND v.total > 0 AND v.free >= 0 AND v.free <= v.total \
+           AND v.file_system NOT IN ('nfs', 'nfs4', 'cifs', 'smb3', 'ceph', 'glusterfs', \
+               'iso9660', 'udf', 'squashfs', 'cdfs') \
+           AND v.mount_point !~ '^/(Volumes|media|run/media)/'";
+
+/// Conditions SQL de [`MachineFilter`], paramètres `$2` à `$11` (`$1` : l'organisation), liés par
+/// `bind_filter!`. Les machines retirées du parc n'y figurent jamais.
+fn machine_filter_sql() -> String {
+    format!(
+        "deleted_at IS NULL \
+         AND ($2::uuid IS NULL OR group_id = $2) \
+         AND ($3::text IS NULL OR status = $3) \
+         AND ($4::text IS NULL OR os_family = $4) \
+         AND ($5::text IS NULL OR lower(hostname) LIKE $5 ESCAPE '\\') \
+         AND ($6 OR disabled_at IS NULL) \
+         AND ($7::text IS NULL OR agent_version = $7) \
+         AND (NOT $8 OR EXISTS (SELECT 1 FROM rmm.machine_help_requests h \
+              WHERE h.organization_id = $1 AND h.machine_id = machines.id AND h.closed_at IS NULL)) \
+         AND ($9::int IS NULL OR (status = 'offline' \
+              AND (last_seen_at IS NULL OR last_seen_at < now() - make_interval(days => $9)))) \
+         AND ($10::int IS NULL OR EXISTS (SELECT 1 FROM rmm.machine_inventories i \
+              WHERE i.organization_id = $1 AND i.machine_id = machines.id \
+                AND EXISTS (SELECT 1 FROM ({volumes}) u WHERE u.free * 100 < u.total * $10))) \
+         AND (NOT $11 OR inventory_at IS NULL \
+              OR inventory_at < now() - make_interval(days => {STALE_INVENTORY_DAYS}))",
+        volumes = USABLE_VOLUMES_SQL
+    )
+}
+
+/// Lie `$1` à `$11` de [`machine_filter_sql`], pour la liste comme pour le compte.
+macro_rules! bind_filter {
+    ($query:expr, $scope:expr, $filter:expr) => {
+        $query
+            .bind($scope.org_id().as_str())
+            .bind($filter.group_id.map(|g| g.0))
+            .bind($filter.status.map(MachineStatus::as_str))
+            .bind($filter.os_family.map(os_family_str))
+            .bind($filter.hostname_contains.as_deref().map(like_pattern))
+            .bind($filter.include_disabled)
+            .bind($filter.agent_version.as_deref())
+            .bind($filter.help_requested)
+            .bind($filter.not_seen_days.map(i32::from))
+            .bind($filter.disk_free_below.map(i32::from))
+            .bind($filter.stale_inventory)
+    };
+}
 
 /// Échappe `%`, `_` et `\` pour un motif `LIKE … ESCAPE '\'`.
 pub(crate) fn like_escape(text: &str) -> String {
@@ -216,22 +278,16 @@ impl Database {
         filter: &MachineFilter,
         page: PageRequest,
     ) -> Result<Page<Machine>> {
-        let rows: Vec<MachineRow> = sqlx::query_as(&format!(
+        let sql = format!(
             "SELECT {MACHINE_COLUMNS} FROM rmm.machines WHERE organization_id = $1 \
-             AND {MACHINE_FILTER_SQL} ORDER BY lower(hostname), id LIMIT $9 OFFSET $10"
-        ))
-        .bind(scope.org_id().as_str())
-        .bind(filter.group_id.map(|g| g.0))
-        .bind(filter.status.map(MachineStatus::as_str))
-        .bind(filter.os_family.map(os_family_str))
-        .bind(filter.hostname_contains.as_deref().map(like_pattern))
-        .bind(filter.include_disabled)
-        .bind(filter.agent_version.as_deref())
-        .bind(filter.help_requested)
-        .bind(page.sql_limit())
-        .bind(page.sql_offset())
-        .fetch_all(self.pool())
-        .await?;
+             AND {} ORDER BY lower(hostname), id LIMIT $12 OFFSET $13",
+            machine_filter_sql()
+        );
+        let rows: Vec<MachineRow> = bind_filter!(sqlx::query_as(&sql), scope, filter)
+            .bind(page.sql_limit())
+            .bind(page.sql_offset())
+            .fetch_all(self.pool())
+            .await?;
         let machines = rows
             .into_iter()
             .map(Machine::try_from)
@@ -241,19 +297,13 @@ impl Database {
 
     /// Nombre de machines qui répondent au filtre (pagination de la console).
     pub async fn count_machines(&self, scope: &OrgScope, filter: &MachineFilter) -> Result<u64> {
-        let count: i64 = sqlx::query_scalar(&format!(
-            "SELECT count(*) FROM rmm.machines WHERE organization_id = $1 AND {MACHINE_FILTER_SQL}"
-        ))
-        .bind(scope.org_id().as_str())
-        .bind(filter.group_id.map(|g| g.0))
-        .bind(filter.status.map(MachineStatus::as_str))
-        .bind(filter.os_family.map(os_family_str))
-        .bind(filter.hostname_contains.as_deref().map(like_pattern))
-        .bind(filter.include_disabled)
-        .bind(filter.agent_version.as_deref())
-        .bind(filter.help_requested)
-        .fetch_one(self.pool())
-        .await?;
+        let sql = format!(
+            "SELECT count(*) FROM rmm.machines WHERE organization_id = $1 AND {}",
+            machine_filter_sql()
+        );
+        let count: i64 = bind_filter!(sqlx::query_scalar(&sql), scope, filter)
+            .fetch_one(self.pool())
+            .await?;
         Ok(u64::try_from(count).unwrap_or(0))
     }
 

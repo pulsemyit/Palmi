@@ -97,8 +97,8 @@ const TOOLS: &[ToolSpec] = &[
     tool(
         "machines_list",
         "Machines de l'organisation, triées par nom d'hôte : filtres `q` (fragment du nom), \
-         `status`, `os`, `group_id`, `agent_version`, `include_disabled` ; pagination `limit`, \
-         `offset`.",
+         `status`, `os`, `group_id`, `agent_version`, `include_disabled`, `not_seen_days` (7, 30, \
+         90), `disk_free_below` (5, 10, en %), `stale_inventory` ; pagination `limit`, `offset`.",
         Some(("get", "/machines")),
     ),
     tool(

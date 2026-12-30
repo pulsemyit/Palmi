@@ -16,12 +16,13 @@ import type { Schemas } from '@rmm/api-client'
 
 import { useGroupEditor, useMachineGroups } from '~/composables/useMachineGroups'
 import { apiErrorKey } from '~/utils/api-errors'
+import { freeSpaceText, inventoryCells } from '~/utils/device-inventory'
 import { DEVICE_PAGE_SIZE, MAX_SELECTION, OS_FAMILIES, parseDeviceQuery, toCsv, toDeviceQuery, toMachineQuery, type DeviceFilters } from '~/utils/device-query'
 import { executionLink } from '~/utils/execution-route'
 import type { FilterChip } from '~/utils/filter-chips'
 import type { MoreMenuItem } from '~/utils/more-menu'
 import { deploymentLink } from '~/utils/packages'
-import { formatDateTime, formatRelative } from '~/utils/parc-format'
+import { formatDate, formatDateTime, formatRelative } from '~/utils/parc-format'
 
 type Machine = Schemas['MachineDto']
 
@@ -199,8 +200,8 @@ async function exportCsv() {
       if (data.next_offset === null || data.next_offset === undefined) break
       offset = data.next_offset
     }
-    const header = ['hostname', 'group', 'os', 'agentVersion', 'status', 'lastSeen', 'enrolled'].map((k) => t(`devices.csv.${k}`))
-    const lines = rows.map((m) => [m.hostname, groupName(m.group_id), osLabel(m), m.agent_version, m.disabled_at ? t('devices.status.disabled') : t(`devices.status.${m.status}`), m.last_seen_at ?? '', m.enrolled_at])
+    const header = ['hostname', 'group', 'os', 'agentVersion', 'status', 'lastSeen', 'enrolled', 'model', 'serialNumber', 'freeSpace', 'inventoryAt'].map((k) => t(`devices.csv.${k}`))
+    const lines = rows.map((m) => [m.hostname, groupName(m.group_id), osLabel(m), m.agent_version, m.disabled_at ? t('devices.status.disabled') : t(`devices.status.${m.status}`), m.last_seen_at ?? '', m.enrolled_at, ...inventoryCells(m, locale.value)])
     const blob = new Blob([`﻿${toCsv([header, ...lines])}`], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
@@ -233,6 +234,14 @@ function lastSeen(m: Machine): string {
   return m.last_seen_at ? formatRelative(m.last_seen_at, locale.value) : t('devices.never')
 }
 
+// Sous un filtre tiré de l'inventaire (#452) : le volume le plus plein et la date de l'inventaire.
+function inventoryNote(m: Machine): string {
+  if (!filters.value.diskFree && !filters.value.stale) return ''
+  const date = m.inventory_at ? t('devices.inventory.at', { date: formatDate(m.inventory_at, locale.value) }) : t('devices.inventory.none')
+  const space = filters.value.diskFree ? freeSpaceText(m.inventory_summary?.fullest_volume, locale.value) : ''
+  return [space && t('devices.inventory.free', { space }), date].filter(Boolean).join(' · ')
+}
+
 function openDevice(m: Machine) {
   void navigateTo(`/devices/${m.id}`)
 }
@@ -240,7 +249,7 @@ function openDevice(m: Machine) {
 const addOpen = ref(false)
 // « Filtres » (#125) : le bouton compte les filtres posés hors filtre principal (l'état).
 const filtersOpen = ref(false)
-const extraFilterCount = computed(() => [filters.value.help, filters.value.os, filters.value.group, filters.value.version, filters.value.disabled].filter(Boolean).length)
+const extraFilterCount = computed(() => [filters.value.help, filters.value.os, filters.value.group, filters.value.version, filters.value.disabled, filters.value.notSeen, filters.value.diskFree, filters.value.stale].filter(Boolean).length)
 // Filtres posés hors filtre principal, en étiquettes retirables sous la barre (#125, arbitrage 6).
 const filterChips = computed<FilterChip[]>(() => {
   const f = filters.value
@@ -250,6 +259,9 @@ const filterChips = computed<FilterChip[]>(() => {
   if (f.group) chips.push({ key: 'group', label: groupName(f.group) })
   if (f.version) chips.push({ key: 'version', label: t('common.filterChip', { label: t('devices.filters.version'), value: f.version }) })
   if (f.disabled) chips.push({ key: 'disabled', label: t('devices.filters.includeDisabled') })
+  if (f.notSeen) chips.push({ key: 'notSeen', label: t('devices.filters.notSeenDays', { n: f.notSeen }) })
+  if (f.diskFree) chips.push({ key: 'diskFree', label: t('devices.filters.diskBelow', { n: f.diskFree }) })
+  if (f.stale) chips.push({ key: 'stale', label: t('devices.filters.stale') })
   return chips
 })
 function removeFilter(key: string) {
@@ -260,12 +272,15 @@ function removeFilter(key: string) {
     versionInput.value = ''
     update({ version: '' })
   } else if (key === 'disabled') update({ disabled: false })
+  else if (key === 'notSeen') update({ notSeen: null })
+  else if (key === 'diskFree') update({ diskFree: null })
+  else if (key === 'stale') update({ stale: false })
 }
 // Demandes d'aide en attente (#125, arbitrage 7) : le filtre est dans « Filtres » au téléphone, mais un
 // bandeau « N demandes d'aide » reste visible tant qu'il y en a ; un clic applique le filtre.
 const helpBanner = computed(() => !filters.value.help && (helpCount.value ?? 0) > 0)
 
-const hasFilters = computed(() => !!(filters.value.q || filters.value.status !== 'all' || filters.value.os || filters.value.version || filters.value.help))
+const hasFilters = computed(() => !!(filters.value.q || filters.value.status !== 'all' || filters.value.os || filters.value.version || filters.value.help || filters.value.notSeen || filters.value.diskFree || filters.value.stale))
 const emptyText = computed(() => (currentGroup.value && !hasFilters.value ? t('devices.emptyGroup') : hasFilters.value ? t('devices.emptyFiltered') : t('devices.empty')))
 // Point 1 de #125 : la liste tient dans sa carte. Sous 1 360 px (carte de 952 px à 1 280 px), la colonne Agent
 // est masquée : 778 px de pistes, 5 gouttières, 2 retraits = 898 px. À partir de 1 360 px (carte de 1 032 px),
@@ -349,6 +364,7 @@ const agentColumn = 'hidden min-[1360px]:block'
           <input type="checkbox" class="accent-(--accent)" :checked="filters.disabled" data-test="filter-disabled" @change="update({ disabled: ($event.target as HTMLInputElement).checked })">
           {{ $t('devices.filters.includeDisabled') }}
         </label>
+        <DeviceCleanupFilters :filters="filters" @update="update" />
         </div>
       </FilterPanel>
       <div class="flex-1 max-sm:hidden" />
@@ -418,7 +434,7 @@ const agentColumn = 'hidden min-[1360px]:block'
                   <NuxtLink :to="`/devices/${m.id}`" class="rmm-list__link rmm-list__title block font-semibold truncate text-(--text) no-underline hover:underline" @click.stop>{{ m.hostname }}</NuxtLink>
                   <HelpRequestBadge v-if="m.help_request" :requested-at="m.help_request.requested_at" />
                 </div>
-                <div class="text-ui text-(--text-2) truncate">{{ m.domain || $t('devices.noDomain') }}</div>
+                <div class="text-ui text-(--text-2)" :class="inventoryNote(m) ? '' : 'truncate'" data-test="device-subline">{{ inventoryNote(m) || m.domain || $t('devices.noDomain') }}</div>
               </div>
             </div>
             <span class="rmm-list__desktop text-(--text-2) truncate" :data-label="$t('devices.columns.group')">{{ groupName(m.group_id) }}</span>
@@ -449,7 +465,7 @@ const agentColumn = 'hidden min-[1360px]:block'
             <RmmCheckbox :checked="selected.has(m.id)" :label="$t('devices.selection.one', { name: m.hostname })" @toggle="toggle(m.id)" />
           </div>
           <div class="min-w-0"><NuxtLink :to="`/devices/${m.id}`" class="block font-semibold truncate text-(--text) no-underline hover:underline" @click.stop>{{ m.hostname }}</NuxtLink><div class="text-ui text-(--text-2) truncate">{{ groupName(m.group_id) }}</div></div>
-          <div class="flex flex-col gap-1 text-ui text-(--text-2)"><span class="truncate">{{ osLabel(m) }}</span><span class="font-mono">{{ m.agent_version }}</span></div>
+          <div class="flex flex-col gap-1 text-ui text-(--text-2)"><span class="truncate">{{ osLabel(m) }}</span><span class="font-mono">{{ m.agent_version }}</span><span v-if="inventoryNote(m)">{{ inventoryNote(m) }}</span></div>
           <span class="self-start flex items-center gap-2 flex-wrap"><DeviceStatusPill :status="m.status" :disabled="!!m.disabled_at" /><HelpRequestBadge v-if="m.help_request" :requested-at="m.help_request.requested_at" /></span>
         </div>
       </div>

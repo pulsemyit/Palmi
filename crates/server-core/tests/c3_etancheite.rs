@@ -144,7 +144,15 @@ async fn c3_l_organisation_a_ne_voit_ni_ne_modifie_aucune_ressource_de_b() {
     let agent_a = enrolled_machine(&db, &a, &group_a, "PC-A").await;
     let machine_b = agent_b.machine.id;
     let machine_a = agent_a.machine.id;
-    db.store_inventory(&b, machine_b, &inventory("PC-B", &[("Logiciel B", "1.0")]))
+    let mut inventory_b = inventory("PC-B", &[("Logiciel B", "1.0")]);
+    // Volume presque plein : les filtres de A sur le disque auraient de quoi fuir (#452).
+    inventory_b.disks = vec![rmm_protocol::inventory::DiskInfo {
+        mount_point: "C:".into(),
+        file_system: Some("NTFS".into()),
+        total_bytes: 1_000,
+        free_bytes: 1,
+    }];
+    db.store_inventory(&b, machine_b, &inventory_b)
         .await
         .expect("inventaire B");
     let (token_b, _secret) = db
@@ -307,6 +315,42 @@ async fn c3_l_organisation_a_ne_voit_ni_ne_modifie_aucune_ressource_de_b() {
 
     // --- machine_inventories
     assert_not_found(db.get_inventory(&a, machine_b).await, "get_inventory");
+    // Filtres tirés de l'inventaire et résumé de la liste (#452) : rien de B pour A.
+    for filter in [
+        MachineFilter {
+            disk_free_below: Some(10),
+            ..all.clone()
+        },
+        MachineFilter {
+            stale_inventory: true,
+            ..all.clone()
+        },
+        MachineFilter {
+            not_seen_days: Some(7),
+            ..all.clone()
+        },
+    ] {
+        let found = db.list_machines(&a, &filter, page()).await.expect("list");
+        assert!(found.items.iter().all(|m| m.id == machine_a), "{filter:?}");
+        assert_eq!(
+            db.count_machines(&a, &filter).await.expect("count"),
+            u64::try_from(found.items.len()).expect("taille"),
+            "{filter:?}"
+        );
+    }
+    assert!(
+        db.inventory_summaries(&a, &[machine_b])
+            .await
+            .expect("résumés vus de A")
+            .is_empty()
+    );
+    assert!(
+        db.inventory_summaries(&b, &[machine_b])
+            .await
+            .expect("résumés de B")
+            .contains_key(&machine_b),
+        "témoin : B lit le sien"
+    );
     assert_not_found(
         db.store_inventory(&a, machine_b, &inventory("PC-B-pirate", &[]))
             .await,

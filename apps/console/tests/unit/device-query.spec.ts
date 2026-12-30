@@ -8,18 +8,32 @@ const B = '0b6f2a52-6a0e-4c43-9a83-1f1a4d0c0002'
 
 describe('parseDeviceQuery / toDeviceQuery', () => {
   it('valeurs par défaut', () => {
-    expect(parseDeviceQuery({})).toEqual({ q: '', status: 'all', os: '', group: '', version: '', disabled: false, help: false, page: 1, view: 'list', selected: [] })
+    expect(parseDeviceQuery({})).toEqual({ q: '', status: 'all', os: '', group: '', version: '', disabled: false, help: false, notSeen: null, diskFree: null, stale: false, page: 1, view: 'list', selected: [] })
     expect(toDeviceQuery(parseDeviceQuery({}))).toEqual({})
   })
 
   it('aller-retour sans perte', () => {
-    const query = { q: 'pc-', status: 'online', os: 'windows', group: A, version: '0.1.0', disabled: '1', help: '1', page: '3', view: 'grid', selected: `${A},${B}` }
+    const query = { q: 'pc-', status: 'online', os: 'windows', group: A, version: '0.1.0', disabled: '1', help: '1', not_seen: '30', disk_free: '5', stale: '1', page: '3', view: 'grid', selected: `${A},${B}` }
     expect(toDeviceQuery(parseDeviceQuery(query))).toEqual(query)
   })
 
   it('valeurs invalides ignorées', () => {
     const f = parseDeviceQuery({ status: 'alert', os: 'amiga', group: 'x', page: '-2', view: 'cards' })
     expect(f).toMatchObject({ status: 'all', os: '', group: '', page: 1, view: 'list' })
+  })
+})
+
+describe('filtres de nettoyage (#452)', () => {
+  it('URL et paramètres de l’API, combinés avec les filtres existants', () => {
+    const f = parseDeviceQuery({ os: 'linux', not_seen: '90', disk_free: '10', stale: '1' })
+    expect(toMachineQuery(f)).toEqual({ os: 'linux', not_seen_days: 90, disk_free_below: 10, stale_inventory: true, limit: 25, offset: 0 })
+    // Les compteurs en ligne et hors ligne les gardent.
+    expect(toMachineQuery(f, { status: 'online', limit: 1, offset: 0 })).toMatchObject({ not_seen_days: 90, disk_free_below: 10, stale_inventory: true })
+  })
+
+  it('seules les valeurs que l’API admet passent', () => {
+    expect(parseDeviceQuery({ not_seen: '8', disk_free: '50', stale: 'oui' })).toMatchObject({ notSeen: null, diskFree: null, stale: false })
+    expect(parseDeviceQuery({ not_seen: '7.0', disk_free: ' 5' })).toMatchObject({ notSeen: null, diskFree: null })
   })
 })
 

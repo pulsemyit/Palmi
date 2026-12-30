@@ -77,6 +77,29 @@ describe('Appareils', () => {
     expect(w.get('[data-test="status-offline"]').text()).toContain('15')
   })
 
+  it('filtres de nettoyage (#452) : envoyés à l’API, en étiquettes retirables, avec le volume et la date', async () => {
+    const volume = { mount_point: 'C:', total_bytes: 1000, free_bytes: 20 }
+    const api = serve([machine(1, { inventory_at: '2026-11-20T10:00:00Z', inventory_summary: { model: 'Modèle', serial_number: 'SN', fullest_volume: volume } })])
+    h.client = api.client
+    const w = await mount(DevicesPage, { route: '/devices?not_seen=30&disk_free=5&stale=1' })
+    await waitFor(() => w.findAll('[data-test="device-row"]').length === 1)
+    const queries = api.calls.filter((c) => c.path === '/machines').map((c) => (c.options.params as { query: Record<string, unknown> }).query)
+    // La liste et les trois compteurs.
+    expect(queries).toHaveLength(4)
+    for (const q of queries) expect(q).toMatchObject({ not_seen_days: 30, disk_free_below: 5, stale_inventory: true })
+    expect(w.findAll('[data-test="filter-chips"] button').map((b) => b.attributes('data-chip'))).toEqual(['notSeen', 'diskFree', 'stale'])
+    expect(w.get('[data-test="filters-toggle"]').text()).toContain('(3)')
+    const line = w.get('[data-test="device-subline"]').text()
+    expect(line).toContain('C:')
+    expect(line).toContain('inventaire du 20')
+
+    await w.get('[data-chip="diskFree"]').trigger('click')
+    await waitFor(() => !useRouter().currentRoute.value.query.disk_free)
+    expect(useRouter().currentRoute.value.query).toMatchObject({ not_seen: '30', stale: '1' })
+    await w.get('[data-test="filter-disk"]').setValue('10')
+    await waitFor(() => useRouter().currentRoute.value.query.disk_free === '10')
+  })
+
   it('à toutes les largeurs, la recherche et l’état restent visibles ; le reste est dans « Filtres », panneau ancré (#125)', async () => {
     const api = serve(fleet(3))
     h.client = api.client

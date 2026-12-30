@@ -195,6 +195,27 @@ secondaire « Retour à la connexion ».
   progression par appareil), « Déplacer vers un groupe », confirmation de redémarrage, « Nouveau groupe
   d'appareils » (type Interne/Client, nom, consentement, groupes d'utilisateurs ayant accès).
 
+**Filtres de nettoyage du parc (#452, hors maquette).** Dans le panneau « Filtres », combinables avec les
+autres, retirables en étiquettes, portés par l'URL (`not_seen`, `disk_free`, `stale`) et repris par l'export
+CSV (qui ajoute modèle, numéro de série, espace libre du volume le plus plein et date d'inventaire). Ce sont
+des filtres, pas une alerte (N1) : ni seuil surveillé, ni notification.
+
+- **Pas vu depuis** 7, 30 ou 90 jours : appareil hors ligne dont la dernière activité est plus ancienne, ou
+  qui n'a jamais été vu depuis son inscription.
+- **Disque libre sous** 5 ou 10 % : au moins un volume strictement sous le seuil ; la liste affiche alors le
+  volume le plus plein et la date de l'inventaire.
+- **Inventaire ancien ou absent** : aucun inventaire, ou dernier inventaire reçu depuis plus de 30 jours.
+  L'agent l'envoie à chaque connexion et après chaque installation, sans période.
+
+Volumes pris en compte : ceux que l'agent remonte, moins ce qui n'est pas le disque du poste. Windows ne
+remonte que les disques fixes, Android que son stockage. Sont écartés les partages réseau (NFS, CIFS, Ceph,
+GlusterFS), les systèmes en lecture seule par nature (ISO 9660, UDF, SquashFS) et les volumes amovibles ou
+externes reconnus à leur point de montage (`/Volumes/` sous macOS, images disque comprises ; `/media/` et
+`/run/media/` sous Linux). **Limites** : un disque interne monté à l'un de ces endroits est écarté aussi, et
+l'agent ne dit pas si un volume est monté en lecture seule. Une donnée absente ou incohérente (taille nulle,
+plus de place libre que de place) écarte le volume : l'appareil n'est alors pas évalué par le filtre disque,
+et sa colonne « espace libre » reste vide dans l'export.
+
 ### 3.6 Détail d'un appareil — `/devices/[id]` · lots 1, 2, 4, 6
 
 En-tête : icône, nom, pastille d'état, groupe, utilisateur, système, IP ; actions « Redémarrer » /

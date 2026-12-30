@@ -1217,7 +1217,15 @@
       "allGroups": "Tous les groupes",
       "version": "Version",
       "includeDisabled": "Inclure les désactivés",
-      "versionLabel": "Version de l’agent"
+      "versionLabel": "Version de l’agent",
+      "notSeen": "Pas vu depuis",
+      "notSeenAny": "Pas vu depuis : indifférent",
+      "notSeenDays": "Pas vu depuis {n} jours",
+      "disk": "Espace disque libre",
+      "diskAny": "Espace disque : indifférent",
+      "diskBelow": "Disque libre sous {n} %",
+      "stale": "Inventaire ancien ou absent",
+      "inventoryHint": "Ancien : plus de 30 jours. Un appareil dont la place libre est inconnue n’est pas évalué par le filtre disque."
     },
     "view": {
       "list": "Liste",
@@ -1264,7 +1272,11 @@
       "agentVersion": "Version de l’agent",
       "status": "État",
       "lastSeen": "Dernière activité",
-      "enrolled": "Enrôlé le"
+      "enrolled": "Enrôlé le",
+      "model": "Modèle",
+      "serialNumber": "Numéro de série",
+      "freeSpace": "Espace libre (volume le plus plein)",
+      "inventoryAt": "Date de l’inventaire"
     },
     "tabs": {
       "general": "Général",
@@ -1332,7 +1344,7 @@
       "lastSeen": "Dernière activité",
       "group": "Groupe",
       "enrolled": "Enrôlé le",
-      "inventoryAt": "Inventaire du",
+      "inventoryAt": "Date de l’inventaire",
       "disabledAt": "Désactivé le",
       "agentId": "Identifiant de l’agent",
       "loggedOn": "Utilisateurs connectés",
@@ -1398,6 +1410,11 @@
       "closed": "Demande d’aide close",
       "alreadyClosed": "Cette demande d’aide était déjà close.",
       "pending": "{n} demande d’aide | {n} demandes d’aide"
+    },
+    "inventory": {
+      "at": "inventaire du {date}",
+      "none": "aucun inventaire",
+      "free": "Libre : {space}"
     }
   },
   "software": {

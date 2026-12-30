@@ -2681,6 +2681,12 @@ export interface components {
             /** Format: int64 */
             software_count: number;
         };
+        /** @description Matériel et stockage tirés du dernier inventaire. */
+        InventorySummaryDto: {
+            fullest_volume?: null | components["schemas"]["VolumeDto"];
+            model?: string | null;
+            serial_number?: string | null;
+        };
         /** @description Liste d'IP de l'organisation, avec ce qu'elle décide pour l'appelant. */
         IpAllowlistDto: {
             client_ip: string;
@@ -2795,6 +2801,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             inventory_at?: string | null;
+            inventory_summary?: null | components["schemas"]["InventorySummaryDto"];
             /** @description Adresses IP des interfaces du poste (hors boucle locale), d'après le dernier inventaire. */
             ip_addresses: string[];
             /** Format: date-time */
@@ -3714,6 +3721,14 @@ export interface components {
             subprotocol: string;
             /** @description Jeton à usage unique de la jambe spectateur, lié à cette session. */
             token: string;
+        };
+        VolumeDto: {
+            /** Format: int64 */
+            free_bytes: number;
+            /** @description Lettre de lecteur ou point de montage. */
+            mount_point: string;
+            /** Format: int64 */
+            total_bytes: number;
         };
         /**
          * @description Pourquoi un passage planifié en attente (`queued`) n'est pas encore parti (recette du
@@ -6018,6 +6033,12 @@ export interface operations {
                 include_disabled?: boolean;
                 /** @description Seulement les machines avec une demande d'aide ouverte. */
                 help_requested?: boolean;
+                /** @description Seulement les machines hors ligne pas vues depuis 7, 30 ou 90 jours, ou jamais vues. */
+                not_seen_days?: number;
+                /** @description Seulement les machines avec un volume à moins de 5 ou 10 % de place libre. */
+                disk_free_below?: number;
+                /** @description Seulement les machines sans inventaire ou dont l'inventaire a plus de 30 jours. */
+                stale_inventory?: boolean;
                 limit?: number;
                 offset?: number;
             };
