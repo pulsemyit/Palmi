@@ -14,11 +14,11 @@
 //! (`desktop.ai_session.close`, motif, durée, nombre d'actions).
 //!
 //! Registre en mémoire : une seule instance de rmm-server (N4). Après un redémarrage, les sessions
-//! en cours sont perdues ; le planificateur clôt leur demande à l'échéance.
+//! en cours sont perdues ; le serveur clôt leur demande à son démarrage (motif `interrupted`).
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use rmm_protocol::handshake::OsFamily;
@@ -267,7 +267,8 @@ pub(crate) struct AiDesktopSession {
     pub basis: Mutex<Option<ShotBasis>>,
     /// Les actions d'une session passent une à une (numéros, capture qui suit).
     pub input: tokio::sync::Mutex<InputCounter>,
-    finished: AtomicBool,
+    /// Motif de fin, posé une seule fois ([`finish`]).
+    finished: OnceLock<String>,
 }
 
 impl AiDesktopSession {
@@ -443,7 +444,7 @@ pub(crate) async fn open(
     request: &AiActionRequest,
     machine: &Machine,
     email: &str,
-) -> Result<SessionId, OpenRefusal> {
+) -> Result<Arc<AiDesktopSession>, OpenRefusal> {
     let registry = state.ai_desktop();
     let _opening = registry.opening.lock().await;
     registry.check_limits(scope.org_id(), machine.id, &request.requested_by)?;
@@ -483,7 +484,7 @@ pub(crate) async fn open(
         actions: AtomicU32::new(0),
         basis: Mutex::new(None),
         input: tokio::sync::Mutex::new(InputCounter::default()),
-        finished: AtomicBool::new(false),
+        finished: OnceLock::new(),
     });
     lock(&registry.sessions).insert(request.id, Arc::clone(&session));
     // Issue #49 : ce que la personne avait ouvert avant (terminal, prise en main d'un autre poste,
@@ -509,7 +510,7 @@ pub(crate) async fn open(
         ));
     }
     spawn_watch(state.clone(), Arc::clone(&session));
-    Ok(grant.session_id)
+    Ok(session)
 }
 
 /// Surveille l'échéance et la fin de la session du relais.
@@ -531,7 +532,7 @@ fn spawn_watch(state: ApiState, session: Arc<AiDesktopSession>) {
 /// (`desktop.ai_session.close`). Dans une tâche détachée, que l'appelant attend : une requête
 /// abandonnée par le client n'interrompt pas la fin, qui ne serait plus reprise (#77).
 pub(crate) async fn finish(state: &ApiState, session: &Arc<AiDesktopSession>, reason: &str) {
-    if session.finished.swap(true, Ordering::AcqRel) {
+    if session.finished.set(reason.to_owned()).is_err() {
         return;
     }
     let (state, session, reason) = (state.clone(), Arc::clone(session), reason.to_owned());
@@ -551,17 +552,31 @@ async fn end(state: &ApiState, session: &AiDesktopSession, reason: &str) {
     // La session du relais est peut-être déjà finie : son motif est le vrai.
     let reason = session.viewer.closed().unwrap_or_else(|| reason.to_owned());
     session.viewer.leave(true, &reason).await;
+    record_end(state, session, &reason).await;
+}
+
+/// Écrit la fin de la session dans sa demande, si elle est validée et pas encore close.
+async fn record_end(state: &ApiState, session: &AiDesktopSession, reason: &str) {
     let actions = session.actions.load(Ordering::Acquire);
-    match state
+    if let Err(error) = state
         .db()
-        .close_ai_desktop_session(&session.scope, session.request_id, &reason, actions)
+        .close_ai_desktop_session(&session.scope, session.request_id, reason, actions)
         .await
     {
-        Ok(_) => {}
-        Err(error) => {
-            tracing::error!(?error, request_id = %session.request_id, "fin de session d'agent IA non enregistrée");
-        }
+        tracing::error!(?error, request_id = %session.request_id, "fin de session d'agent IA non enregistrée");
     }
+}
+
+/// La session s'est-elle terminée avant que sa demande ne soit inscrite `approved` (arrêt du serveur,
+/// refus immédiat du poste) ? [`end`] n'a alors rien pu clore : la fin est écrite ici, avec son
+/// motif (#47). À appeler après l'inscription. Une fin postérieure s'écrit par [`end`].
+pub(crate) async fn ended_during_approval(state: &ApiState, session: &AiDesktopSession) -> bool {
+    let Some(reason) = session.finished.get() else {
+        return false;
+    };
+    let reason = session.viewer.closed().unwrap_or_else(|| reason.clone());
+    record_end(state, session, &reason).await;
+    true
 }
 
 /// Ferme les sessions d'agent IA de l'organisation (dépannage visuel désactivé).
