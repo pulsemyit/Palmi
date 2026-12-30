@@ -820,6 +820,7 @@
       "offline": "Non exécuté : hors ligne",
       "queued": "En attente : hors ligne"
     },
+    "notRun": "Non exécuté",
     "machineStatus": {
       "online": "En ligne",
       "offline": "Hors ligne"
@@ -2676,6 +2677,8 @@
       "interruptedByRestart": "installation interrompue par l’arrêt ou le redémarrage de l’agent : issue inconnue",
       "parametersUnsupported": "agent trop ancien pour recevoir des paramètres : mettez-le à jour, le script n’a pas été lancé",
       "catchupExpired": "appareil hors ligne pendant tout le délai de rattrapage : rien n’a été envoyé",
+      "windowClosed": "fenêtre de maintenance fermée à la fin du délai de rattrapage : rien n’a été envoyé",
+      "notSentInTime": "script non envoyé avant la fin du délai de rattrapage",
       "superseded": "passage suivant de la tâche planifiée arrivé avant l’envoi : rien n’a été envoyé",
       "taskDeleted": "tâche planifiée supprimée avant l’envoi",
       "disabledAtRun": "appareil désactivé au passage de la tâche planifiée"
@@ -3568,6 +3571,9 @@
     "subtitle": "Scripts de la bibliothèque lancés à intervalle régulier. Un appareil hors ligne au passage est servi à son retour, dans le délai de rattrapage.",
     "new": "Nouvelle tâche planifiée",
     "edit": "Modifier",
+    "suspend": "Suspendre",
+    "suspended": "Tâche « {name} » suspendue",
+    "suspendError": "La tâche « {name} » n’a pas été suspendue",
     "enabled": "Active",
     "paused": "Suspendue",
     "next": "Prochain passage",
@@ -3604,6 +3610,7 @@
       "target": "Appareils visés",
       "targetMachines": "Sélection",
       "targetGroup": "Groupe",
+      "unreadMachines": "{n} appareil de cette tâche n’a pas pu être lu : il reste visé tant que vous ne le retirez pas. S’il a quitté le parc, retirez-le pour pouvoir enregistrer. | {n} appareils de cette tâche n’ont pas pu être lus : ils restent visés tant que vous ne les retirez pas. Retirez ceux qui ont quitté le parc pour pouvoir enregistrer.",
       "chooseGroup": "Choisir un groupe",
       "groupHelp": "Les appareils actifs du groupe au moment de chaque passage : un appareil ajouté au groupe est servi au passage suivant.",
       "recurrence": "Récurrence",

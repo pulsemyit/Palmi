@@ -230,7 +230,7 @@ const headline = computed(() => {
             <span v-if="run.status === 'offline'" class="text-small text-(--warn)" data-test="offline-reason">{{ run.failureReason ? translateReason(run.failureReason, t) : t('executions.live.offlineRow') }}</span>
             <span v-else-if="run.failureReason" class="text-small text-(--err) truncate">{{ translateReason(run.failureReason, t) }}</span>
           </span>
-          <ExecutionStatusPill :status="run.status" :exit-code="run.exitCode" :waiting-reason="run.waitingReason" />
+          <ExecutionStatusPill :status="run.status" :exit-code="run.exitCode" :waiting-reason="run.waitingReason" :failure-reason="run.failureReason" />
           <span class="font-mono text-ui text-(--text-2) max-sm:col-start-2" :class="exitCodeIsRed(run) ? 'text-(--err)!' : ''" data-test="exit-code">{{ run.exitCode === null ? '—' : t('executions.live.exitCode', { code: run.exitCode }) }}</span>
           <span class="font-mono text-ui text-(--text-2) text-right" data-test="duration">{{ duration(run.durationMs) }}</span>
         </button>

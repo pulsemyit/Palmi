@@ -83,7 +83,7 @@ Gardes communes : une requête n'agit que sur l'organisation **active** ; l'orga
 ### 2.3 Fonctions conditionnelles
 
 - **Six interrupteurs par organisation**, tous activés par défaut : prise en main, terminal, scripts, fichiers, paquets, journaux d'événements ([ADR 0026](../../adr/0026-fonctionnalites-par-organisation.md)). Ils s'appliquent à tous les rôles, propriétaire compris. Le refus est `403 feature_disabled` ; un refus de rôle est `403 forbidden`.
-- **Couper empêche de lancer, jamais d'arrêter** : annuler une exécution, un déploiement ou une demande IA reste permis au rôle qui en a la capacité.
+- **Couper empêche de lancer, jamais d'arrêter** : annuler une exécution, un déploiement ou une demande IA, suspendre ou supprimer une tâche planifiée restent permis au rôle qui en a la capacité.
 - **Rien n'est annulé d'office** : un déploiement déjà créé se poursuit après la coupure. Une tâche planifiée saute ses passages tant que « Scripts » est coupé.
 - **Liste d'IP** de l'organisation : contrôlée avant le rôle. **Accès IA** : coupé par défaut ; à laisser coupé dans le profil proposé.
 
@@ -239,7 +239,7 @@ Qui : propriétaire ou administrateur ; un technicien peut annuler une exécutio
 | Exécution | Annuler l'exécution | L'ordre part aux machines connectées seulement, et n'est pas renvoyé à une machine injoignable : la désactiver |
 | Déploiement de paquet | Annuler le déploiement ; l'arrêt est redemandé aux agents injoignables | Un agent ancien ou un gestionnaire de paquets déjà lancé peut aller au bout |
 | Correctifs Windows | Annuler : les machines en attente ne reçoivent rien | Une installation commencée va au bout |
-| Tâches planifiées | Suspendre la tâche, annuler le passage en attente, **puis** couper « Scripts » si besoin | Une fois « Scripts » coupé, la tâche ne se modifie plus ; ses passages sont sautés |
+| Tâches planifiées | Suspendre la tâche, annuler le passage en attente, **puis** couper « Scripts » si besoin | Une fois « Scripts » coupé, la tâche peut encore être suspendue ou supprimée, mais plus modifiée ni réactivée ; ses passages sont sautés. Suspendre n'arrête pas un passage déjà déclenché |
 | Une machine | La désactiver | Voir § 4.5 |
 | Un compte | Désactiver l'accès, puis couper l'interrupteur concerné sans attendre l'expiration du jeton | Voir § 3.3 |
 | Toute l'instance | Exploitant : arrêter le service `rmm-server` ; plus aucun ordre ne part | Sort des processus déjà lancés sur les postes : **à compléter (#67)** |

@@ -820,6 +820,7 @@
       "offline": "Not run: offline",
       "queued": "Waiting: offline"
     },
+    "notRun": "Not run",
     "machineStatus": {
       "online": "Online",
       "offline": "Offline"
@@ -2676,6 +2677,8 @@
       "interruptedByRestart": "installation interrupted by the agent stopping or restarting: outcome unknown",
       "parametersUnsupported": "agent too old to receive parameters: update it, the script was not run",
       "catchupExpired": "device offline for the whole catch-up period: nothing was sent",
+      "windowClosed": "maintenance window closed at the end of the catch-up period: nothing was sent",
+      "notSentInTime": "script not sent before the end of the catch-up period",
       "superseded": "next run of the scheduled task came before sending: nothing was sent",
       "taskDeleted": "scheduled task deleted before sending",
       "disabledAtRun": "device disabled when the scheduled task ran"
@@ -3568,6 +3571,9 @@
     "subtitle": "Library scripts run on a recurring schedule. A device offline at run time is served when it comes back, within the catch-up delay.",
     "new": "New scheduled task",
     "edit": "Edit",
+    "suspend": "Pause",
+    "suspended": "Task “{name}” paused",
+    "suspendError": "Task “{name}” was not paused",
     "enabled": "Active",
     "paused": "Paused",
     "next": "Next run",
@@ -3604,6 +3610,7 @@
       "target": "Target devices",
       "targetMachines": "Selection",
       "targetGroup": "Group",
+      "unreadMachines": "{n} device of this task could not be read: it stays targeted until you remove it. If it has left the fleet, remove it to be able to save. | {n} devices of this task could not be read: they stay targeted until you remove them. Remove those that have left the fleet to be able to save.",
       "chooseGroup": "Choose a group",
       "groupHelp": "The group’s active devices at each run: a device added to the group is served at the next run.",
       "recurrence": "Schedule",

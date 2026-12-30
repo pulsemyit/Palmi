@@ -10,7 +10,8 @@
 //!    active), fenêtre de maintenance de la tâche ouverte s'il y en a une : le résultat passe
 //!    `pending` avant l'envoi ([`Database::claim_queued_command`]) ; un envoi refusé le remet en
 //!    attente ;
-//! 3. clôt `offline` les attentes arrivées au bout du délai de rattrapage.
+//! 3. clôt `offline` les attentes arrivées au bout du délai de rattrapage, avec le motif que le
+//!    serveur connaît.
 //!
 //! La suite (sortie, fin, échéance du délai) est celle de toute exécution : enregistrée par la
 //! passerelle, close par [`Database::expire_overdue_commands`].
@@ -41,7 +42,7 @@ pub struct ScheduledReport {
     pub dispatched: u32,
     /// Ordres non remis (agent déconnecté entre-temps) : machines remises en attente.
     pub send_failed: u32,
-    /// Attentes closes hors ligne à la fin du délai de rattrapage.
+    /// Attentes closes sans envoi à la fin du délai de rattrapage.
     pub expired: u32,
     /// Passages paramétrés refusés à un agent qui ne sait pas recevoir de paramètres (#97).
     pub unsupported: u32,
@@ -78,7 +79,10 @@ pub async fn tick(
             tracing::warn!(%error, "envoi des passages planifiés en échec");
             report.errors += 1;
         }
-        match db.expire_queued_commands(&scope, now).await {
+        let expired = db
+            .expire_queued_commands(&scope, now, |agent| hub.is_online(agent))
+            .await;
+        match expired {
             Ok(expired) => report.expired += expired,
             Err(error) => {
                 tracing::warn!(%error, "attentes des passages planifiés non closes");

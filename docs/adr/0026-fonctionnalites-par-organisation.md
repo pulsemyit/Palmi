@@ -44,9 +44,14 @@ qui leur retire aussi le reste.
 - **Arrêter reste permis (#57, décision du commanditaire du 07/12/2026).** Couper une fonctionnalité
   empêche de lancer, jamais d'arrêter. Annuler une exécution (`POST /executions/{id}/cancel`) ou un
   déploiement (`POST /deployments/{id}/cancel`), lire et arrêter les demandes d'agents IA
-  (`GET /ai-actions`, `GET /ai-actions/{id}`, `POST /ai-actions/{id}/stop`) se décident **sur le rôle
-  seul** (`OrgScope::can_by_role`, marqueur `need::StopCommands`), interrupteur ignoré. Rien n'est
-  annulé d'office à la coupure : un déploiement programmé reste annulable par qui en a le rôle.
+  (`GET /ai-actions`, `GET /ai-actions/{id}`, `POST /ai-actions/{id}/stop`), suspendre ou supprimer une
+  tâche planifiée se décident **sur le rôle seul** (`OrgScope::can_by_role`, marqueur
+  `need::StopCommands`), interrupteur ignoré. Rien n'est annulé d'office à la coupure : un déploiement
+  programmé reste annulable par qui en a le rôle.
+- **Tâches planifiées (#311, #464, décision du commanditaire du 29/12/2026).** Suspendre
+  (`PUT /scheduled-tasks/{id}` qui ne change que l'activation, de active à suspendue) et supprimer
+  (`DELETE /scheduled-tasks/{id}`) sont des arrêts. Créer, modifier, suspendre en modifiant autre chose
+  et réactiver demandent toujours la fonctionnalité active.
 - **Refus distinct.** Un rôle qui aurait la capacité reçoit `403 feature_disabled`, et non `forbidden` :
   la console dit « désactivée pour l'organisation » plutôt que « votre rôle ne permet pas ». Le refus est
   audité (`authz.denied`, avec `feature`).
@@ -60,9 +65,12 @@ qui leur retire aussi le reste.
 
 ## Limites
 
-- **Contrôle côté serveur seulement.** L'agent ne connaît pas les interrupteurs : il obéit au serveur,
-  qui ne lui envoie plus d'ordre de la fonctionnalité coupée. Les faire porter jusqu'à l'agent (défense
-  en profondeur contre un serveur compromis) serait un autre chantier.
+- **Contrôle côté serveur seulement.** L'agent ne connaît pas les interrupteurs : il obéit au serveur.
+  La fonctionnalité coupée, le serveur n'accepte plus de nouvelle demande, mais il envoie encore ce qui
+  était déjà programmé ou en file avant la coupure : un déploiement en cours, ou les machines en attente
+  d'un passage planifié déjà déclenché, jusqu'à la fin de leur délai de rattrapage (7 jours au plus).
+  Pour l'empêcher, annuler l'exécution ou le déploiement. Faire porter les interrupteurs jusqu'à l'agent
+  (défense en profondeur contre un serveur compromis) serait un autre chantier.
 - **Une lecture en base par requête** (clé primaire). Négligeable devant la vérification de la liste
   d'IP, faite au même endroit ; un cache n'en vaudrait pas la complexité ni le délai d'application.
 
@@ -72,7 +80,8 @@ qui leur retire aussi le reste.
   seules, l'owner compris, jamais la portée système ni la gestion.
 - `crates/server-api/tests/fonctionnalites.rs` : défaut tout activé, refus `feature_disabled` à tous les
   rôles, `forbidden` conservé pour un refus du rôle, `GET /me`, droits du `PUT`, audit, fermeture d'une
-  session terminal ouverte, serveur MCP (`orgs_list` et refus d'un outil).
+  session terminal ouverte, serveur MCP (`orgs_list` et refus d'un outil), arrêts permis au rôle seul,
+  dont suspendre et supprimer une tâche planifiée.
 - `crates/server-relay/src/tests.rs` : `close_org_sessions` ne ferme que la nature et l'organisation
   visées.
 - Test C3 : `org_features` dans `c3_etancheite.rs` (base) et `c3_http.rs` (routes).

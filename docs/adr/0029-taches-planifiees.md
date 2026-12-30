@@ -37,7 +37,11 @@ Une tâche récurrente doit au contraire attendre le retour d'un poste éteint o
   sélection de machines, contexte explicite, récurrence cron, fuseau IANA, délai de rattrapage (0 à
   7 jours), délai d'exécution, fenêtre de maintenance facultative, active ou suspendue. API
   `/scheduled-tasks` (lecture : `view_machines` ; écriture : `run_commands`, comme le lancement d'un
-  script), auditée (`scheduled_task.create|update|delete`).
+  script), auditée (`scheduled_task.create|update|delete`). Suspendre sans rien changer d'autre et
+  supprimer demandent `run_commands` **au rôle seul**, « scripts » coupé ou non (ADR 0026). Cette
+  suspension ne revérifie ni le script ni les cibles : une tâche dont le script a reçu un paramètre
+  secret, ou dont une machine a quitté le parc, s'arrête toujours. La modifier ou la réactiver refait
+  tous les contrôles (#464).
 - **Récurrence : cron à cinq champs, écrit ici** (`crates/server-core/src/cron.rs`, sans nouvelle
   dépendance : `jiff` et sa base de fuseaux embarquée y sont déjà). Règle cron « jour du mois **ou**
   jour de la semaine » quand les deux sont restreints. Heure inexistante (passage à l'heure d'été) :
@@ -53,7 +57,9 @@ Une tâche récurrente doit au contraire attendre le retour d'un poste éteint o
   **jointes** (agent connecté, machine active), fenêtre de maintenance de la tâche ouverte, passent
   `pending` (réservation en base, puis envoi) ; un envoi refusé les remet en attente. Au bout du délai de
   rattrapage (compté depuis le déclenchement du passage : un délai nul sert encore, dans ce même
-  tour, les machines en ligne), `offline` avec motif. Modifier une tâche sans toucher à sa
+  tour, les machines en ligne), `offline` avec le motif que le serveur connaît (#464) : machine pas vue
+  de tout le délai ; machine connectée, mais fenêtre de maintenance fermée à la fin du délai ; sinon un
+  texte neutre (machine vue puis repartie, désactivée, planificateur arrêté). Modifier une tâche sans toucher à sa
   récurrence, à son fuseau ni à son activation garde le passage prévu. Le passage suivant clôt les attentes du précédent (« remplacé »).
   Le lot 2 critère 5 est inchangé pour les exécutions lancées à la main.
 - **Le délai d'exécution court de l'envoi** (`command_results.dispatched_at`) : l'échéance des
@@ -76,7 +82,11 @@ Une tâche récurrente doit au contraire attendre le retour d'un poste éteint o
   exécution sous deux tours concurrents ; rattrapage à T+3 h et délai compté depuis l'envoi ; clôture au
   bout du rattrapage ; fenêtre de maintenance ; groupe résolu au passage et remplacement des attentes ;
   fonctionnalité coupée et passage manqué ; suspension, reprise, annulation, suppression ; saisies
-  refusées.
+  refusées ; motif d'un passage non envoyé selon sa cause.
+- `crates/server-api/tests/fonctionnalites.rs` : suspension et suppression au rôle seul, « scripts »
+  coupé ; suspension d'une tâche devenue invalide.
+- `apps/console/tests/component/scheduled-tasks.spec.ts` : gestes proposés au rôle seul ; un appareil
+  que la console n'a pas pu lire reste visé et visible.
 - Cloisonnement : `crates/server-core/tests/c3_etancheite.rs` (table `scheduled_tasks`, attentes d'une
   autre organisation) et `crates/server-api/tests/c3_http.rs` (routes `/scheduled-tasks`,
   `GET /executions?scheduled_task_id=`) ; matrice des droits dans `crates/server-api/tests/roles.rs`.

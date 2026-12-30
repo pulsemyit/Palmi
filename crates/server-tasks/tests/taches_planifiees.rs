@@ -23,6 +23,7 @@ use rmm_protocol::ids::JobId;
 use rmm_protocol::messages::ServerMessage;
 use rmm_server_core::repo::commands::{ResultCounts, ResultStatus};
 use rmm_server_core::repo::enrollment::NewEnrollmentToken;
+use rmm_server_core::repo::machines::MachineStatus;
 use rmm_server_core::repo::maintenance::{NewMaintenanceWindow, WindowRule};
 use rmm_server_core::repo::scheduled_tasks::{
     CATCHUP_EXPIRED_REASON, FireOutcome, NewScheduledTask, SUPERSEDED_REASON, ScheduledTargets,
@@ -723,4 +724,106 @@ async fn les_parametres_par_defaut_sont_envoyes_et_les_secrets_refuses() {
     .expect("passage");
     assert!(report.skipped >= 1);
     assert_eq!(runs(&db, &fleet, &task).await.len(), 1);
+}
+
+/// Motif écrit sur le résultat d'une machine que le passage n'a pas servie.
+async fn closed_reason(db: &Database, fleet: &Fleet, job: JobId, index: usize) -> String {
+    let result = db
+        .get_command_result(&fleet.scope, job, fleet.machines[index].id)
+        .await
+        .expect("résultat");
+    assert_eq!(result.status, ResultStatus::Offline);
+    result.failure_reason.expect("motif")
+}
+
+/// #464 : à la fin du rattrapage, le motif dit ce que le serveur sait. Textes en toutes lettres : la
+/// console les reconnaît pour les traduire.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn le_motif_distingue_la_fenetre_fermee_de_la_machine_hors_ligne() {
+    const OFFLINE: &str =
+        "machine hors ligne pendant tout le délai de rattrapage : rien n'a été envoyé";
+    const WINDOW_CLOSED: &str =
+        "fenêtre de maintenance fermée à la fin du délai de rattrapage : rien n'a été envoyé";
+    const NOT_SENT: &str = "script non envoyé avant la fin du délai de rattrapage";
+
+    let db = database().await;
+    let hub = FakeHub::new();
+    let fleet = fleet(&db, &hub, 4).await;
+    let script = script(&db, &fleet).await;
+    // Fenêtre chaque jour de 5 h à 6 h UTC ; le rattrapage du passage de 3 h finit à 4 h.
+    let window = db
+        .create_maintenance_window(
+            &fleet.scope,
+            NewMaintenanceWindow {
+                name: "Nuit".into(),
+                rule: WindowRule {
+                    timezone: "UTC".into(),
+                    days_mask: 0x7f,
+                    start_minute: 5 * 60,
+                    duration_minutes: 60,
+                },
+            },
+        )
+        .await
+        .expect("fenêtre");
+    let mut request = daily(&script, machines(&fleet, &[0, 1, 2, 3]));
+    request.maintenance_window_id = Some(window.id);
+    request.catchup_minutes = 60;
+    let task = create(&db, &fleet, request).await;
+
+    // 0 : connectée d'un bout à l'autre. 1 : jamais revue. 2 : connectée au passage, partie ensuite.
+    // 3 : désactivée après le passage.
+    hub.set_online(fleet.agent(1), false);
+    tick(&db, hub.as_ref(), OCCURRENCE).await.expect("passage");
+    let job = runs(&db, &fleet, &task).await[0];
+    db.set_machine_status(
+        &fleet.scope,
+        fleet.machines[2].id,
+        MachineStatus::Offline,
+        None,
+    )
+    .await
+    .expect("déconnexion");
+    hub.set_online(fleet.agent(2), false);
+    db.set_machine_disabled(&fleet.scope, fleet.machines[3].id, true)
+        .await
+        .expect("désactivation");
+    hub.set_online(fleet.agent(3), false);
+
+    let report = tick(&db, hub.as_ref(), OCCURRENCE + time::Duration::hours(1))
+        .await
+        .expect("passage");
+    assert_eq!(report.expired, 4);
+    let mut reasons = Vec::new();
+    for index in 0..4 {
+        assert!(run_orders(&hub, &fleet, index).is_empty());
+        reasons.push(closed_reason(&db, &fleet, job, index).await);
+    }
+    assert_eq!(reasons, [WINDOW_CLOSED, OFFLINE, NOT_SENT, NOT_SENT]);
+}
+
+/// #464 : planificateur arrêté jusqu'après la fin du rattrapage. La machine est connectée et rien ne
+/// retenait l'envoi : le serveur ne sait pas la dire hors ligne.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_machine_connectee_n_est_jamais_dite_hors_ligne() {
+    let db = database().await;
+    let hub = FakeHub::new();
+    let fleet = fleet(&db, &hub, 1).await;
+    let script = script(&db, &fleet).await;
+    let task = create(&db, &fleet, daily(&script, machines(&fleet, &[0]))).await;
+    db.fire_scheduled_task(&fleet.scope, task.id, OCCURRENCE)
+        .await
+        .expect("passage");
+    let job = runs(&db, &fleet, &task).await[0];
+
+    tick(&db, hub.as_ref(), OCCURRENCE + time::Duration::hours(7))
+        .await
+        .expect("passage");
+    assert!(run_orders(&hub, &fleet, 0).is_empty());
+    assert_eq!(
+        closed_reason(&db, &fleet, job, 0).await,
+        "script non envoyé avant la fin du délai de rattrapage"
+    );
 }
