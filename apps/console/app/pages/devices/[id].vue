@@ -28,12 +28,31 @@ const errorText = ref<string | null>(null)
 /** La fiche affichée n'a pas pu être relue : dit à côté de l'onglet, qui reste en place (#458). */
 const reloadFailed = ref(false)
 
+let sequence = 0
+let latest: Promise<boolean> = Promise.resolve(false)
+function load(): Promise<boolean> {
+  latest = read()
+  return latest
+}
+async function latestRead(): Promise<boolean> {
+  let awaited: Promise<boolean>
+  let upToDate: boolean
+  do {
+    awaited = latest
+    upToDate = await awaited
+  } while (awaited !== latest)
+  return upToDate
+}
+
 /**
  * Lit la fiche ; rend `true` si elle est à jour. Une relecture qui échoue garde la fiche et son onglet : l'écran
  * d'erreur les détruirait, avec la saisie en cours. Appareil retiré : « introuvable », même fiche déjà affichée.
  */
-async function load(): Promise<boolean> {
+async function read(): Promise<boolean> {
+  const ticket = ++sequence
   const asked = id.value
+  // Réponse d'une fiche quittée ou d'une relecture dépassée : elle ne concerne plus l'écran.
+  const ignored = () => ticket !== sequence || asked !== id.value
   if (!machine.value) state.value = 'pending'
   const failed = (error: unknown) => {
     errorText.value = t(apiErrorKey(error))
@@ -43,8 +62,7 @@ async function load(): Promise<boolean> {
   }
   try {
     const { data, error, response } = await api.GET('/machines/{id}', { params: { path: { id: asked } } })
-    // Réponse d'une fiche quittée entre-temps : elle ne concerne plus l'écran.
-    if (asked !== id.value) return false
+    if (ignored()) return false
     if (response?.status === 404 || response?.status === 400) {
       state.value = 'notFound'
       return false
@@ -55,7 +73,7 @@ async function load(): Promise<boolean> {
     reloadFailed.value = false
     return true
   } catch (e) {
-    return asked === id.value ? failed(e) : false
+    return ignored() ? false : failed(e)
   }
 }
 watch(id, () => {
@@ -71,7 +89,7 @@ const canReboot = computed(() => {
   return !!m && can('run_commands') && m.status === 'online' && !m.disabled_at && REBOOT_OS.includes(m.os_family ?? '')
 })
 
-provide(DEVICE_CONTEXT, { machine, reload: load, reboot: { available: canReboot, open: () => deviceReboot.value?.open() } })
+provide(DEVICE_CONTEXT, { machine, reload: load, latestRead, reboot: { available: canReboot, open: () => deviceReboot.value?.open() } })
 
 const crumbs = useBreadcrumbs()
 // « <organisation> › Appareils › <appareil> » (#202) : l'organisation est ajoutée par la coque ; « Appareils »

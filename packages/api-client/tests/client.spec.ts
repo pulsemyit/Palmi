@@ -38,4 +38,38 @@ describe('createRmmApiClient', () => {
     expect(onUnauthorized).toHaveBeenCalledOnce()
     expect(error?.code).toBe('unauthenticated')
   })
+
+  const answering = (response: () => Response, onUnauthorized?: () => void) =>
+    createRmmApiClient({ baseUrl: 'https://console.rmm.test/api/v1', getToken: () => 't', onUnauthorized, fetch: async () => response() })
+
+  it.each([
+    ['502 `Content-Length: 0`', 502, () => new Response(null, { status: 502, headers: { 'Content-Length': '0' } }), 'server_unavailable'],
+    ['502 au corps vide', 502, () => new Response('', { status: 502 }), 'server_unavailable'],
+    ['502 en HTML', 502, () => new Response('<html><body>Bad Gateway</body></html>', { status: 502, headers: { 'Content-Type': 'text/html' } }), 'server_unavailable'],
+    ['503 sans corps', 503, () => new Response(null, { status: 503 }), 'server_unavailable'],
+    ['504 en texte', 504, () => new Response('upstream timeout', { status: 504 }), 'server_unavailable'],
+    ['502 `null` en JSON', 502, () => new Response('null', { status: 502 }), 'server_unavailable'],
+    ['500 au corps vide', 500, () => new Response('', { status: 500 }), 'unreadable_response'],
+    ['404 `Content-Length: 0`', 404, () => new Response(null, { status: 404, headers: { 'Content-Length': '0' } }), 'unreadable_response'],
+  ])('erreur sans corps utilisable (%s) : erreur explicite, statut gardé', async (_, status, response, code) => {
+    const { data, error, response: received } = await answering(response).GET('/me')
+    expect(error).toMatchObject({ code })
+    expect(data).toBeUndefined()
+    expect(received.status).toBe(status)
+  })
+
+  it('401 sans corps : le jeton est invalidé et l’erreur est explicite', async () => {
+    const onUnauthorized = vi.fn()
+    const { error, response } = await answering(() => new Response(null, { status: 401, headers: { 'Content-Length': '0' } }), onUnauthorized).GET('/me')
+    expect(onUnauthorized).toHaveBeenCalledOnce()
+    expect(error).toBeTruthy()
+    expect(response.status).toBe(401)
+  })
+
+  it('erreur avec un corps JSON, et succès sans corps : rendus tels quels', async () => {
+    const refused = await answering(() => jsonResponse(503, { code: 'auth_unavailable', message: 'x' })).GET('/me')
+    expect(refused.error).toEqual({ code: 'auth_unavailable', message: 'x' })
+    const done = await answering(() => new Response(null, { status: 204 })).POST('/machines/{id}/enable', { params: { path: { id: 'm' } } })
+    expect(done.error).toBeUndefined()
+  })
 })

@@ -1288,7 +1288,8 @@
       "deployment_limit": "Too many deployments are scheduled or running in your organization. Wait for one to finish, or cancel one, then try again.",
       "auth_unavailable": "Access checks are temporarily unavailable. Try again in a moment; if the problem persists, contact the instance operator.",
       "too_many_tags": "A device can have at most 20 tags: nothing was changed.",
-      "note_changed": "Someone changed this note while you were typing. The current version is shown and your text is kept."
+      "note_changed": "Someone changed this note while you were typing. The current version is shown and your text is kept.",
+      "server_unavailable": "The server is unavailable for now. Try again in a moment."
     }
   },
   "devices": {
@@ -4464,8 +4465,9 @@
       "devices": "{n} device | {n} devices"
     },
     "loadError": "Could not load the fleet software.",
+    "devicesLoadError": "Could not load the devices for this software title.",
     "export": "Export as CSV",
-    "exportTooLarge": "Too many rows to export: narrow the name or open one software.",
+    "exportTooLarge": "Too many rows to export: narrow the name or open one application.",
     "csv": {
       "filename": "fleet-software.csv",
       "software": "Software",

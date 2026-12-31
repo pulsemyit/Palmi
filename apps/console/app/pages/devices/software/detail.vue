@@ -36,7 +36,9 @@ const nextVersion = ref<number | null>(null)
 const machines = ref<Machine[]>([])
 const total = ref(0)
 const state = ref<'pending' | 'success' | 'error'>('pending')
-const machinesState = ref<'pending' | 'success'>('pending')
+// La liste des appareils a son propre état d'erreur : la lecture des versions ne doit pas l'effacer.
+const machinesState = ref<'pending' | 'success' | 'error'>('pending')
+const machinesError = ref<string | null>(null)
 const errorText = ref<string | null>(null)
 
 const title = computed(() => software.value?.name ?? filters.value.name)
@@ -71,6 +73,11 @@ async function loadVersions(append = false) {
   }
 }
 
+function failMachines(error: unknown) {
+  machinesState.value = 'error'
+  machinesError.value = t(apiErrorKey(error))
+}
+
 let sequence = 0
 async function loadMachines() {
   const ticket = ++sequence
@@ -81,14 +88,14 @@ async function loadMachines() {
       params: { query: { name: f.name, ...versionParams(f.version), limit: SOFTWARE_PAGE_SIZE, offset: (f.page - 1) * SOFTWARE_PAGE_SIZE } },
     })
     if (ticket !== sequence) return
-    if (error || !data) return fail(error)
+    if (error || !data) return failMachines(error)
     const last = Math.ceil(data.total / SOFTWARE_PAGE_SIZE)
     if (!data.items.length && data.total > 0 && f.page > last) return update({ page: last })
     machines.value = data.items
     total.value = data.total
     machinesState.value = 'success'
   } catch (e) {
-    if (ticket === sequence) fail(e)
+    if (ticket === sequence) failMachines(e)
   }
 }
 
@@ -168,7 +175,8 @@ const deviceColumns = 'grid-cols-[minmax(200px,1.6fr)_minmax(130px,1fr)_minmax(1
 
         <section class="flex flex-col gap-2">
           <h2 class="rmm-h2 m-0 break-words" data-test="devices-title">{{ devicesTitle }}</h2>
-          <div class="rmm-card overflow-x-auto">
+          <ErrorState v-if="machinesState === 'error'" card :title="$t('fleetSoftware.devicesLoadError')" :detail="machinesError" data-test="devices-error" @retry="loadMachines" />
+          <div v-else class="rmm-card overflow-x-auto">
             <div class="min-w-[760px] rmm-list">
               <div class="rmm-list__head grid gap-4 px-5 py-3 border-b border-(--border) text-small font-medium text-(--text-2)" :class="deviceColumns">
                 <span>{{ $t('devices.columns.device') }}</span><span>{{ $t('devices.columns.group') }}</span><span>{{ $t('fleetSoftware.columns.installed') }}</span><span>{{ $t('fleetSoftware.columns.inventoryAt') }}</span>
@@ -182,7 +190,7 @@ const deviceColumns = 'grid-cols-[minmax(200px,1.6fr)_minmax(130px,1fr)_minmax(1
               <div v-if="machinesState === 'success' && !machines.length" class="px-5 py-16 text-center text-(--text-2)" data-test="empty">{{ $t('fleetSoftware.noDeviceForVersion') }}</div>
             </div>
           </div>
-          <ListPager v-if="total > 0" :page="filters.page" :total="total" :page-size="SOFTWARE_PAGE_SIZE" :label="$t('fleetSoftware.total.devices', { n: total }, total)" @go="update({ page: $event })" />
+          <ListPager v-if="machinesState !== 'error' && total > 0" :page="filters.page" :total="total" :page-size="SOFTWARE_PAGE_SIZE" :label="$t('fleetSoftware.total.devices', { n: total }, total)" @go="update({ page: $event })" />
         </section>
       </template>
     </template>

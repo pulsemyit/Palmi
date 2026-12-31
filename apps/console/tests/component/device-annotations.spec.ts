@@ -1,12 +1,13 @@
 // Carte « Étiquettes et note » de la fiche (#458) : lecture seule sans le droit de gérer les appareils, étiquettes
 // ajoutées et retirées une à une, note modifiée par quelqu'un d'autre pendant la saisie.
 import { mockNuxtImport, registerEndpoint } from '@nuxt/test-utils/runtime'
+import { createRmmApiClient } from '@rmm/api-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 import { useRouter } from '#imports'
 import DeviceAnnotations from '~/components/DeviceAnnotations.vue'
-import { DEVICE_CONTEXT } from '~/composables/useDeviceContext'
+import { DEVICE_CONTEXT, type DeviceContext } from '~/composables/useDeviceContext'
 import DevicePage from '~/pages/devices/[id].vue'
 import GeneralTab from '~/pages/devices/[id]/index.vue'
 
@@ -260,5 +261,79 @@ describe('fiche relue sans succès', () => {
     expect(w.get('[data-test="hostname"]').text()).toBe(OTHER.hostname)
     expect(w.find('[data-test="reload-error"]').exists()).toBe(false)
     expect(w.find('[data-test="note-field"]').exists()).toBe(false)
+  })
+
+  /** Contexte que la fiche fournit à ses onglets. */
+  const context = (w: Page) => (w.findComponent(DeviceAnnotations).vm.$ as unknown as { provides: Record<symbol, DeviceContext> }).provides[DEVICE_CONTEXT as symbol]!
+
+  it.each([
+    ['en réussite', () => ok({ ...M, hostname: 'PC-ANCIEN' })],
+    ['en échec', () => fail(503, 'unavailable')],
+    ['introuvable', () => fail(404, 'not_found')],
+  ])('deux relectures croisées : la plus ancienne, %s, est ignorée', async (_, older) => {
+    const { w, world } = await page()
+    await waitFor(() => w.find('[data-test="annotations"]').exists())
+    const answers: ((response: FakeResponse) => void)[] = []
+    world.read = () => new Promise<FakeResponse>((resolve) => answers.push(resolve))
+    const first = context(w).reload()
+    const second = context(w).reload()
+    answers[1]!(ok({ ...M, hostname: 'PC-NOUVEAU' }))
+    expect(await second).toBe(true)
+    answers[0]!(older())
+    expect(await first).toBe(false)
+    await settle()
+    expect(w.get('[data-test="hostname"]').text()).toBe('PC-NOUVEAU')
+    expect(w.find('[data-test="reload-error"]').exists()).toBe(false)
+    expect(w.find('[data-test="not-found"]').exists()).toBe(false)
+  })
+
+  it('note changée par quelqu’un d’autre pendant qu’une autre relecture part : la plus récente est attendue', async () => {
+    const { w, world } = await page({ 'PUT /machines/{id}/note': () => fail(409, 'note_changed') })
+    await write(w, 'mon texte')
+    const answers: ((response: FakeResponse) => void)[] = []
+    world.read = () => new Promise<FakeResponse>((resolve) => answers.push(resolve))
+    await w.get('form').trigger('submit')
+    await waitFor(() => answers.length === 1)
+    const other = context(w).reload()
+    answers[0]!(ok(M))
+    await settle()
+    expect(w.text()).not.toContain('sa version n’a pas pu être chargée')
+    answers[1]!(ok({ ...M, note: note('écrit par un collègue', 'r2', 'u2') }))
+    await other
+    await waitFor(() => w.get('[data-test="note-save"]').text() === 'Remplacer la note')
+    expect(w.get('[data-test="note-text"]').text()).toBe('écrit par un collègue')
+    expect(w.text()).not.toContain('sa version n’a pas pu être chargée')
+  })
+})
+
+describe('réponse d’un relais sans corps (client d’API réel)', () => {
+  const M = machine(2, { disabled_at: null, tags: ['Paie'], note: note('avant', 'r1') })
+
+  it.each([
+    ['`Content-Length: 0`', () => new Response(null, { status: 502, headers: { 'Content-Length': '0' } })],
+    ['corps vide', () => new Response('', { status: 502 })],
+    ['HTML', () => new Response('<html>Bad Gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } })],
+  ])('502 (%s) : la note reste dans l’éditeur, l’étiquette revient dans le champ', async (_, down) => {
+    h.client = createRmmApiClient({
+      baseUrl: 'http://api.test/api/v1',
+      getToken: () => 'jeton',
+      fetch: async (request) => (request.method === 'GET' ? new Response(JSON.stringify({ items: [], next_offset: null }), { status: 200 }) : down()),
+    })
+    const reload = vi.fn(async () => true)
+    const w = await mount(DeviceAnnotations, { global: { provide: { [DEVICE_CONTEXT as symbol]: { machine: ref({ ...M }), reload } } } })
+
+    await w.get('[data-test="note-edit"]').trigger('click')
+    await w.get('[data-test="note-field"]').setValue('mon texte')
+    await w.get('form').trigger('submit')
+    await waitFor(() => w.text().includes('Serveur indisponible'))
+    expect((w.get('[data-test="note-field"]').element as HTMLTextAreaElement).value).toBe('mon texte')
+
+    const input = w.get('[data-test="tags-input"]')
+    await input.setValue('VIP')
+    await input.trigger('keydown', { key: 'Enter' })
+    await waitFor(() => w.text().split('Serveur indisponible').length === 3)
+    expect((input.element as HTMLInputElement).value).toBe('VIP')
+    expect(w.findAll('[data-remove-tag]')).toHaveLength(1)
+    expect(reload).not.toHaveBeenCalled()
   })
 })

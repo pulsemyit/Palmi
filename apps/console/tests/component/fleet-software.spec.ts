@@ -7,7 +7,7 @@ import { useRouter } from '#imports'
 import SoftwareDetailPage from '~/pages/devices/software/detail.vue'
 import CatalogPage from '~/pages/devices/software/index.vue'
 
-import { createFakeClient, GROUP_A, GROUPS, mount, ok, resetApp, waitFor } from './helpers'
+import { createFakeClient, fail, settle, GROUP_A, GROUPS, mount, ok, resetApp, waitFor } from './helpers'
 
 const h = await vi.hoisted(async () => {
   const { ref } = await import('vue')
@@ -120,6 +120,20 @@ describe('Catalogue des logiciels du parc', () => {
     expect(w.get('[data-test="device-row"]').text()).toContain('aucun inventaire')
   })
 
+  it('« Voir les appareils » puis retour à la liste : le champ de recherche est vide', async () => {
+    h.client = serve().client
+    const w = await mount(CatalogPage, { route: '/devices/software' })
+    await waitFor(() => w.find('[data-test="see-outdated"]').exists())
+    await w.get('[data-test="search"]').setValue('fire')
+    await waitFor(() => useRouter().currentRoute.value.query.q === 'fire')
+    await waitFor(() => w.find('[data-test="see-outdated"]').exists())
+    await w.get('[data-test="see-outdated"]').trigger('click')
+    await waitFor(() => w.find('[data-test="back-to-catalog"]').exists())
+    await w.get('[data-test="back-to-catalog"]').trigger('click')
+    await waitFor(() => w.find('[data-test="search"]').exists())
+    expect((w.get('[data-test="search"]').element as HTMLInputElement).value).toBe('')
+  })
+
   it.each([
     [3, '/devices/software', 'Aucun inventaire reçu'],
     [1, '/devices/software', 'Aucun logiciel remonté'],
@@ -181,5 +195,31 @@ describe('Page d’un logiciel', () => {
     const w = await mount(SoftwareDetailPage, { route: '/devices/software/detail?name=Absent' })
     await waitFor(() => w.find('[data-test="unknown"]').exists())
     expect(w.get('[data-test="unknown"]').text()).toContain('Aucun inventaire du parc ne mentionne')
+  })
+
+  it('liste des appareils en échec : le dit même quand les versions arrivent ensuite, « Réessayer » la relit', async () => {
+    const api = serve()
+    const versions = api.routes['GET /software/versions']!
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    api.routes['GET /software/versions'] = async (options) => {
+      await held
+      return versions(options)
+    }
+    const machines = api.routes['GET /software/machines']!
+    api.routes['GET /software/machines'] = () => fail(500, 'internal')
+    h.client = api.client
+    const w = await mount(SoftwareDetailPage, { route: '/devices/software/detail?name=Firefox' })
+    await waitFor(() => api.callsTo('GET', '/software/machines').length === 1)
+    await settle()
+    release()
+    await waitFor(() => w.findAll('[data-test="version-row"]').length === 2)
+    expect(w.find('[data-test="devices-error"]').exists()).toBe(true)
+    expect(w.find('[data-test="empty"]').exists()).toBe(false)
+
+    api.routes['GET /software/machines'] = machines
+    await w.get('[data-test="devices-error"] [data-test="error-retry"]').trigger('click')
+    await waitFor(() => w.findAll('[data-test="device-row"]').length === 1)
+    expect(w.find('[data-test="devices-error"]').exists()).toBe(false)
   })
 })

@@ -9,13 +9,20 @@ const emit = defineEmits<{ 'update:modelValue': [tag: string] }>()
 const id = useId()
 const text = ref(props.modelValue)
 const { suggestions, suggest, fetchNow } = useTagSuggestions()
+// Dernière valeur émise : son retour par l'adresse ne réécrit pas le champ, où la frappe a pu continuer
+// (même règle que les recherches, #465).
+let sent = props.modelValue
 watch(() => props.modelValue, (tag) => {
+  if (tag === sent) return
+  sent = tag
   if (tagKey(tag) !== tagKey(text.value)) text.value = tag
 })
 
 function commit() {
   const tag = text.value.trim()
-  if (tag !== props.modelValue) emit('update:modelValue', tag)
+  if (tag === sent) return
+  sent = tag
+  emit('update:modelValue', tag)
 }
 function onInput() {
   if (!text.value.trim() || suggestions.value.includes(text.value)) commit()

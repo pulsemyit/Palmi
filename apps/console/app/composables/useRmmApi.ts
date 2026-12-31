@@ -6,11 +6,17 @@ import { inject } from 'vue'
 import { authClient } from '~/utils/auth-client'
 import { RMM_TOKEN_KEY } from '~/utils/rmm-client'
 import { createScopedToken, createSessionScope } from '~/utils/session-scope'
-import { createTokenCache, type TokenIdentity } from '~/utils/token-cache'
+import { createTokenCache, TokenRefusedError, type TokenIdentity } from '~/utils/token-cache'
 
 const tokenCache = createTokenCache(async () => {
-  const res = await $fetch<{ token: string }>('/api/auth/token', { credentials: 'include' })
-  return res.token
+  try {
+    const res = await $fetch<{ token: string }>('/api/auth/token', { credentials: 'include' })
+    return res.token
+  } catch (error) {
+    // Une coupure réseau (sans statut) reste telle quelle.
+    if ((error as { statusCode?: number }).statusCode === 401) throw new TokenRefusedError(error)
+    throw error
+  }
 })
 
 /** Personne et organisation affichées par cet onglet. */

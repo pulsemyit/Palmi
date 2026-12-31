@@ -1,8 +1,8 @@
 // Erreurs de l'API Rust (`ErrorBody.code`) → clés de traduction `parc.errors.*`. Le message anglais ou
 // français renvoyé par le serveur n'est jamais affiché tel quel : la console parle la langue choisie.
 
-/** Codes stables de l'API (crates/server-api/src/error.rs). */
-export const API_ERROR_CODES = ['unauthenticated', 'forbidden', 'not_found', 'invalid', 'conflict', 'internal', 'ip_not_allowed', 'machine_offline', 'machine_disabled', 'agent_timeout', 'agent_disconnected', 'feature_disabled', 'ai_session_open', 'organization_closed', 'campaign_limit', 'deployment_limit', 'auth_unavailable', 'too_many_tags', 'note_changed'] as const
+/** Codes stables de l'API (crates/server-api/src/error.rs) ; `server_unavailable` est posé par le client (@rmm/api-client). */
+export const API_ERROR_CODES = ['unauthenticated', 'forbidden', 'not_found', 'invalid', 'conflict', 'internal', 'ip_not_allowed', 'machine_offline', 'machine_disabled', 'agent_timeout', 'agent_disconnected', 'feature_disabled', 'ai_session_open', 'organization_closed', 'campaign_limit', 'deployment_limit', 'auth_unavailable', 'too_many_tags', 'note_changed', 'server_unavailable'] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 
