@@ -41,6 +41,7 @@
 //! [`Database::delete_machine`]: crate::Database::delete_machine
 //! [`Database::transfer_machine`]: crate::Database::transfer_machine
 
+pub mod activity;
 pub mod agent_updates;
 pub mod ai_access;
 pub mod ai_actions;

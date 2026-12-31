@@ -3,16 +3,18 @@
 
 use axum::Json;
 use axum::http::StatusCode;
+use rmm_server_core::repo::activity::{ActivityFilter, ActivityKind};
 use rmm_server_core::repo::help_requests::{HelpCloseReason, HelpRequestRecord};
 use rmm_server_core::repo::machines::{Machine, MachineFilter};
-use rmm_server_core::{GroupId, MachineId};
+use rmm_server_core::{Capability, GroupId, MachineId};
 use uuid::Uuid;
 
 use crate::auth::{ApiJson, ApiPath, ApiQuery, Need, need};
 use crate::dto::{
     HelpRequestDto, InventoryDto, MachineDto, MachinePageDto, MachineQuery, MoveMachineDto,
-    PageQuery, SoftwarePageDto, page_request,
+    PageQuery, SoftwarePageDto, page_request, parse_time,
 };
+use crate::dto_activity::{ActivityPageDto, ActivityQuery};
 use crate::error::{ApiError, ErrorBody};
 use crate::state::ApiState;
 
@@ -210,6 +212,58 @@ pub(crate) async fn list_machine_software(
         )
         .await?;
     Ok(Json(SoftwarePageDto::from_page(page)))
+}
+
+/// Activité de la machine, de la plus récente à la plus ancienne : scripts, paquets, correctifs et
+/// demandes d'aide pour qui voit le parc ; prises en main, terminaux, fichiers et changements de
+/// groupe, tirés du journal d'audit, seulement pour qui a le droit de le lire. Sans ce droit,
+/// `journal_included` est faux, et demander une de ces natures est refusé (`403`, audité).
+#[utoipa::path(
+    get,
+    path = "/machines/{id}/activity",
+    tag = "machines",
+    params(("id" = Uuid, Path), ActivityQuery),
+    responses(
+        (status = 200, body = ActivityPageDto),
+        (status = 400, body = ErrorBody),
+        (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+pub(crate) async fn list_machine_activity(
+    Need(ctx, _): Need<need::ViewMachines>,
+    state: State,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiQuery(query): ApiQuery<ActivityQuery>,
+) -> Result<Json<ActivityPageDto>, ApiError> {
+    let kind = query.kind.map(ActivityKind::from);
+    if kind.is_some_and(ActivityKind::needs_journal) {
+        ctx.require(&state, Capability::ViewAudit).await?;
+    }
+    let filter = ActivityFilter {
+        journal: ctx.scope.can(Capability::ViewAudit),
+        kind,
+        since: parse_time("since", query.since.as_deref())?,
+        until: parse_time("until", query.until.as_deref())?,
+        reboot_cancel: crate::reboot::cancel_scripts(),
+    };
+    // Machine d'une autre organisation : 404, et non une liste vide.
+    let machine = state.db().get_machine(&ctx.scope, MachineId(id)).await?;
+    let page = state
+        .db()
+        .list_machine_activity(
+            &ctx.scope,
+            machine.id,
+            &filter,
+            page_request(query.limit, query.offset),
+        )
+        .await?;
+    Ok(Json(ActivityPageDto {
+        items: page.items.into_iter().map(Into::into).collect(),
+        next_offset: page.next_offset,
+        journal_included: filter.journal,
+        history_days: state.config().history_retention_days,
+    }))
 }
 
 /// Désactive la machine : son agent est refusé à sa prochaine connexion (audité).

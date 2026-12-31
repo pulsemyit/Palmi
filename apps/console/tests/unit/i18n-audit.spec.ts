@@ -19,6 +19,10 @@ const CRATES = fileURLToPath(new URL('../../../../crates', import.meta.url))
 
 /** Chaînes pointées des crates serveur qui ne sont pas des actions (colonnes, tables, noms d'hôte…). */
 const NOT_ACTIONS = new Set([
+  'activity.action',
+  'activity.actor_kind',
+  'activity.kind',
+  'activity.status',
   'agent_releases.kind',
   'agent_update_campaigns.status',
   'agent_update_targets.status',

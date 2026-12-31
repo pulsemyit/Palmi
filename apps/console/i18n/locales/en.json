@@ -1395,7 +1395,8 @@
       "files": "Files",
       "events": "Event logs",
       "scripts": "Scripts",
-      "updates": "Updates"
+      "updates": "Updates",
+      "activity": "Activity"
     },
     "detail": {
       "title": "Device",
@@ -1512,6 +1513,66 @@
         "cellular": "Mobile network",
         "ethernet": "Ethernet",
         "none": "None"
+      }
+    },
+    "activity": {
+      "title": "Device activity",
+      "history": "History is kept for {n} day, except help requests, which are not deleted. | History is kept for {n} days, except help requests, which are not deleted.",
+      "filterKind": "Activity type",
+      "anyKind": "All types",
+      "restricted": "Remote control, terminal sessions, file transfers, group changes and closed help requests are not shown: your role cannot read the audit log.",
+      "loadError": "Unable to load the activity.",
+      "empty": "No activity recorded on this device.",
+      "emptyFiltered": "No activity matches the filters.",
+      "pastEnd": "There is nothing on this page: the list ends before it.",
+      "firstPage": "Back to the start",
+      "transfer": "File transfer",
+      "noEffect": "No effect",
+      "noEffectReason": {
+        "already": "A shutdown or restart was already scheduled on the device: this request changed nothing.",
+        "nothing": "No restart was scheduled, or it was too late to stop it."
+      },
+      "openExecution": "View the execution",
+      "openDeployment": "View the deployment",
+      "duration": "duration {duration}",
+      "actor": {
+        "device": "Device user",
+        "ai": "AI agent, on behalf of {name}"
+      },
+      "kind": {
+        "script": "Script",
+        "remote_control": "Remote control",
+        "terminal": "Terminal session",
+        "file": "File",
+        "package": "Package",
+        "patch": "Windows updates",
+        "group": "Group change",
+        "help_request": "Help request"
+      },
+      "action": {
+        "upload": "File sent to the device",
+        "download": "File retrieved from the device",
+        "delete": "File deleted",
+        "create_directory": "Folder created",
+        "reboot": "Restart requested",
+        "cancel_reboot": "Restart cancellation"
+      },
+      "join": {
+        "remote_control": "Remote control joined",
+        "terminal": "Terminal session joined"
+      },
+      "outcome": {
+        "pending": "Pending",
+        "running": "Running",
+        "succeeded": "Succeeded",
+        "succeeded_reboot_required": "Succeeded, reboot required",
+        "failed": "Failed",
+        "offline": "Not run: offline",
+        "cancelled": "Cancelled",
+        "not_applicable": "Not applicable",
+        "unfinished": "End not recorded",
+        "open": "Open",
+        "closed": "Closed"
       }
     },
     "help": {

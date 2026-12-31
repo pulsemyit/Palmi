@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 
 import { API_ERROR_CODES } from '../../app/utils/api-errors'
 import { AUDIT_FAMILIES, AUDIT_OUTCOMES, AUDIT_TARGET_KINDS } from '../../app/utils/audit-query'
+import { ACTIVITY_KINDS, ACTIVITY_TONE } from '../../app/utils/device-activity'
 import { OS_FAMILIES } from '../../app/utils/device-query'
 import { parseCidr } from '../../app/utils/ip-allowlist'
 
@@ -26,7 +27,7 @@ function has(tree: Tree, key: string): boolean {
 const STATUSES = ['online', 'offline', 'disabled']
 const CONSENT = ['prompt', 'notify', 'none']
 const TOKEN_STATES = ['active', 'expired', 'exhausted', 'revoked']
-const TABS = ['general', 'software', 'desktop', 'terminal', 'files', 'events']
+const TABS = ['general', 'software', 'desktop', 'terminal', 'files', 'events', 'activity']
 // Actions d'audit écrites par les services Rust (crates/server-*, AuditEvent::new).
 const AUDIT_ACTIONS = [
   'machine.enroll', 'machine.disable', 'machine.enable', 'machine.delete', 'machine.move_group', 'machine.transfer_in', 'machine.transfer_out',
@@ -49,6 +50,11 @@ const dynamic = [
   ...['all', 'online', 'offline'].map((s) => `devices.filters.${s}`),
   ...OS_FAMILIES.map((o) => `devices.os.${o}`),
   ...TABS.map((t) => `devices.tabs.${t}`),
+  // Activité d'un appareil (ActivityKindDto, ActivityActionDto, ActivityOutcomeDto, issue #456).
+  ...ACTIVITY_KINDS.map((k) => `devices.activity.kind.${k}`),
+  ...['upload', 'download', 'delete', 'create_directory', 'reboot', 'cancel_reboot'].map((a) => `devices.activity.action.${a}`),
+  ...['join.remote_control', 'join.terminal', 'transfer', 'noEffect', 'noEffectReason.already', 'noEffectReason.nothing', 'pastEnd'].map((k) => `devices.activity.${k}`),
+  ...Object.keys(ACTIVITY_TONE).map((o) => `devices.activity.outcome.${o}`),
   // Origine d'une demande d'aide (HelpOriginDto, lot 13).
   ...['home', 'session_end', 'other'].map((o) => `devices.help.origin.${o}`),
   ...['hostname', 'group', 'os', 'agentVersion', 'status', 'lastSeen', 'enrolled'].map((k) => `devices.csv.${k}`),

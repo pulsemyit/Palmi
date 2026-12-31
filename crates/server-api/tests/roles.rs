@@ -55,6 +55,12 @@ const ROUTES: &[(&str, &str, &str, Option<Capability>)] = &[
         Some(ViewMachines),
     ),
     (
+        "GET",
+        "/machines/{id}/activity",
+        "/machines/{id}/activity",
+        Some(ViewMachines),
+    ),
+    (
         "POST",
         "/machines/{id}/disable",
         "/machines/{id}/disable",
