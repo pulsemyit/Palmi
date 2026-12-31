@@ -852,10 +852,11 @@ export function buildAuthOptions(deps: AuthDeps) {
     // machines resteraient admises, ses déploiements et campagnes s'exécuteraient et ses liens d'enrôlement
     // resteraient valides, sans plus personne pour les arrêter. Contrôlé ici, AVANT l'endpoint : Better Auth
     // retire l'organisation active de la session avant même son propre crochet de suppression.
+    // Rôle insuffisant : rien n'est lu du parc, l'endpoint refuse lui-même (403), parc vide ou non.
     if (ctx.path === '/organization/delete') {
       const session = await sessionOf(ctx)
       const organizationId = text(body.organizationId) ?? activeOrganizationOf(session)
-      if (session && organizationId) {
+      if (session && organizationId && can(await memberRole(pool, session.user.id, organizationId), 'organization', 'delete')) {
         const remaining = await orgRemnants.remnants(organizationId)
         if (remaining.length > 0) {
           throw new APIError('CONFLICT', { code: 'ORGANIZATION_NOT_EMPTY', message: 'Empty the fleet of this organization before deleting it', remaining })

@@ -213,6 +213,46 @@ describe('#90 : supprimer une organisation exige un parc vide', () => {
     expect((await pool.query(`select 1 from "organization" where "id" = $1`, [id])).rowCount).toBe(0)
   })
 
+  it('rôle insuffisant : même 403, parc vide ou non ; propriétaire : 409 tant que le parc n’est pas vide', async () => {
+    const created = await auth.api.createOrganization({ body: { name: `Rôles ${RUN}`, slug: `secu-del-roles-${RUN}`, userId: users.owner, metadata: { rmm: { kind: 'client' } } } })
+    if (!created) throw new Error('organisation non créée')
+    orgs.roles = created.id
+    const id = created.id
+    users.technician = await ensureUser('technician', 'user')
+    await auth.api.addMember({ body: { userId: users.manager as string, role: 'admin', organizationId: id } })
+    await auth.api.addMember({ body: { userId: users.technician, role: 'technician', organizationId: id } })
+    await auth.api.addMember({ body: { userId: users.viewer as string, role: 'viewer', organizationId: id } })
+    const clients: Record<string, Client> = {}
+    for (const key of ['owner', 'manager', 'technician', 'viewer']) {
+      const client = await signedIn(key)
+      expect((await client.post('/organization/set-active', { organizationId: id })).status, key).toBe(200)
+      clients[key] = client
+    }
+    const remove = (key: string) => (clients[key] as Client).post('/organization/delete', { organizationId: id })
+    const exists = async () => (await pool.query(`select 1 from "organization" where "id" = $1`, [id])).rowCount
+
+    for (const fleet of ['vide', 'non vide']) {
+      if (fleet === 'non vide') await pool.query(`insert into ${FLEET}.machines (organization_id) values ($1)`, [id])
+      for (const key of ['manager', 'technician', 'viewer']) {
+        const what = `${key}, parc ${fleet}`
+        const audited = audit.entries.length
+        const res = await remove(key)
+        expect([res.status, res.json?.code], what).toEqual([403, 'YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_ORGANIZATION'])
+        expect(res.json, what).not.toHaveProperty('remaining')
+        expect(audit.entries.slice(audited).filter((e) => e.action === 'organization.delete'), what).toMatchObject([{ result: 'denied', organizationId: id, actor: { userId: users[key] } }])
+        expect(await exists(), what).toBe(1)
+        expect((await (clients[key] as Client).get('/get-session')).json?.session?.activeOrganizationId, what).toBe(id)
+      }
+    }
+
+    const refused = await remove('owner')
+    expect([refused.status, refused.json?.code, refused.json?.remaining]).toEqual([409, 'ORGANIZATION_NOT_EMPTY', ['machines']])
+    expect(await exists()).toBe(1)
+    await pool.query(`update ${FLEET}.machines set deleted_at = now() where organization_id = $1`, [id])
+    expect((await remove('owner')).status).toBe(200)
+    expect(await exists()).toBe(0)
+  })
+
   it('le parc d’une autre organisation ne retient pas la suppression (filtre par organisation, C1)', async () => {
     const reader = createOrgRemnantsReader(pool, FLEET)
     await pool.query(`insert into ${FLEET}.machines (organization_id) values ('org-voisine-${RUN}')`)
