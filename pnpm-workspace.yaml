@@ -25,11 +25,12 @@ overrides:
   # 1.5.0), via nitropack et @nuxt/devtools-kit. listhen ne s'en sert que pour les certificats du serveur de
   # développement en HTTPS (pki, pkcs12). À retirer quand listhen déclarera node-forge ^1.5.0.
   node-forge: ^1.5.0
-  # ws >= 8.0.0 < 8.23.2 : GHSA-rx28-c24h-x234 (mémoire épuisée) et GHSA-w7p6-25gg-jppr (TypeError non rattrapée
-  # à la lecture d'une trame), hauts, corrigés en 8.23.2. Seul consommateur : happy-dom 21.0.4 (déclare ^8.21.0,
-  # qui admet 8.23.2), tiré par vitest, dépendance de pair facultative de better-auth. Plus petite version sans avis
-  # connu au 2026-12-31. À retirer quand happy-dom déclarera ws ^8.23.2 ou plus.
-  'ws@>=8.0.0 <8.23.2': '8.23.2'
+  # ws >= 8.0.0 < 8.23.4 : GHSA-25qv-j4h4-x525 (boucle d'événements bloquée à la lecture des trames) et
+  # GHSA-8862-65x6-997w (décompression non interrompue au-delà de la taille maximale), hauts, corrigés en 8.23.4.
+  # Seul consommateur : happy-dom 21.0.4 (déclare ^8.21.0, qui admet 8.23.4), tiré par vitest, dépendance de pair
+  # facultative de better-auth. Plus petite version sans avis connu au 2026-12-31. À retirer quand happy-dom
+  # déclarera ws ^8.23.4 ou plus.
+  'ws@>=8.0.0 <8.23.4': '8.23.4'
   # js-yaml >= 4.0.0 < 4.3.3 : GHSA-2xrw-5p2q-h55j (consommation de ressources), haut, corrigé en 4.3.3.
   # Consommateurs : @rollup/plugin-yaml 4.1.2 (déclare ^4.1.0), via @nuxtjs/i18n, et @redocly/openapi-core 1.34.24
   # (déclare 4.3.2 exactement), via openapi-typescript, outillage de développement. Plus petite version sans avis
