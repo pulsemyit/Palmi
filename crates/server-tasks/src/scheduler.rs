@@ -53,6 +53,7 @@ use rmm_server_core::{
 };
 use time::OffsetDateTime;
 use tokio::sync::broadcast::error::RecvError;
+use tokio::task::JoinSet;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -908,6 +909,19 @@ impl Scheduler {
         }
     }
 
+    async fn purge_logged(&self) {
+        match self.purge_retention().await {
+            Ok(report) if report.errors > 0 => {
+                tracing::warn!(
+                    errors = report.errors,
+                    "purge de conservation incomplète : reprise au passage suivant"
+                );
+            }
+            Ok(_) => {}
+            Err(error) => tracing::warn!(%error, "purge de conservation en échec"),
+        }
+    }
+
     /// Fait tourner le planificateur jusqu'à l'annulation de `shutdown` : un passage à chaque
     /// intervalle et après les résultats d'agents, regroupés ([`Rerun`]).
     pub async fn run(self: Arc<Self>, shutdown: CancellationToken) {
@@ -918,6 +932,10 @@ impl Scheduler {
         let mut rerun = Rerun::default();
         let mut retention = tokio::time::interval(RETENTION_PURGE_PERIOD);
         retention.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // La purge tourne dans sa propre tâche, une seule à la fois : attendue ici, elle retarderait d'autant
+        // les ordres, les échéances et les résultats. Sa sûreté face à un passage simultané est en base
+        // (`purge_ended_organization` verrouille, l'historique ne vise que ce qui est clos).
+        let mut purge = JoinSet::new();
         let mut usage = tokio::time::interval(DEVICE_USAGE_PERIOD);
         usage.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut update_scans =
@@ -966,15 +984,11 @@ impl Scheduler {
                     self.tick_logged().await;
                     rerun.ran(Instant::now());
                 }
-                _ = retention.tick(), if self.retention_days.is_some() => {
-                    match self.purge_retention().await {
-                        Ok(report) if report.errors > 0 => {
-                            tracing::warn!(errors = report.errors, "purge de conservation incomplète : reprise au passage suivant");
-                        }
-                        Ok(_) => {}
-                        Err(error) => tracing::warn!(%error, "purge de conservation en échec"),
-                    }
+                _ = retention.tick(), if self.retention_days.is_some() && purge.is_empty() => {
+                    let scheduler = Arc::clone(&self);
+                    purge.spawn(async move { scheduler.purge_logged().await });
                 }
+                Some(ended) = purge.join_next() => log_purge_end(ended),
                 _ = update_scans.tick() => {
                     if let Err(error) = self.scan_updates().await {
                         tracing::warn!(%error, "relevé quotidien des correctifs Windows en échec : repris au passage suivant");
@@ -989,7 +1003,18 @@ impl Scheduler {
                 }
             }
         }
+        // Une purge en cours se termine ; l'arrêt du serveur borne cette attente.
+        while let Some(ended) = purge.join_next().await {
+            log_purge_end(ended);
+        }
         tracing::info!("planificateur des déploiements arrêté");
+    }
+}
+
+/// Une purge ne rend rien : seule sa panique est à signaler. La suivante part à l'heure prévue.
+fn log_purge_end(ended: Result<(), tokio::task::JoinError>) {
+    if let Err(error) = ended {
+        tracing::error!(%error, "purge de conservation interrompue");
     }
 }
 

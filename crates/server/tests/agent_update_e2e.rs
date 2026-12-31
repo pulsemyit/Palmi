@@ -27,7 +27,7 @@
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -61,6 +61,60 @@ const ISSUER: &str = "https://console.rmm.test";
 const AUDIENCE: &str = "rmm-server";
 const CLIENT_IP: &str = "203.0.113.10";
 const OLD_BINARY: &[u8] = b"#!/bin/sh\necho ancien agent\n";
+
+/// Traces du serveur et de l'agent (un seul processus de test), gardées en mémoire et écrites dans le
+/// journal **en cas d'échec seulement** : elles disent où la mise à jour s'est arrêtée (ordre,
+/// téléchargement, essai, bascule). Ni le serveur ni l'agent n'y écrivent de secret (S11).
+/// `RMM_E2E_TRACES=1` les écrit aussi après une réussite.
+#[derive(Clone, Default)]
+struct Traces(Arc<Mutex<Vec<u8>>>);
+
+/// Taille gardée : au-delà, les traces les plus anciennes sont retirées.
+const MAX_TRACES: usize = 512 * 1024;
+
+impl Traces {
+    fn install() -> Self {
+        let traces = Self::default();
+        let writer = traces.clone();
+        tracing_subscriber::fmt()
+            .with_env_filter("info,rmm_agent=debug,rmm_agent_linux=debug,rmm_server=debug,rmm_server_gateway=debug,rmm_server_tasks=debug")
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .init();
+        traces
+    }
+}
+
+impl std::io::Write for Traces {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.extend_from_slice(bytes);
+        if kept.len() > MAX_TRACES {
+            let excess = kept.len() - MAX_TRACES / 2;
+            kept.drain(..excess);
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Écrit les traces à la fin du test s'il échoue.
+struct DumpOnFailure(Traces);
+
+impl Drop for DumpOnFailure {
+    fn drop(&mut self) {
+        if std::thread::panicking() || std::env::var_os("RMM_E2E_TRACES").is_some() {
+            let kept = self.0.0.lock().unwrap_or_else(PoisonError::into_inner);
+            eprintln!(
+                "--- traces du serveur et de l'agent ---\n{}--- fin des traces ---",
+                String::from_utf8_lossy(&kept)
+            );
+        }
+    }
+}
 
 async fn database() -> Database {
     let url = std::env::var("DATABASE_URL")
@@ -493,6 +547,7 @@ impl Running {
     async fn wait_for(&mut self, what: &str, predicate: impl Fn(&AgentEvent) -> bool) {
         let found = tokio::time::timeout(STEP, async {
             while let Some(event) = self.events.recv().await {
+                tracing::info!(attendu = what, ?event, "événement de l'agent");
                 if let AgentEvent::ConnectFailed(error) = &event {
                     eprintln!("tentative de l'agent en échec : {error}");
                 }
@@ -584,10 +639,13 @@ fn read(path: &Path) -> Vec<u8> {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
 async fn une_campagne_met_a_jour_refuse_un_binaire_altere_et_rapporte_un_retour_arriere() {
+    let _traces = DumpOnFailure(Traces::install());
+    tracing::info!("étape : démarrage du serveur");
     let server = Server::start().await;
     let suffix = &uuid::Uuid::new_v4().simple().to_string()[..8];
 
     // --- 1. Mise à jour réussie.
+    tracing::info!("étape : cas 1");
     let org = OrgId::new(random_id("org")).expect("org");
     let scope = OrgScope::system_for(org.clone(), "test");
     let install = Install::enroll(&server, &scope).await;
@@ -602,6 +660,7 @@ async fn une_campagne_met_a_jour_refuse_un_binaire_altere_et_rapporte_un_retour_
     let release = server.publish(&org, &new_version, &binary).await;
     assert_eq!(release["size_bytes"], binary.len());
     let id = campaign(&server, &org, &new_version, machine).await;
+    tracing::info!("étape : campagne créée");
     // L'ancien agent télécharge, vérifie, fait l'essai (le script écrit le témoin) et bascule.
     old.wait_for("redémarrage demandé après la bascule", |e| {
         matches!(e, AgentEvent::RestartRequested)
@@ -644,6 +703,7 @@ async fn une_campagne_met_a_jour_refuse_un_binaire_altere_et_rapporte_un_retour_
     );
 
     // --- 2. Binaire altéré dans le dépôt : refusé par l'agent, ancien binaire intact.
+    tracing::info!("étape : cas 2");
     let org = OrgId::new(random_id("org")).expect("org");
     let scope = OrgScope::system_for(org.clone(), "test");
     let install = Install::enroll(&server, &scope).await;
@@ -678,6 +738,7 @@ async fn une_campagne_met_a_jour_refuse_un_binaire_altere_et_rapporte_un_retour_
     agent.stop().await;
 
     // --- 3. Nouvelle version qui ne se connecte pas : retour arrière rapporté, campagne arrêtée.
+    tracing::info!("étape : cas 3");
     let org = OrgId::new(random_id("org")).expect("org");
     let scope = OrgScope::system_for(org.clone(), "test");
     let install = Install::enroll(&server, &scope).await;
@@ -722,6 +783,7 @@ async fn une_campagne_met_a_jour_refuse_un_binaire_altere_et_rapporte_un_retour_
     agent.stop().await;
 
     // --- 4. Ordre sans signature : refusé avant téléchargement, l'agent reste connecté.
+    tracing::info!("étape : cas 4");
     let org = OrgId::new(random_id("org")).expect("org");
     let scope = OrgScope::system_for(org.clone(), "test");
     let install = Install::enroll(&server, &scope).await;
@@ -756,6 +818,7 @@ async fn une_campagne_met_a_jour_refuse_un_binaire_altere_et_rapporte_un_retour_
     assert_eq!(read(&install.boot), binary, "bascule faite");
 
     // --- 5. Agent sans vérification : le champ ajouté à l'ordre ne change rien pour lui.
+    tracing::info!("étape : cas 5");
     let org = OrgId::new(random_id("org")).expect("org");
     let scope = OrgScope::system_for(org.clone(), "test");
     let install = Install::enroll(&server, &scope).await;

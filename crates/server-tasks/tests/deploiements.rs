@@ -1866,6 +1866,79 @@ async fn la_boucle_envoie_et_consomme_les_resultats_du_flux_des_agents() {
     task.await.expect("arrêt de la boucle");
 }
 
+/// Une purge de conservation longue (grosse base, disque lent) ne retient pas les ordres : avant, la boucle
+/// l'attendait, et rien ne partait tant qu'elle durait. Elle est ici bloquée par un verrou de table.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_purge_de_conservation_en_cours_ne_retient_pas_les_ordres() {
+    let db = database().await;
+    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+    let pool = sqlx::PgPool::connect(&url).await.expect("connexion");
+    let hub = FakeHub::new();
+    let store = temp_store();
+    let clock = clock_at(AFTERNOON);
+    let scheduler = Arc::new(
+        scheduler(
+            &db,
+            &hub,
+            &clock,
+            SchedulerConfig {
+                tick: Duration::from_millis(100),
+                ..config()
+            },
+        )
+        // Cent ans : la purge passe par toutes ses règles sans rien supprimer aux autres tests.
+        .with_retention_days(36_500),
+    );
+    let fleet = fleet(&db, &hub, 1).await;
+    let version = msi_package(&db, &fleet.scope, &store, "Purge", &content(64)).await;
+
+    // `SHARE` arrête le `DELETE` de la purge ; aucun déploiement ne lit ni n'écrit cette table.
+    let mut lock = pool.begin().await.expect("transaction");
+    sqlx::query("LOCK TABLE rmm.terminal_recordings IN SHARE MODE")
+        .execute(&mut *lock)
+        .await
+        .expect("verrou");
+    let purge_waits = || async {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM pg_locks \
+             WHERE relation = 'rmm.terminal_recordings'::regclass AND NOT granted)",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("verrous")
+    };
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    let task = tokio::spawn(Arc::clone(&scheduler).run(shutdown.clone()));
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !purge_waits().await {
+        assert!(Instant::now() < deadline, "la purge n'a pas commencé");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    // Créé une fois la purge bloquée : aucun passage n'a pu le servir avant elle.
+    db.create_deployment(
+        &fleet.scope,
+        new_deployment(version.id, DeploymentTargets::Group(fleet.group.id)),
+        clock.now_for_test(),
+    )
+    .await
+    .expect("déploiement");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while installs(&hub, &fleet.agent(0)).is_empty() {
+        assert!(
+            Instant::now() < deadline,
+            "aucun ordre envoyé pendant la purge"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(purge_waits().await, "la purge devait être encore en cours");
+
+    lock.rollback().await.expect("verrou rendu");
+    shutdown.cancel();
+    task.await.expect("arrêt de la boucle");
+}
+
 // ------------------------------------------------------------------ lot 9 : paquets Linux
 
 #[tokio::test(flavor = "multi_thread")]
