@@ -20,7 +20,10 @@ An export holds **up to 50,000 entries**, and the file is **at most 64 MiB**. Be
 
 ## Good to know
 
-- Every export, successful or refused, is written to the log (**Audit log exported**), with the filters and the number of entries.
+- Every export is written to the log before the file is sent (**Audit log export requested**), with the filters and the number of entries. A successful result means that the file was ready and that sending it had begun, not that it arrived. An export that was refused, or abandoned while being prepared, appears as failed.
+- If sending is cut off, a second line is added (**Audit log export interrupted**).
+- Closing or reloading the page stops the export in progress; you can start it again after a second or two.
+- The download stops after one minute without progress, and after 15 minutes in any case: a 64 MiB file needs about 0.6 Mbit/s.
 - Very long names are shortened to 256 characters. Beyond 10,000 members, some actors may appear by identifier only.
 - Values masked on screen stay masked in the file.
 - A cell that would start with `=`, `+`, `-` or `@` gets a leading apostrophe, so that a spreadsheet does not read it as a formula.

@@ -20,7 +20,10 @@ Un export porte sur **50 000 entrées au plus**, et le fichier fait **64 Mio au 
 
 ## Ce qu’il faut savoir
 
-- Chaque export, réussi ou refusé, est inscrit au journal (**Journal d’audit exporté**), avec les filtres et le nombre d’entrées.
+- Chaque export est inscrit au journal avant l’envoi du fichier (**Export du journal d’audit demandé**), avec les filtres et le nombre d’entrées. Un résultat réussi veut dire que le fichier était prêt et que son envoi a commencé, pas qu’il est arrivé. Un export refusé, ou abandonné pendant sa préparation, y figure en échec.
+- Un envoi coupé en route ajoute une seconde ligne (**Export du journal d’audit interrompu**).
+- Fermer ou recharger la page arrête l’export en cours ; vous pouvez le relancer après une ou deux secondes.
+- Le téléchargement s’interrompt après une minute sans progression, et au bout de 15 minutes dans tous les cas : un fichier de 64 Mio demande environ 0,6 Mbit/s.
 - Les noms très longs sont abrégés à 256 caractères. Au-delà de 10 000 membres, une partie des auteurs peut n’apparaître que par son identifiant.
 - Les valeurs masquées à l’écran le restent dans le fichier.
 - Une cellule qui commencerait par `=`, `+`, `-` ou `@` est précédée d’une apostrophe, pour qu’un tableur ne la lise pas comme une formule.

@@ -41,11 +41,15 @@ use rmm_server_core::repo::groups::{ConsentMode, MachineGroup};
 use rmm_server_core::repo::machines::{Machine, MachineStatus};
 use rmm_server_core::store::PackageStore;
 use rmm_server_core::{
-    AgentEvent, AgentHub, AuditEntry, Database, DatabaseConfig, DispatchError, HostingMode, OrgId,
-    OrgScope, PageRequest, Profile,
+    AgentEvent, AgentHub, Database, DatabaseConfig, DispatchError, HostingMode, OrgId, OrgScope,
+    Outcome, PageRequest, Profile,
 };
 use serde_json::{Value, json};
+use sqlx::ConnectOptions as _;
+use sqlx::postgres::{PgConnectOptions, PgSslMode};
 use time::OffsetDateTime;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::broadcast;
 use tower::ServiceExt as _;
 use uuid::Uuid;
@@ -683,13 +687,13 @@ pub async fn app_with_export_max_bytes(max_bytes: usize) -> TestApp {
     .await
 }
 
-/// Application dont l'envoi d'un export dure au plus `timeout`.
-pub async fn app_with_export_send_timeout(timeout: Duration) -> TestApp {
+/// Application dont l'envoi d'un export est coupé après `timeout` sans progression.
+pub async fn app_with_export_send_idle_timeout(timeout: Duration) -> TestApp {
     app_configured(
         TrustedProxies::default(),
         HostingMode::default(),
         None,
-        |config| config.export_send_timeout = timeout,
+        |config| config.export_send_idle_timeout = timeout,
     )
     .await
 }
@@ -708,7 +712,35 @@ async fn app_configured(
     profile: Option<Profile>,
     adjust: impl FnOnce(&mut ApiConfig),
 ) -> TestApp {
-    let db = database().await;
+    app_on(database().await, trusted, hosting, profile, adjust).await
+}
+
+/// Application dont les connexions à PostgreSQL passent par un [`ReadGate`] qui retient la première
+/// requête portant `marker`. Bornes d'export larges : seul l'essai décide de la fin de la lecture.
+pub async fn app_with_read_gate(marker: &str) -> (TestApp, ReadGate) {
+    // Schéma et migrations par le chemin normal.
+    drop(database().await);
+    let (url, gate) = ReadGate::start(marker).await;
+    let config = DatabaseConfig::new(url, 5).expect("URL du relais");
+    let db = Database::connect(&config).await.expect("connexion relayée");
+    let app = app_on(
+        db,
+        TrustedProxies::default(),
+        HostingMode::default(),
+        None,
+        |config| config.export_timeout = Duration::from_secs(300),
+    )
+    .await;
+    (app, gate)
+}
+
+async fn app_on(
+    db: Database,
+    trusted: TrustedProxies,
+    hosting: HostingMode,
+    profile: Option<Profile>,
+    adjust: impl FnOnce(&mut ApiConfig),
+) -> TestApp {
     let mut seed = [0u8; 32];
     getrandom::fill(&mut seed).expect("aléa");
     let key = SigningKey::from_bytes(&seed);
@@ -1284,14 +1316,27 @@ impl SlowAudit {
         .await
     }
 
+    /// Refuse, au lieu de ralentir, l'écriture de l'action `action`.
+    pub async fn refuse_action(org: &OrgId, action: &str) -> Self {
+        let condition = format!(
+            "NEW.organization_id = '{}' AND NEW.action = '{action}'",
+            org.as_str()
+        );
+        Self::trigger(condition, "RAISE EXCEPTION 'écriture refusée par l''essai'").await
+    }
+
     async fn when(condition: String) -> Self {
+        Self::trigger(condition, "PERFORM pg_sleep(1)").await
+    }
+
+    async fn trigger(condition: String, effect: &str) -> Self {
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
         let pool = sqlx::PgPool::connect(&url).await.expect("connexion");
         let name = format!("lent_{}", Uuid::new_v4().simple());
         for statement in [
             format!(
                 "CREATE FUNCTION rmm.{name}() RETURNS trigger LANGUAGE plpgsql AS \
-                 $$ BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$"
+                 $$ BEGIN {effect}; RETURN NEW; END $$"
             ),
             format!(
                 "CREATE TRIGGER {name} BEFORE INSERT ON rmm.audit_log FOR EACH ROW \
@@ -1335,10 +1380,14 @@ pub async fn abandon_once(call: impl Future<Output = Resp>, started: impl Fn() -
 }
 
 /// Un export répond `export_in_progress` tant que le corps d'un précédent n'est pas entièrement lu, et
-/// passe de nouveau à la fin de la lecture, puis à l'abandon. `open` ouvre un export de plus de 64 Kio
-/// sans en lire le corps.
-pub async fn assert_slot_follows_body<F>(open: impl Fn() -> F)
-where
+/// passe de nouveau à la fin de la lecture, puis à l'abandon. Lu en entier, il n'est pas inscrit comme coupé.
+/// `open` ouvre un export de plus de 64 Kio sans en lire le corps.
+pub async fn assert_slot_follows_body<F>(
+    app: &TestApp,
+    fleet: &Fleet,
+    action: &str,
+    open: impl Fn() -> F,
+) where
     F: Future<Output = axum::response::Response>,
 {
     let refused = || async {
@@ -1368,12 +1417,93 @@ where
         StatusCode::OK,
         "place gardée après l'envoi"
     );
-    drop(second);
-    assert_eq!(
-        open().await.status(),
-        StatusCode::OK,
-        "place gardée après l'abandon"
-    );
+    let body = second.into_body();
+    body.collect().await.expect("fin de l'envoi");
+
+    // Un fichier lu en entier n'est pas un envoi coupé.
+    let cut = traces(app, fleet, &format!("{action}_interrupted")).await;
+    assert!(cut.is_empty(), "{cut:?}");
+
+    let third = open().await;
+    assert_eq!(third.status(), StatusCode::OK);
+    drop(third);
+    assert_slot_freed(open).await;
+}
+
+/// La place se libère sans attendre un délai d'envoi (une minute au moins par défaut).
+pub async fn assert_slot_freed<F>(open: impl Fn() -> F)
+where
+    F: Future<Output = axum::response::Response>,
+{
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while open().await.status() != StatusCode::OK {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("place gardée");
+}
+
+/// Traces de l'action `action` dans la flotte, une fois écrites celles des tâches en cours.
+pub async fn traces(app: &TestApp, fleet: &Fleet, action: &str) -> Vec<(Outcome, Value)> {
+    assert!(app.relay.drain(Duration::from_secs(20)).await, "tâches");
+    traces_now(app, fleet, action).await
+}
+
+/// Traces de l'action `action` déjà écrites dans la flotte.
+pub async fn traces_now(app: &TestApp, fleet: &Fleet, action: &str) -> Vec<(Outcome, Value)> {
+    app.db
+        .list_audit(&fleet.scope, PageRequest::first(200))
+        .await
+        .expect("audit")
+        .items
+        .into_iter()
+        .filter(|e| e.action == action)
+        .map(|e| (e.outcome, e.details))
+        .collect()
+}
+
+/// L'export est inscrit avant le premier octet ; son envoi coupé l'est ensuite, en échec, sous l'action
+/// `{action}_interrupted` et le même identifiant. `opened` est un export de plus de 64 Kio dont le corps
+/// n'est pas lu.
+pub async fn assert_cut_send_is_a_failure(
+    app: &TestApp,
+    fleet: &Fleet,
+    action: &str,
+    opened: axum::response::Response,
+) {
+    assert_eq!(opened.status(), StatusCode::OK);
+    let started = traces_now(app, fleet, action).await;
+    assert_eq!(started.len(), 1, "avant le premier octet : {started:?}");
+    let mut body = opened.into_body();
+    let first = body.frame().await.expect("morceau").expect("envoi");
+    let sent = first.into_data().expect("données").len();
+    drop(body);
+    let cut = traces(app, fleet, &format!("{action}_interrupted")).await;
+    assert_eq!(cut.len(), 1, "{cut:?}");
+    let (outcome, details) = &cut[0];
+    assert_eq!(*outcome, Outcome::Failure);
+    assert_eq!(details["error"], "client_closed");
+    assert_eq!(details["sent_bytes"], sent);
+    // La première entrée n'a pas bougé.
+    assert_eq!(traces_now(app, fleet, action).await, started);
+    let (outcome, first) = &started[0];
+    assert_eq!(*outcome, Outcome::Success);
+    assert!(first["export_id"].is_string(), "{first}");
+    assert_eq!(details["export_id"], first["export_id"]);
+}
+
+/// Sans l'entrée `action` au journal, l'export répond par une erreur, sans fichier, et rend sa place.
+pub async fn assert_no_file_without_trace<F>(fleet: &Fleet, action: &str, open: impl Fn() -> F)
+where
+    F: Future<Output = axum::response::Response>,
+{
+    let refusal = SlowAudit::refuse_action(&fleet.org, action).await;
+    let refused = open().await;
+    refusal.remove().await;
+    assert_eq!(refused.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(refused.headers().get("content-disposition").is_none());
+    assert_eq!(open().await.status(), StatusCode::OK, "place gardée");
 }
 
 /// Le corps jamais lu rend sa place au délai d'envoi, et sa lecture tardive échoue.
@@ -1396,21 +1526,87 @@ where
     );
 }
 
-/// Attend une entrée du journal de la flotte qui satisfait `wanted`.
-pub async fn audited(app: &TestApp, fleet: &Fleet, wanted: impl Fn(&AuditEntry) -> bool) {
-    tokio::time::timeout(Duration::from_secs(20), async {
-        while !app
-            .db
-            .list_audit(&fleet.scope, PageRequest::first(200))
+/// Relais TCP devant PostgreSQL, propre à un essai : la première requête qui porte le texte `marker` ne
+/// parvient jamais au serveur, sa réponse n'arrive donc pas. Les autres connexions passent.
+pub struct ReadGate {
+    /// Étape de la connexion retenue : [`Self::HELD`], puis [`Self::CLOSED`] quand l'API la ferme.
+    step: tokio::sync::watch::Receiver<u8>,
+}
+
+impl ReadGate {
+    const HELD: u8 = 1;
+    const CLOSED: u8 = 2;
+
+    async fn start(marker: &str) -> (String, Self) {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+        let upstream: PgConnectOptions = url.parse().expect("DATABASE_URL valide");
+        let server = (upstream.get_host().to_owned(), upstream.get_port());
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("écoute");
+        let port = listener.local_addr().expect("adresse").port();
+        let (step, watched) = tokio::sync::watch::channel(0);
+        let step = Arc::new(step);
+        let marker = marker.as_bytes().to_vec();
+        tokio::spawn(async move {
+            while let Ok((client, _)) = listener.accept().await {
+                let server = TcpStream::connect((server.0.as_str(), server.1))
+                    .await
+                    .expect("connexion à PostgreSQL");
+                tokio::spawn(relay(client, server, marker.clone(), step.clone()));
+            }
+        });
+        // Sans TLS : le relais lit les requêtes.
+        let relayed = upstream
+            .host("127.0.0.1")
+            .port(port)
+            .ssl_mode(PgSslMode::Disable)
+            .to_url_lossy();
+        (relayed.to_string(), Self { step: watched })
+    }
+
+    async fn reached(&self, step: u8) {
+        let mut watched = self.step.clone();
+        tokio::time::timeout(Duration::from_secs(20), watched.wait_for(|s| *s >= step))
             .await
-            .expect("audit")
-            .items
-            .iter()
-            .any(&wanted)
-        {
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            .expect("étape du relais non atteinte")
+            .expect("relais arrêté");
+    }
+
+    /// Attend que la requête soit retenue.
+    pub async fn held(&self) {
+        self.reached(Self::HELD).await;
+    }
+
+    /// Attend que l'API ait fermé la connexion de la requête retenue.
+    pub async fn closed(&self) {
+        self.reached(Self::CLOSED).await;
+    }
+}
+
+async fn relay(
+    client: TcpStream,
+    server: TcpStream,
+    marker: Vec<u8>,
+    step: Arc<tokio::sync::watch::Sender<u8>>,
+) {
+    let (mut from_client, mut to_client) = client.into_split();
+    let (mut from_server, mut to_server) = server.into_split();
+    tokio::spawn(async move {
+        if let Err(error) = tokio::io::copy(&mut from_server, &mut to_client).await {
+            eprintln!("relais serveur → client interrompu : {error}");
         }
-    })
-    .await
-    .expect("entrée absente du journal");
+    });
+    let mut buffer = vec![0u8; 64 * 1024];
+    let mut held = false;
+    while let Ok(read @ 1..) = from_client.read(&mut buffer).await {
+        let bytes = &buffer[..read];
+        held = held
+            || (bytes.windows(marker.len()).any(|part| part == marker)
+                && step.send_if_modified(|s| *s == 0 && std::mem::replace(s, ReadGate::HELD) == 0));
+        if !held && to_server.write_all(bytes).await.is_err() {
+            return;
+        }
+    }
+    if held {
+        step.send_replace(ReadGate::CLOSED);
+    }
 }

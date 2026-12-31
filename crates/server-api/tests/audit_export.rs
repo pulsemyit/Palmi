@@ -7,11 +7,11 @@
 mod common;
 
 use std::collections::HashSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::http::{Method, StatusCode};
 use common::*;
-use rmm_server_core::{AuditEvent, Outcome, PageRequest};
+use rmm_server_core::{ABANDONED_READ_CHECK, AuditEvent, Outcome, PageRequest};
 use serde_json::{Value, json};
 
 const HEADER: &str = "occurred_at,actor,actor_id,action_label,action,target_type,target,target_id,outcome,ip_address,details";
@@ -410,51 +410,79 @@ async fn la_place_d_un_export_d_audit_suit_l_envoi_du_fichier() {
     )
     .await;
     let uri = "/audit/export?action=script.";
-    assert_slot_follows_body(|| app.open(Method::POST, uri, &token, Some(json!({})))).await;
+    assert_slot_follows_body(&app, &f, "audit.export", || {
+        app.open(Method::POST, uri, &token, Some(json!({})))
+    })
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
 async fn un_export_d_audit_jamais_lu_rend_sa_place_au_delai_d_envoi() {
-    let app = app_with_export_send_timeout(Duration::from_millis(300)).await;
+    let app = app_with_export_send_idle_timeout(Duration::from_millis(300)).await;
     let f = fleet(&app, "PC-01").await;
     let token = app.token(&f.org, &random_user(), "admin");
     let uri = "/audit/export?action=script.";
     assert_slot_freed_at_deadline(|| app.open(Method::POST, uri, &token, Some(json!({})))).await;
 }
 
-/// Un client parti pendant la préparation : l'export continue, et sa tentative est inscrite.
+/// Un client parti pendant la lecture : elle s'arrête, sa connexion à la base est fermée, la tentative
+/// est inscrite une fois et la place est rendue, une fois passé le temps où la session PostgreSQL peut
+/// survivre. La requête reste retenue jusqu'à la fin de l'essai.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
 async fn un_export_d_audit_abandonne_est_inscrit() {
-    let app = app_with_audit_export(100_000, Duration::from_secs(30)).await;
+    let marker = format!("retenue.{}", uuid::Uuid::new_v4().simple());
+    let (app, gate) = app_with_read_gate(&marker).await;
     let f = fleet(&app, "PC-01").await;
     let token = app.token(&f.org, &random_user(), "admin");
-    seed_sql(&f, 5_000).await;
-    // Délais croissants : le premier abandon qui tombe pendant la préparation laisse la place prise.
-    for step in 1..=40_u32 {
-        let until = format!("2999-01-01T00:00:{step:02}Z");
-        let uri = format!("/audit/export?until={until}");
-        let request = app.open(Method::POST, &uri, &token, Some(json!({})));
-        let finished = tokio::time::timeout(Duration::from_millis(5) * step, request).await;
-        assert!(finished.is_err(), "export terminé avant tout abandon utile");
-        let probe = app
-            .open(
-                Method::POST,
-                "/audit/export?action=aucune",
-                &token,
-                Some(json!({})),
-            )
-            .await;
-        if probe.status() == StatusCode::CONFLICT {
-            audited(&app, &f, |e| {
-                e.action == "audit.export" && e.details["filters"]["until"] == until.as_str()
-            })
-            .await;
-            return;
-        }
-    }
-    panic!("aucun abandon pendant la préparation");
+    let uri = format!("/audit/export?action={marker}");
+    // Instant pris avant l'abandon : la durée mesurée plus bas ne peut pas être sous-estimée.
+    let held = async {
+        gate.held().await;
+        Instant::now()
+    };
+    let abandoned = tokio::select! {
+        _ = app.open(Method::POST, &uri, &token, Some(json!({}))) => panic!("réponse sans la base"),
+        at = held => at,
+    };
+    // La requête du client est abandonnée ici.
+    gate.closed().await;
+    let traces = traces(&app, &f, "audit.export").await;
+    assert_eq!(traces.len(), 1, "{traces:?}");
+    let (outcome, details) = &traces[0];
+    assert_eq!(*outcome, Outcome::Failure);
+    assert_eq!(details["error"], "client_closed");
+    assert_eq!(details["filters"]["action"], marker.as_str());
+    let again = "/audit/export?action=script.";
+    assert_slot_freed(|| app.open(Method::POST, again, &token, Some(json!({})))).await;
+    assert!(
+        abandoned.elapsed() >= ABANDONED_READ_CHECK,
+        "place rendue trop tôt"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_envoi_d_export_d_audit_coupe_n_est_pas_inscrit_comme_reussi() {
+    let app = app().await;
+    let f = fleet(&app, "PC-01").await;
+    let token = app.token(&f.org, &random_user(), "admin");
+    let script = json!({ "script": "x".repeat(200_000) });
+    record(&app, &f, "script.update", script).await;
+    let uri = "/audit/export?action=script.";
+    let opened = app.open(Method::POST, uri, &token, Some(json!({}))).await;
+    assert_cut_send_is_a_failure(&app, &f, "audit.export", opened).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn sans_trace_aucun_export_d_audit_n_est_rendu() {
+    let app = app().await;
+    let f = fleet(&app, "PC-01").await;
+    let token = app.token(&f.org, &random_user(), "admin");
+    let open = || app.open(Method::POST, "/audit/export", &token, Some(json!({})));
+    assert_no_file_without_trace(&f, "audit.export", open).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

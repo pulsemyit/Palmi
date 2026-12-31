@@ -35,11 +35,11 @@ const AUDIT_ACTIONS = [
   'enrollment_token.create', 'enrollment_token.revoke', 'enrollment_token.delete',
   'ip_allowlist.add', 'ip_allowlist.update', 'ip_allowlist.delete',
   'command.run', 'command.cancel', 'command.undeliverable', 'script.create', 'script.update', 'script.delete',
-  'eventlog.export', 'eventlog.security.read', 'authz.denied', 'operator_ip.denied', 'channel.refused',
+  'eventlog.export', 'eventlog.export_interrupted', 'eventlog.security.read', 'authz.denied', 'operator_ip.denied', 'channel.refused',
   'terminal.open', 'terminal.join', 'terminal.leave', 'terminal.close', 'terminal.recording.read', 'terminal.recording.degraded', 'terminal_recording.update',
   'download_page.update', 'download_page.regenerate', 'download_page.unlock_failed',
   'org_features.update',
-  'audit.export',
+  'audit.export', 'audit.export_interrupted',
 ]
 
 const dynamic = [

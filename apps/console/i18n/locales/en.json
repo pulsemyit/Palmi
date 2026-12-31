@@ -1955,7 +1955,8 @@
         "delete": "Script deleted"
       },
       "eventlog": {
-        "export": "Windows log exported",
+        "export": "Windows log export requested",
+        "export_interrupted": "Windows log export interrupted",
         "security": {
           "read": "Security log read"
         }
@@ -2064,7 +2065,8 @@
       },
       "audit": {
         "denials_throttled": "Repeated denials grouped",
-        "export": "Audit log exported"
+        "export": "Audit log export requested",
+        "export_interrupted": "Audit log export interrupted"
       },
       "deployment": {
         "create": "Deployment created",

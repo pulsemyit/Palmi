@@ -60,7 +60,22 @@ struct SessionHandle {
 }
 
 /// Requête en file : session, identifiant, attente de la réponse.
-type Queued = (SessionHandle, RequestId, oneshot::Receiver<AgentMessage>);
+type Queued = (AwaitedReply, oneshot::Receiver<AgentMessage>);
+
+/// Attente inscrite d'une réponse, retirée à sa destruction : réponse reçue, délai dépassé, ou demandeur
+/// parti sans l'attendre.
+struct AwaitedReply {
+    pending: Arc<PendingMap>,
+    id: RequestId,
+}
+
+impl Drop for AwaitedReply {
+    fn drop(&mut self) {
+        if let Some(map) = lock(&self.pending).as_mut() {
+            map.remove(&self.id);
+        }
+    }
+}
 
 /// Registre des agents connectés.
 pub struct Hub {
@@ -255,13 +270,12 @@ impl Hub {
             }
             None => return Err(DispatchError::Disconnected),
         }
-        if let Err(error) = handle.outgoing.try_send(message) {
-            if let Some(map) = lock(&handle.pending).as_mut() {
-                map.remove(&id);
-            }
-            return Err(queue_error(error));
-        }
-        Ok((handle, id, receiver))
+        let awaited = AwaitedReply {
+            pending: Arc::clone(&handle.pending),
+            id,
+        };
+        handle.outgoing.try_send(message).map_err(queue_error)?;
+        Ok((awaited, receiver))
     }
 }
 
@@ -339,7 +353,7 @@ impl AgentHub for Hub {
         Box::pin(async move {
             let queued = self.enqueue_request(&agent, message);
             count_order("request", queued.as_ref().err());
-            let (handle, id, receiver) = queued?;
+            let (_awaited, receiver) = queued?;
             let started = std::time::Instant::now();
             let (result, label) = match tokio::time::timeout(timeout, receiver).await {
                 Ok(Ok(reply)) => {
@@ -352,12 +366,7 @@ impl AgentHub for Hub {
                     (reply, label)
                 }
                 Ok(Err(_)) => (Err(DispatchError::Disconnected), "disconnected"),
-                Err(_) => {
-                    if let Some(map) = lock(&handle.pending).as_mut() {
-                        map.remove(&id);
-                    }
-                    (Err(DispatchError::Timeout), "timeout")
-                }
+                Err(_) => (Err(DispatchError::Timeout), "timeout"),
             };
             metrics::AGENT_REQUEST_DURATION.observe(&[label], started.elapsed().as_secs_f64());
             result
@@ -511,6 +520,24 @@ mod tests {
         assert!(
             matches!(result, Err(DispatchError::Agent(e)) if e.code == AgentErrorCode::Unsupported)
         );
+    }
+
+    /// Un export abandonné par son client lâche sa requête : l'attente ne reste pas inscrite jusqu'à la
+    /// fin de la session.
+    #[tokio::test]
+    async fn une_requete_abandonnee_n_est_plus_attendue() {
+        let hub = Hub::new(8);
+        let mut session = hub.register(agent(1), org(), machine());
+        let order = ServerMessage::InventoryRequest {
+            request_id: RequestId::new_random(),
+        };
+        let agent = agent(1);
+        let awaited = || lock(&session.pending).as_ref().map(HashMap::len);
+        tokio::select! {
+            _ = hub.request(&agent, order, Duration::from_secs(30)) => panic!("réponse sans agent"),
+            order = session.outgoing.recv() => assert!(order.is_some(), "ordre"),
+        }
+        assert_eq!(awaited(), Some(0));
     }
 
     #[tokio::test]

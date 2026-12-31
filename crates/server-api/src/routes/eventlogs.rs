@@ -28,6 +28,7 @@ use rmm_server_core::{AuditEvent, Capability, DispatchError, MachineId, OrgId, O
 use serde_json::json;
 use time::format_description::well_known::Rfc3339;
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::auth::{ApiPath, ApiQuery, Ctx, Need, audit_denial, need};
@@ -36,7 +37,7 @@ use crate::dto::{
     EventRecordDto, ExportFormatDto, parse_time,
 };
 use crate::error::{ApiError, ErrorBody};
-use crate::export_body::export_response;
+use crate::export_body::{ExportFile, cancellation, export_response, failed, run_detached};
 use crate::routes::machines::require_enabled;
 use crate::state::ApiState;
 
@@ -442,105 +443,146 @@ pub(crate) async fn export_event_log(
         .max_records
         .unwrap_or(state.config().export_max_records)
         .clamp(1, state.config().export_max_records.max(1));
-    // Lecture et trace dans une tâche détachée, que le gestionnaire attend : si le client ferme la
-    // connexion, la tentative est quand même inscrite. L'arrêt du serveur l'attend (#415).
-    let state = state.0.clone();
+    let task_state = state.0.clone();
     let format = params.format;
-    let export = state.relay().clone().spawn_traced(async move {
-        run_export(&state, &ctx, &machine, &log, &filter, max_records, format).await
-    });
-    export.await.map_err(|error| {
-        tracing::error!(%error, "export de journal interrompu");
-        ApiError::internal()
-    })?
+    run_detached(&state, |cancelled| async move {
+        let request = ExportRequest {
+            machine,
+            log,
+            filter,
+            max_records,
+            format,
+        };
+        run_export(&task_state, &ctx, request, cancelled).await
+    })
+    .await
 }
 
-/// Lit le journal, inscrit la tentative, puis construit la réponse.
+/// Export demandé, contrôles faits.
+struct ExportRequest {
+    machine: Machine,
+    log: EventLogName,
+    filter: EventLogFilter,
+    max_records: u32,
+    format: ExportFormatDto,
+}
+
+/// Lit le journal, puis prépare la réponse. L'export est inscrit ici si la lecture échoue ou si
+/// `cancelled` l'arrête, sinon juste avant l'envoi ([`export_response`]). La lecture du journal
+/// *Security* a sa propre entrée, écrite d'abord.
 async fn run_export(
     state: &ApiState,
     ctx: &Ctx,
-    machine: &Machine,
-    log: &EventLogName,
-    filter: &EventLogFilter,
-    max_records: u32,
-    file_format: ExportFormatDto,
+    request: ExportRequest,
+    cancelled: CancellationToken,
 ) -> Result<Response, ApiError> {
-    let mut details = filter_summary(log, filter);
+    let ExportRequest {
+        machine,
+        log,
+        filter,
+        max_records,
+        format,
+    } = request;
 
     // Un seul export à la fois par machine (#114), envoi compris : la place suit le fichier jusqu'à
-    // la fin de l'envoi, l'abandon du client ou le délai d'envoi. Un refus passe par l'audit comme
-    // tout autre échec.
+    // la fin de l'envoi. Un refus passe par l'audit comme tout autre échec.
     // Plafonds par organisation et pour l'instance (#303) : `409 exports_busy`, audité de même.
     let slot = state
         .exports()
         .try_acquire(ctx.scope.org_id(), machine.id)
         .map_err(export_busy);
     let (records, failure) = match &slot {
-        Ok(_) => state
-            .relay()
-            .stopping()
-            .run_until_cancelled(collect_records(state, machine, log, filter, max_records))
+        Ok(_) => cancelled
+            .run_until_cancelled(collect_records(state, &machine, &log, &filter, max_records))
             .await
-            .unwrap_or_else(|| (Vec::new(), Some(ApiError::server_stopping()))),
+            .unwrap_or_else(|| (Vec::new(), Some(cancellation(state)))),
         Err(busy) => (Vec::new(), Some(busy.clone())),
     };
+    // En échec, la place est rendue ici, avant l'écriture des traces.
+    let read = match failure {
+        None => slot,
+        Some(error) => {
+            drop(slot);
+            Err(error)
+        }
+    };
 
-    let format = match file_format {
+    let extension = match format {
         ExportFormatDto::Csv => "csv",
         ExportFormatDto::Json => "json",
     };
+    let mut details = filter_summary(&log, &filter);
     details["records"] = json!(records.len());
-    details["format"] = json!(format);
-    let outcome = if failure.is_some() {
-        Outcome::Failure
-    } else {
-        Outcome::Success
+    details["format"] = json!(extension);
+    let traced = |action| {
+        let event = AuditEvent::new(action)
+            .target("machine", machine.id)
+            .details(details.clone());
+        match &read {
+            Ok(_) => event,
+            Err(error) => failed(event, error),
+        }
     };
-    if let Some(error) = &failure {
-        details["error"] = json!(error.code());
+    let event = traced("eventlog.export");
+    if security_sensitive(&log) {
+        state
+            .db()
+            .record_audit(&ctx.scope, traced("eventlog.security.read"))
+            .await?;
     }
-    if security_sensitive(log) {
-        audit_security_read(ctx, state, machine, outcome, details.clone()).await?;
-    }
-    state
-        .db()
-        .record_audit(
-            &ctx.scope,
-            AuditEvent::new("eventlog.export")
-                .target("machine", machine.id)
-                .outcome(outcome)
-                .details(details),
-        )
-        .await?;
-    if let Some(error) = failure {
-        return Err(error);
-    }
-    let slot = slot?;
+    let slot = match read {
+        Ok(slot) => slot,
+        Err(error) => {
+            state.db().record_audit(&ctx.scope, event).await?;
+            return Err(error);
+        }
+    };
 
-    let filename = format!(
-        "{}-{}.{format}",
+    let name = format!(
+        "{}-{}.{extension}",
         safe_file_part(&machine.hostname),
         safe_file_part(log.channel())
     );
-    let (content_type, body) = match file_format {
-        ExportFormatDto::Csv => ("text/csv; charset=utf-8", to_csv(&records)),
+    match export_file(&records, format, &name, slot) {
+        Ok(file) => {
+            let interrupted = "eventlog.export_interrupted";
+            export_response(state, file, ctx.scope.clone(), event, interrupted).await
+        }
+        Err(error) => {
+            state
+                .db()
+                .record_audit(&ctx.scope, failed(event, &error))
+                .await?;
+            Err(error)
+        }
+    }
+}
+
+/// Met les événements lus au format demandé.
+fn export_file(
+    records: &[EventRecord],
+    format: ExportFormatDto,
+    name: &str,
+    slot: ExportSlot,
+) -> Result<ExportFile, ApiError> {
+    let (content_type, content) = match format {
+        ExportFormatDto::Csv => ("text/csv; charset=utf-8", to_csv(records)),
         ExportFormatDto::Json => (
             "application/json",
-            serde_json::to_string(&records).map_err(|error| {
+            serde_json::to_string(records).map_err(|error| {
                 tracing::error!(%error, "export JSON impossible");
                 ApiError::internal()
             })?,
         ),
     };
-    let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
+    let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{name}\""))
         .map_err(|_| ApiError::internal())?;
-    Ok(export_response(
+    Ok(ExportFile {
         content_type,
         disposition,
-        body,
+        content,
         slot,
-        state.config().export_send_timeout,
-    ))
+    })
 }
 
 /// Lit le journal page après page pour un export, dans trois bornes (#114) : `max_records`

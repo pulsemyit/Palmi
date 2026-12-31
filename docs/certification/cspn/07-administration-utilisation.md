@@ -3,7 +3,7 @@
 | Métadonnée | Valeur |
 | --- | --- |
 | Référence | RMM-CSPN-ADMIN-001 |
-| Révision / date | 0.5 — 30 décembre 2026 (cible vide d'une entrée de la console, § 7.1) ; 0.4 — 30 décembre 2026 (envoi continu du journal : ce qui est publié en 0.17.30 et ce qui vient ensuite, § 7) ; 0.3 le 27 décembre 2026 (journaux et traces, DOS-15 / #77) |
+| Révision / date | 0.6 — 31 décembre 2026 (trace d'un export du journal d'audit à partir de la 0.17.33, § 7.2) ; 0.5 — 30 décembre 2026 (cible vide d'une entrée de la console, § 7.1) ; 0.4 — 30 décembre 2026 (envoi continu du journal : ce qui est publié en 0.17.30 et ce qui vient ensuite, § 7) ; 0.3 le 27 décembre 2026 (journaux et traces, DOS-15 / #77) |
 | État | Projet : matrice et règle d'enrôlement approuvées (§ 2.5), points « à compléter » ouverts, parcours à rejouer par un tiers sur les artefacts candidats (§ 11) |
 | Base | Version 0.17.24, commit 442640e3, plus les correctifs de #72 (acteur réel au journal, aucune modification sous l'identité d'un membre sauf la révocation d'un client MCP, connexion récente pour les rôles et les invitations), livrés dans la 0.17.25, et ceux de #77 (traces d'une session interrompue, de l'arrêt et de la purge, § 7), à livrer dans la version suivante |
 | Pilote proposé | Exploitation et responsable sécurité |
@@ -338,7 +338,7 @@ Une action de compte (console) est inscrite **après** avoir été faite. Si l'�
 
 - **Journaux d'événements d'un poste** : export CSV ou JSON, audité.
 - **Enregistrement de terminal** : une ligne JSON par événement, par l'API.
-- **Journal d'audit de l'organisation, en CSV** : « Exporter (CSV) » de l'écran **Événements**, avec les filtres affichés, toutes les pages, 50 000 entrées et 64 Mio au plus ; au-delà, aucun fichier. L'export, réussi ou en échec, est lui-même inscrit (`audit.export`). Le journal de l'instance ne s'exporte pas ainsi.
+- **Journal d'audit de l'organisation, en CSV** : « Exporter (CSV) » de l'écran **Événements**, avec les filtres affichés, toutes les pages, 50 000 entrées et 64 Mio au plus ; au-delà, aucun fichier. L'export, réussi ou en échec, est lui-même inscrit (`audit.export`). À partir de la 0.17.33, il l'est avant l'envoi du fichier : un résultat réussi dit que le fichier est prêt et que son envoi commence, pas qu'il est arrivé ; un envoi coupé ajoute une seconde entrée, en échec (`audit.export_interrupted`). Le journal de l'instance ne s'exporte pas ainsi.
 - **Journal d'audit, envoi continu** : vers un collecteur externe, **désactivé par défaut** et hors de la configuration évaluée ; il sera interdit dans le profil certifié ([17](17-inventaire-variantes-exclues.md), DM-15). Activation, contenu et comparaison : [envoi du journal d'audit](../../exploitation/envoi-du-journal-d-audit.md).
 - **Journal d'audit, sans envoi continu** : la sauvegarde de la base contient le journal. Pour un dossier, faire un relevé à la main :
   1. choisir une période **terminée** depuis au moins une heure, une action en cours pouvant encore écrire ;
