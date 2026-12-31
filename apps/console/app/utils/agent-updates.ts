@@ -5,6 +5,7 @@
 import type { Schemas } from '@rmm/api-client'
 import type { InjectionKey } from 'vue'
 
+import { apiErrorKey } from './api-errors'
 import type { UploadProgress, UploadXhr } from './package-upload'
 
 export type CampaignStatus = Schemas['CampaignStatusDto']
@@ -68,6 +69,21 @@ export function publishedVersions(releases: readonly AgentRelease[]): string[] {
     if (!prev || r.published_at > prev) seen.set(r.version, r.published_at)
   }
   return [...seen.entries()].sort((a, b) => b[1].localeCompare(a[1])).map(([v]) => v)
+}
+
+/** Taille maximale de la liste signée des versions certifiées (borne du serveur). */
+export const MAX_CERTIFIED_LIST_BYTES = 256 * 1024
+
+/** Motifs de refus d'une liste (`ListRefusal::code`, crates/server-core/src/certified_agents.rs). */
+export const CERTIFIED_LIST_REFUSALS = [
+  'certified_list_no_keys', 'certified_list_too_large', 'certified_list_unreadable', 'certified_list_bad_signature',
+  'certified_list_revoked_key', 'certified_list_invalid', 'certified_list_forbidden_revocation', 'certified_list_older',
+] as const
+
+/** Clé de traduction du refus d'un import, sinon celle de l'erreur d'appel. */
+export function certificationErrorKey(error: unknown): string {
+  const code = (error as { code?: unknown } | null | undefined)?.code
+  return (CERTIFIED_LIST_REFUSALS as readonly unknown[]).includes(code) ? `agentUpdates.certification.errors.${String(code)}` : apiErrorKey(error)
 }
 
 /** Empreinte abrégée pour les tableaux (l'empreinte entière est dans l'infobulle). */

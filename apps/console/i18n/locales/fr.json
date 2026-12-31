@@ -2105,6 +2105,10 @@
         "link": "Lien de téléchargement d’agent créé",
         "link_revoke": "Lien de téléchargement d’agent révoqué"
       },
+      "agent_certification": {
+        "import": "Liste des versions certifiées importée",
+        "verify": "Liste des versions certifiées revérifiée au démarrage"
+      },
       "agent_update": {
         "campaign": {
           "create": "Campagne de mise à jour des agents créée",
@@ -3241,6 +3245,29 @@
       "published": "Publiée le",
       "empty": "Aucune version publiée.",
       "loadError": "Versions publiées indisponibles."
+    },
+    "certification": {
+      "title": "Versions certifiées",
+      "help": "La mention vient d’une liste signée par l’éditeur, et vaut pour cette version du serveur. « Non certifiée » ne veut pas dire dangereuse : une version plus récente peut corriger une faille de la version certifiée.",
+      "none": "Aucune liste importée : aucune version n’est dite certifiée.",
+      "noKeys": "Cette version du serveur ne contient pas les clés publiques de l’éditeur : elle ne peut accepter aucune liste.",
+      "refused": "La liste enregistrée ne se vérifie plus : aucune version n’est dite certifiée. Importez de nouveau la dernière liste de l’éditeur.",
+      "issued": "Liste n° {number}, émise le {date}",
+      "stale": "Cette liste a plus de 180 jours : un certificat retiré depuis peut ne pas y figurer. Importez la dernière liste de l’éditeur.",
+      "import": "Importer une liste",
+      "imported": "Liste n° {number} importée",
+      "certified": "Certifiée",
+      "notCertified": "Non certifiée",
+      "errors": {
+        "certified_list_no_keys": "Cette version du serveur ne contient pas les clés publiques de l’éditeur.",
+        "certified_list_too_large": "Fichier trop volumineux : 256 Kio au plus.",
+        "certified_list_unreadable": "Ce fichier n’est pas une liste signée.",
+        "certified_list_bad_signature": "Liste refusée : sa signature n’est pas valable.",
+        "certified_list_revoked_key": "Liste refusée : la clé qui l’a signée est révoquée.",
+        "certified_list_invalid": "Liste refusée : son contenu est mal formé.",
+        "certified_list_forbidden_revocation": "Liste refusée : la clé qui l’a signée ne peut pas prononcer cette révocation.",
+        "certified_list_older": "Liste refusée : celle en place est plus récente, ou porte le même numéro."
+      }
     },
     "publish": {
       "action": "Publier une version",

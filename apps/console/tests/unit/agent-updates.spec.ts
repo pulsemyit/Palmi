@@ -9,6 +9,8 @@ import {
   type AgentRelease,
   CAMPAIGN_LIMITS,
   CAMPAIGN_STATUSES,
+  certificationErrorKey,
+  CERTIFIED_LIST_REFUSALS,
   createReleasePublisher,
   isValidVersion,
   kindsFor,
@@ -179,7 +181,18 @@ const keys = [
   'agentUpdates.form.problems.deadline',
   'agentUpdates.detail.deadline',
   'agentUpdates.detail.expired',
+  ...CERTIFIED_LIST_REFUSALS.map((code) => certificationErrorKey({ code })),
 ]
+
+describe('refus d’une liste de versions certifiées', () => {
+  it('chaque motif du serveur a son message ; une autre erreur garde le sien', () => {
+    const rust = readFileSync(new URL('../../../../crates/server-core/src/certified_agents.rs', import.meta.url), 'utf8')
+    const codes = [...rust.matchAll(/=> "(certified_list_\w+)"/g)].map((m) => m[1])
+    expect([...CERTIFIED_LIST_REFUSALS].sort()).toEqual(codes.sort())
+    expect(certificationErrorKey({ code: 'forbidden' })).toBe('parc.errors.forbidden')
+    expect(certificationErrorKey(new TypeError('réseau'))).toBe('parc.errors.generic')
+  })
+})
 
 describe('clés construites des mises à jour de l’agent', () => {
   it.each(['fr', 'en'])('%s', (code) => {

@@ -2105,6 +2105,10 @@
         "link": "Agent download link created",
         "link_revoke": "Agent download link revoked"
       },
+      "agent_certification": {
+        "import": "Certified versions list imported",
+        "verify": "Certified versions list checked at startup"
+      },
       "agent_update": {
         "campaign": {
           "create": "Agent update campaign created",
@@ -3241,6 +3245,29 @@
       "published": "Published",
       "empty": "No published version.",
       "loadError": "Published versions unavailable."
+    },
+    "certification": {
+      "title": "Certified versions",
+      "help": "The label comes from a list signed by the vendor, and applies to this server version. “Not certified” does not mean unsafe: a newer version may fix a flaw in the certified one.",
+      "none": "No list imported: no version is shown as certified.",
+      "noKeys": "This server version does not contain the vendor’s public keys: it cannot accept any list.",
+      "refused": "The stored list no longer verifies: no version is shown as certified. Import the vendor’s latest list again.",
+      "issued": "List no. {number}, issued on {date}",
+      "stale": "This list is more than 180 days old: a certificate withdrawn since then may be missing. Import the vendor’s latest list.",
+      "import": "Import a list",
+      "imported": "List no. {number} imported",
+      "certified": "Certified",
+      "notCertified": "Not certified",
+      "errors": {
+        "certified_list_no_keys": "This server version does not contain the vendor’s public keys.",
+        "certified_list_too_large": "File too large: 256 KiB at most.",
+        "certified_list_unreadable": "This file is not a signed list.",
+        "certified_list_bad_signature": "List refused: its signature is not valid.",
+        "certified_list_revoked_key": "List refused: the key that signed it has been revoked.",
+        "certified_list_invalid": "List refused: its content is malformed.",
+        "certified_list_forbidden_revocation": "List refused: the key that signed it cannot make this revocation.",
+        "certified_list_older": "List refused: the current one is newer, or has the same number."
+      }
     },
     "publish": {
       "action": "Publish a version",

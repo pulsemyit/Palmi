@@ -15,6 +15,87 @@
     }
   ],
   "paths": {
+    "/agent-certification": {
+      "put": {
+        "tags": [
+          "agent-updates"
+        ],
+        "summary": "Importe la liste signée des versions d'agent certifiées (administrateur de l'instance, inscrit au journal\nde l'instance : `agent_certification.import`). Le corps est le fichier de l'éditeur, 256 Kio au plus. Une\nliste refusée laisse la précédente en place. `404` hors d'un profil d'instance.",
+        "operationId": "import_certified_list",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignedCertifiedListBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentCertificationDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/agent-download-links/{id}/revoke": {
       "post": {
         "tags": [
@@ -7569,6 +7650,35 @@
           "deployment_cancel"
         ]
       },
+      "AgentCertificationDto": {
+        "type": "object",
+        "description": "État de la liste signée des versions d'agent certifiées (ADR 0049 § 7).",
+        "required": [
+          "keys_available",
+          "list_refused"
+        ],
+        "properties": {
+          "keys_available": {
+            "type": "boolean",
+            "description": "Ce serveur contient les clés publiques de l'éditeur. Sinon, aucune liste n'est acceptée."
+          },
+          "list": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CertifiedListDto",
+                "description": "Liste en place ; absente si aucune n'est importée, ou si elle ne se vérifie plus."
+              }
+            ]
+          },
+          "list_refused": {
+            "type": "boolean",
+            "description": "Une liste est en base mais ne se vérifie plus : aucune version n'est dite certifiée."
+          }
+        }
+      },
       "AgentDownloadLinkDto": {
         "type": "object",
         "description": "Lien créé. Le secret est dans `path` : il n'est rendu **qu'ici**, la base n'en garde que\nl'empreinte. À ouvrir tel quel depuis le téléphone (même origine que l'API).",
@@ -7670,6 +7780,13 @@
           "arch": {
             "$ref": "#/components/schemas/ArchDto"
           },
+          "certified": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Version certifiée avec ce serveur, d'après la liste signée de l'éditeur (ADR 0049 § 7). Rendu par\nla liste des versions, dans un profil d'instance seulement."
+          },
           "file_name": {
             "type": "string"
           },
@@ -7729,6 +7846,17 @@
           "items"
         ],
         "properties": {
+          "certification": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentCertificationDto",
+                "description": "État de la liste signée des versions certifiées ; dans un profil d'instance seulement."
+              }
+            ]
+          },
           "items": {
             "type": "array",
             "items": {
@@ -8630,6 +8758,31 @@
           "manage_download_page",
           "manage_features"
         ]
+      },
+      "CertifiedListDto": {
+        "type": "object",
+        "description": "Liste signée en place.",
+        "required": [
+          "number",
+          "issued_at",
+          "stale"
+        ],
+        "properties": {
+          "issued_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Date d'émission, signée par l'éditeur."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "Émise il y a plus de 180 jours : un certificat retiré depuis peut être ignoré. Les mentions\nrestent."
+          }
+        }
       },
       "ConsentModeDto": {
         "type": "string",
@@ -13229,6 +13382,24 @@
           "sh",
           "bash"
         ]
+      },
+      "SignedCertifiedListBody": {
+        "type": "object",
+        "description": "Fichier signé importé, tel que l'écrit `tools/release/sign-certified-agents.mjs` (256 Kio au plus).",
+        "required": [
+          "document",
+          "signature"
+        ],
+        "properties": {
+          "document": {
+            "type": "string",
+            "description": "Document JSON, dont les octets exacts sont signés."
+          },
+          "signature": {
+            "type": "string",
+            "description": "`v1:` et 128 chiffres hexadécimaux."
+          }
+        }
       },
       "SoftwareDto": {
         "type": "object",

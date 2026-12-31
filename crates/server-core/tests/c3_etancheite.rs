@@ -121,11 +121,18 @@ const C3_TABLES: [&str; 32] = [
 ///
 /// `instance_profile_marks` : préparations au profil d'instance (ADR 0049 § 4), sans donnée
 /// d'organisation ; lue au démarrage seulement, aucune route n'y mène.
-const INSTANCE_TABLES: [&str; 6] = [
+///
+/// Liste signée des versions d'agent certifiées (ADR 0049 § 7) : `certified_agents_list` et
+/// `certified_agents_revoked_keys` ne portent que ce que l'éditeur a signé, le même pour toutes les
+/// organisations ; import réservé à l'administrateur de l'instance (`PUT /agent-certification` :
+/// `c3_http.rs`, `roles.rs` et `versions_certifiees.rs` de `crates/server-api/tests/`).
+const INSTANCE_TABLES: [&str; 8] = [
     "agent_releases",
     "audit_export_queue",
     "audit_export_ranges",
     "audit_export_state",
+    "certified_agents_list",
+    "certified_agents_revoked_keys",
     "instance_audit_log",
     "instance_profile_marks",
 ];

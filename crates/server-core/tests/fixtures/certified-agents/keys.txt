@@ -1,0 +1,4 @@
+# Clés publiques JETABLES des essais : parties privées non gardées. Ne jamais les copier dans
+# crates/server-core/certified-agents-keys.txt.
+courante 068fd4a1f20b7f233bb0e56cfb94dde3803c65ce4e32954a1a6dd121601da155
+secours 8d76149104709efeb42ed9928e1bba1da5d892e2132dcb2cca64e1ff0728947c

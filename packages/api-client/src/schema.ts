@@ -2,6 +2,27 @@
 // Régénérer : pnpm --filter @rmm/api-client generate
 
 export interface paths {
+    "/agent-certification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Importe la liste signée des versions d'agent certifiées (administrateur de l'instance, inscrit au journal
+         *     de l'instance : `agent_certification.import`). Le corps est le fichier de l'éditeur, 256 Kio au plus. Une
+         *     liste refusée laisse la précédente en place. `404` hors d'un profil d'instance.
+         */
+        put: operations["import_certified_list"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent-download-links/{id}/revoke": {
         parameters: {
             query?: never;
@@ -1823,6 +1844,14 @@ export interface components {
          * @enum {string}
          */
         AgentCapabilityDto: "inventory" | "command" | "terminal" | "event_log" | "packages" | "windows_update" | "files" | "desktop" | "self_update" | "help_request" | "command_parameters" | "deployment_cancel";
+        /** @description État de la liste signée des versions d'agent certifiées (ADR 0049 § 7). */
+        AgentCertificationDto: {
+            /** @description Ce serveur contient les clés publiques de l'éditeur. Sinon, aucune liste n'est acceptée. */
+            keys_available: boolean;
+            list?: null | components["schemas"]["CertifiedListDto"];
+            /** @description Une liste est en base mais ne se vérifie plus : aucune version n'est dite certifiée. */
+            list_refused: boolean;
+        };
         /**
          * @description Lien créé. Le secret est dans `path` : il n'est rendu **qu'ici**, la base n'en garde que
          *     l'empreinte. À ouvrir tel quel depuis le téléphone (même origine que l'API).
@@ -1865,6 +1894,11 @@ export interface components {
         /** @description Version d'agent publiée pour un système, une architecture et un type de fichier. */
         AgentReleaseDto: {
             arch: components["schemas"]["ArchDto"];
+            /**
+             * @description Version certifiée avec ce serveur, d'après la liste signée de l'éditeur (ADR 0049 § 7). Rendu par
+             *     la liste des versions, dans un profil d'instance seulement.
+             */
+            certified?: boolean | null;
             file_name: string;
             /** Format: uuid */
             id: string;
@@ -1892,6 +1926,7 @@ export interface components {
          */
         AgentReleaseFileBody: string;
         AgentReleaseListDto: {
+            certification?: null | components["schemas"]["AgentCertificationDto"];
             items: components["schemas"]["AgentReleaseDto"][];
         };
         /** @description Machines d'une version d'agent. */
@@ -2218,6 +2253,21 @@ export interface components {
          * @enum {string}
          */
         CapabilityDto: "view_machines" | "manage_machines" | "run_commands" | "open_terminal" | "read_event_logs" | "read_security_log" | "remote_control" | "manage_packages" | "install_patches" | "transfer_files" | "manage_scripts" | "manage_enrollment" | "manage_ip_allowlist" | "view_audit" | "manage_members" | "manage_billing" | "manage_ai_access" | "manage_terminal_recording" | "manage_download_page" | "manage_features";
+        /** @description Liste signée en place. */
+        CertifiedListDto: {
+            /**
+             * Format: date-time
+             * @description Date d'émission, signée par l'éditeur.
+             */
+            issued_at: string;
+            /** Format: int64 */
+            number: number;
+            /**
+             * @description Émise il y a plus de 180 jours : un certificat retiré depuis peut être ignoré. Les mentions
+             *     restent.
+             */
+            stale: boolean;
+        };
         /**
          * @description Consentement de l'utilisateur du poste avant une prise en main (S9).
          * @enum {string}
@@ -3857,6 +3907,13 @@ export interface components {
         };
         /** @enum {string} */
         ShellDto: "powershell" | "cmd" | "sh" | "bash";
+        /** @description Fichier signé importé, tel que l'écrit `tools/release/sign-certified-agents.mjs` (256 Kio au plus). */
+        SignedCertifiedListBody: {
+            /** @description Document JSON, dont les octets exacts sont signés. */
+            document: string;
+            /** @description `v1:` et 128 chiffres hexadécimaux. */
+            signature: string;
+        };
         /** @description Logiciel installé sur une machine. */
         SoftwareDto: {
             install_date?: string | null;
@@ -4097,6 +4154,69 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    import_certified_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignedCertifiedListBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCertificationDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     revoke_download_link: {
         parameters: {
             query?: never;

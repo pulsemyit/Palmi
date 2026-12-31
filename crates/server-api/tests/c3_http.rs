@@ -1973,6 +1973,16 @@ async fn agent_update_routes(
         )
         .await
         .expect(StatusCode::FORBIDDEN);
+    // Liste signée des versions certifiées : ressource de l'instance, sans donnée d'organisation.
+    probe
+        .hit(
+            Method::PUT,
+            "/agent-certification",
+            "/agent-certification",
+            Some(json!({ "document": "{}", "signature": "" })),
+        )
+        .await
+        .expect(StatusCode::FORBIDDEN);
     // Téléchargement d'un installeur (ADR 0015) : le catalogue est celui de l'instance, sans
     // organisation ; une version inconnue est introuvable, sans rien citer de B.
     probe

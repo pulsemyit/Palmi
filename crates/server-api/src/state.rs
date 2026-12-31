@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rmm_server_auth::{AuthError, Claims, JwksFetcher, JwksVerifier, McpClaims};
+use rmm_server_core::certified_agents::CertificationKeys;
 use rmm_server_core::ip::TrustedProxies;
 use rmm_server_core::store::PackageStore;
 use rmm_server_core::{AgentHub, Database, HostingMode, Profile};
@@ -98,6 +99,9 @@ pub struct ApiConfig {
     /// Préparation de l'instance au profil : un jeton émis jusqu'à cette date est refusé, car il vient
     /// d'une session fermée par la préparation (ADR 0049 § 5). Absente hors du profil.
     pub profile_prepared_at: Option<OffsetDateTime>,
+    /// Clés publiques de la liste des versions d'agent certifiées (ADR 0049 § 7), sans effet hors d'un
+    /// profil. Celles de l'image ; seuls les tests en donnent d'autres.
+    pub certification_keys: CertificationKeys,
 }
 
 /// Période de validité d'un certificat.
@@ -128,6 +132,7 @@ impl Default for ApiConfig {
             hosting: HostingMode::default(),
             profile: None,
             profile_prepared_at: None,
+            certification_keys: CertificationKeys::embedded(),
         }
     }
 }

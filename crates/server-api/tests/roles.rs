@@ -675,6 +675,8 @@ const INSTANCE_ADMIN_ROUTES: &[(&str, &str, &str)] = &[
         "/agent-releases?version=0.0.0-roles&os_family=linux&arch=x86_64&file_name=rmm-agent",
     ),
     ("DELETE", "/agent-releases/{id}", "/agent-releases/{id}"),
+    // Liste signée des versions certifiées : 404 hors profil, une fois le droit vérifié.
+    ("PUT", "/agent-certification", "/agent-certification"),
     // Journal des actions de compte et d'instance (ADR 0011).
     ("GET", "/instance/audit", "/instance/audit"),
     // État de l'instance (écran « Serveur » de la console).

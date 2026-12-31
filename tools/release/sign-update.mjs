@@ -46,19 +46,19 @@ export function updateTargets (os, entry) {
   throw new PublishError(`système sans signature de mise à jour : ${os}`)
 }
 
-const publicKeyObject = (hex) => createPublicKey({ format: 'jwk', key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(hex, 'hex').toString('base64url') } })
-const publicHex = (key) => Buffer.from(createPublicKey(key).export({ format: 'jwk' }).x, 'base64url').toString('hex')
+export const publicKeyObject = (hex) => createPublicKey({ format: 'jwk', key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(hex, 'hex').toString('base64url') } })
+export const publicHex = (key) => Buffer.from(createPublicKey(key).export({ format: 'jwk' }).x, 'base64url').toString('hex')
 
 /** Clés publiques de `text` : `<nom> <64 chiffres hexadécimaux>` par ligne, `#` et lignes vides ignorés. */
-export function parseUpdateKeys (text) {
+export function parseUpdateKeys (text, file = KEYS_FILE) {
   const keys = []
   for (const [index, raw] of text.split('\n').entries()) {
     const line = raw.trim()
     if (!line || line.startsWith('#')) continue
     const [name, hex, ...rest] = line.split(/\s+/)
-    if (rest.length || !/^[0-9a-fA-F]{64}$/.test(hex ?? '')) throw new PublishError(`${KEYS_FILE} ligne ${index + 1} : « <nom> <64 chiffres hexadécimaux> » attendu`)
+    if (rest.length || !/^[0-9a-fA-F]{64}$/.test(hex ?? '')) throw new PublishError(`${file} ligne ${index + 1} : « <nom> <64 chiffres hexadécimaux> » attendu`)
     const value = hex.toLowerCase()
-    if (keys.some((k) => k.name === name || k.hex === value)) throw new PublishError(`${KEYS_FILE} ligne ${index + 1} : nom ou clé en double`)
+    if (keys.some((k) => k.name === name || k.hex === value)) throw new PublishError(`${file} ligne ${index + 1} : nom ou clé en double`)
     keys.push({ name, hex: value, key: publicKeyObject(value) })
   }
   return keys
@@ -85,18 +85,23 @@ export function checkUpdateSignatures (keys, os, version, entry) {
   }
 }
 
-/** Crée une clé : la privée dans `out` (0600, fichier neuf). Rend la ligne publique seulement. */
-export function keygen ({ out, name = 'courante' }) {
+/**
+ * Crée une clé : la privée dans `out` (0600, fichier neuf), en clair ou telle que l'écrit `encode`. Rend la
+ * ligne publique seulement.
+ */
+export function keygen ({ out, name = 'courante', encode = (der) => der.toString('base64') }) {
   if (!/^[A-Za-z0-9._-]+$/.test(name)) throw new PublishError(`nom de clé invalide : ${name}`)
   const { privateKey } = generateKeyPairSync('ed25519')
+  const line = `${name} ${publicHex(privateKey)}`
+  const content = encode(privateKey.export({ format: 'der', type: 'pkcs8' }), line)
   try {
-    writeFileSync(out, `${privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')}\n`, { flag: 'wx', mode: 0o600 })
+    writeFileSync(out, `${content}\n`, { flag: 'wx', mode: 0o600 })
   } catch (error) {
     if (error.code === 'EEXIST') throw new PublishError(`${out} existe déjà : choisir un fichier neuf (rien n'est écrasé)`)
     throw new PublishError(`${out} : écriture impossible (${error.code})`)
   }
   chmodSync(out, 0o600)
-  return `${name} ${publicHex(privateKey)}`
+  return line
 }
 
 /** Clé privée depuis un fichier ou l'environnement ; `null` si aucune n'est donnée. N'affiche jamais la valeur. */

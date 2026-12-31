@@ -17,6 +17,7 @@
 pub mod audit;
 pub mod audit_export;
 pub mod authz;
+pub mod certified_agents;
 pub mod config;
 pub mod cron;
 pub mod db;

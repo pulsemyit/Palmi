@@ -27,6 +27,7 @@ const NOT_ACTIONS = new Set([
   'ai_action_request.status',
   'audit_log.outcome',
   'audit_log.source_ip',
+  'certified_agents_revoked_keys.public_key',
   'command_results.status',
   'console.example',
   'deployment_targets.status',

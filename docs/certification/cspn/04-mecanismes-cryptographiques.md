@@ -71,6 +71,7 @@ Notations : tailles en octets sauf mention contraire. « Fermé » : l'opératio
 | CR-19 | HTTPS de la console | § 6 | Go `crypto/rand` | Caddy 2.11.9, Go 1.27.5 | § 6 | [Caddyfile](../../../deploy/compose/caddy/Caddyfile) |
 | CR-20 | Secrets de déploiement | 32 en hexadécimal, fichier `0600` | `openssl rand` de l'hôte | OpenSSL de l'hôte, non figé | Script arrêté | [generate-secrets.sh](../../../deploy/compose/generate-secrets.sh) 13–40 |
 | CR-21 | Signature de l'agent Windows | § 7 | Service de signature | Azure Artifact Signing, jsign 7.6 | Construction rouge au tag `v*` | [sign.sh](../../../build/agent-windows/sign.sh), [verify.sh](../../../build/agent-windows/verify.sh) |
+| CR-22 | Liste signée des versions d'agent certifiées ([ADR 0049](../../adr/0049-profil-d-instance-certifie.md) § 7) ; ajoutée après le commit relu | Ed25519, signature 64, sur les octets du document précédés de la ligne `palmi-certified-agents-v1` ; clé privée hors ligne, chiffrée par scrypt (N = 131072, r = 8, p = 1) puis AES-256-GCM | Clé, sel de 16 et nonce de 12 tirés par OpenSSL dans Node | Signature `node:crypto` ; vérification ed25519-dalek, `verify_strict` | Liste refusée, la précédente reste en place ; sans clé publique dans l'image, toute liste est refusée | [certified_agents.rs](../../../crates/server-core/src/certified_agents.rs), [sign-certified-agents.mjs](../../../tools/release/sign-certified-agents.mjs) |
 
 Les identifiants CR-01 à CR-13 gardent le sens de la révision précédente ; CR-14 et suivants sont nouveaux.
 Hors périmètre : CR-09, mot de passe des pages de téléchargement Android (scrypt, mêmes paramètres qu'au § 5,
@@ -254,6 +255,7 @@ antérieur, à entrées inchangées : `jwks-rotation.spec.ts` (`j_my2spiibltaq49
 | Rotation et retrait d'une clé de jetons | Clé retirée refusée au plus tard à la borne du § 11, même JWKS illisible ; signal : refus immédiat, sans repli sur l'ancienne clé | `rotation_recouvrement_retrait_puis_redemarrage`, `cle_retiree_puis_panne_repetee_refusee_a_la_borne`, `invalidation_refuse_aussitot_la_cle_revoquee`, `invalidation_pendant_une_panne_ferme_l_acces` ; serveur complet : `sighup_revoque_a_chaud_les_cles_de_jetons`, `une_session_ouverte_avec_une_cle_volee_ne_survit_pas_a_sa_revocation` ([observabilite.rs](../../../crates/server/tests/observabilite.rs)) ; console : [jwks-rotation.spec.ts](../../../apps/console/tests/integration/jwks-rotation.spec.ts) |
 | Renouvellement des identités du plan agent | Tableau des situations du § 11 | Fichiers `renouvellement_identites.rs` de l'agent et de la passerelle |
 | Contenus signés de la transition (non branchés) | Une seule des deux signatures, un rôle échangé ou un champ modifié : refusé ; vecteurs fixes | Tests de [transition.rs](../../../crates/protocol/src/transition.rs) et de [ceremonie.rs](../../../crates/recovery/tests/ceremonie.rs) |
+| Liste des versions certifiées | Altérée, d'une autre clé, d'un autre usage, plus ancienne ou d'une clé révoquée : refusée ; ligne modifiée en base : aucune mention | Tests de [certified_agents](../../../crates/server-core/src/certified_agents/tests.rs) et [versions_certifiees.rs](../../../crates/server-api/tests/versions_certifiees.rs), postérieurs au run cité |
 
 **Non joué, à ne pas présenter comme acquis :**
 
@@ -317,6 +319,7 @@ Sur macOS, Linux et Android, la clé d'identité de l'agent est un fichier prot�
 | Jeton d'enrôlement | Empreinte seule en base ; effacé de la configuration de l'agent après usage | Copies possibles dans les supports d'installation |
 | Secret et clés de la console | § 5 | Restaurer la base sans le secret rend les valeurs chiffrées illisibles |
 | Clés de sauvegarde | Clé privée `age` conservée hors du serveur ; clé de signature OpenSSH | Versions des outils, types et tailles de clés à figer sur la plate-forme |
+| Clés de la liste des versions certifiées | `courante` et `secours`, créées hors ligne par l'éditeur, une par support chiffré, jamais en CI ; clés publiques dans l'image de rmm-server. **Pas encore créées** | `secours` révoque `courante` par une liste signée ; remplacer `secours` demande une version du serveur ([procédure](../../exploitation/versions-certifiees.md)) |
 
 ### Renouvellement et révocation : plan agent
 
@@ -412,6 +415,7 @@ configuration candidate reste à mener.
 | Liaisons internes | HTTP et PostgreSQL en clair | Lu | Repose sur l'isolation de l'hôte |
 | Authenticode | SHA-256, RSA 3072, RFC 3161 | Constaté ; chaîne validée à la construction | Non contrôlé par l'agent |
 | Sauvegardes | `age`, signature OpenSSH | Essayé (scripts) | Outils de l'hôte non figés ; restauration réelle non jouée ici |
+| Liste des versions certifiées | Ed25519, ligne de domaine, deux clés publiques dans l'image | Essayé avec des clés jetables | Ne protège qu'une mention ; clés définitives à créer ; une instance qui n'importe pas la liste ignore une révocation |
 
 ### Questions pour le CESTI
 

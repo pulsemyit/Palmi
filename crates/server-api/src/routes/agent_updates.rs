@@ -35,20 +35,24 @@ use rmm_server_core::store::{StoreError, sha256_hex};
 use rmm_server_core::{AgentDownloadLinkId, AgentReleaseId, GroupId, MachineId, UpdateCampaignId};
 use rmm_server_core::{AuditEvent, OrgScope};
 use serde_json::json;
+use time::OffsetDateTime;
 use tokio::io::AsyncReadExt;
 use uuid::Uuid;
 
 use crate::auth::{ApiJson, ApiPath, ApiQuery, Need, need, request_ip};
 use crate::dto::{PageQuery, page_request};
 use crate::dto_agent_updates::{
-    AgentDownloadLinkDto, AgentReleaseDto, AgentReleaseFileBody, AgentReleaseListDto,
-    AgentReleaseListQuery, CampaignDetailDto, CampaignDto, CampaignPageDto,
+    AgentCertificationDto, AgentDownloadLinkDto, AgentReleaseDto, AgentReleaseFileBody,
+    AgentReleaseListDto, AgentReleaseListQuery, CampaignDetailDto, CampaignDto, CampaignPageDto,
     NewAgentDownloadLinkDto, NewCampaignDto, PublishAgentReleaseQuery,
 };
 use crate::error::{ApiError, ErrorBody};
 use crate::state::ApiState;
 
 type State = axum::extract::State<ApiState>;
+
+/// Version de ce serveur, celle que cite une entrée de la liste des versions certifiées.
+const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Version que montre le catalogue : toutes, ou dans un profil d'instance celles des systèmes et
 /// architectures qu'il admet (ADR 0049). Le retrait, lui, reste possible pour toutes (choix C5).
@@ -86,12 +90,28 @@ pub(crate) async fn list_agent_releases(
         .db()
         .list_agent_releases(query.include_retired)
         .await?;
+    // Versions certifiées : dans un profil d'instance seulement (ADR 0049 § 7).
+    let keys = &state.config().certification_keys;
+    let stored = match state.config().profile {
+        Some(_) => Some(state.db().certified_list(keys).await?),
+        None => None,
+    };
     Ok(Json(AgentReleaseListDto {
         items: releases
             .into_iter()
             .filter(|release| in_catalogue(&state, release))
-            .map(Into::into)
+            .map(|release| AgentReleaseDto {
+                certified: stored.as_ref().map(|stored| {
+                    stored
+                        .valid()
+                        .is_some_and(|list| list.certifies(SERVER_VERSION, &release))
+                }),
+                ..release.into()
+            })
             .collect(),
+        certification: stored
+            .as_ref()
+            .map(|stored| AgentCertificationDto::new(keys, stored, OffsetDateTime::now_utc())),
     }))
 }
 

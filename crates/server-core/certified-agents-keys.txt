@@ -1,0 +1,9 @@
+# Clés publiques de la liste des versions d'agent certifiées (ADR 0049 § 7, choix C1), compilées dans
+# rmm-server. Une clé par ligne : <nom> <clé publique Ed25519, 64 chiffres hexadécimaux>.
+#
+# EMPLACEMENT À REMPLIR PAR L'ÉDITEUR, avant la version candidate : exactement deux clés, « courante » et
+# « secours », propres à cet usage (jamais celles de crates/agent/update-keys.txt). Leurs clés privées sont
+# gardées hors ligne, chiffrées, jamais dans le dépôt ni en CI : docs/exploitation/versions-certifiees.md.
+#
+# Sans ces deux lignes, toute liste est refusée et aucune version n'est dite certifiée. Ne jamais poser ici
+# une clé d'essai.

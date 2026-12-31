@@ -40,6 +40,8 @@ use axum::Router;
 use rmm_server_api::{
     API_PREFIX, ApiConfig, ApiState, CertificateValidity, MCP_PATH, McpConfig, PackageRepository,
 };
+use rmm_server_core::certified_agents::CertificationKeys;
+use rmm_server_core::repo::certified_agents::StoredList;
 use rmm_server_core::repo::instance_profile::ProfileMark;
 use rmm_server_core::repo::retention::PurgeMode;
 use rmm_server_core::store::PackageStore;
@@ -186,6 +188,26 @@ pub async fn run_with_listeners(
     tracing::info!("base de données prête, migrations appliquées");
     // Avant toute écriture : une instance non préparée ne démarre pas (ADR 0049 § 4).
     let profile_mark = apply_profile_mark(&db, config.profile.as_ref()).await?;
+    // Versions d'agent certifiées (ADR 0049 § 7) : la liste signée est revérifiée à chaque démarrage. Une
+    // liste refusée n'empêche pas de démarrer, elle ne certifie plus rien.
+    if config.profile.is_some() {
+        match db
+            .check_certified_list(&CertificationKeys::embedded())
+            .await?
+        {
+            StoredList::Absent => tracing::info!("aucune liste de versions d'agent certifiées"),
+            StoredList::Valid(list) => {
+                tracing::info!(
+                    number = list.number,
+                    "liste des versions d'agent certifiées vérifiée"
+                );
+            }
+            StoredList::Refused(refusal) => tracing::warn!(
+                reason = refusal.code(),
+                "liste des versions d'agent certifiées refusée : aucune version n'est dite certifiée"
+            ),
+        }
+    }
     let reset = db.mark_all_machines_offline().await?;
     tracing::info!(
         machines = reset,

@@ -1,10 +1,12 @@
 //! Formes échangées avec la console pour l'auto-mise à jour des agents (mécanisme 7) : versions
 //! publiées (catalogue de l'instance), campagnes et état par machine.
 
+use rmm_server_core::certified_agents::CertificationKeys;
 use rmm_server_core::repo::agent_updates::{
     AgentRelease, Campaign, CampaignCounts, CampaignStatus, CampaignTarget, ReleaseKind,
     UpdateTargetStatus,
 };
+use rmm_server_core::repo::certified_agents::StoredList;
 use rmm_server_core::store::sha256_hex;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -69,6 +71,10 @@ pub struct AgentReleaseDto {
     pub published_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
     pub retired_at: Option<OffsetDateTime>,
+    /// Version certifiée avec ce serveur, d'après la liste signée de l'éditeur (ADR 0049 § 7). Rendu par
+    /// la liste des versions, dans un profil d'instance seulement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub certified: Option<bool>,
 }
 
 impl From<AgentRelease> for AgentReleaseDto {
@@ -86,6 +92,7 @@ impl From<AgentRelease> for AgentReleaseDto {
             update_signature: r.update_signature,
             published_at: r.published_at,
             retired_at: r.retired_at,
+            certified: None,
         }
     }
 }
@@ -93,6 +100,55 @@ impl From<AgentRelease> for AgentReleaseDto {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AgentReleaseListDto {
     pub items: Vec<AgentReleaseDto>,
+    /// État de la liste signée des versions certifiées ; dans un profil d'instance seulement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub certification: Option<AgentCertificationDto>,
+}
+
+/// État de la liste signée des versions d'agent certifiées (ADR 0049 § 7).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AgentCertificationDto {
+    /// Ce serveur contient les clés publiques de l'éditeur. Sinon, aucune liste n'est acceptée.
+    pub keys_available: bool,
+    /// Liste en place ; absente si aucune n'est importée, ou si elle ne se vérifie plus.
+    pub list: Option<CertifiedListDto>,
+    /// Une liste est en base mais ne se vérifie plus : aucune version n'est dite certifiée.
+    pub list_refused: bool,
+}
+
+/// Liste signée en place.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct CertifiedListDto {
+    pub number: u64,
+    /// Date d'émission, signée par l'éditeur.
+    #[serde(with = "time::serde::rfc3339")]
+    pub issued_at: OffsetDateTime,
+    /// Émise il y a plus de 180 jours : un certificat retiré depuis peut être ignoré. Les mentions
+    /// restent.
+    pub stale: bool,
+}
+
+impl AgentCertificationDto {
+    pub fn new(keys: &CertificationKeys, stored: &StoredList, now: OffsetDateTime) -> Self {
+        Self {
+            keys_available: !keys.is_empty(),
+            list: stored.valid().map(|list| CertifiedListDto {
+                number: list.number,
+                issued_at: list.issued_at,
+                stale: list.is_stale(now),
+            }),
+            list_refused: matches!(stored, StoredList::Refused(_)),
+        }
+    }
+}
+
+/// Fichier signé importé, tel que l'écrit `tools/release/sign-certified-agents.mjs` (256 Kio au plus).
+#[derive(Debug, Clone, ToSchema)]
+pub struct SignedCertifiedListBody {
+    /// Document JSON, dont les octets exacts sont signés.
+    pub document: String,
+    /// `v1:` et 128 chiffres hexadécimaux.
+    pub signature: String,
 }
 
 /// Filtre de la liste des versions.

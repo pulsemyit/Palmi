@@ -341,7 +341,8 @@ porte ses tests (DEV-13).
 | 4 | **Développé** le 30 décembre 2026 : intergiciel de la console placé juste après le filtre d'IP (`apps/console/server/lib/profile-routes.ts`), 404 avant tout traitement, refus par défaut sous `/api` et `/.well-known`. Better Auth ne garde du fournisseur OAuth et de Stripe que le schéma des tables. Page publique `/d/<identifiant>` en 404. Définition en révision 3 : chemins Better Auth inclus, `/api/auth/billing/**` exclu, route des icônes incluse. Sans profil, aucune route n'est examinée |
 | 5 | **Développé** le 30 décembre 2026 : dans le profil, Caddy (`profils/cspn.caddy`) et la console n'exemptent de la liste d'IP que les deux images des courriels, liste `kept` de la définition ; hors liste, le webhook Stripe, la page Android et les formulaires répondent 403. Caddy pose `X-Rmm-Profile` (profil et révision) et retire celui du client, y compris sans profil. À l'ouverture de l'écran « Serveur », la console et rmm-server le comparent chacun à leur profil : une divergence s'inscrit au journal de l'instance (`instance.profile.diverged`), une fois par service, de nouveau après un redémarrage. Si la console et rmm-server divergent, l'un des deux diverge aussi de Caddy. L'affichage relève du lot 6, la marque du lot 7, l'exemption de l'inscription ouverte à tous les réseaux de l'ADR 0046. `profils/cspn.caddy` refuse toujours de démarrer (`profil_cspn_incomplet`). Définition inchangée : toute nouvelle révision se reporte dans ce fichier, un test l'exige |
 | 7 | **Développé** le 30 décembre 2026 : `console-admin profile prepare` et `profile status` (`apps/console/server/lib/cli/profile.ts`) ; `prepare` refuse d'écrire tant que `complete` vaut `false`, `--dry-run` reste utilisable. Marque dans `rmm.instance_profile_marks` (migration 0037, additive, autorisée par l'humain le 30 décembre 2026), comparée au démarrage de rmm-server et de la console, révision et empreinte ; la console refuse aussi un jeton OAuth encore actif et ne sert aucune requête avant ce contrôle. rmm-server refuse les jetons antérieurs à la marque et inscrit l'entrée, une fois, et la sortie. Exécutions issues d'une IA encore en cours et agents hors profil : signalés, non modifiés, comme les entrées d'audit en attente d'envoi (C8). Définition en révision 7, reportée dans `profils/cspn.caddy` : `RMM_AUDIT_EXPORT_ADDRESS` interdite (C7) |
-| 6, 8 à 13 | À développer |
+| 8 | **Développé** le 30 décembre 2026, **sans clé** : `crates/server-core/certified-agents-keys.txt` attend les deux clés publiques de l'éditeur ; d'ici là, toute liste est refusée et aucune version n'est dite certifiée. Outil `tools/release/sign-certified-agents.mjs`, vérification `crates/server-core/src/certified_agents.rs`, import `PUT /agent-certification`, mention et date dans la liste des versions publiées. Migration additive 0038. Définition en révision 8, reportée dans `profils/cspn.caddy` : route d'import incluse. L'envoi par `publish-agents.mjs`, facultatif, n'est pas fait. [Procédure](../exploitation/versions-certifiees.md) |
+| 6, 9 à 13 | À développer |
 
 - Le lot 1 classe les routes de l'API et de Nitro, et les exemptions de liste d'IP : une route ou une exemption ajoutée sans
   décision fait échouer la CI. Le lot 4 y ajoute les chemins de Better Auth **inclus** : un endpoint apporté par un greffon ou
@@ -435,6 +436,17 @@ directive qui le déclare incomplet, devant des services simulés) :
 | C7 | `crates/server/tests/demarrage.rs` : `RMM_AUDIT_EXPORT_ADDRESS` refusée et nommée, par `serve` et les sous-commandes. `crates/server/src/config.rs` : chaque autre réglage de l'envoi refusé sans l'adresse. Hors du profil : `crates/server/tests/audit_export_e2e.rs` et `crates/server-tasks/tests/audit_export.rs`, inchangés |
 | C8 | Fichier de 26-e : entrées en attente comptées et inscrites, file et journal intacts, préparation menée à terme |
 | Produit inchangé sans la variable | `crates/server/tests/profil_marque.rs` : ni marque ni trace écrite, jeton ancien admis. `apps/console/tests/unit/profile-gate.spec.ts` : aucun contrôle au démarrage de la console |
+
+**Lot 8, tests du dépôt** (profil construit dans la configuration, clés jetables, vraie base) :
+
+| Essai | Preuve |
+|---|---|
+| 27-l | `crates/server-api/tests/versions_certifiees.rs` : sans liste, liste altérée, mal signée, plus ancienne, ligne modifiée en base, certificat retiré ; refus tracés, liste précédente conservée. `crates/server/tests/versions_certifiees.rs` : contrôle au démarrage du vrai serveur. L'écran d'installation relève du lot 9 |
+| 27-m | Même fichier de l'API : même numéro, empreinte différente, « non certifiée » |
+| 27-s | Même fichier : clé remplacée acceptée, clé révoquée refusée même après un numéro très élevé, import sans droit refusé et tracé |
+| Format commun à l'outil et au serveur | Liste de référence vérifiée par `tools/release/sign-certified-agents.test.mjs` et `crates/server-core/src/certified_agents/tests.rs` |
+| Écran | `apps/console/tests/component/agent-certification.spec.ts` : mentions, date, avertissement après 180 jours, import, refus |
+| Produit inchangé sans la variable | Mêmes fichiers : ni mention, ni état, import en 404, aucun contrôle au démarrage, écran sans changement |
 
 Vérifié pour la rédaction de cet ADR, par lecture seule :
 

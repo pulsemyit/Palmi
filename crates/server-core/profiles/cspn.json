@@ -1,6 +1,6 @@
 {
   "profile": "cspn",
-  "revision": 7,
+  "revision": 8,
   "complete": false,
   "forbiddenVariables": [
     {
@@ -88,6 +88,7 @@
         "PUT /api/v1/agent-releases",
         "DELETE /api/v1/agent-releases/{id}",
         "GET /api/v1/agent-releases/{id}/file",
+        "PUT /api/v1/agent-certification",
         "GET /api/v1/audit",
         "POST /api/v1/audit/export",
         "GET /api/v1/deployments",

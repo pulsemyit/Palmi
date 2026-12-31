@@ -1,6 +1,7 @@
 //! Points d'entrée, par ressource. Chaque gestionnaire prend d'abord [`crate::auth::Need`] (chaîne
 //! de l'annexe C.7 et capacité exigée), puis ses paramètres et son corps.
 
+pub(crate) mod agent_certification;
 pub(crate) mod agent_updates;
 pub(crate) mod ai_access;
 pub(crate) mod ai_actions;

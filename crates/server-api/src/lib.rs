@@ -144,9 +144,9 @@ fn operations(paths: &Paths) -> Vec<(&'static str, String)> {
 /// Routes de l'API ; `profile` : seulement celles qu'inclut ce profil d'instance.
 fn api_router(profile: Option<&Profile>) -> OpenApiRouter<ApiState> {
     use routes::{
-        agent_updates, ai_access, ai_actions, billing, deployments, desktop, download_pages,
-        features, files, fleet_updates, instance, maintenance, packages, scheduled_tasks, scripts,
-        software, terminal, terminal_recordings, windows_updates,
+        agent_certification, agent_updates, ai_access, ai_actions, billing, deployments, desktop,
+        download_pages, features, files, fleet_updates, instance, maintenance, packages,
+        scheduled_tasks, scripts, software, terminal, terminal_recordings, windows_updates,
     };
     use routes::{audit, enrollment, eventlogs, executions, groups, ip_allowlist, machines, me};
     let mount = Mount {
@@ -297,6 +297,8 @@ fn api_router(profile: Option<&Profile>) -> OpenApiRouter<ApiState> {
             agent_updates::publish_agent_release
         ))
         .routes(routes!(agent_updates::retire_agent_release))
+        // Liste signée des versions certifiées (ADR 0049 § 7).
+        .routes(routes!(agent_certification::import_certified_list))
         .routes(routes!(agent_updates::download_agent_release))
         // Lot 13 : lien de téléchargement sans compte de l'APK Android.
         .routes(routes!(agent_updates::create_download_link))

@@ -1,0 +1,4 @@
+{
+  "document": "{\n  \"number\": 7,\n  \"issued_at\": \"2026-12-30T09:32:52Z\",\n  \"key\": \"secours\",\n  \"revoked_keys\": [\n    \"068fd4a1f20b7f233bb0e56cfb94dde3803c65ce4e32954a1a6dd121601da155\"\n  ],\n  \"entries\": [\n    {\n      \"certificate\": \"ESSAI-JETABLE\",\n      \"server_version\": \"1.0.0\",\n      \"version\": \"1.0.1\",\n      \"os\": \"windows\",\n      \"arch\": \"x86_64\",\n      \"sha256\": \"abababababababababababababababababababababababababababababababab\",\n      \"state\": \"valid\"\n    }\n  ]\n}",
+  "signature": "v1:e24f279ad3b3e50e07b1f6756b2eeac73673b1d72219d13114e3cdc65085ccfcb207a9133178c2ab06e97e92dcb120cbe5a42d5a3e7baba4608eebe93809680f"
+}

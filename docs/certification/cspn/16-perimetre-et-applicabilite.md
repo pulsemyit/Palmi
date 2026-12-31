@@ -94,7 +94,7 @@ posée ([guide 06](06-installation-securisee.md) § 8). C'est un **contrôle de 
 | V-11 | Envoi de courriels par SMTP | C | Facultatif ; sans lui, invitations et réinitialisations ne partent pas |
 | V-13 | Relais `/relay` et dépôt `/packages/` | C | Toujours montés sur l'écouteur des agents ; `/packages/agent/…` suit l'exclusion V-18 |
 | V-17 | Inscription libre | H (DM-7, DM-11, DS-08) | **À développer** pour l'auto-hébergement. Aujourd'hui 404, et refusée au démarrage hors mode hébergé |
-| V-19 | Téléchargement et publication de l'agent Windows depuis la console | H (DM-5, DM-8 à DM-10, DS-07) | Windows x86_64 seul ; distinction des versions certifiées **à développer** |
+| V-19 | Téléchargement et publication de l'agent Windows depuis la console | H (DM-5, DM-8 à DM-10, DS-07) | Windows x86_64 seul ; distinction des versions certifiées : liste signée et mention développées, clés de l'éditeur **à créer**, écran d'installation **à développer** |
 
 V-07, les autres agents, est traitée au § 1.2. V-09, les métriques, est traitée avec I-07 au § 3.1.
 

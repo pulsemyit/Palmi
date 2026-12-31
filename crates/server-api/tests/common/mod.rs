@@ -33,6 +33,7 @@ use rmm_protocol::messages::{AgentError, AgentMessage, ServerMessage};
 use rmm_protocol::package::WindowsUpdate;
 use rmm_server_api::{ApiConfig, ApiState, McpConfig, PackageRepository};
 use rmm_server_auth::{JwksVerifier, StaticJwks, VerifierConfig};
+use rmm_server_core::certified_agents::CertificationKeys;
 use rmm_server_core::hub::ReplyFuture;
 use rmm_server_core::ip::TrustedProxies;
 use rmm_server_core::repo::enrollment::NewEnrollmentToken;
@@ -631,6 +632,18 @@ pub async fn profile_app_with_proxy(profile: Option<Profile>) -> TestApp {
         TrustedProxies::parse(PROXY).expect("proxy"),
         HostingMode::default(),
         profile,
+    )
+    .await
+}
+
+/// Comme [`profile_app`], avec ces clés publiques pour la liste des versions certifiées.
+pub async fn profile_app_with_keys(keys: CertificationKeys) -> TestApp {
+    let profile = Profile::cspn().expect("définition");
+    app_configured(
+        TrustedProxies::default(),
+        HostingMode::default(),
+        Some(profile),
+        |config| config.certification_keys = keys,
     )
     .await
 }

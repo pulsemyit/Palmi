@@ -51,12 +51,15 @@ async function load(from = 0) {
 
 // Versions publiées (les retirées ne sont pas affichées).
 const releases = ref<AgentRelease[]>([])
+// Liste signée des versions certifiées : rendue dans un profil d'instance seulement (ADR 0049 § 7).
+const certification = ref<Schemas['AgentCertificationDto'] | null>(null)
 const releasesState = ref<'pending' | 'success' | 'error'>('pending')
 async function loadReleases() {
   releasesState.value = 'pending'
   try {
     const { data, error } = await api.GET('/agent-releases', { params: { query: { include_retired: false } } })
     releases.value = error || !data ? [] : data.items.filter((r) => !r.retired_at)
+    certification.value = data?.certification ?? null
     releasesState.value = error || !data ? 'error' : 'success'
   } catch {
     releases.value = []
@@ -227,6 +230,7 @@ const releaseCols = 'grid-cols-[minmax(120px,1fr)_110px_100px_100px_minmax(140px
             <RmmIcon name="upload" :size="18" />{{ $t('agentUpdates.publish.action') }}
           </button>
         </div>
+        <AgentCertificationCard v-if="certification" :certification="certification" :can-import="isInstanceAdmin" @imported="loadReleases" />
         <div class="rmm-card overflow-x-auto">
           <div class="min-w-[860px] rmm-list">
             <div class="rmm-list__head grid gap-4 px-5 py-3 border-b border-(--border) text-small font-medium text-(--text-2)" :class="releaseCols">
@@ -236,7 +240,10 @@ const releaseCols = 'grid-cols-[minmax(120px,1fr)_110px_100px_100px_minmax(140px
             <div v-else-if="releasesState === 'pending' && !releases.length" class="px-5 py-8 text-center text-(--text-3)">{{ $t('common.loading') }}</div>
             <div v-else-if="!releases.length" class="px-5 py-10 text-center text-(--text-2)" data-test="releases-empty">{{ $t('agentUpdates.releases.empty') }}</div>
             <div v-for="r in releases" :key="r.id" class="rmm-list__row grid gap-4 items-center px-5 py-3 border-b border-(--border) text-ui" :class="releaseCols" data-test="release-row">
-              <span class="font-mono font-medium truncate">{{ r.version }}</span>
+              <span class="flex flex-col items-start gap-1 min-w-0">
+                <span class="font-mono font-medium truncate max-w-full">{{ r.version }}</span>
+                <span v-if="typeof r.certified === 'boolean'" class="rmm-pill" :class="r.certified ? 'bg-(--ok-soft) text-(--ok)' : 'bg-(--neutral-soft) text-(--neutral)'" data-test="release-certified">{{ r.certified ? $t('agentUpdates.certification.certified') : $t('agentUpdates.certification.notCertified') }}</span>
+              </span>
               <span :data-label="$t('agentUpdates.releases.os')">{{ $t(`agentUpdates.os.${r.os_family}`) }}<span v-if="r.kind !== 'binary'" class="text-(--text-2)" data-test="release-kind"> · {{ $t(`agentUpdates.kind.${r.kind}`) }}</span></span>
               <span class="font-mono" :data-label="$t('agentUpdates.releases.arch')">{{ $t(`agentUpdates.arch.${r.arch}`) }}</span>
               <span :data-label="$t('agentUpdates.releases.size')">{{ formatBytes(r.size_bytes, locale) }}</span>
