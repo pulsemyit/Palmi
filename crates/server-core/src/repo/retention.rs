@@ -77,6 +77,15 @@ pub struct HistoryRule {
     predicate: &'static str,
 }
 
+/// Étiquette ou note dont la machine n'est plus dans le parc de l'organisation qui l'a écrite.
+macro_rules! orphan_annotation_sql {
+    () => {
+        "$1::int IS NOT NULL AND NOT EXISTS (SELECT 1 FROM rmm.machines m \
+           WHERE m.id = t.machine_id AND m.organization_id = t.organization_id \
+           AND m.deleted_at IS NULL)"
+    };
+}
+
 /// Enregistrements des sessions terminal ouverts avant la rétention ; leurs lots suivent par
 /// cascade (ADR 0024).
 pub const TERMINAL_RECORDINGS: HistoryRule = HistoryRule {
@@ -147,8 +156,24 @@ pub const DOWNLOAD_LINKS: HistoryRule = HistoryRule {
     predicate: "t.expires_at < now() - make_interval(days => $1)",
 };
 
+/// Étiquettes d'une machine retirée, ou passée à une autre organisation (#458). Le retrait et le
+/// transfert les effacent ; celles-ci viennent d'une version d'avant 0039, remise en service un temps,
+/// qui ne connaît pas la table. Sans délai : `$1` n'est cité que pour garder les mêmes paramètres.
+pub const ORPHAN_MACHINE_TAGS: HistoryRule = HistoryRule {
+    kind: "orphan_machine_tags",
+    table: "rmm.machine_tags",
+    predicate: orphan_annotation_sql!(),
+};
+
+/// Notes, même règle que [`ORPHAN_MACHINE_TAGS`].
+pub const ORPHAN_MACHINE_NOTES: HistoryRule = HistoryRule {
+    kind: "orphan_machine_notes",
+    table: "rmm.machine_notes",
+    predicate: orphan_annotation_sql!(),
+};
+
 /// Toutes les règles de l'historique, dans l'ordre d'un passage.
-pub const HISTORY_RULES: [HistoryRule; 7] = [
+pub const HISTORY_RULES: [HistoryRule; 9] = [
     TERMINAL_RECORDINGS,
     COMMAND_JOBS,
     DEPLOYMENTS,
@@ -156,6 +181,8 @@ pub const HISTORY_RULES: [HistoryRule; 7] = [
     INSTANCE_AUDIT_LOG,
     AI_ACTION_REQUESTS,
     DOWNLOAD_LINKS,
+    ORPHAN_MACHINE_TAGS,
+    ORPHAN_MACHINE_NOTES,
 ];
 
 /// Tables du schéma `rmm` qui portent des données d'une organisation, dans l'ordre de suppression à
@@ -163,7 +190,7 @@ pub const HISTORY_RULES: [HistoryRule; 7] = [
 /// cascade d'une table précédente (comptée seulement). Les parents passent avant leurs cibles
 /// (ordre des verrous, `repo/mod.rs`). Le test `db_fin_de_contrat` exige qu'elle couvre exactement
 /// les tables qui portent `organization_id` ou `org_id`, sauf [`KEPT_ORGANIZATION_TABLES`].
-pub const ORGANIZATION_TABLES: [(&str, &str, bool); 31] = [
+pub const ORGANIZATION_TABLES: [(&str, &str, bool); 33] = [
     ("terminal_recordings", "organization_id", true),
     ("terminal_recording_chunks", "organization_id", false),
     ("command_jobs", "organization_id", true),
@@ -177,6 +204,10 @@ pub const ORGANIZATION_TABLES: [(&str, &str, bool); 31] = [
     ("ai_action_request", "organization_id", true),
     ("machine_help_requests", "organization_id", true),
     ("enrollment_tokens", "organization_id", true),
+    // Avant les machines : une ligne peut rester à l'organisation d'origine d'une machine transférée
+    // par la version d'avant 0039, hors de portée de la cascade.
+    ("machine_tags", "organization_id", true),
+    ("machine_notes", "organization_id", true),
     ("machines", "organization_id", true),
     ("machine_inventories", "organization_id", false),
     ("machine_software", "organization_id", false),

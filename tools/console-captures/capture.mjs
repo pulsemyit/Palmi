@@ -119,7 +119,11 @@ const softwareDevices = [['PC-ACCUEIL', ['133.0.3']], ['PC-COMPTA-02', ['128.5.0
 
 function extraRoutes (base) {
   // Un poste désactivé dans la liste, pour la troisième pastille d'état.
-  const disable = (m) => (m && m.id === M.portable7 ? { ...m, disabled_at: ago(60 * 24 * 3) } : m)
+  // Étiquettes et note (#458), sur quelques postes.
+  const TAGS = { [M.accueil]: ['Accueil', 'Site Nord'], [M.compta2]: ['Comptabilité', 'Site Nord', 'Renouvellement 2027', 'VIP'], [M.srv]: ['Sauvegarde', 'Serveur'] }
+  const NOTES = { [M.compta2]: 'Logiciel de paie ouvert jusqu’au 5 du mois : ne pas redémarrer avant.\nDouble écran prêté par l’accueil.' }
+  const annotate = (m) => ({ ...m, tags: TAGS[m.id] ?? [], ...(NOTES[m.id] ? { note: { text: NOTES[m.id], revision: id(1601), updated_by: 'Julien Garnier', updated_at: ago(60 * 26) } } : {}) })
+  const disable = (m) => (m ? annotate(m.id === M.portable7 ? { ...m, disabled_at: ago(60 * 24 * 3) } : m) : m)
   const routes = [
     // Journal d'audit et enregistrements de terminal : capacité `view_audit` en plus de celles de la landing.
     ['GET', /^\/me$/, (_m, query, path) => {
@@ -128,6 +132,11 @@ function extraRoutes (base) {
     }],
     ['GET', /^\/machines$/, (_m, query, path) => {
       const out = base.http('GET', path, query)
+      const tag = query.get('tag')?.toLowerCase()
+      if (tag) {
+        const tagged = base.http('GET', path, new URLSearchParams({ limit: '200' })).body.items.map(disable).filter((m) => m.tags.some((t) => t.toLowerCase() === tag) && (!query.get('status') || m.status === query.get('status')))
+        return { ...out.body, total: tagged.length, next_offset: null, items: tagged.slice(0, Number(query.get('limit') ?? 25)) }
+      }
       // Recherche par nom (`q`), comme le serveur : la recherche rapide ne montre que les postes trouvés.
       const needle = query.get('q')?.toLowerCase()
       if (!needle) return { ...out.body, items: out.body.items.map(disable) }
@@ -135,6 +144,8 @@ function extraRoutes (base) {
       const found = all.filter((m) => m.hostname.toLowerCase().includes(needle))
       return { ...out.body, total: found.length, items: found.slice(0, Number(query.get('limit') ?? 25)).map(disable) }
     }],
+    ['GET', /^\/machine-tags$/, () => ({ items: [...new Set(Object.values(TAGS).flat())].sort().map((name) => ({ name, machine_count: Object.values(TAGS).filter((tags) => tags.includes(name)).length })), next_offset: null })],
+    ['PUT', /^\/machines\/[^/]+\/note$/, () => ({ refused: 409, body: { code: 'note_changed', message: 'note modifiée' } })],
     ['GET', /^\/machines\/([^/]+)$/, (_m, query, path) => {
       const out = base.http('GET', path, query)
       return out.status === 404 ? null : disable(out.body)
@@ -319,6 +330,32 @@ async function openRun (page) {
 
 // Écrans touchés par les lots 3 (#129, #131, #166) et 4 (#125). `auth: false` : capturé déconnecté.
 const SCREENS = [
+  { key: 'etiquettes-liste', path: '/devices', waitFor: '[data-test=tag-list]' },
+  { key: 'etiquettes-filtre', path: '/devices?tag=Site%20Nord', waitFor: '[data-chip=tag]', prepare: async (page) => { await page.click('[data-test=filters-toggle]'); await page.locator('[data-test=filter-tag]').scrollIntoViewIfNeeded() } },
+  {
+    key: 'etiquettes-selection',
+    path: `/devices?selected=${M.accueil},${M.compta2},${M.srv}`,
+    waitFor: '[data-test=bulk-tags]',
+    prepare: async (page) => {
+      await page.click('[data-test=bulk-tags]')
+      await page.fill('[data-test=tags-add-input]', 'Inventaire 2027')
+      await page.press('[data-test=tags-add-input]', 'Enter')
+      await page.fill('[data-test=tags-remove-input]', 'VIP')
+    },
+  },
+  { key: 'etiquettes-fiche', path: `/devices/${M.compta2}`, waitFor: '[data-test=note-text]', prepare: (page) => page.locator('[data-test=annotations]').scrollIntoViewIfNeeded() },
+  {
+    key: 'etiquettes-note-conflit',
+    path: `/devices/${M.compta2}`,
+    waitFor: '[data-test=note-text]',
+    prepare: async (page) => {
+      await page.click('[data-test=note-edit]')
+      await page.fill('[data-test=note-field]', 'Logiciel de paie : prévenir le service avant tout redémarrage.')
+      await page.click('[data-test=note-save]')
+      await page.waitForSelector('[data-test=annotations] [role=alert]')
+      await page.locator('[data-test=note-save]').scrollIntoViewIfNeeded()
+    },
+  },
   { key: 'parc-correctifs', path: '/devices/updates', waitFor: 'text=KB5048667' },
   { key: 'parc-correctifs-appareils-d-un-correctif', path: '/devices/updates/invent%C3%A9-a1', waitFor: '[data-test=update-device]' },
   { key: 'parc-correctifs-par-appareil', path: '/devices/updates?view=devices', waitFor: '[data-test=device-row]' },

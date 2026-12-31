@@ -3,7 +3,7 @@
 # test-proxy.sh.
 
 # Profil et révision de Caddy, comparés aux leurs par la console et rmm-server. Remplace toute valeur du client.
-request_header X-Rmm-Profile cspn/10
+request_header X-Rmm-Profile cspn/11
 
 # S14 : liste d'IP de l'instance, sur l'adresse de la socket. Seules exemptions : les deux images des courriels,
 # chargées par le webmail du destinataire (chemins exacts). RMM_MCP_PUBLIC_PATHS n'est pas lue ici.

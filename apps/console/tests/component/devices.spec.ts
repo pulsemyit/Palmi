@@ -242,6 +242,7 @@ describe('Appareils', () => {
     await waitFor(() => w.findAll('[data-test="device-row"]').length === 2)
     expect(w.find('[data-test="add-device"]').exists()).toBe(false)
     expect(w.find('[data-test="bulk-move"]').exists()).toBe(false)
+    expect(w.find('[data-test="bulk-tags"]').exists()).toBe(false)
     expect(w.find('[data-test="edit-group"]').exists()).toBe(false)
     expect(w.find('[data-test="bulk-run"]').exists()).toBe(false)
 
@@ -354,5 +355,102 @@ describe('compteur du menu « Appareils » (lot 13)', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(w.get('[data-test="count"]').text()).toBe('0')
     expect(api.callsTo('GET', '/machines')).toHaveLength(0)
+  })
+})
+
+describe('Appareils : étiquettes et note (#458)', () => {
+  const NOTE = { text: '=Ne pas éteindre\nserveur de paie', revision: 'r1', updated_by: 'u1', updated_at: '2026-12-01T10:00:00Z' }
+  const TAGS = ['Paie', 'Site Nord', 'Sauvegarde', 'VIP']
+  const TAG_ROUTE = 'GET /machine-tags'
+  const query = () => useRouter().currentRoute.value.query
+
+  function tagged() {
+    const api = serve([machine(1, { tags: TAGS, note: NOTE }), machine(2, { tags: [] })])
+    api.routes[TAG_ROUTE] = () => ok({ items: TAGS.map((name) => ({ name, machine_count: 1 })), next_offset: null })
+    h.client = api.client
+    return api
+  }
+
+  it('trois étiquettes au plus sur la ligne, les autres comptées', async () => {
+    tagged()
+    const w = await mount(DevicesPage, { route: '/devices' })
+    await waitFor(() => w.findAll('[data-test="device-row"]').length === 2)
+    const lists = w.findAll('[data-test="tag-list"]')
+    expect(lists).toHaveLength(1)
+    expect(lists[0]!.findAll('li').map((li) => li.text())).toEqual(['Paie', 'Site Nord', 'Sauvegarde', '+1VIP'])
+  })
+
+  it('filtre : proposé, posé dans l’URL et pour les compteurs, retirable', async () => {
+    const api = tagged()
+    const w = await mount(DevicesPage, { route: '/devices' })
+    await waitFor(() => w.findAll('[data-test="device-row"]').length === 2)
+    const field = w.get('[data-test="filter-tag"]')
+    await field.trigger('focus')
+    await waitFor(() => w.findAll('[data-test="filters-panel"] datalist option').some((o) => o.attributes('value') === 'Paie'))
+    // Un début d'étiquette ne filtre pas encore ; une étiquette proposée, aussitôt.
+    await field.setValue('Pai')
+    expect(query().tag).toBeUndefined()
+    await field.setValue('Paie')
+    await waitFor(() => query().tag === 'Paie')
+    await waitFor(() => api.callsTo('GET', '/machines').length === 8)
+    for (const call of api.callsTo('GET', '/machines').slice(-4)) expect(call.options.params?.query).toMatchObject({ tag: 'Paie' })
+    expect(w.get('[data-test="filters-toggle"]').text()).toContain('(1)')
+    expect(w.get('[data-chip="tag"]').text()).toBe('Étiquette : Paie')
+    await w.get('[data-chip="tag"]').trigger('click')
+    await waitFor(() => query().tag === undefined)
+    await waitFor(() => (field.element as HTMLInputElement).value === '')
+  })
+
+  it('sélection : ajoute et retire en une demande, garde la sélection si le serveur refuse', async () => {
+    const api = tagged()
+    let answer = () => fail(409, 'too_many_tags')
+    api.routes['POST /machine-tags'] = () => answer()
+    const ids = [machine(1).id, machine(2).id]
+    const w = await mount(DevicesPage, { route: `/devices?selected=${ids.join(',')}` })
+    await waitFor(() => w.find('[data-test="bulk-tags"]').exists())
+    await w.get('[data-test="bulk-tags"]').trigger('click')
+    const get = <T extends HTMLElement>(test: string) => document.body.querySelector<T>(`[data-test="${test}"]`)
+    await waitFor(() => !!get('tags-add-input'))
+    const type = (test: string, value: string) => {
+      const input = get<HTMLInputElement>(test)!
+      input.value = value
+      input.dispatchEvent(new Event('input'))
+      return input
+    }
+    const apply = () => [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.trim() === 'Appliquer')!
+    expect(apply().disabled).toBe(true)
+    type('tags-add-input', 'Urgent').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))
+    // Saisi sans être validé : pris en compte aussi.
+    type('tags-remove-input', 'urgent')
+    await waitFor(() => !!document.body.textContent?.includes('à ajouter et à retirer'))
+    expect(apply().disabled).toBe(true)
+    type('tags-remove-input', 'VIP')
+    await waitFor(() => !apply().disabled)
+    apply().click()
+    await waitFor(() => !!document.body.textContent?.includes('au plus 20 étiquettes'))
+    expect(api.callsTo('POST', '/machine-tags')[0]!.options.body).toEqual({ machine_ids: ids, add: ['Urgent'], remove: ['VIP'] })
+    expect(w.find('[data-test="selection-bar"]').exists()).toBe(true)
+
+    answer = () => ok({ changed: 2 })
+    apply().click()
+    await waitFor(() => !w.find('[data-test="selection-bar"]').exists())
+  })
+
+  it('export CSV : étiquettes et note, formule neutralisée', async () => {
+    tagged()
+    let blob: Blob | null = null
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => {
+      blob = b as Blob
+      return 'blob:csv'
+    })
+    const w = await mount(DevicesPage, { route: '/devices' })
+    await waitFor(() => w.findAll('[data-test="device-row"]').length === 2)
+    const items = w.findComponent({ name: 'RmmMoreMenu' }).props('items') as { test?: string; onSelect?: () => void }[]
+    items.find((i) => i.test === 'more-export')!.onSelect!()
+    await waitFor(() => blob !== null)
+    const text = await blob!.text()
+    expect(text.split('\r\n')[0]).toMatch(/,Étiquettes,Note$/)
+    expect(text).toContain(`"Paie, Site Nord, Sauvegarde, VIP","'=Ne pas éteindre\nserveur de paie"`)
+    create.mockRestore()
   })
 })

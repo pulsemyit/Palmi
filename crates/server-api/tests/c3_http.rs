@@ -121,6 +121,21 @@ async fn c3_http_l_organisation_a_n_atteint_aucune_ressource_de_b() {
 
     // --- Une ressource de chaque type dans B.
     app.db
+        .change_machine_tags(
+            &b.scope,
+            &[b.machine.id],
+            &["Etiquette-Bravo".to_owned()],
+            &[],
+        )
+        .await
+        .expect("étiquette B");
+    let note_b = app
+        .db
+        .set_machine_note(&b.scope, b.machine.id, "Note Bravo", None)
+        .await
+        .expect("note B")
+        .expect("note posée");
+    app.db
         .store_inventory(
             &b.scope,
             b.machine.id,
@@ -277,6 +292,9 @@ async fn c3_http_l_organisation_a_n_atteint_aucune_ressource_de_b() {
             task_job_b.to_string(),
             task_window_b.to_string(),
             "Fenêtre Tâche Bravo".into(),
+            "Etiquette-Bravo".into(),
+            "Note Bravo".into(),
+            note_b.revision.to_string(),
         ],
         covered: HashSet::new(),
     };
@@ -321,6 +339,45 @@ async fn c3_http_l_organisation_a_n_atteint_aucune_ressource_de_b() {
             None,
         )
         .await;
+    // Étiquettes et note de B (#458) : ni lues, ni suggérées, ni filtrables, ni écrites par A.
+    let by_tag = probe
+        .list(
+            "/machines",
+            "/machines?include_disabled=true&tag=etiquette-bravo",
+            &[],
+        )
+        .await;
+    assert_eq!(by_tag["total"], 0);
+    let used = probe
+        .hit(Method::GET, "/machine-tags", "/machine-tags", None)
+        .await;
+    used.expect(StatusCode::OK);
+    assert_eq!(used.json()["items"], json!([]));
+    for machines in [json!([mb]), json!([a.machine.id, mb])] {
+        probe
+            .not_found(
+                Method::POST,
+                "/machine-tags",
+                "/machine-tags",
+                Some(json!({ "machine_ids": machines, "add": ["x"] })),
+            )
+            .await;
+    }
+    probe
+        .not_found(
+            Method::PUT,
+            "/machines/{id}/note",
+            &format!("/machines/{mb}/note"),
+            Some(json!({ "text": "x", "base_revision": note_b.revision })),
+        )
+        .await;
+    let kept = app
+        .db
+        .machine_annotations(&b.scope, &[mb])
+        .await
+        .expect("annotations de B");
+    assert_eq!(kept[&mb].tags, ["Etiquette-Bravo"]);
+    assert_eq!(kept[&mb].note.as_ref(), Some(&note_b));
     // La demande de B est restée ouverte.
     assert_eq!(
         app.db

@@ -1286,7 +1286,9 @@
       "organization_closed": "This organization has been closed: access to it is no longer possible. Choose another organization, or contact the instance operator.",
       "campaign_limit": "Too many update campaigns are running in your organization. Wait for one to finish, or cancel one, then try again.",
       "deployment_limit": "Too many deployments are scheduled or running in your organization. Wait for one to finish, or cancel one, then try again.",
-      "auth_unavailable": "Access checks are temporarily unavailable. Try again in a moment; if the problem persists, contact the instance operator."
+      "auth_unavailable": "Access checks are temporarily unavailable. Try again in a moment; if the problem persists, contact the instance operator.",
+      "too_many_tags": "A device can have at most 20 tags: nothing was changed.",
+      "note_changed": "Someone changed this note while you were typing. The current version is shown and your text is kept."
     }
   },
   "devices": {
@@ -1334,7 +1336,8 @@
       "diskAny": "Disk space: any",
       "diskBelow": "Free disk under {n}%",
       "stale": "Old or missing inventory",
-      "inventoryHint": "Old: more than 30 days. A device with unknown free space is not assessed by the disk filter."
+      "inventoryHint": "Old: more than 30 days. A device with unknown free space is not assessed by the disk filter.",
+      "tag": "Tag"
     },
     "view": {
       "list": "List",
@@ -1362,7 +1365,8 @@
       "move": "Move",
       "clear": "Clear selection",
       "deploy": "Deploy a package",
-      "updates": "Install updates"
+      "updates": "Install updates",
+      "tags": "Tags"
     },
     "move": {
       "title": "Move to a group",
@@ -1385,7 +1389,9 @@
       "model": "Model",
       "serialNumber": "Serial number",
       "freeSpace": "Free space (fullest volume)",
-      "inventoryAt": "Inventory date"
+      "inventoryAt": "Inventory date",
+      "tags": "Tags",
+      "note": "Note"
     },
     "tabs": {
       "general": "General",
@@ -1402,6 +1408,7 @@
       "title": "Device",
       "tabs": "Device tabs",
       "notFound": "This device does not exist or does not belong to the active organization.",
+      "reloadError": "This page could not be refreshed: the information shown may be out of date.",
       "loadError": "Could not load the device.",
       "agentVersion": "Agent {version}",
       "remote": "Remote control",
@@ -1634,6 +1641,35 @@
         "cancelUnknown": "The device did not answer: whether the cancellation arrived in time is unknown.",
         "cancelFailed": "The cancellation failed (exit code: {code}): the restart may still be scheduled."
       }
+    },
+    "tags": {
+      "label": "Tags",
+      "none": "No tags.",
+      "placeholder": "Add a tag",
+      "removePlaceholder": "Tag to remove",
+      "keep": "Do not remove tag “{tag}”",
+      "add": "Add",
+      "remove": "Remove tag “{tag}”",
+      "tooLong": "{max} characters at most per tag.",
+      "bulkTitle": "Tag devices",
+      "bulkDescription": "{n} device selected. | {n} devices selected. The request applies to all of them, or to none.",
+      "toAdd": "Tags to add",
+      "toRemove": "Tags to remove",
+      "apply": "Apply",
+      "both": "The same tag is both added and removed.",
+      "missingDevice": "One of the devices is no longer in the fleet: nothing was changed. Select the devices again.",
+      "unchanged": "No device to change: tags were already up to date.",
+      "done": "{n} device updated. | {n} devices updated."
+    },
+    "note": {
+      "title": "Note",
+      "none": "No note.",
+      "add": "Add a note",
+      "edit": "Edit",
+      "changedUnread": "Someone changed this note while you were typing, but their version could not be loaded. Your text is kept: try again.",
+      "replace": "Replace note",
+      "by": "Edited by {name}, {date}",
+      "hint": "{n} / {max} characters. Visible to the whole team: do not store passwords here."
     }
   },
   "groups": {
@@ -1967,7 +2003,9 @@
         "transfer_in": "Device received from another organization",
         "transfer_out": "Device transferred to another organization",
         "help_request": "Help request from the user",
-        "help_request_close": "Help request closed"
+        "help_request_close": "Help request closed",
+        "tags_update": "Device tags changed",
+        "note_update": "Device note changed"
       },
       "agent": {
         "connect": "Agent connected",

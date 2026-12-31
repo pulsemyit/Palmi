@@ -67,7 +67,7 @@ use time::{Duration, OffsetDateTime};
 
 /// Tables couvertes par le test C3. Le méta-test exige que ce soit exactement les tables du schéma
 /// `rmm` qui portent `organization_id`.
-const C3_TABLES: [&str; 32] = [
+const C3_TABLES: [&str; 34] = [
     "agent_download_links",
     "agent_download_pages",
     "agent_update_campaigns",
@@ -85,8 +85,10 @@ const C3_TABLES: [&str; 32] = [
     "machine_groups",
     "machine_help_requests",
     "machine_inventories",
+    "machine_notes",
     "machine_pending_updates",
     "machine_software",
+    "machine_tags",
     "machines",
     "maintenance_windows",
     "org_ai_access",
@@ -883,6 +885,78 @@ async fn c3_l_organisation_a_ne_voit_ni_ne_modifie_aucune_ressource_de_b() {
         Some("écran noir chez B".into())
     );
     covered.insert("machine_help_requests");
+
+    // --- machine_tags, machine_notes (#458) : A ne lit, ne filtre, ne suggère ni n'écrit rien de B,
+    // même quand sa demande mêle une machine à lui et une de B.
+    let secret_tag = "Étiquette de B".to_owned();
+    db.change_machine_tags(&b, &[machine_b], std::slice::from_ref(&secret_tag), &[])
+        .await
+        .expect("étiquette de B");
+    let note_b = db
+        .set_machine_note(&b, machine_b, "note de B", None)
+        .await
+        .expect("note de B")
+        .expect("note posée");
+    let tagged = MachineFilter {
+        tag: Some(secret_tag.clone()),
+        include_disabled: true,
+        ..MachineFilter::default()
+    };
+    assert!(
+        db.machine_annotations(&a, &[machine_a, machine_b])
+            .await
+            .expect("lecture de A")
+            .is_empty()
+    );
+    assert!(
+        db.list_machine_tags(&a, None, page())
+            .await
+            .expect("suggestions de A")
+            .items
+            .is_empty()
+    );
+    assert!(
+        db.list_machines(&a, &tagged, page())
+            .await
+            .expect("filtre de A")
+            .items
+            .is_empty()
+    );
+    assert_eq!(db.count_machines(&a, &tagged).await.expect("compte A"), 0);
+    for (add, remove) in [
+        (vec!["pirate".to_owned()], vec![]),
+        (vec![], vec![secret_tag.clone()]),
+    ] {
+        assert_not_found(
+            db.change_machine_tags(&a, &[machine_a, machine_b], &add, &remove)
+                .await,
+            "change_machine_tags",
+        );
+    }
+    for base in [None, Some(note_b.revision)] {
+        assert_not_found(
+            db.set_machine_note(&a, machine_b, "pirate", base).await,
+            "set_machine_note",
+        );
+    }
+    // Ce que A écrit chez lui sous la même étiquette ne prend pas la graphie de B.
+    db.change_machine_tags(&a, &[machine_a], &["étiquette de b".into()], &[])
+        .await
+        .expect("étiquette de A");
+    let own = db
+        .machine_annotations(&a, &[machine_a])
+        .await
+        .expect("lecture de A");
+    assert_eq!(own[&machine_a].tags, ["étiquette de b"]);
+    let intact = db
+        .machine_annotations(&b, &[machine_b])
+        .await
+        .expect("lecture de B");
+    assert_eq!(intact[&machine_b].tags, [secret_tag]);
+    assert_eq!(intact[&machine_b].note, Some(note_b));
+    assert_eq!(db.count_machines(&b, &tagged).await.expect("compte B"), 1);
+    covered.insert("machine_tags");
+    covered.insert("machine_notes");
 
     // --- audit_log (C5) : A ne voit aucune entrée de B, même celles qui citent ses ressources.
     db.record_audit(&b, AuditEvent::new("test.b_only"))

@@ -444,6 +444,10 @@ fn object_schema(properties: Map<String, Value>, required: Vec<String>) -> JsonO
     schema
 }
 
+/// Paramètres de l'API que les outils n'annoncent pas : `(route, paramètre)`. Étiquettes et notes ne
+/// sont pas ouvertes aux agents IA (#458) ; le gestionnaire de l'outil refuse aussi le filtre.
+const CONSOLE_ONLY_PARAMETERS: &[(&str, &str)] = &[("/machines", "tag")];
+
 /// Schéma d'entrée d'un outil adossé à une route : ses paramètres dans le contrat, plus `org`.
 fn route_schema(spec: &Value, method: &str, path: &str) -> Result<JsonObject, String> {
     let pointer = format!(
@@ -465,6 +469,9 @@ fn route_schema(spec: &Value, method: &str, path: &str) -> Result<JsonObject, St
             .get("name")
             .and_then(Value::as_str)
             .ok_or_else(|| format!("{method} {path} : paramètre sans nom"))?;
+        if CONSOLE_ONLY_PARAMETERS.contains(&(path, name)) {
+            continue;
+        }
         let mut schema = inline_refs(spec, parameter.get("schema").unwrap_or(&json!({})), 0)?;
         let description = parameter
             .get("description")
@@ -788,12 +795,12 @@ async fn call_route(
     };
     let st = || State(state.clone());
     match name {
-        "machines_list" => {
-            reply(machines::list_machines(need(ctx, state).await?, st(), query(args)?).await)
-        }
-        "machine_get" => {
-            reply(machines::get_machine(need(ctx, state).await?, st(), path_id(args)?).await)
-        }
+        "machines_list" => reply(
+            machines::list_machines_for_agents(need(ctx, state).await?, st(), query(args)?).await,
+        ),
+        "machine_get" => reply(
+            machines::get_machine_for_agents(need(ctx, state).await?, st(), path_id(args)?).await,
+        ),
         "machine_inventory" => {
             reply(machines::get_inventory(need(ctx, state).await?, st(), path_id(args)?).await)
         }
@@ -1529,6 +1536,7 @@ mod tests {
             "{}",
             machines["properties"]["limit"]
         );
+        assert!(machines["properties"].get("tag").is_none(), "{machines}");
         // Les références du contrat sont résolues : l'énumération est dans le schéma.
         let status = machines["properties"]["status"].to_string();
         assert!(

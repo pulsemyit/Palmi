@@ -45,6 +45,7 @@ pub mod activity;
 pub mod agent_updates;
 pub mod ai_access;
 pub mod ai_actions;
+pub mod annotations;
 pub mod certified_agents;
 pub mod commands;
 pub mod deployments;

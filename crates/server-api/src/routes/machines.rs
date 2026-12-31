@@ -47,6 +47,46 @@ pub(crate) async fn list_machines(
     state: State,
     ApiQuery(query): ApiQuery<MachineQuery>,
 ) -> Result<Json<MachinePageDto>, ApiError> {
+    let mut page = machine_page(&ctx.scope, &state, query).await?;
+    annotate(&ctx.scope, &state, &mut page.items).await?;
+    Ok(Json(page))
+}
+
+/// La même liste pour un agent IA (outil MCP `machines_list`) : ni étiquettes ni note, et pas de
+/// filtre par étiquette, qui dirait lesquelles existent (#458).
+pub(crate) async fn list_machines_for_agents(
+    Need(ctx, _): Need<need::ViewMachines>,
+    state: State,
+    ApiQuery(query): ApiQuery<MachineQuery>,
+) -> Result<Json<MachinePageDto>, ApiError> {
+    if query.tag.is_some() {
+        return Err(ApiError::invalid("tag : filtre réservé à la console"));
+    }
+    Ok(Json(machine_page(&ctx.scope, &state, query).await?))
+}
+
+/// Ajoute aux fiches leurs étiquettes et leur note.
+async fn annotate(
+    scope: &rmm_server_core::OrgScope,
+    state: &ApiState,
+    machines: &mut [MachineDto],
+) -> Result<(), ApiError> {
+    let ids: Vec<MachineId> = machines.iter().map(|m| MachineId(m.id)).collect();
+    let mut found = state.db().machine_annotations(scope, &ids).await?;
+    for machine in machines {
+        let annotations = found.remove(&MachineId(machine.id)).unwrap_or_default();
+        machine.tags = Some(annotations.tags);
+        machine.note = annotations.note.map(Into::into);
+    }
+    Ok(())
+}
+
+/// Page de la liste, sans étiquettes ni note.
+async fn machine_page(
+    scope: &rmm_server_core::OrgScope,
+    state: &ApiState,
+    query: MachineQuery,
+) -> Result<MachinePageDto, ApiError> {
     // Valeurs fermées (#452) : un seuil arbitraire est refusé, pas ignoré.
     if query
         .not_seen_days
@@ -71,16 +111,17 @@ pub(crate) async fn list_machines(
         not_seen_days: query.not_seen_days,
         disk_free_below: query.disk_free_below,
         stale_inventory: query.stale_inventory.unwrap_or(false),
+        tag: query.tag.filter(|tag| !tag.trim().is_empty()),
     };
     let page = state
         .db()
-        .list_machines(&ctx.scope, &filter, page_request(query.limit, query.offset))
+        .list_machines(scope, &filter, page_request(query.limit, query.offset))
         .await?;
-    let total = state.db().count_machines(&ctx.scope, &filter).await?;
+    let total = state.db().count_machines(scope, &filter).await?;
     let ids: Vec<MachineId> = page.items.iter().map(|m| m.id).collect();
-    let mut help = state.db().open_help_requests(&ctx.scope, &ids).await?;
-    let mut summaries = state.db().inventory_summaries(&ctx.scope, &ids).await?;
-    Ok(Json(MachinePageDto {
+    let mut help = state.db().open_help_requests(scope, &ids).await?;
+    let mut summaries = state.db().inventory_summaries(scope, &ids).await?;
+    Ok(MachinePageDto {
         items: page
             .items
             .into_iter()
@@ -94,7 +135,7 @@ pub(crate) async fn list_machines(
             .collect(),
         next_offset: page.next_offset,
         total,
-    }))
+    })
 }
 
 /// Détail d'une machine.
@@ -110,13 +151,35 @@ pub(crate) async fn get_machine(
     state: State,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<MachineDto>, ApiError> {
-    let machine = state.db().get_machine(&ctx.scope, MachineId(id)).await?;
+    let mut machine = machine_detail(&ctx.scope, &state, MachineId(id)).await?;
+    annotate(&ctx.scope, &state, std::slice::from_mut(&mut machine)).await?;
+    Ok(Json(machine))
+}
+
+/// La même fiche pour un agent IA (outil MCP `machine_get`), sans étiquettes ni note (#458).
+pub(crate) async fn get_machine_for_agents(
+    Need(ctx, _): Need<need::ViewMachines>,
+    state: State,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<Json<MachineDto>, ApiError> {
+    Ok(Json(
+        machine_detail(&ctx.scope, &state, MachineId(id)).await?,
+    ))
+}
+
+/// Fiche, sans étiquettes ni note.
+async fn machine_detail(
+    scope: &rmm_server_core::OrgScope,
+    state: &ApiState,
+    id: MachineId,
+) -> Result<MachineDto, ApiError> {
+    let machine = state.db().get_machine(scope, id).await?;
     let request = state
         .db()
-        .open_help_requests(&ctx.scope, &[machine.id])
+        .open_help_requests(scope, &[machine.id])
         .await?
         .remove(&machine.id);
-    Ok(Json(with_help(machine, request)))
+    Ok(with_help(machine, request))
 }
 
 /// Fiche de la machine avec sa demande d'aide ouverte.

@@ -23,6 +23,7 @@ pub mod dto;
 pub mod dto_activity;
 pub mod dto_agent_updates;
 pub mod dto_ai_actions;
+pub mod dto_annotations;
 pub mod dto_billing;
 pub mod dto_download_pages;
 pub mod dto_features;
@@ -146,10 +147,10 @@ fn operations(paths: &Paths) -> Vec<(&'static str, String)> {
 /// Routes de l'API ; `profile` : seulement celles qu'inclut ce profil d'instance.
 fn api_router(profile: Option<&Profile>) -> OpenApiRouter<ApiState> {
     use routes::{
-        agent_certification, agent_updates, ai_access, ai_actions, billing, deployments, desktop,
-        download_pages, features, files, fleet_software, fleet_updates, instance, maintenance,
-        packages, scheduled_tasks, scripts, software, terminal, terminal_recordings,
-        windows_updates,
+        agent_certification, agent_updates, ai_access, ai_actions, annotations, billing,
+        deployments, desktop, download_pages, features, files, fleet_software, fleet_updates,
+        instance, maintenance, packages, scheduled_tasks, scripts, software, terminal,
+        terminal_recordings, windows_updates,
     };
     use routes::{audit, enrollment, eventlogs, executions, groups, ip_allowlist, machines, me};
     let mount = Mount {
@@ -167,6 +168,12 @@ fn api_router(profile: Option<&Profile>) -> OpenApiRouter<ApiState> {
         .routes(routes!(machines::enable_machine))
         .routes(routes!(machines::move_machine))
         .routes(routes!(machines::close_help_request))
+        // Étiquettes et note d'un appareil (#458).
+        .routes(routes!(annotations::set_machine_note))
+        .routes(routes!(
+            annotations::list_machine_tags,
+            annotations::change_machine_tags
+        ))
         .routes(routes!(eventlogs::read_event_log))
         .routes(routes!(eventlogs::export_event_log))
         .routes(routes!(software::search_software))

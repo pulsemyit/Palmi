@@ -3638,6 +3638,128 @@
         }
       }
     },
+    "/machine-tags": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "Étiquettes déjà utilisées dans l'organisation, triées : suggestions de la saisie et du filtre.",
+        "operationId": "list_machine_tags",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Fragment de l'étiquette, sans distinction de casse.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 à 200, 50 par défaut.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineTagPageDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "Ajoute et retire des étiquettes sur une ou plusieurs machines, tout ou rien (audité par machine,\nsans le texte). `409 too_many_tags` : une machine en porterait plus de 20.",
+        "operationId": "change_machine_tags",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeMachineTagsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineTagsChangedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/machines": {
       "get": {
         "tags": [
@@ -3736,6 +3858,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Seulement les machines qui portent cette étiquette, sans distinction de casse.",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -4961,6 +5092,78 @@
             }
           },
           "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/machines/{id}/note": {
+      "put": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "Écrit ou efface la note de la machine (audité, sans le texte). `409 note_changed` : elle a changé\ndepuis la révision citée, rien n'est écrit.",
+        "operationId": "set_machine_note",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMachineNoteDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineNoteStateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "",
             "content": {
               "application/json": {
@@ -9456,6 +9659,35 @@
           }
         }
       },
+      "ChangeMachineTagsDto": {
+        "type": "object",
+        "description": "Étiquettes à ajouter et à retirer sur des machines. Une étiquette : 1 à 40 caractères, sans virgule\nni point-virgule ; 20 au plus par machine.",
+        "required": [
+          "machine_ids"
+        ],
+        "properties": {
+          "add": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "machine_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "1 à 500 machines."
+          },
+          "remove": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ConsentModeDto": {
         "type": "string",
         "description": "Consentement de l'utilisateur du poste avant une prise en main (S9).",
@@ -12128,6 +12360,17 @@
             },
             "description": "Utilisateurs connectés au poste, d'après le dernier inventaire."
           },
+          "note": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MachineNoteDto",
+                "description": "Note de l'équipe. Renseignée par la liste et la fiche ; absente ailleurs et sans note."
+              }
+            ]
+          },
           "os_build": {
             "type": [
               "string",
@@ -12158,6 +12401,62 @@
           },
           "status": {
             "$ref": "#/components/schemas/MachineStatusDto"
+          },
+          "tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Étiquettes, triées. Renseignées par la liste (`GET /machines`) et la fiche\n(`GET /machines/{id}`) ; absentes ailleurs."
+          }
+        }
+      },
+      "MachineNoteDto": {
+        "type": "object",
+        "description": "Note d'une machine, avec son dernier auteur.",
+        "required": [
+          "text",
+          "revision",
+          "updated_by",
+          "updated_at"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "format": "uuid",
+            "description": "À renvoyer (`base_revision`) pour modifier la note."
+          },
+          "text": {
+            "type": "string",
+            "description": "Texte simple, 500 caractères au plus."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": "string",
+            "description": "Identifiant de l'utilisateur qui l'a écrite en dernier."
+          }
+        }
+      },
+      "MachineNoteStateDto": {
+        "type": "object",
+        "description": "Note après écriture.",
+        "properties": {
+          "note": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MachineNoteDto",
+                "description": "`null` : pas de note."
+              }
+            ]
           }
         }
       },
@@ -12196,6 +12495,62 @@
           "online",
           "offline"
         ]
+      },
+      "MachineTagDto": {
+        "type": "object",
+        "description": "Étiquette utilisée dans l'organisation.",
+        "required": [
+          "name",
+          "machine_count"
+        ],
+        "properties": {
+          "machine_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Machines du parc qui la portent, désactivées comprises.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "MachineTagPageDto": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineTagDto"
+            }
+          },
+          "next_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Décalage de la page suivante, absent sur la dernière page.",
+            "minimum": 0
+          }
+        }
+      },
+      "MachineTagsChangedDto": {
+        "type": "object",
+        "required": [
+          "changed"
+        ],
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Machines dont les étiquettes ont changé.",
+            "minimum": 0
+          }
+        }
       },
       "MaintenanceWindowDto": {
         "type": "object",
@@ -14082,6 +14437,27 @@
             "type": "integer",
             "format": "int64",
             "description": "Spectateurs joints, tous types confondus."
+          }
+        }
+      },
+      "SetMachineNoteDto": {
+        "type": "object",
+        "description": "Nouvelle note d'une machine.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "base_revision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Révision lue avant de modifier ; absente s'il n'y avait pas de note."
+          },
+          "text": {
+            "type": "string",
+            "description": "500 caractères au plus ; vide : la note est effacée."
           }
         }
       },

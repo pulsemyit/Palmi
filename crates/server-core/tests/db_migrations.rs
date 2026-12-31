@@ -6,11 +6,11 @@
 
 mod common;
 
-use common::{database, owner, random_org};
+use common::{database, enrolled_machine, group, owner, random_org};
 use rmm_server_core::repo::packages::{NewPackage, NewPackageVersion, PackageKind};
 use rmm_server_core::{Database, OrgScope, PackageVersionId};
 
-const TABLES: [&str; 40] = [
+const TABLES: [&str; 42] = [
     "agent_download_links",
     "agent_download_pages",
     "agent_releases",
@@ -36,8 +36,10 @@ const TABLES: [&str; 40] = [
     "machine_groups",
     "machine_help_requests",
     "machine_inventories",
+    "machine_notes",
     "machine_pending_updates",
     "machine_software",
+    "machine_tags",
     "machines",
     "maintenance_windows",
     "org_ai_access",
@@ -61,7 +63,7 @@ async fn les_migrations_s_annulent_et_se_rejouent() {
         Database::embedded_migration_versions(),
         vec![
             1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 25, 26,
-            27, 28, 29, 30, 31, 32, 33, 34, 36, 37, 38
+            27, 28, 29, 30, 31, 32, 33, 34, 36, 37, 38, 39
         ]
     );
     assert_eq!(db.schema_tables().await.expect("tables"), TABLES);
@@ -71,6 +73,8 @@ async fn les_migrations_s_annulent_et_se_rejouent() {
 
     store_versions_are_backfilled(&db).await;
     existing_releases_have_no_signature(&db).await;
+    tags_and_notes_come_and_go_without_touching_machines(&db).await;
+    a_database_in_0038_with_machines_gains_then_loses_only_0039(&db).await;
 
     // Retour arrière partiel, puis total.
     db.revert_migrations_to(2)
@@ -191,6 +195,134 @@ async fn existing_releases_have_no_signature(db: &Database) {
     assert_eq!(release.update_signature, None);
     sqlx::query("DELETE FROM rmm.agent_releases WHERE id = $1")
         .bind(id)
+        .execute(&pool)
+        .await
+        .expect("ménage");
+}
+
+/// 0039 : annulée avec des étiquettes et une note en base, elle n'emporte qu'elles ; réappliquée, la
+/// machine est là, sans étiquette ni note.
+async fn tags_and_notes_come_and_go_without_touching_machines(db: &Database) {
+    let scope = owner(&random_org());
+    let postes = group(db, &scope, "Postes").await;
+    let id = enrolled_machine(db, &scope, &postes, "PC-0039")
+        .await
+        .machine
+        .id;
+    db.change_machine_tags(&scope, &[id], &["Paie".into()], &[])
+        .await
+        .expect("étiquette");
+    db.set_machine_note(&scope, id, "Remplacé en mars", None)
+        .await
+        .expect("note");
+    let before = db.get_machine(&scope, id).await.expect("machine");
+
+    db.revert_migrations_to(38)
+        .await
+        .expect("annulation de 0039");
+    let tables = db.schema_tables().await.expect("tables");
+    assert!(
+        !tables
+            .iter()
+            .any(|t| t == "machine_tags" || t == "machine_notes")
+    );
+    assert_eq!(db.get_machine(&scope, id).await.expect("machine"), before);
+
+    db.migrate().await.expect("0039 réappliquée");
+    assert_eq!(db.get_machine(&scope, id).await.expect("machine"), before);
+    assert!(
+        db.machine_annotations(&scope, &[id])
+            .await
+            .expect("lecture")
+            .is_empty()
+    );
+}
+
+/// Base en 0038 avec un appareil et des lignes dans les tables de 0037 et 0038 : 0039 s'applique sans y
+/// toucher, sert, puis s'annule seule.
+async fn a_database_in_0038_with_machines_gains_then_loses_only_0039(db: &Database) {
+    db.revert_migrations_to(38).await.expect("retour en 0038");
+    let tables_0038 = db.schema_tables().await.expect("tables");
+    let added = ["machine_notes", "machine_tags"];
+    let expected: Vec<&str> = TABLES
+        .into_iter()
+        .filter(|table| !added.contains(table))
+        .collect();
+    assert_eq!(tables_0038, expected);
+
+    let pool = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").expect("DATABASE_URL"))
+        .await
+        .expect("connexion");
+    let scope = owner(&random_org());
+    let postes = group(db, &scope, "Postes").await;
+    let id = enrolled_machine(db, &scope, &postes, "PC-0038")
+        .await
+        .machine
+        .id;
+    let mark = uuid::Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO rmm.instance_profile_marks (id, profile, revision, digest, prepared_by, closed_at) \
+         VALUES ($1, 'test', 1, repeat('0', 64), 'test', now())",
+    )
+    .bind(mark)
+    .execute(&pool)
+    .await
+    .expect("marque de 0037");
+    let key = [0x38_u8; 32];
+    sqlx::query("INSERT INTO rmm.certified_agents_revoked_keys (public_key) VALUES ($1)")
+        .bind(key.as_slice())
+        .execute(&pool)
+        .await
+        .expect("clé de 0038");
+    // La ligne entière de l'appareil, et le compte des lignes de 0037 et 0038.
+    let state = || async {
+        let row: (serde_json::Value, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT to_jsonb(m) FROM rmm.machines m WHERE m.id = $1), \
+             (SELECT count(*) FROM rmm.instance_profile_marks WHERE id = $2), \
+             (SELECT count(*) FROM rmm.certified_agents_revoked_keys WHERE public_key = $3)",
+        )
+        .bind(id.0)
+        .bind(mark)
+        .bind(key.as_slice())
+        .fetch_one(&pool)
+        .await
+        .expect("état");
+        row
+    };
+    let before = state().await;
+    assert_eq!((before.1, before.2), (1, 1));
+
+    db.migrate().await.expect("0039 sur une base en 0038");
+    assert_eq!(db.schema_tables().await.expect("tables"), TABLES);
+    assert_eq!(state().await, before);
+    db.change_machine_tags(&scope, &[id], &["Paie".into()], &[])
+        .await
+        .expect("étiquette");
+    db.set_machine_note(&scope, id, "note", None)
+        .await
+        .expect("note");
+
+    db.revert_migrations_to(38)
+        .await
+        .expect("annulation de 0039 seule");
+    assert_eq!(db.schema_tables().await.expect("tables"), tables_0038);
+    assert_eq!(state().await, before);
+    let versions: Vec<i64> = sqlx::query_scalar(
+        "SELECT version FROM rmm._sqlx_migrations ORDER BY version DESC LIMIT 2",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("versions");
+    assert_eq!(versions, [38, 37]);
+
+    db.migrate().await.expect("0039 réappliquée");
+    sqlx::query("DELETE FROM rmm.instance_profile_marks WHERE id = $1")
+        .bind(mark)
+        .execute(&pool)
+        .await
+        .expect("ménage");
+    sqlx::query("DELETE FROM rmm.certified_agents_revoked_keys WHERE public_key = $1")
+        .bind(key.as_slice())
         .execute(&pool)
         .await
         .expect("ménage");

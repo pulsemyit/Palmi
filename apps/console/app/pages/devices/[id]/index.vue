@@ -5,6 +5,7 @@
 // Téléphone Android (lot 13, ADR 0020) : tuiles de l'appareil (modèle, version d'Android, correctif de
 // sécurité, batterie, réseau, nom donné par l'utilisateur), lues dans `inventory.mobile` ; le stockage
 // reste dans les jauges des disques.
+// Étiquettes et note de l'équipe (#458) : carte de la colonne de droite, sans lien avec l'inventaire.
 import type { Schemas } from '@rmm/api-client'
 
 import { useDeviceContext } from '~/composables/useDeviceContext'
@@ -189,6 +190,7 @@ const agentRows = computed<Row[]>(() => {
       </template>
     </div>
     <div class="flex-[1_1_300px] min-w-0 flex flex-col gap-5">
+      <DeviceAnnotations />
       <section class="rmm-card p-6 flex flex-col gap-3">
         <h2 class="rmm-h2">{{ $t('devices.general.agent') }}</h2>
         <div>

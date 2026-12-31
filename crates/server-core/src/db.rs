@@ -288,6 +288,12 @@ impl WriteTx<'_> {
         audit::insert(&mut self.tx, scope, event).await
     }
 
+    /// Entrées d'audit de la même organisation, en une requête : une écriture sur beaucoup d'objets ne
+    /// garde pas ses verrous un aller-retour par objet.
+    pub(crate) async fn audit_many(&mut self, events: &[AuditEvent]) -> Result<()> {
+        audit::insert_many(&mut self.tx, self.scope, events).await
+    }
+
     pub(crate) async fn commit(mut self, event: AuditEvent) -> Result<()> {
         audit::insert(&mut self.tx, self.scope, &event).await?;
         self.tx.commit().await?;

@@ -57,7 +57,7 @@ const dynamic = [
   ...Object.keys(ACTIVITY_TONE).map((o) => `devices.activity.outcome.${o}`),
   // Origine d'une demande d'aide (HelpOriginDto, lot 13).
   ...['home', 'session_end', 'other'].map((o) => `devices.help.origin.${o}`),
-  ...['hostname', 'group', 'os', 'agentVersion', 'status', 'lastSeen', 'enrolled'].map((k) => `devices.csv.${k}`),
+  ...['hostname', 'group', 'os', 'agentVersion', 'status', 'lastSeen', 'enrolled', 'tags', 'note'].map((k) => `devices.csv.${k}`),
   ...CONSENT.flatMap((m) => [`groups.consent.${m}`, `groups.consent.help.${m}`, `groups.consent.short.${m}`]),
   ...TOKEN_STATES.map((s) => `enrollment.state.${s}`),
   ...['hour', 'day', 'week', 'month'].map((v) => `enrollment.validity.${v}`),

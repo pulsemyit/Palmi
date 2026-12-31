@@ -32,6 +32,8 @@ export interface DeviceFilters {
   diskFree: DiskFreeBelow | null
   /** Inventaire ancien ou absent (#452). */
   stale: boolean
+  /** Étiquette portée, en entier (#458). */
+  tag: string
   page: number
   view: 'list' | 'grid'
   selected: string[]
@@ -76,6 +78,7 @@ export function parseDeviceQuery(query: LocationQuery): DeviceFilters {
     notSeen: allowed(NOT_SEEN_DAYS, one(query.not_seen)),
     diskFree: allowed(DISK_FREE_BELOW, one(query.disk_free)),
     stale: one(query.stale) === '1',
+    tag: one(query.tag).trim().slice(0, 80),
     page: Number.isFinite(page) && page > 0 ? page : 1,
     view: one(query.view) === 'grid' ? 'grid' : 'list',
     selected: parseSelection(query[DEVICE_SELECTION_PARAM]),
@@ -95,6 +98,7 @@ export function toDeviceQuery(f: DeviceFilters): LocationQueryRaw {
   if (f.notSeen) q.not_seen = String(f.notSeen)
   if (f.diskFree) q.disk_free = String(f.diskFree)
   if (f.stale) q.stale = '1'
+  if (f.tag) q.tag = f.tag
   if (f.page > 1) q.page = String(f.page)
   if (f.view === 'grid') q.view = 'grid'
   return { ...q, ...selectionQuery(f.selected) }
@@ -111,6 +115,7 @@ export interface MachineListQuery {
   not_seen_days?: NotSeenDays
   disk_free_below?: DiskFreeBelow
   stale_inventory?: boolean
+  tag?: string
   limit: number
   offset: number
 }
@@ -128,6 +133,7 @@ export function toMachineQuery(f: DeviceFilters, overrides: Partial<MachineListQ
   if (f.notSeen) q.not_seen_days = f.notSeen
   if (f.diskFree) q.disk_free_below = f.diskFree
   if (f.stale) q.stale_inventory = true
+  if (f.tag) q.tag = f.tag
   return { ...q, ...overrides }
 }
 

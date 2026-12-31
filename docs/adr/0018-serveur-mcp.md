@@ -166,7 +166,8 @@ jamais les arguments ni les résultats.
 `script_get`, `executions_list`, `execution_get`, `execution_results`, `deployments_list`,
 `deployment_get`, `deployment_targets`, `maintenance_windows_list`, `packages_list`, `audit_list`. Schéma
 d'entrée de chaque outil tiré du contrat OpenAPI de sa route (paramètres de chemin et de requête), plus
-`org`. Le skill `rmm` (`crates/server-api/skills/rmm/SKILL.md`) est embarqué dans le binaire ; manifeste
+`org`, moins ceux réservés à la console (`tag` de `GET /machines` : étiquettes et note d'un appareil ne sont
+pas ouvertes aux agents IA, #458). Le skill `rmm` (`crates/server-api/skills/rmm/SKILL.md`) est embarqué dans le binaire ; manifeste
 (empreinte `sha256:`, taille) calculé au chargement, résolution par recherche exacte d'URI. `SkillCatalog`
 de `rmcp` ne lit qu'un dossier (dépendances lourdes) : catalogue en mémoire avec les types du modèle.
 
