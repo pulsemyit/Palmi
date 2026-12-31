@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto'
 
 import type pg from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createMemoryAuditSink } from '../../server/lib/audit'
 import { createAuth, INVITATION_MAIL_LIMIT, INVITATION_TTL_SECONDS, type Auth } from '../../server/lib/auth'
@@ -24,7 +24,9 @@ let pool: pg.Pool
 let auth: Auth
 const memory = createMemoryMailer()
 /** Expéditeur réglable : panne de l'envoi, ou instance qui n'en a pas. */
-let outage: 'none' | 'smtp' | 'unconfigured' = 'none'
+let outage: 'none' | 'smtp' | 'unconfigured' | 'held' = 'none'
+/** Envois retenus (`held`) : chacun attend d'être refusé. */
+const held: (() => void)[] = []
 const mailer: Mailer & { sent: typeof memory.sent } = {
   sent: memory.sent,
   get delivers() {
@@ -32,6 +34,7 @@ const mailer: Mailer & { sent: typeof memory.sent } = {
   },
   async send(message) {
     if (outage === 'smtp') throw new Error('SMTP injoignable')
+    if (outage === 'held') await new Promise<void>((_, reject) => held.push(() => reject(new Error('SMTP injoignable'))))
     if (outage === 'none') await memory.send(message)
   },
 }
@@ -252,6 +255,63 @@ describe('courriel non parti', () => {
     expect(res.json).not.toHaveProperty('mailSent')
     expect(lastInvite()?.details).not.toHaveProperty('notified')
     expect(mailsTo(address)).toHaveLength(1)
+  })
+})
+
+describe('courriel non parti et débit (#520)', () => {
+  const max = INVITATION_MAIL_LIMIT.max
+  const statuses = async (n: number) => {
+    const all: number[] = []
+    for (let i = 0; i < n; i++) all.push((await invite('owner', 'viewer', orgs.one)).status)
+    return all
+  }
+
+  it.each(['smtp', 'unconfigured'] as const)('%s : la place est rendue, le renvoi passe au rétablissement', async (kind) => {
+    outage = kind
+    expect(await statuses(max + 1)).toEqual(Array(max + 1).fill(200))
+    outage = 'none'
+    expect(await statuses(max + 1)).toEqual([...Array(max).fill(200), 429])
+    expect(mailsTo(address)).toHaveLength(max)
+  })
+
+  it('seule la place du courriel non parti est rendue', async () => {
+    expect(await statuses(max - 1)).toEqual(Array(max - 1).fill(200))
+    outage = 'smtp'
+    expect(await statuses(2)).toEqual([200, 200])
+    outage = 'none'
+    expect(await statuses(2)).toEqual([200, 429])
+    expect(mailsTo(address)).toHaveLength(max)
+  })
+
+  it('demande refusée avant tout envoi : sa place est rendue', async () => {
+    address = email('tech') // déjà membre : refusé par Better Auth, après le décompte
+    const sent = mailer.sent.length
+    expect(await statuses(max + 1)).toEqual(Array(max + 1).fill(400))
+    expect(mailer.sent).toHaveLength(sent)
+  })
+
+  it('erreur de base avant tout envoi : sa place est rendue', async () => {
+    const name = `refus_${RUN}`
+    await pool.query(`create function ${name}() returns trigger language plpgsql as $$ begin raise exception 'écriture refusée'; end $$`)
+    await pool.query(`create trigger ${name} before insert on "invitation" for each row when (new."email" = '${address}') execute function ${name}()`)
+    try {
+      expect(await statuses(max + 1)).toEqual(Array(max + 1).fill(500))
+    } finally {
+      await pool.query(`drop trigger ${name} on "invitation"`)
+      await pool.query(`drop function ${name}()`)
+    }
+    expect(await statuses(max + 1)).toEqual([...Array(max).fill(200), 429])
+  })
+
+  it('demandes en parallèle : jamais plus d’envois en cours que la limite, les places reviennent ensuite', async () => {
+    outage = 'held'
+    const sending = Array.from({ length: max }, () => invite('owner', 'viewer', orgs.one))
+    await vi.waitFor(() => expect(held).toHaveLength(max), { timeout: 10_000 })
+    expect((await invite('admin', 'viewer', orgs.one)).status).toBe(429)
+    for (const fail of held.splice(0)) fail()
+    await Promise.all(sending)
+    outage = 'none'
+    expect((await invite('owner', 'viewer', orgs.one)).status).toBe(200)
   })
 })
 

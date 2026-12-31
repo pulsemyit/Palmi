@@ -331,6 +331,26 @@ describe('arrêt de la console', () => {
     expect(audit.entries.map((e) => [e.target.id, e.result])).toEqual([[first, 'success']])
     expect([await running, await notices(), await pass()]).toEqual([1, [first], 0])
   })
+
+  it('arrêt demandé pendant les lectures d’un groupe : rien n’est réservé ni envoyé', async () => {
+    await enable('tech')
+    await propose()
+    let stop: () => Promise<void> = async () => {}
+    let stopping: Promise<void> | undefined
+    // Le signal arrive après la relecture du destinataire, juste avant la réservation.
+    const dataPool = {
+      query: (text: string, values?: unknown[]) => {
+        if (text.includes('cardinality(r.machine_ids)')) stopping = stop()
+        return pool.query(text, values)
+      },
+    } as unknown as typeof pool
+    const run = notifier({ dataPool })
+    stop = run.stop
+    expect(await run.pass()).toBe(0)
+    await stopping
+    expect(stopping).toBeDefined()
+    expect([run.sent, await notices(), run.audit.entries]).toEqual([[], [], []])
+  })
 })
 
 describe('panne du courrier', () => {

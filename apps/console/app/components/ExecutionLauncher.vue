@@ -8,9 +8,10 @@
 //   n'est jamais conservée.
 // - Relance (#455, `rerun`) : appareils, script tel qu'il a été exécuté, contexte et délai repris de
 //   l'exécution d'origine ; rien ne part sans validation, un secret est redemandé, et l'écart avec la
-//   bibliothèque est dit et laissé au choix. L'ordre est un lancement ordinaire, au nom de qui valide.
+//   bibliothèque est dit et laissé au choix. L'ordre est un lancement ordinaire, au nom de qui valide : relancer
+//   un passage planifié part tout de suite, et la fenêtre fermée de sa tâche est dite (#520).
 import type { Schemas } from '@rmm/api-client'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ErrorState from '~/components/ErrorState.vue'
@@ -20,7 +21,7 @@ import RmmIcon from '~/components/RmmIcon.vue'
 import UnreadMachines from '~/components/UnreadMachines.vue'
 import { useCapabilities } from '~/composables/useCapabilities'
 import { useMachineSelection } from '~/composables/useMachineSelection'
-import { inScope, isGone, libraryDiffers, loadParkMachines, loadResultStates, type Rerun } from '~/utils/execution-rerun'
+import { inScope, isGone, libraryDiffers, loadParkMachines, loadResultStates, loadTaskWindow, openingHasEnded, type Rerun, windowIsOpen } from '~/utils/execution-rerun'
 import { CONTEXTS, SHELLS } from '~/utils/execution-state'
 import { readAllScripts } from '~/utils/script-library'
 import { errorCode, useRmmClient } from '~/utils/rmm-client'
@@ -92,6 +93,24 @@ const libraryState = ref<'same' | 'changed' | 'missing' | 'unknown' | null>(null
 const gone = ref<{ id: string; hostname: string | null }[]>([])
 const rerunState = ref<'none' | 'loading' | 'ready' | 'error'>(props.rerun ? 'loading' : 'none')
 
+// Passage planifié relancé : la fenêtre de sa tâche, et l'heure qui dit si elle est ouverte.
+const taskWindow = ref<Awaited<ReturnType<typeof loadTaskWindow>>>(null)
+const now = ref(Date.now())
+const clock = setInterval(() => (now.value = Date.now()), 30_000)
+onBeforeUnmount(() => clearInterval(clock))
+const closedWindow = computed(() => (taskWindow.value && taskWindow.value !== 'unread' && !windowIsOpen(taskWindow.value, now.value) ? taskWindow.value : null))
+
+// Ouverture passée pendant que le formulaire reste ouvert : la fenêtre est relue, une fois par ouverture
+// connue (une réponse inchangée ou illisible ne relance pas de lecture).
+let rereadFor: string | null = null
+watch(now, async () => {
+  const known = taskWindow.value
+  const task = origin.value?.scheduled_task_id
+  if (!task || !known || known === 'unread' || !openingHasEnded(known, now.value) || rereadFor === known.next_opening_at) return
+  rereadFor = known.next_opening_at ?? null
+  taskWindow.value = await loadTaskWindow(client, task)
+})
+
 async function fetchLibraryScript(id: string): Promise<{ script: Script | null; missing: boolean }> {
   try {
     const { data, error: err } = await client.GET('/scripts/{id}', { params: { path: { id } } })
@@ -126,6 +145,8 @@ async function loadRerun() {
       return
     }
     const found = new Set(park.map((m) => m.id))
+    taskWindow.value = execution.scheduled_task_id ? await loadTaskWindow(client, execution.scheduled_task_id) : null
+    now.value = Date.now()
     gone.value = picked.filter((r) => !found.has(r.machine_id)).map((r) => ({ id: r.machine_id, hostname: r.hostname ?? null }))
     selected.value = park
     origin.value = execution
@@ -518,6 +539,14 @@ const contextIcon: Record<Context, string> = { system: 'shield', logged_on_user:
     <div v-if="offlineSelected.length" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="alert" data-test="offline-warning">
       <RmmIcon name="cloud-off" :size="18" class="text-(--warn)" />
       <span>{{ t('executions.launch.offlineWarning', { names: offlineSelected.map((m) => m.hostname).join(', '), count: offlineSelected.length }) }}</span>
+    </div>
+
+    <div v-if="closedWindow" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="alert" data-test="rerun-window-closed">
+      <RmmIcon name="schedule" :size="18" class="text-(--warn)" />
+      <span class="min-w-0 break-words">{{ t('executions.rerun.windowClosed', { name: closedWindow.name }) }}</span>
+    </div>
+    <div v-else-if="taskWindow === 'unread'" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--surface-2) text-ui" role="note" data-test="rerun-window-unread">
+      <RmmIcon name="info" :size="18" class="text-(--text-2)" /><span>{{ t('executions.rerun.windowUnread') }}</span>
     </div>
 
     <div v-if="tooMany" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="alert" data-test="too-many">

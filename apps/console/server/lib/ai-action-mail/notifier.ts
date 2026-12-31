@@ -137,6 +137,11 @@ export function createAiActionNotifier(deps: AiActionNotifierDeps) {
     try {
       await client.query('begin')
       await client.query('select pg_advisory_xact_lock($1)', [NOTIFIER_LOCK_KEY])
+      // Arrêt demandé pendant les lectures ou l'attente du verrou : plus rien n'est réservé.
+      if (stopping) {
+        await client.query('rollback')
+        return new Set()
+      }
       const res = await client.query<{ id: string }>(
         `insert into "${AI_ACTION_NOTICE_TABLE}" ("id", "userId", "organizationId", "mailId", "createdAt")
          select x, $2, $3, $4, now() from unnest($1::text[]) x

@@ -5,6 +5,7 @@
 import type { RmmApiClient, Schemas } from '@rmm/api-client'
 
 import { type ResultStatus, resultOutcome } from '~/utils/execution-state'
+import { errorCode } from '~/utils/rmm-client'
 import { followExecution } from '~/utils/sse'
 
 export const RERUN_SCOPES = ['failed', 'notRun', 'all'] as const
@@ -35,6 +36,33 @@ export function inScope(scope: RerunScope, status: ResultStatus, exitCode: numbe
   if (scope === 'all') return true
   const outcome = resultOutcome(status, exitCode)
   return scope === 'failed' ? outcome === 'failed' : outcome === 'offline' || outcome === 'cancelled'
+}
+
+/**
+ * La fenêtre est-elle ouverte à `now` ? Pendant une ouverture, `next_opening_at` en est le début (calcul du
+ * serveur, celui de « Lancer maintenant ») ; sinon il désigne une ouverture à venir.
+ */
+export function windowIsOpen(window: Pick<Schemas['MaintenanceWindowDto'], 'next_opening_at' | 'duration_minutes'>, now: number): boolean {
+  const start = window.next_opening_at ? Date.parse(window.next_opening_at) : Number.NaN
+  return start <= now && now < start + window.duration_minutes * 60_000
+}
+
+/** L'ouverture connue est passée : `next_opening_at` ne dit plus rien de la suivante, la fenêtre est à relire. */
+export function openingHasEnded(window: Pick<Schemas['MaintenanceWindowDto'], 'next_opening_at' | 'duration_minutes'>, now: number): boolean {
+  return !!window.next_opening_at && now >= Date.parse(window.next_opening_at) + window.duration_minutes * 60_000
+}
+
+/** Fenêtre de maintenance d'une tâche planifiée ; `null` : aucune (ou tâche supprimée), `'unread'` : non lue. */
+export async function loadTaskWindow(client: RmmApiClient, taskId: string): Promise<Schemas['MaintenanceWindowDto'] | 'unread' | null> {
+  try {
+    const { data: task, error } = await client.GET('/scheduled-tasks/{id}', { params: { path: { id: taskId } } })
+    if (!task) return errorCode(error) === 'not_found' ? null : 'unread'
+    if (!task.maintenance_window_id) return null
+    const { data } = await client.GET('/maintenance-windows/{id}', { params: { path: { id: task.maintenance_window_id } } })
+    return data ?? 'unread'
+  } catch {
+    return 'unread'
+  }
 }
 
 /** Retiré du parc, ou passé dans une autre organisation (le serveur ne rend alors plus son nom). */

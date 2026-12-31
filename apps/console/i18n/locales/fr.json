@@ -546,7 +546,8 @@
       "loadError": "Impossible de charger les invitations.",
       "cancel": "Annuler l’invitation",
       "cancelled": "Invitation de {email} annulée",
-      "moreNamed": "Actions sur l’invitation de {email}"
+      "moreNamed": "Actions sur l’invitation de {email}",
+      "mailNotSentResendDetail": "L’ancien lien ne fonctionne plus. La nouvelle invitation figure dans la liste : une fois l’envoi des e-mails rétabli, choisissez « Renvoyer l’invitation » dans son menu."
     },
     "member": {
       "open": "Ouvrir la fiche",
@@ -1040,7 +1041,9 @@
       "unknown": "La bibliothèque n’a pas pu être consultée : la relance reprend le texte exécuté.",
       "changedMeanwhile": "Le script de la bibliothèque vient de changer : rien n’a été envoyé. Vérifiez la version à relancer.",
       "secretAgain": "Valeur secrète à saisir de nouveau.",
-      "notChecked": "La bibliothèque n’a pas pu être consultée : rien n’a été envoyé. Réessayez."
+      "notChecked": "La bibliothèque n’a pas pu être consultée : rien n’a été envoyé. Réessayez.",
+      "windowClosed": "La fenêtre de maintenance « {name} » est fermée : cette relance part tout de suite, hors fenêtre.",
+      "windowUnread": "La fenêtre de maintenance de la tâche n’a pas pu être vérifiée : cette relance part tout de suite."
     },
     "export": {
       "action": "Exporter les résultats (CSV)",
@@ -1279,7 +1282,7 @@
       "agent_timeout": "L’agent n’a pas répondu dans le délai.",
       "agent_disconnected": "L’agent s’est déconnecté avant de répondre.",
       "feature_disabled": "Cette fonctionnalité est désactivée pour l’organisation. Un propriétaire ou un administrateur peut la réactiver dans Paramètres › Politiques.",
-      "ai_session_open": "Une session de dépannage visuel d’un agent IA est ouverte pour vous : arrêtez-la avant d’agir depuis la console. L’agent tient le clavier et la souris d’un appareil, peut-être celui-ci.",
+      "ai_session_open": "Une session de dépannage visuel d’un agent IA est ouverte pour vous : l’agent tient le clavier et la souris d’un appareil, peut-être celui-ci. Fermez-la dans l’organisation où elle a été ouverte (« Actions des agents IA », puis « Arrêter la session »), puis recommencez.",
       "organization_closed": "Cette organisation a été résiliée : son accès est fermé. Choisissez une autre organisation, ou contactez l’opérateur de l’instance.",
       "campaign_limit": "Trop de campagnes de mise à jour sont en cours dans votre organisation. Attendez qu’une campagne se termine, ou annulez-en une, puis réessayez.",
       "deployment_limit": "Trop de déploiements sont programmés ou en cours dans votre organisation. Attendez qu’un déploiement se termine, ou annulez-en un, puis réessayez.",
@@ -2908,6 +2911,9 @@
       "noVersion": "déploiement sans version de paquet",
       "versionRetired": "version retirée du dépôt ou fichier absent",
       "repositoryUnreachable": "dépôt des binaires non joignable par les agents (RMM_PACKAGES_PUBLIC_URL non configurée sur le serveur)",
+      "orderWithoutRequestId": "cet ordre ne porte pas d’identifiant de requête",
+      "installTimedOut": "délai d’installation dépassé sur le poste",
+      "fileAltered": "fichier téléchargé altéré (taille ou empreinte) : rien n’a été exécuté",
       "offlineUntilDeadline": "appareil hors ligne jusqu’à l’échéance du déploiement",
       "deadlineBeforeStart": "échéance du déploiement dépassée avant le démarrage",
       "offline": "appareil hors ligne",
@@ -2939,7 +2945,18 @@
       "campaignDeadline": "échéance de la campagne atteinte",
       "threshold": "seuil d’échecs dépassé : {failures} sur {finished} appareils terminés (seuil {percent} %)",
       "thresholdLate": "seuil d’échecs dépassé après la clôture (échec rapporté tardivement) : {failures} sur {finished} appareils terminés (seuil {percent} %)",
-      "campaignExpired": "échéance atteinte, appareils non terminés clos : {n}"
+      "campaignExpired": "échéance atteinte, appareils non terminés clos : {n}",
+      "campaignClosedBeforeOrder": "campagne close avant la remise de l’ordre",
+      "campaignCancelled": "campagne annulée",
+      "versionWithdrawn": "version retirée par l’administrateur de l’instance",
+      "alreadyTargetVersion": "déjà à la version cible",
+      "selfUpdateDeclined": "l’agent ne se met pas à jour par la console (installé depuis Google Play, hors service, ou construit sans clé de mise à jour)",
+      "noBinary": "aucun binaire publié pour ce système et cette architecture",
+      "rolledBack": "le nouvel agent ne s’est pas connecté : ancien binaire remis",
+      "machineTransferred": "appareil transféré vers une autre organisation",
+      "sessionLost": "session de l’agent terminée avant la fin de l’exécution : résultat inconnu",
+      "noEndResult": "aucune fin d’exécution rapportée par l’agent dans le délai (marge comprise)",
+      "updatesFailed": "correctifs en échec ({n}) : {ids}"
     },
     "agentErrors": {
       "Unsupported": "non pris en charge par cet agent",

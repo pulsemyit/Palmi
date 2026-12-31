@@ -546,7 +546,8 @@
       "loadError": "Invitations could not be loaded.",
       "cancel": "Cancel the invitation",
       "cancelled": "Invitation for {email} cancelled",
-      "moreNamed": "Actions for the invitation of {email}"
+      "moreNamed": "Actions for the invitation of {email}",
+      "mailNotSentResendDetail": "The previous link no longer works. The new invitation is in the list: once email sending works again, choose “Resend the invitation” in its menu."
     },
     "member": {
       "open": "Open details",
@@ -1040,7 +1041,9 @@
       "unknown": "The library could not be checked: the executed text is used.",
       "changedMeanwhile": "The library script has just changed: nothing was sent. Check the version to run.",
       "secretAgain": "Secret value to enter again.",
-      "notChecked": "The library could not be checked: nothing was sent. Try again."
+      "notChecked": "The library could not be checked: nothing was sent. Try again.",
+      "windowClosed": "The maintenance window “{name}” is closed: this rerun is sent right away, outside the window.",
+      "windowUnread": "The task’s maintenance window could not be checked: this rerun is sent right away."
     },
     "export": {
       "action": "Export results (CSV)",
@@ -1279,7 +1282,7 @@
       "agent_timeout": "The agent did not answer in time.",
       "agent_disconnected": "The agent disconnected before answering.",
       "feature_disabled": "This feature is disabled for the organization. An owner or an administrator can turn it back on in Settings › Policies.",
-      "ai_session_open": "An AI agent’s visual troubleshooting session is open for you: stop it before acting from the console. The agent controls the keyboard and mouse of a device, possibly this one.",
+      "ai_session_open": "An AI agent’s visual troubleshooting session is open for you: the agent controls the keyboard and mouse of a device, possibly this one. Close it in the organization where it was opened (“AI agent actions”, then “Stop the session”), then try again.",
       "organization_closed": "This organization has been closed: access to it is no longer possible. Choose another organization, or contact the instance operator.",
       "campaign_limit": "Too many update campaigns are running in your organization. Wait for one to finish, or cancel one, then try again.",
       "deployment_limit": "Too many deployments are scheduled or running in your organization. Wait for one to finish, or cancel one, then try again.",
@@ -2908,6 +2911,9 @@
       "noVersion": "deployment without a package version",
       "versionRetired": "version retired from the repository or file missing",
       "repositoryUnreachable": "binary repository unreachable by agents (RMM_PACKAGES_PUBLIC_URL not set on the server)",
+      "orderWithoutRequestId": "this order carries no request identifier",
+      "installTimedOut": "installation timed out on the device",
+      "fileAltered": "downloaded file altered (size or hash): nothing was run",
       "offlineUntilDeadline": "device offline until the deployment deadline",
       "deadlineBeforeStart": "deployment deadline passed before the start",
       "offline": "device offline",
@@ -2939,7 +2945,18 @@
       "campaignDeadline": "campaign deadline reached",
       "threshold": "failure threshold exceeded: {failures} of {finished} finished devices (threshold {percent} %)",
       "thresholdLate": "failure threshold exceeded after closing (failure reported late): {failures} of {finished} finished devices (threshold {percent} %)",
-      "campaignExpired": "deadline reached, unfinished devices closed: {n}"
+      "campaignExpired": "deadline reached, unfinished devices closed: {n}",
+      "campaignClosedBeforeOrder": "campaign closed before the order was delivered",
+      "campaignCancelled": "campaign cancelled",
+      "versionWithdrawn": "version withdrawn by the instance administrator",
+      "alreadyTargetVersion": "already on the target version",
+      "selfUpdateDeclined": "the agent is not updated from the console (installed from Google Play, not running as a service, or built without an update key)",
+      "noBinary": "no binary published for this system and architecture",
+      "rolledBack": "the new agent did not connect: previous binary restored",
+      "machineTransferred": "device moved to another organization",
+      "sessionLost": "agent session ended before the run finished: outcome unknown",
+      "noEndResult": "the agent reported no end of the run in time (margin included)",
+      "updatesFailed": "Failed updates ({n}): {ids}"
     },
     "agentErrors": {
       "Unsupported": "not supported by this agent",

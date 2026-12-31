@@ -262,6 +262,9 @@ services:
     image: ${RMM_CONSOLE_IMAGE:-rmm-console:local}
     build: *console-build
     restart: unless-stopped
+    # Arrêt : fin du courriel en cours à une demande d'agent IA et de sa trace (#520). Le défaut de Docker
+    # (10 s) pouvait les couper.
+    stop_grace_period: 30s
     <<: *hardening
     mem_limit: ${RMM_CONSOLE_MEM_LIMIT:-1g}
     depends_on:

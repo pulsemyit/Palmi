@@ -540,6 +540,10 @@ export function buildAuthOptions(deps: AuthDeps) {
   const invitationMails = createRateLimiter(INVITATION_MAIL_LIMIT.max, INVITATION_MAIL_LIMIT.windowMs)
   /** Requêtes d'invitation dont le courriel n'est pas parti : Better Auth attend l'envoi, mais en tait l'échec. */
   const unsentInvitations = new WeakSet<Request>()
+  /** Courriel non parti : la réponse et l'audit le disent. */
+  const invitationNotSent = (request: Request) => {
+    unsentInvitations.add(request)
+  }
   /** Refus déjà audités par le crochet de base `verification` (issue #150) : pas de seconde entrée. */
   const auditedRefusals = new WeakSet<object>()
   // Le schéma de la facturation existe toujours (migration stable) ; ses routes, seulement si configurée.
@@ -934,9 +938,13 @@ export function buildAuthOptions(deps: AuthDeps) {
       if (invitee && can(actorRole, 'invitation', 'create')) {
         // Seule une adresse valide et bornée sert de clé au compteur ; les autres ont le refus de Better Auth.
         if (!isInvitationEmail(invitee)) throw new APIError('BAD_REQUEST', { code: 'INVALID_EMAIL', message: 'Invalid email' })
-        if (invitationMails.hit(`${organizationId}:${invitee.toLowerCase()}`) !== null) {
+        // Comptée avant l'envoi : des demandes en parallèle ne dépassent pas la limite.
+        const slot = { key: `${organizationId}:${invitee.toLowerCase()}`, at: Date.now() }
+        if (invitationMails.hit(slot.key, slot.at) !== null) {
           throw new APIError('TOO_MANY_REQUESTS', { code: 'INVITATION_RATE_LIMITED', message: 'Too many invitations sent to this address; try again in a few minutes' })
         }
+        const scope = invitationScope.getStore()
+        if (scope) scope.giveBack = () => invitationMails.release(slot.key, slot.at)
       }
     }
     await guardLastActiveOwner(ctx, body)
@@ -1354,14 +1362,20 @@ export function buildAuthOptions(deps: AuthDeps) {
         sendInvitationEmail: async (data, request) => {
           // La clé n'est que dans ce lien : elle prouve la réception du courriel (invitation-key.ts).
           const url = `${config.baseUrl}/invitation/${data.id}?k=${invitationKey(config.secret, data.id)}`
+          // L'envoi est tenté : la place reste comptée, sauf s'il échoue.
+          const giveBack = takeInvitationSlot()
           try {
             const { invitationMail, localeFromHeaders } = await mailTemplates()
             await mailer.send(
               invitationMail(localeFromHeaders(request?.headers), data.email, data.inviter.user.name, data.organization.name, data.role, url),
             )
-            if (mailer.delivers === false && request) unsentInvitations.add(request)
+            if (mailer.delivers === false) {
+              giveBack?.()
+              if (request) invitationNotSent(request)
+            }
           } catch (error) {
-            if (request) unsentInvitations.add(request)
+            giveBack?.()
+            if (request) invitationNotSent(request)
             console.error('[auth] courriel d’invitation non envoyé', data.id, error)
           }
         },
@@ -1453,6 +1467,16 @@ export function buildAuthOptions(deps: AuthDeps) {
 }
 
 /** Envoi en cours d'un lien demandé par un administrateur : en-têtes (langue) et résultat réel. */
+/** Place comptée pour la requête d'invitation en cours, tant qu'aucun envoi n'a été tenté (issue #520). */
+const invitationScope = new AsyncLocalStorage<{ giveBack?: () => void }>()
+/** Retire la place de la requête en cours et rend de quoi la libérer : une seule fois. */
+function takeInvitationSlot(): (() => void) | undefined {
+  const scope = invitationScope.getStore()
+  const giveBack = scope?.giveBack
+  if (scope) delete scope.giveBack
+  return giveBack
+}
+
 const resetDelivery = new AsyncLocalStorage<{ headers: Headers; sent: boolean }>()
 
 /**
@@ -1471,7 +1495,16 @@ export function createAuth(deps: AuthDeps) {
   // Chaque requête HTTP dans sa portée : ce que Better Auth journalise pendant un webhook Stripe est
   // rattaché à CETTE livraison (billing.ts, `runInWebhookScope`).
   const handler = auth.handler
-  auth.handler = (request: Request) => runInWebhookScope(() => handler(request))
+  // Et dans la portée de sa place d'invitation : une requête refusée ou échouée avant toute tentative
+  // d'envoi la rend (issue #520).
+  auth.handler = (request: Request) =>
+    invitationScope.run({}, async () => {
+      try {
+        return await runInWebhookScope(() => handler(request))
+      } finally {
+        takeInvitationSlot()?.()
+      }
+    })
   return auth
 }
 
