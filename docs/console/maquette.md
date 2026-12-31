@@ -216,6 +216,19 @@ l'agent ne dit pas si un volume est monté en lecture seule. Une donnée absente
 plus de place libre que de place) écarte le volume : l'appareil n'est alors pas évalué par le filtre disque,
 et sa colonne « espace libre » reste vide dans l'export.
 
+**Étiquettes et note (#458).** Texte libre, borné, sans effet sur l'appareil : ni CMDB, ni règle automatique (N1),
+ni cible de script ou de déploiement. Lues par qui voit le parc, modifiées par qui le gère (propriétaire,
+administrateur).
+
+- **Liste** : trois étiquettes au plus sous le nom, puis « +N » ; filtre dans « Filtres » (`tag` dans l'URL,
+  étiquette entière, sans distinction de casse) ; « Étiquettes » dans la barre de sélection (ajouter et retirer,
+  500 appareils au plus, tout ou rien) ; deux colonnes de plus dans l'export CSV.
+- **Fiche**, onglet Général, à la place de la carte « Étiquettes et notes » de la maquette : étiquettes enregistrées
+  une à une (20 au plus, 40 caractères), et **une** note de 500 caractères avec son dernier auteur. Deux personnes qui
+  modifient la note en même temps : la seconde est prévenue et choisit, rien n'est écrasé sans qu'elle le voie.
+
+Captures : [`docs/design/etiquettes/`](../design/etiquettes/).
+
 ### 3.6 Détail d'un appareil — `/devices/[id]` · lots 1, 2, 4, 6
 
 En-tête : icône, nom, pastille d'état, groupe, utilisateur, système, IP ; actions « Redémarrer » /

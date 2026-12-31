@@ -28,6 +28,7 @@ use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::dto_annotations::MachineNoteDto;
 use crate::error::ApiError;
 
 /// Page de résultats : `next_offset` est présent s'il reste des éléments.
@@ -339,6 +340,13 @@ pub struct MachineDto {
     /// Résumé du dernier inventaire. Renseigné par la liste (`GET /machines`) seulement ; `null`
     /// ailleurs et sans inventaire.
     pub inventory_summary: Option<InventorySummaryDto>,
+    /// Étiquettes, triées. Renseignées par la liste (`GET /machines`) et la fiche
+    /// (`GET /machines/{id}`) ; absentes ailleurs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
+    /// Note de l'équipe. Renseignée par la liste et la fiche ; absente ailleurs et sans note.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<MachineNoteDto>,
 }
 
 /// Matériel et stockage tirés du dernier inventaire.
@@ -448,6 +456,8 @@ impl From<Machine> for MachineDto {
             ip_addresses: m.ip_addresses,
             help_request: None,
             inventory_summary: None,
+            tags: None,
+            note: None,
         }
     }
 }
@@ -481,6 +491,8 @@ pub struct MachineQuery {
     pub disk_free_below: Option<u8>,
     /// Seulement les machines sans inventaire ou dont l'inventaire a plus de 30 jours.
     pub stale_inventory: Option<bool>,
+    /// Seulement les machines qui portent cette étiquette, sans distinction de casse.
+    pub tag: Option<String>,
     pub limit: Option<u32>,
     pub offset: Option<u64>,
 }

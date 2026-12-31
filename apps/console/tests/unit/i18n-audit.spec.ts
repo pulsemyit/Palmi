@@ -58,6 +58,8 @@ const NOT_ACTIONS = new Set([
   'rmm.deployments',
   'rmm.example',
   'rmm.instance_audit_log',
+  'rmm.machine_notes',
+  'rmm.machine_tags',
   'rmm.terminal_recordings',
   'setup.msi',
   'usage.rs',

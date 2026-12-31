@@ -25,25 +25,42 @@ const id = computed(() => String(route.params.id ?? ''))
 const machine = ref<Machine | null>(null)
 const state = ref<'pending' | 'success' | 'notFound' | 'error'>('pending')
 const errorText = ref<string | null>(null)
+/** La fiche affichée n'a pas pu être relue : dit à côté de l'onglet, qui reste en place (#458). */
+const reloadFailed = ref(false)
 
-async function load() {
+/**
+ * Lit la fiche ; rend `true` si elle est à jour. Une relecture qui échoue garde la fiche et son onglet : l'écran
+ * d'erreur les détruirait, avec la saisie en cours. Appareil retiré : « introuvable », même fiche déjà affichée.
+ */
+async function load(): Promise<boolean> {
+  const asked = id.value
   if (!machine.value) state.value = 'pending'
+  const failed = (error: unknown) => {
+    errorText.value = t(apiErrorKey(error))
+    if (machine.value) reloadFailed.value = true
+    else state.value = 'error'
+    return false
+  }
   try {
-    const { data, error, response } = await api.GET('/machines/{id}', { params: { path: { id: id.value } } })
-    if (error || !data) {
-      state.value = response?.status === 404 || response?.status === 400 ? 'notFound' : 'error'
-      errorText.value = t(apiErrorKey(error))
-      return
+    const { data, error, response } = await api.GET('/machines/{id}', { params: { path: { id: asked } } })
+    // Réponse d'une fiche quittée entre-temps : elle ne concerne plus l'écran.
+    if (asked !== id.value) return false
+    if (response?.status === 404 || response?.status === 400) {
+      state.value = 'notFound'
+      return false
     }
+    if (error || !data) return failed(error)
     machine.value = data
     state.value = 'success'
+    reloadFailed.value = false
+    return true
   } catch (e) {
-    state.value = 'error'
-    errorText.value = t(apiErrorKey(e))
+    return asked === id.value ? failed(e) : false
   }
 }
 watch(id, () => {
   machine.value = null
+  reloadFailed.value = false
   void load()
 }, { immediate: true })
 
@@ -306,6 +323,8 @@ async function remove() {
         <span class="flex-1">{{ $t('devices.detail.disabledBanner') }}</span>
         <button v-if="can('manage_machines')" type="button" class="rmm-btn h-8!" :disabled="actionPending" data-test="enable" @click="enable">{{ $t('devices.detail.enable') }}</button>
       </div>
+
+      <ErrorState v-if="reloadFailed" card compact :title="$t('devices.detail.reloadError')" :detail="errorText" data-test="reload-error" @retry="load" />
 
       <DeviceReboot :key="machine.id" ref="deviceReboot" />
 

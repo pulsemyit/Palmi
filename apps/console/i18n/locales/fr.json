@@ -1286,7 +1286,9 @@
       "organization_closed": "Cette organisation a été résiliée : son accès est fermé. Choisissez une autre organisation, ou contactez l’opérateur de l’instance.",
       "campaign_limit": "Trop de campagnes de mise à jour sont en cours dans votre organisation. Attendez qu’une campagne se termine, ou annulez-en une, puis réessayez.",
       "deployment_limit": "Trop de déploiements sont programmés ou en cours dans votre organisation. Attendez qu’un déploiement se termine, ou annulez-en un, puis réessayez.",
-      "auth_unavailable": "La vérification des accès est momentanément indisponible. Réessayez dans un instant ; si le problème dure, contactez l’opérateur de l’instance."
+      "auth_unavailable": "La vérification des accès est momentanément indisponible. Réessayez dans un instant ; si le problème dure, contactez l’opérateur de l’instance.",
+      "too_many_tags": "Un appareil porte au plus 20 étiquettes : rien n’a été changé.",
+      "note_changed": "Quelqu’un a modifié cette note pendant votre saisie. La version actuelle est affichée, votre texte est conservé."
     }
   },
   "devices": {
@@ -1334,7 +1336,8 @@
       "diskAny": "Espace disque : indifférent",
       "diskBelow": "Disque libre sous {n} %",
       "stale": "Inventaire ancien ou absent",
-      "inventoryHint": "Ancien : plus de 30 jours. Un appareil dont la place libre est inconnue n’est pas évalué par le filtre disque."
+      "inventoryHint": "Ancien : plus de 30 jours. Un appareil dont la place libre est inconnue n’est pas évalué par le filtre disque.",
+      "tag": "Étiquette"
     },
     "view": {
       "list": "Liste",
@@ -1362,7 +1365,8 @@
       "move": "Déplacer",
       "clear": "Désélectionner",
       "deploy": "Déployer un paquet",
-      "updates": "Installer les correctifs"
+      "updates": "Installer les correctifs",
+      "tags": "Étiquettes"
     },
     "move": {
       "title": "Déplacer vers un groupe",
@@ -1385,7 +1389,9 @@
       "model": "Modèle",
       "serialNumber": "Numéro de série",
       "freeSpace": "Espace libre (volume le plus plein)",
-      "inventoryAt": "Date de l’inventaire"
+      "inventoryAt": "Date de l’inventaire",
+      "tags": "Étiquettes",
+      "note": "Note"
     },
     "tabs": {
       "general": "Général",
@@ -1402,6 +1408,7 @@
       "title": "Appareil",
       "tabs": "Onglets de l’appareil",
       "notFound": "Cet appareil n’existe pas ou n’appartient pas à l’organisation active.",
+      "reloadError": "La fiche n’a pas pu être actualisée : les informations affichées ne sont peut-être plus à jour.",
       "loadError": "Impossible de charger l’appareil.",
       "agentVersion": "Agent {version}",
       "remote": "Prendre la main",
@@ -1634,6 +1641,35 @@
         "cancelUnknown": "L’appareil n’a pas répondu : on ne sait pas si l’annulation est arrivée à temps.",
         "cancelFailed": "L’annulation a échoué (code de retour : {code}) : le redémarrage reste peut-être prévu."
       }
+    },
+    "tags": {
+      "label": "Étiquettes",
+      "none": "Aucune étiquette.",
+      "placeholder": "Ajouter une étiquette",
+      "removePlaceholder": "Étiquette à retirer",
+      "keep": "Ne plus retirer l’étiquette « {tag} »",
+      "add": "Ajouter",
+      "remove": "Retirer l’étiquette « {tag} »",
+      "tooLong": "{max} caractères au plus par étiquette.",
+      "bulkTitle": "Étiqueter les appareils",
+      "bulkDescription": "{n} appareil sélectionné. | {n} appareils sélectionnés. La demande s’applique à tous, ou à aucun.",
+      "toAdd": "Étiquettes à ajouter",
+      "toRemove": "Étiquettes à retirer",
+      "apply": "Appliquer",
+      "both": "Une même étiquette est à ajouter et à retirer.",
+      "missingDevice": "Un des appareils n’est plus dans le parc : rien n’a été changé. Refaites la sélection.",
+      "unchanged": "Aucun appareil à modifier : les étiquettes étaient déjà à jour.",
+      "done": "{n} appareil mis à jour. | {n} appareils mis à jour."
+    },
+    "note": {
+      "title": "Note",
+      "none": "Aucune note.",
+      "add": "Ajouter une note",
+      "edit": "Modifier",
+      "changedUnread": "Quelqu’un a modifié cette note pendant votre saisie, mais sa version n’a pas pu être chargée. Votre texte est conservé : réessayez.",
+      "replace": "Remplacer la note",
+      "by": "Modifiée par {name}, {date}",
+      "hint": "{n} / {max} caractères. Visible par toute l’équipe : n’y mettez pas de mot de passe."
     }
   },
   "groups": {
@@ -1967,7 +2003,9 @@
         "transfer_in": "Appareil reçu d’une autre organisation",
         "transfer_out": "Appareil transféré vers une autre organisation",
         "help_request": "Demande d’aide de l’utilisateur",
-        "help_request_close": "Demande d’aide close"
+        "help_request_close": "Demande d’aide close",
+        "tags_update": "Étiquettes de l’appareil modifiées",
+        "note_update": "Note de l’appareil modifiée"
       },
       "agent": {
         "connect": "Connexion d’un agent",

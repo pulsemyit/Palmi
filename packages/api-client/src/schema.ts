@@ -954,6 +954,27 @@ export interface paths {
         patch: operations["update_ip_entry"];
         trace?: never;
     };
+    "/machine-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Étiquettes déjà utilisées dans l'organisation, triées : suggestions de la saisie et du filtre. */
+        get: operations["list_machine_tags"];
+        put?: never;
+        /**
+         * Ajoute et retire des étiquettes sur une ou plusieurs machines, tout ou rien (audité par machine,
+         *     sans le texte). `409 too_many_tags` : une machine en porterait plus de 20.
+         */
+        post: operations["change_machine_tags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/machines": {
         parameters: {
             query?: never;
@@ -1218,6 +1239,26 @@ export interface paths {
         /** Dernier inventaire complet. */
         get: operations["get_inventory"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/machines/{id}/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Écrit ou efface la note de la machine (audité, sans le texte). `409 note_changed` : elle a changé
+         *     depuis la révision citée, rien n'est écrit.
+         */
+        put: operations["set_machine_note"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2479,6 +2520,16 @@ export interface components {
             stale: boolean;
         };
         /**
+         * @description Étiquettes à ajouter et à retirer sur des machines. Une étiquette : 1 à 40 caractères, sans virgule
+         *     ni point-virgule ; 20 au plus par machine.
+         */
+        ChangeMachineTagsDto: {
+            add?: string[];
+            /** @description 1 à 500 machines. */
+            machine_ids: string[];
+            remove?: string[];
+        };
+        /**
          * @description Consentement de l'utilisateur du poste avant une prise en main (S9).
          * @enum {string}
          */
@@ -3386,11 +3437,35 @@ export interface components {
             last_seen_at?: string | null;
             /** @description Utilisateurs connectés au poste, d'après le dernier inventaire. */
             logged_on_users: string[];
+            note?: null | components["schemas"]["MachineNoteDto"];
             os_build?: string | null;
             os_family?: null | components["schemas"]["OsFamilyDto"];
             os_name?: string | null;
             os_version?: string | null;
             status: components["schemas"]["MachineStatusDto"];
+            /**
+             * @description Étiquettes, triées. Renseignées par la liste (`GET /machines`) et la fiche
+             *     (`GET /machines/{id}`) ; absentes ailleurs.
+             */
+            tags?: string[] | null;
+        };
+        /** @description Note d'une machine, avec son dernier auteur. */
+        MachineNoteDto: {
+            /**
+             * Format: uuid
+             * @description À renvoyer (`base_revision`) pour modifier la note.
+             */
+            revision: string;
+            /** @description Texte simple, 500 caractères au plus. */
+            text: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Identifiant de l'utilisateur qui l'a écrite en dernier. */
+            updated_by: string;
+        };
+        /** @description Note après écriture. */
+        MachineNoteStateDto: {
+            note?: null | components["schemas"]["MachineNoteDto"];
         };
         /** @description Page de machines, avec le nombre total de machines qui répondent au filtre. */
         MachinePageDto: {
@@ -3402,6 +3477,30 @@ export interface components {
         };
         /** @enum {string} */
         MachineStatusDto: "online" | "offline";
+        /** @description Étiquette utilisée dans l'organisation. */
+        MachineTagDto: {
+            /**
+             * Format: int64
+             * @description Machines du parc qui la portent, désactivées comprises.
+             */
+            machine_count: number;
+            name: string;
+        };
+        MachineTagPageDto: {
+            items: components["schemas"]["MachineTagDto"][];
+            /**
+             * Format: int64
+             * @description Décalage de la page suivante, absent sur la dernière page.
+             */
+            next_offset?: number | null;
+        };
+        MachineTagsChangedDto: {
+            /**
+             * Format: int64
+             * @description Machines dont les étiquettes ont changé.
+             */
+            changed: number;
+        };
         MaintenanceWindowDto: {
             /** Format: date-time */
             created_at: string;
@@ -4130,6 +4229,16 @@ export interface components {
              * @description Spectateurs joints, tous types confondus.
              */
             viewers: number;
+        };
+        /** @description Nouvelle note d'une machine. */
+        SetMachineNoteDto: {
+            /**
+             * Format: uuid
+             * @description Révision lue avant de modifier ; absente s'il n'y avait pas de note.
+             */
+            base_revision?: string | null;
+            /** @description 500 caractères au plus ; vide : la note est effacée. */
+            text: string;
         };
         /** @enum {string} */
         ShellDto: "powershell" | "cmd" | "sh" | "bash";
@@ -6854,6 +6963,86 @@ export interface operations {
             };
         };
     };
+    list_machine_tags: {
+        parameters: {
+            query?: {
+                /** @description Fragment de l'étiquette, sans distinction de casse. */
+                q?: string;
+                /** @description 1 à 200, 50 par défaut. */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineTagPageDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    change_machine_tags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeMachineTagsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineTagsChangedDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_machines: {
         parameters: {
             query?: {
@@ -6874,6 +7063,8 @@ export interface operations {
                 disk_free_below?: number;
                 /** @description Seulement les machines sans inventaire ou dont l'inventaire a plus de 30 jours. */
                 stale_inventory?: boolean;
+                /** @description Seulement les machines qui portent cette étiquette, sans distinction de casse. */
+                tag?: string;
                 limit?: number;
                 offset?: number;
             };
@@ -7646,6 +7837,55 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_machine_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetMachineNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineNoteStateDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

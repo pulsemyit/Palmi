@@ -14,7 +14,7 @@ use crate::error::{Error, Result, unexpected};
 use crate::ids::{GroupId, MachineId};
 use crate::page::{Page, PageRequest};
 use crate::repo::{
-    agent_key, agent_updates, deployments, help_requests, os_family_str, parse_arch,
+    agent_key, agent_updates, annotations, deployments, help_requests, os_family_str, parse_arch,
     parse_os_family,
 };
 use crate::scope::{OrgId, OrgScope};
@@ -172,6 +172,8 @@ pub struct MachineFilter {
     /// Seulement les machines sans inventaire, ou dont le dernier a plus de
     /// [`STALE_INVENTORY_DAYS`] jours (#452).
     pub stale_inventory: bool,
+    /// Seulement les machines qui portent cette étiquette, sans distinction de casse (#458).
+    pub tag: Option<String>,
 }
 
 /// Âge au-delà duquel un inventaire est « ancien » (#452). L'agent l'envoie à chaque connexion et
@@ -198,7 +200,7 @@ pub(crate) const USABLE_VOLUMES_SQL: &str = "SELECT v.mount_point, v.total, v.fr
                'iso9660', 'udf', 'squashfs', 'cdfs') \
            AND v.mount_point !~ '^/(Volumes|media|run/media)/'";
 
-/// Conditions SQL de [`MachineFilter`], paramètres `$2` à `$11` (`$1` : l'organisation), liés par
+/// Conditions SQL de [`MachineFilter`], paramètres `$2` à `$12` (`$1` : l'organisation), liés par
 /// `bind_filter!`. Les machines retirées du parc n'y figurent jamais.
 fn machine_filter_sql() -> String {
     format!(
@@ -217,12 +219,14 @@ fn machine_filter_sql() -> String {
               WHERE i.organization_id = $1 AND i.machine_id = machines.id \
                 AND EXISTS (SELECT 1 FROM ({volumes}) u WHERE u.free * 100 < u.total * $10))) \
          AND (NOT $11 OR inventory_at IS NULL \
-              OR inventory_at < now() - make_interval(days => {STALE_INVENTORY_DAYS}))",
+              OR inventory_at < now() - make_interval(days => {STALE_INVENTORY_DAYS})) \
+         AND ($12::text IS NULL OR EXISTS (SELECT 1 FROM rmm.machine_tags g \
+              WHERE g.organization_id = $1 AND g.machine_id = machines.id AND g.tag_key = $12))",
         volumes = USABLE_VOLUMES_SQL
     )
 }
 
-/// Lie `$1` à `$11` de [`machine_filter_sql`], pour la liste comme pour le compte.
+/// Lie `$1` à `$12` de [`machine_filter_sql`], pour la liste comme pour le compte.
 macro_rules! bind_filter {
     ($query:expr, $scope:expr, $filter:expr) => {
         $query
@@ -237,6 +241,7 @@ macro_rules! bind_filter {
             .bind($filter.not_seen_days.map(i32::from))
             .bind($filter.disk_free_below.map(i32::from))
             .bind($filter.stale_inventory)
+            .bind($filter.tag.as_deref().map(annotations::tag_key))
     };
 }
 
@@ -280,7 +285,7 @@ impl Database {
     ) -> Result<Page<Machine>> {
         let sql = format!(
             "SELECT {MACHINE_COLUMNS} FROM rmm.machines WHERE organization_id = $1 \
-             AND {} ORDER BY lower(hostname), id LIMIT $12 OFFSET $13",
+             AND {} ORDER BY lower(hostname), id LIMIT $13 OFFSET $14",
             machine_filter_sql()
         );
         let rows: Vec<MachineRow> = bind_filter!(sqlx::query_as(&sql), scope, filter)
@@ -442,6 +447,7 @@ impl Database {
     ///   et la passerelle traite son agent comme inconnu ;
     /// - son inventaire détaillé (instantané, logiciels, correctifs en attente, utilisateurs
     ///   connectés, adresses) est purgé : c'est un état courant, pas un historique ;
+    /// - ses étiquettes et sa note sont effacées (#458) ;
     /// - ce qui était encore en cours pour elle est clos `cancelled` (résultats d'exécution,
     ///   cibles de déploiement et de campagne), pour que ces ordres arrivent à leur terme.
     ///
@@ -479,6 +485,7 @@ impl Database {
             .execute(tx.conn())
             .await?;
         }
+        annotations::forget_annotations(tx.conn(), scope.org_id(), id).await?;
         help_requests::close_open_for_removed_machine(tx.conn(), org, id).await?;
         let closed = close_work_of_departing_machine(
             tx.conn(),
@@ -502,7 +509,8 @@ impl Database {
     /// d'origine (c'est son historique, ADR 0004). Le travail encore attendu de la machine dans
     /// l'organisation d'origine (exécutions, cibles de déploiement et de campagne en attente ou en
     /// cours) est clos `cancelled` dans la même transaction : aucune cible non terminale ne désigne
-    /// une machine d'une autre organisation. La couche API vérifie le droit de gérer les machines
+    /// une machine d'une autre organisation. Étiquettes et note ne suivent pas : elles sont effacées
+    /// (#458). La couche API vérifie le droit de gérer les machines
     /// dans les deux organisations avant d'appeler.
     pub async fn transfer_machine(
         &self,
@@ -544,6 +552,11 @@ impl Database {
         .await?;
         if done.rows_affected() == 0 {
             return Err(Error::NotFound);
+        }
+        // Écrites par l'ancienne organisation, pour elle seule. Dans la nouvelle, il peut en rester
+        // d'un passage précédent si la version d'avant 0039 a fait le transfert.
+        for org in [from.org_id(), to.org_id()] {
+            annotations::forget_annotations(tx.conn(), org, id).await?;
         }
         // La demande d'aide ouverte reste à l'organisation d'origine, close : la nouvelle ne voit
         // pas ce que l'utilisateur avait écrit à l'ancienne.

@@ -1544,3 +1544,50 @@ async fn l_agent_propose_des_parametres_non_secrets_figes_jusqu_a_la_validation(
         .collect();
     assert_eq!(received, [("DRY_RUN", "1"), ("CIBLE", "D:\\Temp")]);
 }
+
+/// #458 : ni les étiquettes ni la note ne sortent par le serveur MCP, même pour un propriétaire :
+/// ni dans la liste, ni dans la fiche, ni par le filtre, ni par le journal d'audit.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn etiquettes_et_note_ne_sont_pas_ouvertes_aux_agents_ia() {
+    let app = app().await;
+    let f = fleet(&app, "PC-MCP-NOTE").await;
+    enable_ai_access(&app, &f.org).await;
+    let id = f.machine.id;
+    app.db
+        .change_machine_tags(&f.scope, &[id], &["marqueur-etiquette".to_owned()], &[])
+        .await
+        .expect("étiquette");
+    app.db
+        .set_machine_note(&f.scope, id, "marqueur-note", None)
+        .await
+        .expect("note");
+    let token = app.mcp_token(&random_user(), &[(&f.org, "owner")]);
+
+    let list = app.mcp_tool(&token, "machines_list", json!({})).await;
+    let detail = app
+        .mcp_tool(&token, "machine_get", json!({ "id": id.to_string() }))
+        .await;
+    let audit = app
+        .mcp_tool(&token, "audit_list", json!({ "limit": 200 }))
+        .await;
+    for answer in [&list, &detail, &audit] {
+        let text = expect_ok(answer).to_string();
+        assert!(!text.contains("marqueur"), "{text}");
+    }
+    for machine in [&expect_ok(&list)["items"][0], expect_ok(&detail)] {
+        assert_eq!(machine["hostname"], "PC-MCP-NOTE");
+        assert!(machine.get("tags").is_none() && machine.get("note").is_none());
+    }
+    // Témoin : les deux écritures sont bien dans le journal lu.
+    let text = expect_ok(&audit).to_string();
+    assert!(text.contains("machine.tags_update") && text.contains("machine.note_update"));
+
+    // Le filtre dirait quelles étiquettes existent : refusé, qu'elle existe ou non.
+    for tag in ["marqueur-etiquette", "inconnue"] {
+        let refused = app
+            .mcp_tool(&token, "machines_list", json!({ "tag": tag }))
+            .await;
+        assert_eq!(tool_error(&refused).as_deref(), Some("invalid"), "{tag}");
+    }
+}

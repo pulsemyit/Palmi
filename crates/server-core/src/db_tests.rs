@@ -116,6 +116,104 @@ async fn la_purge_respecte_la_retention() {
     assert_eq!(actions, vec!["test.recent"]);
 }
 
+/// Entrée relue telle qu'elle est écrite, sans ce que la base attribue (numéro, identifiant, dates).
+type Written = (
+    String,
+    String,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    String,
+    Option<String>,
+    serde_json::Value,
+);
+
+/// L'écriture groupée donne les mêmes entrées que l'écriture une à une, dans le même ordre, y compris dans la
+/// file d'envoi au collecteur (ADR 0045). Tout se passe dans une transaction annulée : le déclencheur de la file
+/// n'est jamais actif pour les autres tests.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn des_entrees_groupees_valent_des_entrees_ecrites_une_a_une() {
+    use crate::Outcome;
+    use crate::audit::{insert, insert_many};
+    use crate::scope::Channel;
+
+    let db = database().await;
+    let events = [
+        AuditEvent::new("test.z")
+            .target("machine", "3")
+            .details(serde_json::json!({ "added": 2, "removed": 0 })),
+        AuditEvent::new("test.a").outcome(Outcome::Denied),
+        AuditEvent::new("test.m")
+            .target("machine", "1")
+            .outcome(Outcome::Failure)
+            .details(serde_json::json!({ "texte": "é, \"guillemets\" {accolades} \\ NULL" })),
+        AuditEvent::new("test.b").details(serde_json::Value::Null),
+    ];
+    let agent = owner()
+        .with_source_ip("198.51.100.4".parse().expect("ip"))
+        .with_channel(Channel::Mcp {
+            client_id: "client".into(),
+            client_name: Some("Agent".into()),
+        });
+    for scope in [owner(), agent] {
+        let mut tx = db.pool().begin().await.expect("transaction");
+        sqlx::query("ALTER TABLE rmm.audit_log ENABLE TRIGGER audit_log_export")
+            .execute(&mut *tx)
+            .await
+            .expect("file active");
+        for event in &events {
+            insert(&mut tx, &scope, event).await.expect("une à une");
+        }
+        insert_many(&mut tx, &scope, &events)
+            .await
+            .expect("groupées");
+        insert_many(&mut tx, &scope, &[]).await.expect("aucune");
+
+        let org = scope.org_id().as_str();
+        let written: Vec<Written> = sqlx::query_as(
+            "SELECT organization_id, actor_kind, actor_id, action, target_kind, target_id, outcome, \
+             host(source_ip), details FROM rmm.audit_log WHERE organization_id = $1 ORDER BY id",
+        )
+        .bind(org)
+        .fetch_all(&mut *tx)
+        .await
+        .expect("entrées");
+        assert_eq!(written.len(), 2 * events.len());
+        assert_eq!(written[..events.len()], written[events.len()..]);
+
+        let ids = |order: &str| {
+            format!(
+                "SELECT l.id FROM rmm.audit_log l JOIN rmm.audit_export_queue q \
+                 ON q.journal = 'organization' AND q.entry_id = l.id AND q.event_id = l.event_id \
+                 WHERE l.organization_id = $1 ORDER BY {order}"
+            )
+        };
+        let mut orders = Vec::new();
+        for order in [
+            "l.id",
+            "q.position",
+            "l.occurred_at, l.id",
+            "l.recorded_at, l.id",
+        ] {
+            let ids: Vec<i64> = sqlx::query_scalar(&ids(order))
+                .bind(org)
+                .fetch_all(&mut *tx)
+                .await
+                .expect("ordre");
+            assert_eq!(
+                ids.len(),
+                2 * events.len(),
+                "chaque entrée est dans la file"
+            );
+            orders.push(ids);
+        }
+        assert!(orders.iter().all(|ids| *ids == orders[0]), "{orders:?}");
+        tx.rollback().await.expect("annulation");
+    }
+}
+
 /// ADR 0011 : une action de compte (sans organisation) est journalisée dans le journal de
 /// l'instance, lu seulement par l'administrateur de l'instance ; aucune organisation ne la voit,
 /// le journal est en ajout seul et la purge de rétention le couvre.

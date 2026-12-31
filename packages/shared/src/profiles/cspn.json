@@ -1,6 +1,6 @@
 {
   "profile": "cspn",
-  "revision": 10,
+  "revision": 11,
   "complete": false,
   "forbiddenVariables": [
     {
@@ -126,6 +126,8 @@
         "GET /api/v1/ip-allowlist/{id}",
         "PATCH /api/v1/ip-allowlist/{id}",
         "DELETE /api/v1/ip-allowlist/{id}",
+        "GET /api/v1/machine-tags",
+        "POST /api/v1/machine-tags",
         "GET /api/v1/machines",
         "GET /api/v1/machines/{id}",
         "DELETE /api/v1/machines/{id}",
@@ -143,6 +145,7 @@
         "POST /api/v1/machines/{id}/help-request/close",
         "GET /api/v1/machines/{id}/inventory",
         "GET /api/v1/machines/{id}/software",
+        "PUT /api/v1/machines/{id}/note",
         "POST /api/v1/machines/{id}/terminal-sessions",
         "GET /api/v1/machines/{id}/windows-updates",
         "POST /api/v1/machines/{id}/windows-updates/refresh",

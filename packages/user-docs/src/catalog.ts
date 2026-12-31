@@ -4,7 +4,7 @@
 export const USER_DOC_LOCALES = ['fr', 'en'] as const
 export type UserDocLocale = (typeof USER_DOC_LOCALES)[number]
 
-export const USER_DOC_PAGES = ['getting-started', 'windows', 'linux', 'macos', 'android', 'update-uninstall', 'troubleshooting', 'scripts', 'script-results', 'ai-actions', 'terminal-sessions', 'windows-updates', 'quick-search', 'audit-log', 'device-software', 'users', 'device-activity', 'software'] as const
+export const USER_DOC_PAGES = ['getting-started', 'windows', 'linux', 'macos', 'android', 'update-uninstall', 'troubleshooting', 'scripts', 'script-results', 'ai-actions', 'terminal-sessions', 'windows-updates', 'quick-search', 'audit-log', 'device-software', 'users', 'device-activity', 'software', 'device-tags'] as const
 export type UserDocSlug = (typeof USER_DOC_PAGES)[number]
 
 export const isUserDocSlug = (value: string): value is UserDocSlug => (USER_DOC_PAGES as readonly string[]).includes(value)
@@ -38,6 +38,7 @@ export const USER_DOC_META: Record<UserDocSlug, { group: UserDocGroup; icon: str
   'script-results': { group: 'manage', icon: 'code', layout: 'steps' },
   'terminal-sessions': { group: 'manage', icon: 'terminal', layout: 'steps' },
   'windows-updates': { group: 'manage', icon: 'update', layout: 'steps' },
+  'device-tags': { group: 'manage', icon: 'label', layout: 'steps' },
   'quick-search': { group: 'manage', icon: 'search', layout: 'steps', tags: ['Ctrl+K', '⌘K'] },
   'audit-log': { group: 'manage', icon: 'history', layout: 'steps', tags: ['.csv'] },
   'device-software': { group: 'manage', icon: 'download', layout: 'steps', tags: ['.csv'] },

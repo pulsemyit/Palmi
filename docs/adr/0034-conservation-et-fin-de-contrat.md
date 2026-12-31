@@ -53,7 +53,7 @@ Option 3. Les rôles de l'ADR 0031 restent inchangés.
   résiliation simultanée passe entièrement avant (refus) ou entièrement après (appareil déjà en place). Annuler la
   résiliation rend leur effet aux jetons encore valables.
 - **rmm-server** (`server-tasks/src/conservation.rs`), au démarrage puis toutes les heures : purge de
-  l'historique (sept règles), puis des organisations échues, une transaction par organisation
+  l'historique (neuf règles), puis des organisations échues, une transaction par organisation
   (`SELECT … FOR UPDATE` : deux passages simultanés n'en suppriment qu'un), puis des fichiers de paquets
   devenus orphelins.
 - **Console** (`server/plugins/conservation.ts`), au démarrage puis toutes les heures, sous verrou

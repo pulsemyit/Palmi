@@ -9,6 +9,9 @@
 // Demandes d'aide (lot 13) : pastille sur l'appareil dont l'utilisateur demande de l'aide, et filtre
 // « Demandes d'aide » (`?help=1`) avec leur nombre.
 //
+// Étiquettes (#458) : pastilles sous le nom, filtre (`?tag=`), action sur la sélection ; elles et la note sont dans
+// l'export CSV.
+//
 // Écarts (docs/console/maquette.md) : pas de filtre « Alertes » (N1, E14), ni « Réveiller » /
 // « Redémarrer » (E23) ; l'API ne donne ni l'adresse IP ni l'utilisateur connecté dans la liste (ils sont
 // dans l'inventaire de chaque machine) : les colonnes sont remplacées par la version de l'agent.
@@ -202,6 +205,13 @@ async function moveSelection() {
   await Promise.all([load(), reloadGroups()])
 }
 
+// Étiqueter la sélection (capacité manage_machines) : la boîte fait l'appel.
+const tagsOpen = ref(false)
+async function onTagged() {
+  setSelection([])
+  await load()
+}
+
 // Export CSV des appareils qui répondent aux filtres (toutes les pages, 200 par requête).
 const exporting = ref(false)
 async function exportCsv() {
@@ -216,8 +226,8 @@ async function exportCsv() {
       if (data.next_offset === null || data.next_offset === undefined) break
       offset = data.next_offset
     }
-    const header = ['hostname', 'group', 'os', 'agentVersion', 'status', 'lastSeen', 'enrolled', 'model', 'serialNumber', 'freeSpace', 'inventoryAt'].map((k) => t(`devices.csv.${k}`))
-    const lines = rows.map((m) => [m.hostname, groupName(m.group_id), osLabel(m), m.agent_version, m.disabled_at ? t('devices.status.disabled') : t(`devices.status.${m.status}`), m.last_seen_at ?? '', m.enrolled_at, ...inventoryCells(m, locale.value)])
+    const header = ['hostname', 'group', 'os', 'agentVersion', 'status', 'lastSeen', 'enrolled', 'model', 'serialNumber', 'freeSpace', 'inventoryAt', 'tags', 'note'].map((k) => t(`devices.csv.${k}`))
+    const lines = rows.map((m) => [m.hostname, groupName(m.group_id), osLabel(m), m.agent_version, m.disabled_at ? t('devices.status.disabled') : t(`devices.status.${m.status}`), m.last_seen_at ?? '', m.enrolled_at, ...inventoryCells(m, locale.value), (m.tags ?? []).join(', '), m.note?.text ?? ''])
     const blob = new Blob([`﻿${toCsv([header, ...lines])}`], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
@@ -263,7 +273,7 @@ function openDevice(m: Machine) {
 const addOpen = ref(false)
 // « Filtres » (#125) : le bouton compte les filtres posés hors filtre principal (l'état).
 const filtersOpen = ref(false)
-const extraFilterCount = computed(() => [filters.value.help, filters.value.os, filters.value.group, filters.value.version, filters.value.disabled, filters.value.notSeen, filters.value.diskFree, filters.value.stale].filter(Boolean).length)
+const extraFilterCount = computed(() => [filters.value.help, filters.value.os, filters.value.group, filters.value.version, filters.value.disabled, filters.value.notSeen, filters.value.diskFree, filters.value.stale, filters.value.tag].filter(Boolean).length)
 // Filtres posés hors filtre principal, en étiquettes retirables sous la barre (#125, arbitrage 6).
 const filterChips = computed<FilterChip[]>(() => {
   const f = filters.value
@@ -276,6 +286,7 @@ const filterChips = computed<FilterChip[]>(() => {
   if (f.notSeen) chips.push({ key: 'notSeen', label: t('devices.filters.notSeenDays', { n: f.notSeen }) })
   if (f.diskFree) chips.push({ key: 'diskFree', label: t('devices.filters.diskBelow', { n: f.diskFree }) })
   if (f.stale) chips.push({ key: 'stale', label: t('devices.filters.stale') })
+  if (f.tag) chips.push({ key: 'tag', label: t('common.filterChip', { label: t('devices.filters.tag'), value: f.tag }) })
   return chips
 })
 function removeFilter(key: string) {
@@ -289,12 +300,13 @@ function removeFilter(key: string) {
   else if (key === 'notSeen') update({ notSeen: null })
   else if (key === 'diskFree') update({ diskFree: null })
   else if (key === 'stale') update({ stale: false })
+  else if (key === 'tag') update({ tag: '' })
 }
 // Demandes d'aide en attente (#125, arbitrage 7) : le filtre est dans « Filtres » au téléphone, mais un
 // bandeau « N demandes d'aide » reste visible tant qu'il y en a ; un clic applique le filtre.
 const helpBanner = computed(() => !filters.value.help && (helpCount.value ?? 0) > 0)
 
-const hasFilters = computed(() => !!(filters.value.q || filters.value.status !== 'all' || filters.value.os || filters.value.version || filters.value.help || filters.value.notSeen || filters.value.diskFree || filters.value.stale))
+const hasFilters = computed(() => !!(filters.value.q || filters.value.status !== 'all' || filters.value.os || filters.value.version || filters.value.help || filters.value.notSeen || filters.value.diskFree || filters.value.stale || filters.value.tag))
 const emptyText = computed(() => (currentGroup.value && !hasFilters.value ? t('devices.emptyGroup') : hasFilters.value ? t('devices.emptyFiltered') : t('devices.empty')))
 // Point 1 de #125 : la liste tient dans sa carte. Sous 1 360 px (carte de 952 px à 1 280 px), la colonne Agent
 // est masquée : 778 px de pistes, 5 gouttières, 2 retraits = 898 px. À partir de 1 360 px (carte de 1 032 px),
@@ -379,6 +391,7 @@ const agentColumn = 'hidden min-[1360px]:block'
           <input type="checkbox" class="accent-(--accent)" :checked="filters.disabled" data-test="filter-disabled" @change="update({ disabled: ($event.target as HTMLInputElement).checked })">
           {{ $t('devices.filters.includeDisabled') }}
         </label>
+        <DeviceTagFilter :model-value="filters.tag" @update:model-value="update({ tag: $event })" />
         <DeviceCleanupFilters :filters="filters" @update="update" />
         </div>
       </FilterPanel>
@@ -413,6 +426,9 @@ const agentColumn = 'hidden min-[1360px]:block'
       </NuxtLink>
       <button v-if="can('manage_machines')" type="button" class="inline-flex items-center gap-1.5 h-11 min-[960px]:h-[34px] px-3 rounded-(--radius-sm) bg-transparent text-(--text) font-medium cursor-pointer hover:bg-(--surface)" data-test="bulk-move" @click="openMove">
         <RmmIcon name="drive-file-move" :size="18" />{{ $t('devices.selection.move') }}
+      </button>
+      <button v-if="can('manage_machines')" type="button" class="inline-flex items-center gap-1.5 h-11 min-[960px]:h-[34px] px-3 rounded-(--radius-sm) bg-transparent text-(--text) font-medium cursor-pointer hover:bg-(--surface)" data-test="bulk-tags" @click="tagsOpen = true">
+        <RmmIcon name="label" :size="18" />{{ $t('devices.selection.tags') }}
       </button>
       <div class="flex-1" />
       <button type="button" class="h-11 min-[960px]:h-[34px] px-3 rounded-(--radius-sm) bg-transparent text-(--text-2) cursor-pointer hover:bg-(--surface)" data-test="clear-selection" @click="setSelection([])">{{ $t('devices.selection.clear') }}</button>
@@ -450,6 +466,7 @@ const agentColumn = 'hidden min-[1360px]:block'
                   <HelpRequestBadge v-if="m.help_request" :requested-at="m.help_request.requested_at" />
                 </div>
                 <div class="text-ui text-(--text-2)" :class="inventoryNote(m) ? '' : 'truncate'" data-test="device-subline">{{ inventoryNote(m) || m.domain || $t('devices.noDomain') }}</div>
+                <TagList :tags="m.tags ?? []" class="my-1" />
               </div>
             </div>
             <span class="rmm-list__desktop text-(--text-2) truncate" :data-label="$t('devices.columns.group')">{{ groupName(m.group_id) }}</span>
@@ -481,6 +498,7 @@ const agentColumn = 'hidden min-[1360px]:block'
           </div>
           <div class="min-w-0"><NuxtLink :to="`/devices/${m.id}`" class="block font-semibold truncate text-(--text) no-underline hover:underline" @click.stop>{{ m.hostname }}</NuxtLink><div class="text-ui text-(--text-2) truncate">{{ groupName(m.group_id) }}</div></div>
           <div class="flex flex-col gap-1 text-ui text-(--text-2)"><span class="truncate">{{ osLabel(m) }}</span><span class="font-mono">{{ m.agent_version }}</span><span v-if="inventoryNote(m)">{{ inventoryNote(m) }}</span></div>
+          <TagList :tags="m.tags ?? []" />
           <span class="self-start flex items-center gap-2 flex-wrap"><DeviceStatusPill :status="m.status" :disabled="!!m.disabled_at" /><HelpRequestBadge v-if="m.help_request" :requested-at="m.help_request.requested_at" /></span>
         </div>
       </div>
@@ -515,6 +533,8 @@ const agentColumn = 'hidden min-[1360px]:block'
       </label>
       <FormError :message="moveError" />
     </RmmModal>
+
+    <DeviceTagsModal v-model:open="tagsOpen" :ids="filters.selected" @done="onTagged" />
 
     <EnrollmentCreateModal v-model:open="addOpen" :default-group="filters.group" />
   </div>

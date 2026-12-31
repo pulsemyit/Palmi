@@ -8,12 +8,12 @@ const B = '0b6f2a52-6a0e-4c43-9a83-1f1a4d0c0002'
 
 describe('parseDeviceQuery / toDeviceQuery', () => {
   it('valeurs par défaut', () => {
-    expect(parseDeviceQuery({})).toEqual({ q: '', status: 'all', os: '', group: '', version: '', disabled: false, help: false, notSeen: null, diskFree: null, stale: false, page: 1, view: 'list', selected: [] })
+    expect(parseDeviceQuery({})).toEqual({ q: '', status: 'all', os: '', group: '', version: '', disabled: false, help: false, notSeen: null, diskFree: null, stale: false, tag: '', page: 1, view: 'list', selected: [] })
     expect(toDeviceQuery(parseDeviceQuery({}))).toEqual({})
   })
 
   it('aller-retour sans perte', () => {
-    const query = { q: 'pc-', status: 'online', os: 'windows', group: A, version: '0.1.0', disabled: '1', help: '1', not_seen: '30', disk_free: '5', stale: '1', page: '3', view: 'grid', selected: `${A},${B}` }
+    const query = { q: 'pc-', status: 'online', os: 'windows', group: A, version: '0.1.0', disabled: '1', help: '1', not_seen: '30', disk_free: '5', stale: '1', tag: 'Site Nord', page: '3', view: 'grid', selected: `${A},${B}` }
     expect(toDeviceQuery(parseDeviceQuery(query))).toEqual(query)
   })
 
@@ -34,6 +34,16 @@ describe('filtres de nettoyage (#452)', () => {
   it('seules les valeurs que l’API admet passent', () => {
     expect(parseDeviceQuery({ not_seen: '8', disk_free: '50', stale: 'oui' })).toMatchObject({ notSeen: null, diskFree: null, stale: false })
     expect(parseDeviceQuery({ not_seen: '7.0', disk_free: ' 5' })).toMatchObject({ notSeen: null, diskFree: null })
+  })
+})
+
+describe('étiquette (#458)', () => {
+  it('dans l’URL et dans la requête, rognée et bornée ; les compteurs la gardent', () => {
+    const f = parseDeviceQuery({ tag: '  Site Nord ' })
+    expect(f.tag).toBe('Site Nord')
+    expect(toMachineQuery(f, { status: 'online', limit: 1, offset: 0 })).toEqual({ tag: 'Site Nord', status: 'online', limit: 1, offset: 0 })
+    expect(parseDeviceQuery({ tag: 'x'.repeat(500) }).tag).toHaveLength(80)
+    expect(toMachineQuery(parseDeviceQuery({ tag: ' ' }))).not.toHaveProperty('tag')
   })
 })
 

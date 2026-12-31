@@ -284,6 +284,56 @@ pub(crate) async fn insert(
     observe(event, written)
 }
 
+/// Écrit plusieurs entrées en une requête, dans l'ordre donné. Chacune est celle qu'aurait écrite
+/// [`insert`] : numéro, identifiant et dates viennent des valeurs par défaut de la table, calculées
+/// ligne à ligne après le tri, et l'envoi au collecteur d'un déclencheur par ligne (ADR 0045).
+pub(crate) async fn insert_many(
+    conn: &mut PgConnection,
+    scope: &OrgScope,
+    events: &[AuditEvent],
+) -> Result<()> {
+    if events.is_empty() {
+        return Ok(());
+    }
+    let actions: Vec<&str> = events.iter().map(|e| e.action).collect();
+    let target_kinds: Vec<Option<&str>> = events.iter().map(|e| e.target_kind).collect();
+    let target_ids: Vec<Option<&str>> = events.iter().map(|e| e.target_id.as_deref()).collect();
+    let outcomes: Vec<&str> = events.iter().map(|e| e.outcome.as_str()).collect();
+    let details: Vec<String> = events
+        .iter()
+        .map(|e| details_with_channel(scope.channel(), &e.details).to_string())
+        .collect();
+    let written = sqlx::query(
+        "INSERT INTO rmm.audit_log \
+         (organization_id, actor_kind, actor_id, action, target_kind, target_id, outcome, \
+          source_ip, details) \
+         SELECT $1, $2, $3, e.action, e.target_kind, e.target_id, e.outcome, $4::inet, \
+                e.details::jsonb \
+         FROM unnest($5::text[], $6::text[], $7::text[], $8::text[], $9::text[]) \
+              WITH ORDINALITY AS e(action, target_kind, target_id, outcome, details, position) \
+         ORDER BY e.position",
+    )
+    .bind(scope.org_id().as_str())
+    .bind(scope.actor().kind())
+    .bind(scope.actor().id())
+    .bind(scope.source_ip().map(|ip| ip.to_string()))
+    .bind(&actions)
+    .bind(&target_kinds)
+    .bind(&target_ids)
+    .bind(&outcomes)
+    .bind(&details)
+    .execute(conn)
+    .await;
+    if let Err(error) = written {
+        metrics::AUDIT_WRITE_FAILURES.inc(&[]);
+        return Err(error.into());
+    }
+    for event in events {
+        observe_written(event);
+    }
+    Ok(())
+}
+
 /// Écrit une entrée du journal de l'instance.
 pub(crate) async fn insert_instance(
     conn: &mut PgConnection,
@@ -319,6 +369,12 @@ fn observe(
         metrics::AUDIT_WRITE_FAILURES.inc(&[]);
         return Err(error.into());
     }
+    observe_written(event);
+    Ok(())
+}
+
+/// Compte une entrée écrite qui signale elle-même une dégradation.
+fn observe_written(event: &AuditEvent) {
     let notable = match event.action {
         "terminal.recording.degraded" | "audit.denials_throttled" => true,
         crate::repo::retention::RETENTION_PURGE_ACTION => event.outcome == Outcome::Failure,
@@ -327,7 +383,6 @@ fn observe(
     if notable {
         metrics::AUDIT_WARNINGS.inc(&[event.action]);
     }
-    Ok(())
 }
 
 /// Période à laquelle PostgreSQL vérifie qu'une lecture longue a encore un client : une session

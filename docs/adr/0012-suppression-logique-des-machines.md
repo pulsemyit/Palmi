@@ -43,6 +43,8 @@ Migration `0011_machines_suppression_logique` : colonne `rmm.machines.deleted_at
    - le garder obligerait chaque recherche de logiciel ou de correctif à exclure les machines
      retirées, une condition de plus à ne jamais oublier.
    Ce qui sert l'historique (nom d'hôte, système, version de l'agent) reste sur la ligne de la machine.
+   Les étiquettes et la note (`machine_tags`, `machine_notes`, #458) sont effacées de même, et au transfert vers
+   une autre organisation : du texte libre, écrit par une équipe pour elle seule.
 5. **Réenrôlement : une nouvelle machine, jamais une réactivation.** L'unicité de `agent_id` devient
    un index unique partiel `WHERE deleted_at IS NULL` : **une seule machine active par clé d'agent**
    (C4 tient). Le même poste, même clé, enrôlé par un jeton après le retrait, crée une nouvelle ligne

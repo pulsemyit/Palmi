@@ -103,6 +103,8 @@ minute, `register` 30 par minute, `revoke` 120 par minute, `authorize` 30 par mi
   `forbidden`, `not_found`, `invalid`, `machine_offline`, `rate_limited` (120 appels d'outil par minute et
   par personne au plus).
 - Les journaux *Security* et *ForwardedEvents* ne sont jamais lisibles par un agent IA.
+- Les **étiquettes et la note** d'un appareil (#458) non plus : `machines_list` et `machine_get` ne les rendent pas,
+  `machines_list` refuse le filtre `tag`, et le journal d'audit (`audit_list`) dit qu'elles ont changé, sans leur texte.
 
 ## 5. Actions : l'agent propose, vous validez
 

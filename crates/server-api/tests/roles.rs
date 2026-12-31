@@ -78,6 +78,20 @@ const ROUTES: &[(&str, &str, &str, Option<Capability>)] = &[
         "/machines/{id}/group",
         Some(ManageMachines),
     ),
+    // Étiquettes et note (#458) : lues avec le parc, écrites par qui le gère.
+    (
+        "PUT",
+        "/machines/{id}/note",
+        "/machines/{id}/note",
+        Some(ManageMachines),
+    ),
+    ("GET", "/machine-tags", "/machine-tags", Some(ViewMachines)),
+    (
+        "POST",
+        "/machine-tags",
+        "/machine-tags",
+        Some(ManageMachines),
+    ),
     (
         "GET",
         "/machines/{id}/event-logs",
@@ -724,6 +738,8 @@ fn body_for(method: &str, template: &str) -> Option<Value> {
     let unique = Uuid::new_v4().simple().to_string();
     match (method, template) {
         ("PUT", "/machines/{id}/group") => Some(json!({ "group_id": Uuid::new_v4() })),
+        ("PUT", "/machines/{id}/note") => Some(json!({ "text": "note" })),
+        ("POST", "/machine-tags") => Some(json!({ "machine_ids": [Uuid::new_v4()], "add": ["x"] })),
         ("POST", "/groups") => Some(json!({ "name": unique, "consent_mode": "prompt" })),
         ("PATCH", "/groups/{id}") => Some(json!({ "consent_mode": "none" })),
         ("POST", "/enrollment-tokens") => Some(json!({

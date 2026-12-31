@@ -5,6 +5,7 @@ pub(crate) mod agent_certification;
 pub(crate) mod agent_updates;
 pub(crate) mod ai_access;
 pub(crate) mod ai_actions;
+pub(crate) mod annotations;
 pub(crate) mod audit;
 pub(crate) mod billing;
 pub(crate) mod deployments;

@@ -346,7 +346,9 @@ porte ses tests (DEV-13).
 
 Depuis le lot 8, la définition suit les routes ajoutées au produit. En **révision 10**, reportée dans `profils/cspn.caddy`,
 les cinq routes de lecture du catalogue des logiciels du parc (`/api/v1/software/…`) sont incluses, comme
-`GET /api/v1/software`.
+`GET /api/v1/software`. En **révision 11**, reportée au même endroit, les trois routes des étiquettes et de la note d'un
+appareil (#458 : `GET` et `POST /api/v1/machine-tags`, `PUT /api/v1/machines/{id}/note`) sont incluses, comme les autres
+routes de gestion des appareils.
 
 - Le lot 1 classe les routes de l'API et de Nitro, et les exemptions de liste d'IP : une route ou une exemption ajoutée sans
   décision fait échouer la CI. Le lot 4 y ajoute les chemins de Better Auth **inclus** : un endpoint apporté par un greffon ou

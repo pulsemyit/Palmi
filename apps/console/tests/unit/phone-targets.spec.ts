@@ -91,7 +91,7 @@ describe('cibles de 44 px sous 960 px', () => {
     expect(controls.filter((c) => small.test(c))).toEqual([])
     expect(page).toContain('h-11 min-[960px]:h-8 px-3')
     expect(page).toContain('size-11 min-[960px]:w-[34px] min-[960px]:h-8')
-    expect(page.match(/h-11 min-\[960px\]:h-\[34px\]/g)?.length).toBe(5)
+    expect(page.match(/h-11 min-\[960px\]:h-\[34px\]/g)?.length).toBe(6)
   })
 })
 

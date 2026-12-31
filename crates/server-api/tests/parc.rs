@@ -436,3 +436,78 @@ async fn l_inventaire_d_un_telephone_garde_son_etat_mobile() {
     assert_eq!(mobile["network"], "wifi");
     assert_eq!(mobile["device_name"], "Pixel d'Alice");
 }
+
+/// #458 : étiquettes et note par l'API, de la saisie à la liste, avec les codes que la console lit.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn etiquettes_et_note_d_une_machine() {
+    let app = app().await;
+    let f = fleet(&app, "PC-NOTE").await;
+    let (user, id) = (random_user(), f.machine.id.to_string());
+    let admin = app.token(&f.org, &user, "admin");
+    let viewer = app.token(&f.org, &random_user(), "viewer");
+    let tags = |add: serde_json::Value| json!({ "machine_ids": [id], "add": add });
+
+    // Sans rien : liste vide d'étiquettes, pas de note.
+    let bare = app.get(&format!("/machines/{id}"), &viewer).await.json();
+    assert_eq!(bare["tags"], json!([]));
+    assert!(bare.get("note").is_none(), "{bare}");
+
+    let changed = app
+        .post("/machine-tags", &admin, tags(json!(["Sauvegarde"])))
+        .await;
+    changed.expect(StatusCode::OK);
+    assert_eq!(changed.json(), json!({ "changed": 1 }));
+    let many: Vec<String> = (0..20).map(|n| format!("e{n}")).collect();
+    let over = app.post("/machine-tags", &admin, tags(json!(many))).await;
+    over.expect(StatusCode::CONFLICT);
+    assert_eq!(over.code(), "too_many_tags");
+    app.post("/machine-tags", &admin, tags(json!(["a,b"])))
+        .await
+        .expect(StatusCode::BAD_REQUEST);
+
+    let path = format!("/machines/{id}/note");
+    let written = app
+        .call(
+            Method::PUT,
+            &path,
+            &admin,
+            Some(json!({ "text": "Ne pas redémarrer" })),
+        )
+        .await;
+    written.expect(StatusCode::OK);
+    let note = written.json()["note"].clone();
+    assert_eq!(note["updated_by"], user.as_str());
+    let stale = app
+        .call(Method::PUT, &path, &admin, Some(json!({ "text": "autre" })))
+        .await;
+    stale.expect(StatusCode::CONFLICT);
+    assert_eq!(stale.code(), "note_changed");
+
+    // Lues par qui consulte le parc, sur la fiche comme dans la liste filtrée.
+    let detail = app.get(&format!("/machines/{id}"), &viewer).await.json();
+    let listed = app.get("/machines?tag=SAUVEGARDE", &viewer).await.json();
+    assert_eq!(listed["total"], 1);
+    for machine in [&detail, &listed["items"][0]] {
+        assert_eq!(machine["tags"], json!(["Sauvegarde"]));
+        assert_eq!(machine["note"], note);
+    }
+    let none = app.get("/machines?tag=autre", &viewer).await.json();
+    assert_eq!((&none["total"], &none["items"]), (&json!(0), &json!([])));
+    let used = app.get("/machine-tags?q=SAUV", &viewer).await.json();
+    assert_eq!(
+        used["items"],
+        json!([{ "name": "Sauvegarde", "machine_count": 1 }])
+    );
+
+    let cleared = app
+        .call(
+            Method::PUT,
+            &path,
+            &admin,
+            Some(json!({ "text": "", "base_revision": note["revision"] })),
+        )
+        .await;
+    cleared.expect(StatusCode::OK);
+    assert_eq!(cleared.json(), json!({ "note": null }));
+}
