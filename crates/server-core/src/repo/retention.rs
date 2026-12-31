@@ -193,6 +193,10 @@ pub const HISTORY_RULES: [HistoryRule; 9] = [
 pub const ORGANIZATION_TABLES: [(&str, &str, bool); 33] = [
     ("terminal_recordings", "organization_id", true),
     ("terminal_recording_chunks", "organization_id", false),
+    // Avant les exécutions (#542) : la purge tourne à côté du planificateur. Un passage en cours
+    // tient sa tâche, la suppression l'attend puis voit son exécution ; un passage suivant ne trouve
+    // plus la tâche.
+    ("scheduled_tasks", "organization_id", true),
     ("command_jobs", "organization_id", true),
     ("command_results", "organization_id", false),
     ("deployments", "organization_id", true),
@@ -200,7 +204,6 @@ pub const ORGANIZATION_TABLES: [(&str, &str, bool); 33] = [
     ("deployment_events", "organization_id", false),
     ("agent_update_campaigns", "organization_id", true),
     ("agent_update_targets", "organization_id", false),
-    ("scheduled_tasks", "organization_id", true),
     ("ai_action_request", "organization_id", true),
     ("machine_help_requests", "organization_id", true),
     ("enrollment_tokens", "organization_id", true),
@@ -700,6 +703,7 @@ mod tests {
         assert!(at("machines") < at("machine_groups"));
         assert!(at("deployments") < at("package_versions"));
         assert!(at("package_versions") < at("packages"));
+        assert!(at("scheduled_tasks") < at("command_jobs"));
         assert!(at("scheduled_tasks") < at("scripts"));
         assert!(at("scheduled_tasks") < at("maintenance_windows"));
         assert!(at("enrollment_tokens") < at("machine_groups"));

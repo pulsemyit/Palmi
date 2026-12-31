@@ -16,6 +16,7 @@ use crate::dto::{
 };
 use crate::dto_activity::{ActivityPageDto, ActivityQuery};
 use crate::error::{ApiError, ErrorBody};
+use crate::routes::reject_nul;
 use crate::state::ApiState;
 
 type State = axum::extract::State<ApiState>;
@@ -99,6 +100,13 @@ async fn machine_page(
         .is_some_and(|percent| !DISK_FREE_BELOW.contains(&percent))
     {
         return Err(ApiError::invalid("disk_free_below : 5 ou 10"));
+    }
+    for (name, value) in [
+        ("q", &query.q),
+        ("tag", &query.tag),
+        ("agent_version", &query.agent_version),
+    ] {
+        reject_nul(name, value.as_deref())?;
     }
     let filter = MachineFilter {
         hostname_contains: query.q.filter(|q| !q.trim().is_empty()),
