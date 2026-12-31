@@ -17,7 +17,8 @@ Même architecture que macOS et Linux : supervision commune (`rmm_agent::tray`),
 JSON (`rmm_desktop::tray`), un **assistant dans la session de l'utilisateur**.
 
 - **Lancement** : `rmm-agent.exe tray-helper` (ce même binaire), par `CreateProcessAsUserW` avec le
-  **jeton de l'utilisateur** de la session interactive (`WTSQueryUserToken`), son bloc
+  **jeton de l'utilisateur** de la session interactive (`WTSQueryUserToken` ; choix de la session :
+  révision du 31/12/2026), son bloc
   d'environnement, sur `winsta0\default`, sans fenêtre de console, avec ses trois tubes standard
   hérités (sous le verrou des lancements de l'agent : aucun lancement concurrent n'hérite de ses
   tubes). Jamais en `SYSTEM` dans la session de l'utilisateur, contrairement à l'assistant de
@@ -62,8 +63,8 @@ flyout (2a). Le récapitulatif 2e est une notification Windows plutôt qu'un fly
   souris et au clavier Win+B / Entrée), clic sur « Arrêter » → demande `end_session` de la bonne
   session sur la sortie standard.
 - **Reste à recetter** : le lancement réel par le service (`CreateProcessAsUserW` depuis la session
-  0), la fin d'une vraie session et sa notification, le changement d'utilisateur, une session de
-  bureau à distance (RDP), le mode sombre, un écran à 150 %.
+  0), la fin d'une vraie session et sa notification, le changement d'utilisateur, un poste à plusieurs
+  sessions (révision du 31/12/2026), le mode sombre, un écran à 150 %.
 
 ## Procédure de recette
 
@@ -78,7 +79,55 @@ flyout (2a). Le récapitulatif 2e est une notification Windows plutôt qu'un fly
    « Tout arrêter ».
 5. Couper le réseau → icône estompée, pied « hors ligne ».
 6. Mode sombre, mise à l'échelle 150 %, redémarrage de l'explorateur, changement d'utilisateur.
+7. Windows Server (et Windows 11 multisession si disponible), console à l'écran de connexion, un puis
+   deux utilisateurs en bureau à distance, un terminal ouvert par un technicien : aucun
+   `rmm-agent.exe tray-helper` dans les sessions à distance. Un utilisateur se connecte à la console :
+   il reçoit l'icône, les autres non. La prise en main et une commande « utilisateur connecté »
+   fonctionnent comme avant. Le journal de l'agent indique `kind=MultiUser`.
+8. Windows 11 Pro, icône présente à la console, puis même session reprise par le bureau à distance :
+   l'icône reste ou revient en quelques secondes, montre le technicien, et « Arrêter » ferme sa session ;
+   de même au retour à la console. Le journal de l'agent indique `kind=Workstation`.
 
 Aperçu sans service : `(type etat.json & ping -n 900 127.0.0.1 >nul) | rmm-agent.exe tray-helper`
 dans la session de l'utilisateur, `etat.json` contenant une ligne d'état
 (`{"sessions":[…],"connected":true,"device":{…}}`).
+
+## Révision du 31/12/2026 : poste à plusieurs sessions (#287)
+
+La décision d'origine visait un PC à un seul utilisateur. Sans utilisateur à la console, l'agent
+plaçait l'icône dans la première session active, sur tout système.
+
+**Décision** : la console est toujours prioritaire. Si personne n'y est connecté, la suite dépend du
+type de système.
+
+| Type de système | Sans utilisateur à la console |
+|---|---|
+| Windows de bureau : une seule session interactive à la fois | l'icône va à la première session active qui a un utilisateur, donc à la personne qui travaille à distance sur son PC |
+| Serveur, contrôleur de domaine, Windows 10 et 11 multisession : plusieurs personnes à la fois | pas d'icône |
+| Lecture impossible ou valeur inconnue | pas d'icône |
+
+La personne qui utilise un PC, sur place ou à distance, voit donc toujours qu'un technicien intervient
+et peut l'arrêter.
+
+- **Lecture du type** : type de produit de Windows, comparé par `VerifyVersionInfoW` avec
+  `VER_PRODUCT_TYPE`, ni nom de l'édition, ni nombre de sessions ouvertes. Valeurs de
+  [`wProductType`](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-osversioninfoexw) :
+  1 poste de travail, 2 contrôleur de domaine, 3 serveur.
+- **Éditions multisession** : Microsoft indique qu'elles rendent un `ProductType` de 3, « the same value as
+  Windows Server »
+  ([FAQ Windows Enterprise multi-session](https://learn.microsoft.com/en-us/azure/virtual-desktop/windows-multisession-faq)).
+  La page parle de la propriété WMI `Win32_OperatingSystem.ProductType` ; que `VerifyVersionInfoW` rende la
+  même valeur reste à vérifier sur un tel système.
+- **`VerifyVersionInfoW`** est déclarée obsolète depuis Windows 10 et sa
+  [page](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-verifyversioninfow) décrit un
+  effet du manifeste de l'application, pour le numéro de version ; seul le type de produit est comparé ici.
+- Le choix de session est une fonction sans appel système (`exec::choose_session`), qui reçoit le type de
+  système et se teste en CI avec des sessions simulées.
+- Les commandes et terminaux « utilisateur connecté » gardent le repli sur la première session active, sur
+  tout système. La prise en main ne change pas : elle suit la session de la console, sans passer par ce choix.
+
+**Limite** : sur un serveur, un utilisateur à distance n'est pas averti par l'icône qu'un technicien
+intervient. Écarté : une icône par session à distance, limitée à ce qui la concerne ; ce serait une
+fonction nouvelle, et ni un terminal ni un transfert ne se rattachent à une session Windows.
+
+L'utilisateur est relu toutes les 5 s : l'icône peut rester ce temps après un changement de session.

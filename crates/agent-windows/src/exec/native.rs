@@ -8,14 +8,15 @@ use std::io::Read;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use time::OffsetDateTime;
 use windows::Win32::Foundation::{
-    HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, HLOCAL, SetHandleInformation, WAIT_OBJECT_0,
+    ERROR_OLD_WIN_VERSION, HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, HLOCAL, SetHandleInformation,
+    WAIT_OBJECT_0,
 };
 use windows::Win32::Globalization::{CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar};
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
@@ -34,7 +35,10 @@ use windows::Win32::System::RemoteDesktop::{
     WTS_CURRENT_SERVER_HANDLE, WTS_SESSION_INFOW, WTSActive, WTSEnumerateSessionsW, WTSFreeMemory,
     WTSGetActiveConsoleSessionId, WTSQueryUserToken,
 };
-use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
+use windows::Win32::System::SystemInformation::{
+    GetSystemDirectoryW, OSVERSIONINFOEXW, VER_PRODUCT_TYPE, VerSetConditionMask,
+    VerifyVersionInfoW,
+};
 use windows::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW,
     CreateProcessW, GetExitCodeProcess, OpenProcess, PROCESS_INFORMATION, PROCESS_TERMINATE,
@@ -45,7 +49,8 @@ use windows::core::{BOOL, Owned, PCWSTR, PWSTR};
 use super::decode::Utf8Normalizer;
 use super::{
     CancelFlag, CommandLine, CommandStatus, ExecContext, ExecOutcome, ExecRequest, Interpreter,
-    OutputStream, ProcessEnd, READ_CHUNK, descendants, environment, exit_code, script_file_name,
+    OutputStream, ProcessEnd, READ_CHUNK, SessionScope, SystemKind, choose_session, descendants,
+    environment, exit_code, script_file_name,
 };
 use crate::wide::{from_wide, to_wide};
 use crate::{SystemError, acl, sddl};
@@ -539,18 +544,18 @@ pub struct UserHelper {
     pub stderr: File,
 }
 
-/// Identité de la session interactive (SID de son utilisateur), `None` si personne n'est
-/// connecté : un changement relance l'assistant de l'icône.
+/// Identité de l'utilisateur à qui va l'icône des sessions (son SID, [`SessionScope::Tray`]),
+/// `None` s'il n'y en a pas : un changement relance l'assistant de l'icône.
 pub fn console_user_key() -> Option<String> {
-    UserSession::open().ok().map(|user| user.sid)
+    UserSession::open_tray().ok().map(|user| user.sid)
 }
 
-/// Lance `program` avec la ligne de commande `command_line` sous le compte de l'utilisateur de la
-/// session interactive, sur son bureau (`winsta0\default`), sans fenêtre de console, avec ses
+/// Lance `program` avec la ligne de commande `command_line` sous le compte de l'utilisateur à qui
+/// va l'icône des sessions, sur son bureau (`winsta0\default`), sans fenêtre de console, avec ses
 /// tubes standard (entrée comprise). Le processus démarre aussitôt.
 pub fn spawn_user_helper(program: &Path, command_line: &str) -> Result<UserHelper, SystemError> {
-    let user =
-        UserSession::open().map_err(|reason| SystemError::other("WTSQueryUserToken", reason))?;
+    let user = UserSession::open_tray()
+        .map_err(|reason| SystemError::other("WTSQueryUserToken", reason))?;
     let application = to_wide(&program.to_string_lossy());
     let mut command_line = to_wide(command_line);
     let mut desktop = to_wide(USER_DESKTOP);
@@ -631,11 +636,23 @@ impl UserSession {
     /// Session de la console si un utilisateur y est connecté, sinon la première session active
     /// (bureau à distance). Échec explicite si personne n'est connecté.
     pub(crate) fn open() -> Result<Self, String> {
-        let token = user_token().ok_or_else(|| {
+        let token = user_token(SessionScope::LoggedOnUser).ok_or_else(|| {
             "aucun utilisateur connecté à une session interactive : exécution en tant \
              qu'utilisateur connecté impossible"
                 .to_owned()
         })?;
+        Self::from_token(token)
+    }
+
+    /// Session qui reçoit l'icône des sessions ([`SessionScope::Tray`], ADR 0024). Échec s'il n'y en
+    /// a pas.
+    pub(crate) fn open_tray() -> Result<Self, String> {
+        let token = user_token(SessionScope::Tray)
+            .ok_or_else(|| "aucun utilisateur à qui montrer l'icône des sessions".to_owned())?;
+        Self::from_token(token)
+    }
+
+    fn from_token(token: OwnedHandle) -> Result<Self, String> {
         let sid = token_sid(&token).map_err(|error| error.to_string())?;
         let environment = EnvironmentBlock::for_token(&token).map_err(|error| error.to_string())?;
         Ok(Self {
@@ -646,15 +663,50 @@ impl UserSession {
     }
 }
 
-fn user_token() -> Option<OwnedHandle> {
+fn user_token(scope: SessionScope) -> Option<OwnedHandle> {
     // SAFETY : fonction sans paramètre.
     let console = unsafe { WTSGetActiveConsoleSessionId() };
-    if console != u32::MAX
-        && let Some(token) = session_token(console)
-    {
-        return Some(token);
+    let console = (console != u32::MAX).then_some(console);
+    choose_session(
+        scope,
+        system_kind(),
+        console,
+        active_sessions,
+        session_token,
+    )
+}
+
+/// Type de ce système, lu une fois : il ne change pas sans redémarrage.
+fn system_kind() -> SystemKind {
+    static KIND: OnceLock<SystemKind> = OnceLock::new();
+    *KIND.get_or_init(|| {
+        let kind = SystemKind::detect(has_product_type);
+        tracing::info!(?kind, "type de système Windows");
+        kind
+    })
+}
+
+/// Le type de produit du système est-il `product` ? Lecture impossible : non.
+fn has_product_type(product: u8) -> bool {
+    /// `VER_EQUAL` de `winnt.h`.
+    const VER_EQUAL: u8 = 1;
+    let mut wanted = OSVERSIONINFOEXW {
+        dwOSVersionInfoSize: size_of::<OSVERSIONINFOEXW>() as u32,
+        wProductType: product,
+        ..Default::default()
+    };
+    // SAFETY : fonction de calcul, sans pointeur.
+    let condition = unsafe { VerSetConditionMask(0, VER_PRODUCT_TYPE, VER_EQUAL) };
+    // SAFETY : structure locale valide, de la taille annoncée.
+    match unsafe { VerifyVersionInfoW(&mut wanted, VER_PRODUCT_TYPE, condition) } {
+        Ok(()) => true,
+        // Réponse « non » documentée.
+        Err(error) if error.code() == ERROR_OLD_WIN_VERSION.to_hresult() => false,
+        Err(error) => {
+            tracing::warn!(%error, product, "type de produit Windows illisible");
+            false
+        }
     }
-    active_sessions().into_iter().find_map(session_token)
 }
 
 fn session_token(session: u32) -> Option<OwnedHandle> {
