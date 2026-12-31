@@ -3533,6 +3533,61 @@
     "clearFilters": "Clear filters",
     "unknownUpdate": "No device is waiting for this update at its last scan."
   },
+  "endOfSupport": {
+    "action": "Windows end of support",
+    "title": "Windows end of support",
+    "subtitle": "Active Windows devices of the organization, by system and version.",
+    "scope": "Paid extended support not included. “Ending soon”: {days} days or less before end of support.",
+    "export": "Export to CSV",
+    "loadError": "Could not load Windows devices.",
+    "empty": "No active Windows device in this organization.",
+    "truncated": "Incomplete read: only {n} devices were read. The counts shown are minimums and a system may be missing.",
+    "changed": "Incomplete read: the device list changed while it was being read. Devices may be missing and the counts are approximate. Reload the page.",
+    "columns": {
+      "system": "System and version",
+      "state": "Status",
+      "end": "End of support",
+      "devices": "Devices"
+    },
+    "state": {
+      "ended": "Support ended",
+      "soon": "Ending soon",
+      "unknown": "Unknown date",
+      "supported": "Supported"
+    },
+    "editions": {
+      "consumer": "Home and Pro",
+      "business": "Enterprise and Education",
+      "ltsc": "Enterprise",
+      "iot": "IoT Enterprise"
+    },
+    "since": "Since {date}",
+    "until": "Until {date}",
+    "inDays": "In {n} day, on {date} | In {n} days, on {date}",
+    "lastDay": "Last day, {date}",
+    "checkVendor": "Check with the vendor",
+    "source": "Microsoft source, checked on {date}",
+    "sourceNumbered": "Microsoft source {n}, checked on {date}",
+    "deviceCount": "{n} device | {n} devices",
+    "deviceCountAbout": "About {n} device | About {n} devices",
+    "deviceCountAtLeast": "At least {n} device | At least {n} devices",
+    "seeAll": "See all",
+    "csv": {
+      "device": "Device",
+      "group": "Group",
+      "system": "System",
+      "osName": "Full system name",
+      "edition": "Edition",
+      "version": "Version",
+      "build": "Build",
+      "state": "Status",
+      "end": "End of support",
+      "source": "Source",
+      "checkedOn": "Checked on",
+      "filename": "windows-end-of-support.csv",
+      "filenamePartial": "windows-end-of-support-partial.csv"
+    }
+  },
   "files": {
     "roots": "Roots",
     "parent": "Parent folder",

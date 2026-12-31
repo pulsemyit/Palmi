@@ -3533,6 +3533,61 @@
     "clearFilters": "Effacer les filtres",
     "unknownUpdate": "Aucun appareil du dernier relevé n’attend ce correctif."
   },
+  "endOfSupport": {
+    "action": "Fin de support Windows",
+    "title": "Fin de support Windows",
+    "subtitle": "Appareils Windows actifs de l’organisation, par système et version.",
+    "scope": "Hors support étendu payant. « Fin proche » : {days} jours ou moins avant la fin de support.",
+    "export": "Exporter en CSV",
+    "loadError": "Impossible de charger les appareils Windows.",
+    "empty": "Aucun appareil Windows actif dans cette organisation.",
+    "truncated": "Lecture incomplète : seuls {n} appareils ont été lus. Les nombres affichés sont des minimums et un système peut manquer.",
+    "changed": "Lecture incomplète : la liste des appareils a changé pendant la lecture. Des appareils peuvent manquer et les nombres sont approchés. Rechargez la page.",
+    "columns": {
+      "system": "Système et version",
+      "state": "État",
+      "end": "Fin de support",
+      "devices": "Appareils"
+    },
+    "state": {
+      "ended": "Support terminé",
+      "soon": "Fin proche",
+      "unknown": "Date inconnue",
+      "supported": "Pris en charge"
+    },
+    "editions": {
+      "consumer": "Famille et Pro",
+      "business": "Entreprise et Éducation",
+      "ltsc": "Entreprise",
+      "iot": "IoT Entreprise"
+    },
+    "since": "Depuis le {date}",
+    "until": "Jusqu’au {date}",
+    "inDays": "Dans {n} jour, le {date} | Dans {n} jours, le {date}",
+    "lastDay": "Dernier jour, le {date}",
+    "checkVendor": "À vérifier chez l’éditeur",
+    "source": "Source Microsoft, vérifiée le {date}",
+    "sourceNumbered": "Source Microsoft {n}, vérifiée le {date}",
+    "deviceCount": "{n} appareil | {n} appareils",
+    "deviceCountAbout": "Environ {n} appareil | Environ {n} appareils",
+    "deviceCountAtLeast": "Au moins {n} appareil | Au moins {n} appareils",
+    "seeAll": "Voir tous",
+    "csv": {
+      "device": "Appareil",
+      "group": "Groupe",
+      "system": "Système",
+      "osName": "Nom complet du système",
+      "edition": "Édition",
+      "version": "Version",
+      "build": "Build",
+      "state": "État",
+      "end": "Fin de support",
+      "source": "Source",
+      "checkedOn": "Vérifiée le",
+      "filename": "fin-de-support-windows.csv",
+      "filenamePartial": "fin-de-support-windows-partiel.csv"
+    }
+  },
   "files": {
     "roots": "Racines",
     "parent": "Dossier parent",

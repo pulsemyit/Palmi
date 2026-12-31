@@ -35,3 +35,14 @@ Filter by group or severity, or search a title or KB number. The view, filters a
 In the **By device** view, with a severity or a search, the number only counts the matching updates; devices without a recent scan stay listed.
 
 **Export as CSV** saves the whole filtered view, not just the page on screen. In the **By update** view, the file holds one row per update and per device. Above 50,000 rows the export is refused: narrow the filters.
+
+## Windows end of support
+
+In **Devices**, open the **⋯** menu, then **Windows end of support**. Active Windows devices of the organization are grouped by system and version, with the end of support date published by Microsoft, paid extended support not included. Under each system, a link leads to the official page and shows when it was checked.
+
+- **Support ended**: from the day after the date.
+- **Ending soon**: 180 days or less before the end.
+- **Unknown date**: a system or edition the console cannot identify with certainty; check with the vendor. It does not mean “up to date”.
+- **Supported**: more than 180 days.
+
+Click the device count to list the devices. **Export to CSV** saves one row per device. Above 10,000 Windows devices, the screen says the read is incomplete and the counts are minimums.
