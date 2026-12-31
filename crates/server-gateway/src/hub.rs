@@ -174,6 +174,14 @@ impl Hub {
         }
     }
 
+    /// La session `generation` est-elle encore celle de l'agent : ni remplacée, ni retirée, ni
+    /// coupée ([`AgentHub::disconnect`]) ?
+    pub(crate) fn is_current(&self, agent: &AgentId, generation: u64) -> bool {
+        lock(&self.sessions)
+            .get(agent)
+            .is_some_and(|handle| handle.generation == generation && !handle.revoked.is_cancelled())
+    }
+
     /// Diffuse un message reçu d'un agent à tous les abonnés. `size` : taille de la trame reçue,
     /// qui borne la mémoire retenue par le flux tant que tous les abonnés ne l'ont pas lu (#112).
     ///

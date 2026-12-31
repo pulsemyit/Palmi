@@ -18,6 +18,10 @@
 //! morte. File pleine : la boucle cesse de lire les trames de l'agent (contre-pression TCP) mais
 //! continue d'envoyer ses `Ping`, et ce temps ne compte pas comme un silence de l'agent.
 //!
+//! La première écriture (en ligne, version, fonctions) est la seule à porter ce que l'agent annonce :
+//! si la base ne l'enregistre pas, l'enregistreur la refait ([`ONLINE_RETRY_DELAYS`]) tant que la
+//! session est la session courante de l'agent, jamais après sa fin.
+//!
 //! Bornes d'un agent (#4, #5, #94). Admissions, débit, audit et inventaire sont tenus **par agent**
 //! et non par session ([`AgentBudget`], partagé par toutes ses sessions) : une reconnexion ne les
 //! remet pas à neuf (#284) :
@@ -88,6 +92,21 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(30);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 /// Intervalle minimal entre deux mises à jour de `last_seen_at` pendant une session.
 const LAST_SEEN_REFRESH: Duration = Duration::from_secs(60);
+/// Attentes avant chaque nouvelle tentative de l'écriture « en ligne » d'ouverture que la base n'a pas
+/// enregistrée. Environ trois minutes en tout, plus la durée des tentatives (10 s chacune au plus
+/// quand le pool n'a pas de connexion à donner) ; ensuite, la session ne la refait plus.
+const ONLINE_RETRY_DELAYS: [Duration; 10] = [
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+    Duration::from_secs(8),
+    Duration::from_secs(15),
+    Duration::from_secs(30),
+    Duration::from_secs(30),
+    Duration::from_secs(30),
+    Duration::from_secs(30),
+    Duration::from_secs(30),
+];
 /// Écritures en attente de l'enregistreur, par session.
 const WRITE_QUEUE: usize = 64;
 /// Trames illisibles (JSON invalide, binaire) tolérées par session ; au-delà, la session est
@@ -112,6 +131,52 @@ enum Write {
     /// Message de l'agent, avec la taille de sa trame : enregistré, remis à la requête qui
     /// l'attend, puis diffusé.
     Message(AgentMessage, usize),
+}
+
+/// Issue d'une écriture de l'état de la machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Saved {
+    Done,
+    /// La machine n'existe plus pour cet agent (supprimée, ou purgée à la fin de contrat de son
+    /// organisation).
+    Gone,
+    /// La base n'a pas enregistré l'écriture.
+    Failed,
+}
+
+impl Saved {
+    fn from_error(error: &rmm_server_core::Error) -> Self {
+        match error {
+            rmm_server_core::Error::NotFound => Self::Gone,
+            _ => Self::Failed,
+        }
+    }
+}
+
+/// Écriture « en ligne » d'ouverture à refaire.
+struct OnlineRetry {
+    /// Version et fonctions annoncées ; `None` pour un candidat en période d'essai, qui
+    /// n'enregistre que l'état ([`online_write`]).
+    announced: Option<(String, Vec<AgentCapability>)>,
+    /// Tentatives déjà refaites.
+    attempts: usize,
+    at: Instant,
+}
+
+impl OnlineRetry {
+    /// Prochaine tentative, ou `None` une fois toutes les attentes consommées.
+    fn after(
+        announced: Option<(String, Vec<AgentCapability>)>,
+        attempts: usize,
+        now: Instant,
+    ) -> Option<Self> {
+        let delay = ONLINE_RETRY_DELAYS.get(attempts)?;
+        Some(Self {
+            announced,
+            attempts,
+            at: now + *delay,
+        })
+    }
 }
 
 /// Pourquoi une session s'est terminée.
@@ -448,6 +513,7 @@ where
         tracing::warn!(agent_id = %agent_id, %error, "état « en ligne » non mis en file");
     }
     let pending = Arc::clone(&guard.registration.pending);
+    let generation = guard.registration.generation;
     let connection = async {
         // `writes` est rendu avec la fin de la boucle : l'enregistreur vide alors sa file et
         // s'arrête.
@@ -467,7 +533,7 @@ where
         end
     };
     // Les réponses lues avant la fin sont remises avant la fermeture de la table des requêtes.
-    let (end, ()) = tokio::join!(connection, session.record(queued, &pending));
+    let (end, ()) = tokio::join!(connection, session.record(queued, &pending, generation));
     tracing::info!(
         agent_id = %agent_id,
         machine = %session.machine,
@@ -488,12 +554,7 @@ impl Session<'_> {
         if !guard.release() {
             return;
         }
-        self.set_status(MachineStatus::Offline, None).await;
-        // Une nouvelle session a pu s'inscrire et écrire « en ligne » avant notre « hors ligne » :
-        // on rétablit l'état qu'elle a écrit.
-        if self.ctx.hub.is_online(&self.agent) {
-            self.set_status(MachineStatus::Online, None).await;
-        } else if *end != SessionEnd::Shutdown {
+        if self.set_offline().await && *end != SessionEnd::Shutdown {
             // Arrêt du serveur : l'agent poursuit ses exécutions et peut en rapporter la fin à sa
             // reconnexion ; à défaut, l'échéance du planificateur les clôt.
             self.fail_inflight_commands().await;
@@ -678,27 +739,76 @@ impl Session<'_> {
 
     /// En ligne, avec ce que l'agent annonce de lui (version, fonctions) : la console sait ainsi,
     /// par exemple, si le bureau distant est pris en charge.
-    async fn set_connected(&self, agent_version: &str, capabilities: &[AgentCapability]) {
-        if let Err(error) = self
+    async fn set_connected(&self, agent_version: &str, capabilities: &[AgentCapability]) -> Saved {
+        match self
             .ctx
             .db
             .set_machine_connected(&self.scope, self.machine, agent_version, capabilities)
             .await
         {
-            tracing::warn!(agent_id = %self.agent, %error, "connexion de la machine non enregistrée");
+            Ok(()) => Saved::Done,
+            Err(error) => {
+                tracing::warn!(agent_id = %self.agent, %error, "connexion de la machine non enregistrée");
+                Saved::from_error(&error)
+            }
         }
     }
 
-    /// Rend `true` si la machine n'existe plus pour cet agent (supprimée, ou purgée à la fin de
-    /// contrat de son organisation).
-    async fn set_status(&self, status: MachineStatus, agent_version: Option<&str>) -> bool {
+    /// Refait l'écriture « en ligne » d'ouverture ; rend la tentative suivante si la base ne
+    /// l'enregistre toujours pas.
+    ///
+    /// Rien n'est écrit pour une session finie, remplacée ou coupée : l'état de la machine appartient
+    /// alors à la session suivante, ou au « hors ligne » de la fin. Une session qui se termine
+    /// **pendant** la tentative n'écrit « hors ligne » qu'après elle ([`run`] attend l'enregistreur) ;
+    /// si elle a été remplacée entre-temps par une session elle aussi finie, l'état est corrigé ici.
+    async fn retry_online(&self, retry: OnlineRetry, generation: u64) -> Option<OnlineRetry> {
+        if !self.ctx.hub.is_current(&self.agent, generation) {
+            return None;
+        }
+        let saved = match &retry.announced {
+            Some((version, capabilities)) => self.set_connected(version, capabilities).await,
+            None => self.set_status(MachineStatus::Online, None).await,
+        };
+        let attempts = retry.attempts + 1;
+        match saved {
+            Saved::Done => {
+                tracing::info!(agent_id = %self.agent, attempts, "machine en ligne enregistrée après nouvelle tentative");
+                if !self.ctx.hub.is_online(&self.agent) {
+                    self.set_offline().await;
+                }
+                None
+            }
+            Saved::Gone => None,
+            Saved::Failed => {
+                let next = OnlineRetry::after(retry.announced, attempts, Instant::now());
+                if next.is_none() {
+                    tracing::warn!(agent_id = %self.agent, attempts, "connexion de la machine non enregistrée : tentatives épuisées");
+                }
+                next
+            }
+        }
+    }
+
+    /// Passe la machine hors ligne ; rend `true` si l'agent est resté sans session.
+    async fn set_offline(&self) -> bool {
+        self.set_status(MachineStatus::Offline, None).await;
+        // Une nouvelle session a pu s'inscrire et écrire « en ligne » avant notre « hors ligne » :
+        // on rétablit l'état qu'elle a écrit.
+        if self.ctx.hub.is_online(&self.agent) {
+            self.set_status(MachineStatus::Online, None).await;
+            return false;
+        }
+        true
+    }
+
+    async fn set_status(&self, status: MachineStatus, agent_version: Option<&str>) -> Saved {
         match self
             .ctx
             .db
             .set_machine_status(&self.scope, self.machine, status, agent_version)
             .await
         {
-            Ok(()) => false,
+            Ok(()) => Saved::Done,
             Err(error) => {
                 tracing::warn!(
                     agent_id = %self.agent,
@@ -706,7 +816,7 @@ impl Session<'_> {
                     %error,
                     "état de la machine non enregistré"
                 );
-                matches!(error, rmm_server_core::Error::NotFound)
+                Saved::from_error(&error)
             }
         }
     }
@@ -734,9 +844,40 @@ impl Session<'_> {
     }
 
     /// Enregistreur de la session : applique les écritures dans l'ordre jusqu'à la fermeture de
-    /// la file, puis rend la main une fois la file vidée.
-    async fn record(&self, mut queued: mpsc::Receiver<Write>, pending: &hub::PendingMap) {
-        while let Some(write) = queued.recv().await {
+    /// la file, puis rend la main une fois la file vidée. Entre deux écritures, refait celle
+    /// d'ouverture si la base ne l'a pas enregistrée.
+    async fn record(
+        &self,
+        mut queued: mpsc::Receiver<Write>,
+        pending: &hub::PendingMap,
+        generation: u64,
+    ) {
+        // L'état « en ligne » d'ouverture est la première écriture de la file ([`run`]).
+        let mut opening = true;
+        let mut retry: Option<OnlineRetry> = None;
+        loop {
+            // File fermée : la session est finie, il ne reste qu'à vider la file.
+            if queued.is_closed() {
+                retry = None;
+            }
+            let due = retry.as_ref().map(|retry| retry.at);
+            let write = tokio::select! {
+                // L'échéance d'abord : une file toujours pleine ne repousse pas la tentative.
+                biased;
+                () = tokio::time::sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => {
+                    if let Some(due) = retry.take()
+                        && !queued.is_closed()
+                    {
+                        retry = self.retry_online(due, generation).await;
+                    }
+                    continue;
+                }
+                write = queued.recv() => write,
+            };
+            let Some(write) = write else {
+                return;
+            };
+            let opening = std::mem::take(&mut opening);
             match write {
                 Write::Connected {
                     agent_version,
@@ -746,13 +887,17 @@ impl Session<'_> {
                         capabilities.contains(&AgentCapability::DeploymentCancel),
                         Ordering::Relaxed,
                     );
-                    self.set_connected(&agent_version, &capabilities).await;
+                    if self.set_connected(&agent_version, &capabilities).await == Saved::Failed {
+                        let announced = Some((agent_version, capabilities));
+                        retry = OnlineRetry::after(announced, 0, Instant::now());
+                    }
                 }
                 Write::Status(status, version) => {
+                    let saved = self.set_status(status, version.as_deref()).await;
                     // Machine disparue pendant la session (fin de contrat purgée par une autre
                     // instance, issue #308) : la session se coupe au plus tard à la mise à jour de
                     // présence suivante, et n'écrit plus rien pour l'organisation.
-                    if self.set_status(status, version.as_deref()).await
+                    if saved == Saved::Gone
                         && status == MachineStatus::Online
                         && self.ctx.hub.disconnect(&self.agent)
                     {
@@ -760,6 +905,10 @@ impl Session<'_> {
                             agent_id = %self.agent,
                             "machine absente de la base : session coupée"
                         );
+                    }
+                    // Candidat en période d'essai : son ouverture n'écrit que l'état.
+                    if opening && saved == Saved::Failed {
+                        retry = OnlineRetry::after(None, 0, Instant::now());
                     }
                 }
                 Write::Message(message, size) => self.on_message(message, size, pending).await,
@@ -1483,6 +1632,17 @@ mod tests {
         assert_eq!((agent, text.len()), (waiting, 1024), "gros message d'abord");
         assert_eq!(next_event().await, (waiting, "suite".to_owned()));
         ctx.shutdown.cancel();
+    }
+
+    #[test]
+    fn les_nouvelles_tentatives_en_ligne_sont_bornees() {
+        let now = Instant::now();
+        let mut attempts = 0;
+        while let Some(retry) = OnlineRetry::after(None, attempts, now) {
+            assert!(retry.at > now, "attente avant chaque tentative");
+            attempts = retry.attempts + 1;
+        }
+        assert_eq!(attempts, ONLINE_RETRY_DELAYS.len());
     }
 
     #[test]
