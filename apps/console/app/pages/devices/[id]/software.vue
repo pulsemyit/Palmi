@@ -6,7 +6,7 @@ import type { Schemas } from '@rmm/api-client'
 
 import { useDeviceContext } from '~/composables/useDeviceContext'
 import { apiErrorKey } from '~/utils/api-errors'
-import { deviceSoftwareCsv, softwareFileName, softwareInstallDate } from '~/utils/device-software'
+import { deviceSoftwareCsv, isoInstallDate, softwareFileName, softwareInstallDate } from '~/utils/device-software'
 import { saveBlob } from '~/utils/event-log-query'
 import { formatDate } from '~/utils/parc-format'
 
@@ -67,8 +67,9 @@ const filtered = computed(() => {
 
 function installDate(value: string | null | undefined): string {
   if (!value) return ''
-  const date = softwareInstallDate(value)
-  return date ? formatDate(date, locale.value) : value
+  // La chaîne, pas un `Date` : `formatDate` reconnaît ainsi une date sans heure.
+  const iso = isoInstallDate(value)
+  return softwareInstallDate(iso) ? formatDate(iso, locale.value) : value
 }
 
 function exportCsv() {

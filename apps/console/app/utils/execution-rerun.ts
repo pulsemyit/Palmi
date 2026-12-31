@@ -38,15 +38,6 @@ export function inScope(scope: RerunScope, status: ResultStatus, exitCode: numbe
   return scope === 'failed' ? outcome === 'failed' : outcome === 'offline' || outcome === 'cancelled'
 }
 
-/**
- * La fenêtre est-elle ouverte à `now` ? Pendant une ouverture, `next_opening_at` en est le début (calcul du
- * serveur, celui de « Lancer maintenant ») ; sinon il désigne une ouverture à venir.
- */
-export function windowIsOpen(window: Pick<Schemas['MaintenanceWindowDto'], 'next_opening_at' | 'duration_minutes'>, now: number): boolean {
-  const start = window.next_opening_at ? Date.parse(window.next_opening_at) : Number.NaN
-  return start <= now && now < start + window.duration_minutes * 60_000
-}
-
 /** L'ouverture connue est passée : `next_opening_at` ne dit plus rien de la suivante, la fenêtre est à relire. */
 export function openingHasEnded(window: Pick<Schemas['MaintenanceWindowDto'], 'next_opening_at' | 'duration_minutes'>, now: number): boolean {
   return !!window.next_opening_at && now >= Date.parse(window.next_opening_at) + window.duration_minutes * 60_000

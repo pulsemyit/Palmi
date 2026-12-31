@@ -11,7 +11,7 @@ import { apiErrorCode, apiErrorKey } from '~/utils/api-errors'
 import { describeDeploymentEvent, translateReason } from '~/utils/deployment-events'
 import { exitCodeIsError } from '~/utils/exit-code'
 import { formatDateTime } from '~/utils/parc-format'
-import { deploymentCapability, formatInZone, isActiveDeployment, retryableCount, retryErrorKey, succeededCount, TARGET_STAGES, windowDeleted } from '~/utils/packages'
+import { deploymentCapability, formatInZone, isActiveDeployment, retryableCount, retryErrorKey, succeededCount, TARGET_STAGES, windowDeleted, windowOpening } from '~/utils/packages'
 
 const POLL_MS = 5000
 const TARGET_PAGE = 200
@@ -144,20 +144,44 @@ async function load() {
   }
 }
 
+/** Fenêtre dont la lecture est en vol : une seule à la fois. */
+let windowReading: string | null = null
+
 async function loadWindow(windowId: string | null) {
-  if (windowId && windowInfo.value?.id === windowId) return
-  windowUnreadable.value = false
   if (!windowId) {
+    windowReading = null
+    windowUnreadable.value = false
     windowInfo.value = null
     return
   }
+  const known = windowInfo.value?.id === windowId ? windowInfo.value : null
+  // Déjà lue : relue seulement quand l'ouverture annoncée d'un déploiement planifié est terminée.
+  const passed = !!known?.next_opening_at && deployment.value?.status === 'scheduled' && !windowOpening(known, Date.now())
+  if ((known && !passed) || windowReading === windowId) return
+  windowReading = windowId
+  windowUnreadable.value = false
+  let data: Schemas['MaintenanceWindowDto'] | undefined
   try {
-    const { data } = await api.GET('/maintenance-windows/{id}', { params: { path: { id: windowId } } })
-    windowInfo.value = data ?? null
+    data = (await api.GET('/maintenance-windows/{id}', { params: { path: { id: windowId } } })).data
   } catch {
-    windowInfo.value = null
+    data = undefined
   }
+  // Autre déploiement affiché entre-temps : cette réponse ne compte plus.
+  if (windowReading !== windowId) return
+  windowReading = null
+  // Une relecture en échec garde la fenêtre connue ; elle sera retentée au tour suivant.
+  windowInfo.value = data ?? known
   windowUnreadable.value = !windowInfo.value
+}
+
+/** Fonction et non `computed` : l'heure courante est relue à chaque rendu. */
+function nextOpening(): string {
+  const info = windowInfo.value
+  if (!info || deployment.value?.status !== 'scheduled') return ''
+  const opening = windowOpening(info, Date.now())
+  if (!opening) return ''
+  const date = formatInZone(opening.at, info.timezone, locale.value)
+  return opening.open ? t('maintenance.openUntil', { date }) : t('deployments.detail.nextOpening', { date })
 }
 
 let timer: ReturnType<typeof setInterval> | undefined
@@ -317,7 +341,7 @@ const cols = 'grid-cols-[minmax(160px,1.3fr)_200px_90px_minmax(150px,1fr)_80px_m
         <div class="rmm-card p-4 flex flex-col gap-1">
           <span class="text-small text-(--text-2)">{{ $t('deployments.detail.window') }}</span>
           <span class="text-ui font-medium" data-test="deployment-window">{{ windowInfo ? `${windowInfo.name} · ${windowInfo.timezone}` : isWindowDeleted ? $t('deployments.detail.windowDeleted') : !deployment.maintenance_window_id ? $t('deployments.form.noWindow') : windowUnreadable ? $t('deployments.detail.windowUnreadable') : $t('common.loading') }}</span>
-          <span v-if="windowInfo?.next_opening_at && deployment.status === 'scheduled'" class="text-small text-(--text-3)">{{ $t('deployments.detail.nextOpening', { date: formatInZone(windowInfo.next_opening_at, windowInfo.timezone, locale) }) }}</span>
+          <span v-if="nextOpening()" class="text-small text-(--text-3)" data-test="deployment-next-opening">{{ nextOpening() }}</span>
         </div>
         <div class="rmm-card p-4 flex flex-col gap-1">
           <span class="text-small text-(--text-2)">{{ $t('deployments.form.concurrency') }}</span>

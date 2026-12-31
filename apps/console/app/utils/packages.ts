@@ -340,6 +340,17 @@ export function windowEnd(start: string, durationMinutes: number): { time: strin
   return { time: `${hh}:${mm}`, nextDay: total >= 1440 }
 }
 
+/** Ce qu'affiche « prochaine ouverture ». Le serveur rend le **début** de l'ouverture en cours s'il y
+ *  en a une : on en tire sa fin, en temps écoulé comme lui (juste aussi à un changement d'heure).
+ *  `null` : aucune ouverture, ou relevé dépassé (on n'affiche jamais une heure passée). */
+export function windowOpening(window: { next_opening_at?: string | null; duration_minutes: number }, now: number): { open: boolean; at: string } | null {
+  if (!window.next_opening_at) return null
+  const start = new Date(window.next_opening_at).getTime()
+  if (start > now) return { open: false, at: window.next_opening_at }
+  const end = start + window.duration_minutes * 60_000
+  return end > now ? { open: true, at: new Date(end).toISOString() } : null
+}
+
 /** Date et heure d'un instant, lues dans un fuseau donné (celui de la fenêtre), fuseau affiché. */
 export function formatInZone(value: string | null | undefined, timeZone: string, locale: string): string {
   if (!value) return ''

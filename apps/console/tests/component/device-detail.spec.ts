@@ -563,6 +563,32 @@ describe('Détail d’un appareil', () => {
     expect(w.get('[data-test="empty"]').text()).toBe('Aucun logiciel ne correspond à cette recherche.')
   })
 
+  it('onglet Logiciels : date d’installation au jour écrit, à l’ouest de Greenwich (#526)', async () => {
+    vi.stubEnv('TZ', 'America/Martinique')
+    try {
+      // Garde : le fuseau est bien pris en compte, sinon l'essai ne prouverait rien.
+      expect(new Date('2026-10-12').getDate()).toBe(11)
+      h.client = api().client
+      const w = await mount(SoftwareTab, { route: `/devices/${M.id}/software`, ...context() })
+      await waitFor(() => w.findAll('[data-test="software-row"]').length === 3)
+      await w.get('[data-test="software-search"]').setValue('mozilla')
+      expect(w.get('[data-test="software-row"]').text()).toContain('12 oct. 2026')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('onglet Logiciels : une date ambiguë ou impossible s’affiche telle quelle (#526)', async () => {
+    const fake = api()
+    fake.routes['GET /machines/{id}/software'] = () => ok({ items: [{ ...SOFTWARE[0], install_date: '05/12/2024' }, { ...SOFTWARE[1], install_date: '20241399' }], next_offset: null })
+    h.client = fake.client
+    const w = await mount(SoftwareTab, { route: `/devices/${M.id}/software`, ...context() })
+    await waitFor(() => w.findAll('[data-test="software-row"]').length === 2)
+    const rows = w.findAll('[data-test="software-row"]').map((r) => r.text()).join(' ')
+    expect(rows).toContain('05/12/2024')
+    expect(rows).toContain('20241399')
+  })
+
   it('onglet Logiciels : exporte en CSV ce que la recherche affiche (#503)', async () => {
     h.client = api().client
     const blobs: Blob[] = []

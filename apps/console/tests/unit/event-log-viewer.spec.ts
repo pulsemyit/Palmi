@@ -304,4 +304,188 @@ describe('EventLogViewer', () => {
     expect(w.get('[data-test=load-error]').text()).toContain('désactivée pour l’organisation')
     expect(w.get('[data-test=load-error]').text()).not.toContain('rôle')
   })
+
+  it('« Autre canal » : aucune ancienne ligne, rien à exporter tant qu’aucun canal n’est lu (#526)', async () => {
+    const fake = fakeApi([me(['read_event_logs']), pages()])
+    const w = mountWith(EventLogViewer, fake, { machineId: M })
+    await settle()
+    expect(w.find('[data-record="1000"]').exists()).toBe(true)
+
+    await w.get('[data-test=log-select]').setValue('channel')
+    await settle()
+    expect(w.find('[data-record="1000"]').exists()).toBe(false)
+    expect(w.get('[data-test=channel-prompt]').text()).toContain('nom du canal')
+    expect(w.find('[data-test=empty]').exists()).toBe(false)
+    expect(w.get('[data-export=csv]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-test=more-export-json]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-test=next]').attributes('disabled')).toBeDefined()
+    expect(reads(fake)).toHaveLength(1)
+
+    // L'erreur de saisie est près du champ, « Filtres » restant fermé.
+    await w.get('[data-test=channel-read]').trigger('click')
+    await settle()
+    expect(w.get('[data-test=channel-error]').text()).toContain('Indiquez le nom du canal')
+    expect(reads(fake)).toHaveLength(1)
+
+    await w.get('[data-test=channel]').setValue('Microsoft-Windows-PowerShell/Operational')
+    expect(w.text()).not.toContain('Indiquez le nom du canal')
+    await w.get('[data-test=channel-read]').trigger('click')
+    await settle()
+    expect(reads(fake).at(-1)?.get('channel')).toBe('Microsoft-Windows-PowerShell/Operational')
+    expect(w.find('[data-record="1000"]').exists()).toBe(true)
+    expect(w.get('[data-export=csv]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('« Autre canal » : la réponse tardive du journal quitté est écartée ; un canal en échec ne s’exporte pas (#526)', async () => {
+    let release!: () => void
+    const slow = new Promise<void>((resolve) => (release = resolve))
+    const fake = fakeApi([
+      me(['read_event_logs']),
+      route('GET', LOGS, async (_r, url) => {
+        if (url.searchParams.get('log') === 'channel') return errorBody(409, 'machine_offline')
+        await slow
+        return json({ records: [record(1, 'error', 'journal quitté')], next_cursor: null, page_size: 50 })
+      }),
+    ])
+    const w = mountWith(EventLogViewer, fake, { machineId: M })
+    await settle()
+    await w.get('[data-test=log-select]').setValue('channel')
+    release()
+    await settle()
+    expect(w.find('[data-record="1"]').exists()).toBe(false)
+    expect(w.find('[data-test=channel-prompt]').exists()).toBe(true)
+
+    await w.get('[data-test=channel]').setValue('Absent/Operational')
+    await w.get('[data-test=channel-read]').trigger('click')
+    await settle()
+    expect(w.find('[data-test=load-error]').exists()).toBe(true)
+    expect(w.get('[data-export=csv]').attributes('disabled')).toBeDefined()
+  })
+
+  /** Canal lu sous « Autre canal » : le point de départ des essais suivants. */
+  async function readChannelA(w: ReturnType<typeof mountWith>) {
+    await w.get('[data-test=log-select]').setValue('channel')
+    await w.get('[data-test=channel]').setValue('A/Operational')
+    await w.get('[data-test=channel-read]').trigger('click')
+    await settle()
+  }
+
+  it('« Autre canal » : l’erreur d’un filtre reste dans « Filtres », qui s’ouvre (#526)', async () => {
+    const w = mountWith(EventLogViewer, fakeApi([me(['read_event_logs']), pages()]), { machineId: M })
+    await settle()
+    await readChannelA(w)
+    const panel = w.get('[data-test=filters-panel]')
+    expect(panel.classes()).toContain('hidden')
+    await w.get('[data-test=event-ids]').setValue('abc')
+    await w.get('[data-test=channel-read]').trigger('click')
+    await settle()
+    expect(panel.classes()).not.toContain('hidden')
+    expect(panel.text()).toContain('Les identifiants sont des nombres')
+    expect(w.find('[data-test=channel-error]').exists()).toBe(false)
+
+    await w.get('[data-test=event-ids]').setValue('')
+    await w.get('[data-test=since]').setValue('2026-11-27T10:00')
+    await w.get('[data-test=until]').setValue('2026-11-27T09:00')
+    await w.get('[data-test=apply]').trigger('click')
+    await settle()
+    expect(panel.text()).toContain('La plage de dates est invalide')
+
+    // Canal effacé, envoi depuis « Filtres » : la feuille se ferme, l'erreur est près du champ.
+    await w.get('[data-test=channel]').setValue('')
+    await w.get('[data-test=apply]').trigger('click')
+    await settle()
+    expect(panel.classes()).toContain('hidden')
+    expect(w.get('[data-test=channel-error]').text()).toContain('Indiquez le nom du canal')
+  })
+
+  it('revenir à « Système » avec un filtre invalide non appliqué : menu et journal disent la même chose (#526)', async () => {
+    const fake = fakeApi([me(['read_event_logs']), pages()])
+    const w = mountWith(EventLogViewer, fake, { machineId: M })
+    await settle()
+    await w.get('[data-test=log-select]').setValue('channel')
+    await w.get('[data-test=event-ids]').setValue('abc')
+    await w.get('[data-test=log-select]').setValue('system')
+    await settle()
+    expect(w.find('[data-test=channel-prompt]').exists()).toBe(false)
+    expect(w.find('[data-record="1000"]').exists()).toBe(true)
+    expect(reads(fake).at(-1)?.get('log')).toBe('system')
+    expect(reads(fake).at(-1)?.has('event_ids')).toBe(false)
+    // La saisie fautive reste, avec son erreur.
+    expect(w.get<HTMLInputElement>('[data-test=event-ids]').element.value).toBe('abc')
+    expect(w.get('[data-test=filters-panel]').text()).toContain('Les identifiants sont des nombres')
+  })
+
+  it('d’un canal à l’autre : les lignes du premier ne restent pas pendant la lecture du second (#526)', async () => {
+    const fake = fakeApi([
+      me(['read_event_logs']),
+      route('GET', LOGS, (_r, url) => {
+        if (url.searchParams.get('channel') === 'B/Operational') return new Promise<Response>(() => {})
+        return json({ records: [record(1000, 'information', 'ligne de A')], next_cursor: null, page_size: 50 })
+      }),
+    ])
+    const w = mountWith(EventLogViewer, fake, { machineId: M })
+    await settle()
+    await readChannelA(w)
+    expect(w.find('[data-record="1000"]').exists()).toBe(true)
+    await w.get('[data-test=channel]').setValue('B/Operational')
+    await w.get('[data-test=channel-read]').trigger('click')
+    await settle()
+    expect(reads(fake).at(-1)?.get('channel')).toBe('B/Operational')
+    expect(w.find('[data-record="1000"]').exists()).toBe(false)
+  })
+
+  it('« Autre canal » sans nom : un niveau choisi est gardé, sans lecture ni fermeture de « Filtres » (#526)', async () => {
+    const fake = fakeApi([me(['read_event_logs']), pages()])
+    const w = mountWith(EventLogViewer, fake, { machineId: M })
+    await settle()
+    await w.get('[data-test=log-select]').setValue('channel')
+    await w.get('[data-test=filters-toggle]').trigger('click')
+    const panel = w.get('[data-test=filters-panel]')
+    await w.get('[data-level-filter=warning]').trigger('click')
+    await settle()
+    expect(panel.classes()).not.toContain('hidden')
+    expect(w.get('[data-level-filter=warning]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-test=channel-error]').exists()).toBe(false)
+
+    await w.get('[data-test=level-select]').setValue('error')
+    await settle()
+    expect(panel.classes()).not.toContain('hidden')
+    expect(w.find('[data-test=channel-error]').exists()).toBe(false)
+    expect(reads(fake)).toHaveLength(1)
+
+    await w.get('[data-test=channel]').setValue('A/Operational')
+    await w.get('[data-test=channel-read]').trigger('click')
+    await settle()
+    expect(reads(fake).at(-1)?.get('levels')).toBe('error')
+
+    // Canal lu puis nom effacé : le niveau attend le prochain canal, les lignes lues ne changent pas de filtre.
+    await w.get('[data-test=channel]').setValue('')
+    await w.get('[data-level-filter=warning]').trigger('click')
+    await settle()
+    expect(reads(fake)).toHaveLength(2)
+    expect(w.find('[data-test=channel-error]').exists()).toBe(false)
+    await w.get('[data-test=channel]').setValue('B/Operational')
+    await w.get('[data-test=channel-read]').trigger('click')
+    await settle()
+    expect(reads(fake).at(-1)?.get('levels')).toBe('error,warning')
+  })
+
+  it('retirer l’étiquette d’un filtre, aucun canal lu : son erreur ne reste pas dans « Filtres » (#526)', async () => {
+    const fake = fakeApi([me(['read_event_logs']), pages()])
+    const w = mountWith(EventLogViewer, fake, { machineId: M })
+    await settle()
+    await w.get('[data-test=since]').setValue('2026-11-27T10:00')
+    await w.get('[data-test=apply]').trigger('click')
+    await settle()
+    await w.get('[data-test=log-select]').setValue('channel')
+    await w.get('[data-test=channel]').setValue('A/Operational')
+    await w.get('[data-test=until]').setValue('2026-11-27T09:00')
+    await w.get('[data-test=channel-read]').trigger('click')
+    await settle()
+    const panel = w.get('[data-test=filters-panel]')
+    expect(panel.text()).toContain('La plage de dates est invalide')
+    await w.get('[data-chip=since]').trigger('click')
+    await settle()
+    expect(panel.text()).not.toContain('La plage de dates est invalide')
+  })
 })
