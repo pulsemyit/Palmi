@@ -131,3 +131,34 @@ fn les_nouveaux_textes_existent_en_francais_et_en_anglais() {
         }
     }
 }
+
+/// Sans `QUERY_ALL_PACKAGES`, Android 11+ ne montre qu'une partie des applications (#45). La
+/// permission reste hors de la version Google Play, où elle est soumise à déclaration, et la liste
+/// n'est envoyée que si le manifeste la porte : jamais une liste partielle.
+#[test]
+fn la_liste_des_applications_demande_la_permission_de_la_voie_serveur_seule() {
+    let manifest = source("AndroidManifest.xml");
+    let server_only: String = manifest
+        .split("<!-- distribution-serveur -->")
+        .skip(1)
+        .filter_map(|block| block.split("<!-- /distribution-serveur -->").next())
+        .collect();
+    let permission = "<uses-permission android:name=\"android.permission.QUERY_ALL_PACKAGES\"";
+    assert_eq!(manifest.matches(permission).count(), 1);
+    assert!(
+        server_only.contains(permission),
+        "hors de la version Google Play"
+    );
+    assert!(
+        source("build.sh").contains("QUERY_ALL_PACKAGES"),
+        "contrôle à l'assemblage"
+    );
+
+    let device = source("src/fr/pulsemyit/rmm/Device.java");
+    let apps = method(&device, "private static JSONArray apps(");
+    let guard = apps
+        .find("QUERY_ALL_PACKAGES")
+        .expect("permission vérifiée");
+    let read = apps.find("getInstalledPackages").expect("lecture");
+    assert!(guard < read, "la permission est vérifiée avant la lecture");
+}

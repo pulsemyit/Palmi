@@ -72,7 +72,8 @@ public class AgentService extends Service {
     private final Runnable refreshDevice = new Runnable() {
         @Override
         public void run() {
-            Device.publish(AgentService.this);
+            // Hors du fil principal : lire les applications prend du temps.
+            new Thread(() -> Device.publish(getApplicationContext())).start();
             main.postDelayed(this, DEVICE_REFRESH_MS);
         }
     };

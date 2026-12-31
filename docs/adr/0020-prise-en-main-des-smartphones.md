@@ -85,7 +85,8 @@ quel coût pour le produit ?
   l'utilisateur doit être devant l'appareil. La console doit le dire au lieu de proposer `none`.
 - **Fonctions réduites.** Ni commande, ni terminal, ni paquets, ni journaux d'événements, ni
   Windows Update. L'inventaire se limite à ce que l'application peut lire (modèle, version d'Android,
-  batterie, stockage). Capacités annoncées : `desktop` et un inventaire réduit.
+  batterie, stockage, et les applications installées, voir « Applications installées » plus bas).
+  Capacités annoncées : `desktop` et un inventaire réduit.
 - **Pas de service résident privilégié.** L'application se connecte quand l'utilisateur l'ouvre (ou
   sur une notification), pas en permanence : la machine apparaît hors ligne le reste du temps.
 
@@ -477,6 +478,13 @@ réseau ne coupe rien : sans nouvel ordre, la session en cours continue. Un dél
 
 **Test réel** : tests du cœur sous Linux (demande, accord, capture en cours). À faire sur téléphone réel :
 redémarrer le serveur pendant la demande, le dialogue de capture et la session, puis reprendre la main.
+
+## Applications installées dans l'inventaire (#45, 31/12/2026)
+
+L'inventaire porte les applications installées par la personne ou mises à jour, dans les champs
+existants (nom affiché, version). `QUERY_ALL_PACKAGES` n'est déclarée que dans l'APK servi par le
+serveur ; la version Google Play n'envoie aucune application tant que sa déclaration n'est pas
+décidée (`docs/exploitation/agent-android.md` § 1.1).
 
 ## Sources (relevées le 30/11/2026)
 

@@ -1,11 +1,35 @@
 //! Description du téléphone, lue par l'application Java (`Build`, batterie, stockage, réseau) et
 //! remise au cœur en JSON : nom annoncé à chaque connexion, inventaire réduit (ADR 0020 : modèle,
-//! version d'Android, batterie, stockage, réseau, correctif de sécurité).
+//! version d'Android, batterie, stockage, réseau, correctif de sécurité) et applications installées.
 
 use rmm_protocol::handshake::{Arch, OsFamily};
-use rmm_protocol::inventory::{DiskInfo, HardwareInfo, Inventory, MobileInfo, OsInfo};
+use rmm_protocol::inventory::{
+    DiskInfo, HardwareInfo, InstalledSoftware, Inventory, MobileInfo, OsInfo,
+};
 use serde::Deserialize;
 use time::OffsetDateTime;
+
+/// Applications retenues par inventaire, comme le serveur (`MAX_SOFTWARE_PER_INVENTORY`).
+const MAX_APPS: usize = 5_000;
+/// Longueur d'un nom ou d'une version : garde la liste d'un téléphone loin de la taille d'une trame de
+/// contrôle.
+const MAX_APP_FIELD_CHARS: usize = 256;
+
+/// Un paquet installé, tel que `PackageManager` le décrit.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct AppInfo {
+    /// Nom de paquet (`packageName`).
+    pub package: Option<String>,
+    /// Nom affiché à l'utilisateur.
+    pub label: Option<String>,
+    /// `versionName`.
+    pub version: Option<String>,
+    /// `ApplicationInfo.FLAG_SYSTEM`.
+    pub system: bool,
+    /// `ApplicationInfo.FLAG_UPDATED_SYSTEM_APP`.
+    pub updated: bool,
+}
 
 /// Ce que Java sait du téléphone. Chaque champ est facultatif : le système peut en refuser la
 /// lecture, et une version de l'application peut en envoyer plus ou moins.
@@ -36,6 +60,8 @@ pub struct DeviceInfo {
     pub charging: Option<bool>,
     /// « wifi », « cellular », « ethernet » ou absent (hors ligne).
     pub network: Option<String>,
+    /// Paquets installés. Vide quand l'application ne peut pas tous les voir (version Google Play).
+    pub apps: Vec<AppInfo>,
 }
 
 fn non_empty(value: Option<&String>) -> Option<&str> {
@@ -73,6 +99,37 @@ impl DeviceInfo {
         non_empty(self.release.as_ref())
             .unwrap_or("inconnue")
             .to_owned()
+    }
+
+    /// Applications installées par la personne ou mises à jour (les composants du système restés
+    /// d'origine sont écartés), sous leur nom affiché, à défaut leur nom de paquet.
+    fn software(&self) -> Vec<InstalledSoftware> {
+        let bounded = |text: &str| text.chars().take(MAX_APP_FIELD_CHARS).collect::<String>();
+        let mut software: Vec<InstalledSoftware> = self
+            .apps
+            .iter()
+            .filter(|app| !app.system || app.updated)
+            .filter_map(|app| {
+                let name =
+                    non_empty(app.label.as_ref()).or_else(|| non_empty(app.package.as_ref()))?;
+                Some(InstalledSoftware {
+                    name: bounded(name),
+                    version: non_empty(app.version.as_ref()).map(bounded),
+                    publisher: None,
+                    install_date: None,
+                })
+            })
+            .collect();
+        software.sort_by(|a, b| {
+            a.name
+                .to_lowercase()
+                .cmp(&b.name.to_lowercase())
+                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| a.version.cmp(&b.version))
+        });
+        software.dedup();
+        software.truncate(MAX_APPS);
+        software
     }
 
     /// Inventaire réduit d'un téléphone.
@@ -117,7 +174,7 @@ impl DeviceInfo {
             network: Vec::new(),
             logged_on_users: Vec::new(),
             boot_time: None,
-            software: Vec::new(),
+            software: self.software(),
             mobile: Some(MobileInfo {
                 battery_percent: self.battery_percent.map(|p| p.min(100)),
                 charging: self.charging,
@@ -161,6 +218,55 @@ mod tests {
         let json = serde_json::to_value(&inventory).expect("json");
         assert_eq!(json["os"]["family"], "android");
         assert_eq!(json["mobile"]["battery_percent"], 82);
+    }
+
+    #[test]
+    fn les_applications_de_la_personne_ou_mises_a_jour_sont_inventoriees() {
+        let info = DeviceInfo::from_json(
+            r#"{"apps":[
+                {"package":"com.microsoft.office.word","label":"Word","version":"16.0.1","system":false,"updated":false},
+                {"package":"com.android.chrome","label":"Chrome","version":"131.0","system":true,"updated":true},
+                {"package":"com.android.systemui","label":"Interface système","version":"15","system":true,"updated":false},
+                {"package":"com.exemple.sansnom","label":"  ","system":false},
+                {"package":" ","label":""},
+                {"package":"com.exemple.copie","label":"Word","version":"16.0.1"}
+            ]}"#,
+        )
+        .expect("lecture");
+        let software = info.inventory(Arch::Aarch64).software;
+        let lines: Vec<_> = software
+            .iter()
+            .map(|s| (s.name.as_str(), s.version.as_deref()))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                ("Chrome", Some("131.0")),
+                ("com.exemple.sansnom", None),
+                ("Word", Some("16.0.1")),
+            ]
+        );
+        assert!(
+            software
+                .iter()
+                .all(|s| s.publisher.is_none() && s.install_date.is_none())
+        );
+    }
+
+    #[test]
+    fn la_liste_des_applications_est_bornee_et_tient_dans_une_trame() {
+        let long = "a".repeat(2_000);
+        let apps: Vec<_> = (0..5_010)
+            .map(|i| serde_json::json!({"package": "p", "label": format!("{i:05}{long}"), "version": long}))
+            .collect();
+        let info = DeviceInfo::from_json(&serde_json::json!({ "apps": apps }).to_string())
+            .expect("lecture");
+        let inventory = info.inventory(Arch::Aarch64);
+        assert_eq!(inventory.software.len(), 5_000);
+        assert!(inventory.software[0].name.starts_with("00000"));
+        assert_eq!(inventory.software[0].name.chars().count(), 256);
+        let size = serde_json::to_vec(&inventory).expect("json").len();
+        assert!(size < rmm_protocol::MAX_CONTROL_FRAME_BYTES, "{size}");
     }
 
     #[test]

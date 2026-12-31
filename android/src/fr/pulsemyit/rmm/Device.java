@@ -1,9 +1,13 @@
 package fr.pulsemyit.rmm;
 
+import android.Manifest;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.os.BatteryManager;
@@ -12,12 +16,15 @@ import android.os.Environment;
 import android.os.StatFs;
 import android.provider.Settings;
 import android.util.Log;
+import java.util.Arrays;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
  * Description du téléphone remise au cœur (nom annoncé, inventaire réduit : modèle, version
- * d'Android, batterie, stockage, réseau, correctif de sécurité) et affichée sur l'accueil (3b).
+ * d'Android, batterie, stockage, réseau, correctif de sécurité, applications installées) et affichée
+ * sur l'accueil (3b, sans les applications).
  */
 final class Device {
     private static final String TAG = "RmmAgent";
@@ -111,7 +118,48 @@ final class Device {
         if (network != null) {
             json.put("network", network);
         }
+        try {
+            json.put("apps", apps(context));
+        } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+            Log.w(TAG, "applications installées non lues", e);
+        }
         return json;
+    }
+
+    /**
+     * Paquets installés, bruts : le cœur choisit ceux qu'il inventorie. Sans la permission
+     * QUERY_ALL_PACKAGES au manifeste (version Google Play), Android n'en montre qu'une partie :
+     * aucun n'est envoyé.
+     */
+    private static JSONArray apps(Context context)
+            throws JSONException, PackageManager.NameNotFoundException {
+        PackageManager pm = context.getPackageManager();
+        JSONArray apps = new JSONArray();
+        String[] declared = pm.getPackageInfo(context.getPackageName(), PackageManager.GET_PERMISSIONS)
+                .requestedPermissions;
+        if (declared == null
+                || !Arrays.asList(declared).contains(Manifest.permission.QUERY_ALL_PACKAGES)) {
+            return apps;
+        }
+        for (PackageInfo info : pm.getInstalledPackages(0)) {
+            ApplicationInfo app = info.applicationInfo;
+            if (app == null) {
+                continue;
+            }
+            boolean system = (app.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+            boolean updated = (app.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
+            JSONObject json = new JSONObject();
+            json.put("package", info.packageName);
+            json.put("version", info.versionName);
+            json.put("system", system);
+            json.put("updated", updated);
+            // Lire un nom ouvre l'APK : inutile pour ceux que le cœur écarte.
+            if (!system || updated) {
+                json.put("label", app.loadLabel(pm).toString());
+            }
+            apps.put(json);
+        }
+        return apps;
     }
 
     /** Correctif de sécurité de plus de 90 jours : tuile orange sur l'accueil. */

@@ -44,12 +44,13 @@ rm -rf "$out"
 mkdir -p "$out/res" "$out/gen" "$out/classes" "$out/dex" "$out/stage/lib"
 
 # Manifeste : la voie Google Play perd ce qui ne sert qu'à l'auto-mise à jour (permission
-# REQUEST_INSTALL_PACKAGES, InstallReceiver), entre les marqueurs « distribution-serveur ».
+# REQUEST_INSTALL_PACKAGES, InstallReceiver) et la liste des applications (QUERY_ALL_PACKAGES),
+# entre les marqueurs « distribution-serveur ».
 if [ "$DISTRIBUTION" = play ]; then
   sed '/<!-- distribution-serveur -->/,/<!-- \/distribution-serveur -->/d' "$here/AndroidManifest.xml" \
     > "$out/AndroidManifest.xml"
-  if grep -q 'REQUEST_INSTALL_PACKAGES\|InstallReceiver' "$out/AndroidManifest.xml"; then
-    echo "manifeste Google Play : auto-mise à jour encore déclarée" >&2; exit 1
+  if grep -q 'REQUEST_INSTALL_PACKAGES\|InstallReceiver\|QUERY_ALL_PACKAGES' "$out/AndroidManifest.xml"; then
+    echo "manifeste Google Play : élément réservé à la voie serveur encore déclaré" >&2; exit 1
   fi
 else
   cp "$here/AndroidManifest.xml" "$out/AndroidManifest.xml"
