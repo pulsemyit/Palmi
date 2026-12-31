@@ -1288,7 +1288,8 @@
       "deployment_limit": "Trop de déploiements sont programmés ou en cours dans votre organisation. Attendez qu’un déploiement se termine, ou annulez-en un, puis réessayez.",
       "auth_unavailable": "La vérification des accès est momentanément indisponible. Réessayez dans un instant ; si le problème dure, contactez l’opérateur de l’instance.",
       "too_many_tags": "Un appareil porte au plus 20 étiquettes : rien n’a été changé.",
-      "note_changed": "Quelqu’un a modifié cette note pendant votre saisie. La version actuelle est affichée, votre texte est conservé."
+      "note_changed": "Quelqu’un a modifié cette note pendant votre saisie. La version actuelle est affichée, votre texte est conservé.",
+      "server_unavailable": "Serveur indisponible pour le moment. Réessayez dans un instant."
     }
   },
   "devices": {
@@ -4464,6 +4465,7 @@
       "devices": "{n} appareil | {n} appareils"
     },
     "loadError": "Impossible de charger les logiciels du parc.",
+    "devicesLoadError": "Impossible de charger les appareils de ce logiciel.",
     "export": "Exporter en CSV",
     "exportTooLarge": "Trop de lignes à exporter : précisez le nom ou ouvrez un logiciel.",
     "csv": {

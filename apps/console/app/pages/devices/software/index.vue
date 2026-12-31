@@ -104,6 +104,11 @@ function clearSearch() {
   search.value = ''
   update({ q: '' })
 }
+// La recherche ne s'applique pas à cette liste : le champ est vidé au clic, l'adresse ne le fera pas.
+function showOutdated() {
+  search.value = ''
+  update({ outdated: true, q: '' })
+}
 
 // États vides distincts : aucun appareil, aucun inventaire, recherche sans résultat, aucun logiciel.
 const emptyText = computed(() => {
@@ -144,7 +149,7 @@ const deviceColumns = 'grid-cols-[minmax(220px,2fr)_minmax(140px,1fr)_minmax(180
       <div v-if="!filters.outdated && outdatedCount" class="flex items-center gap-2.5 flex-wrap px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="note" data-test="outdated">
         <RmmIcon name="warning" :size="18" class="text-(--warn) shrink-0" />
         <span class="flex-1 min-w-[200px]">{{ $t('fleetSoftware.outdated', { n: outdatedCount }, outdatedCount) }}</span>
-        <button type="button" class="rmm-btn h-11 min-[960px]:h-8!" data-test="see-outdated" @click="update({ outdated: true, q: '' })">{{ $t('fleetSoftware.seeDevices') }}</button>
+        <button type="button" class="rmm-btn h-11 min-[960px]:h-8!" data-test="see-outdated" @click="showOutdated">{{ $t('fleetSoftware.seeDevices') }}</button>
       </div>
 
       <div v-if="filters.outdated" class="flex items-center justify-between gap-3 flex-wrap">

@@ -32,4 +32,11 @@ describe('erreurs de l’API', () => {
     expect(apiErrorKey({ code: 'nouveau_code' })).toBe('parc.errors.generic')
     expect(apiErrorKey(new TypeError('fetch failed'))).toBe('parc.errors.generic')
   })
+
+  it('`server_unavailable` (réponse sans corps d’un relais, posé par le client) : « serveur indisponible »', () => {
+    expect(apiErrorKey({ code: 'server_unavailable' })).toBe('parc.errors.server_unavailable')
+    expect(parcError('fr', 'server_unavailable')).toContain('indisponible')
+    expect(parcError('en', 'server_unavailable')).toContain('unavailable')
+    expect(apiErrorKey({ code: 'unreadable_response' })).toBe('parc.errors.generic')
+  })
 })

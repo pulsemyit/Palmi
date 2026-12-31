@@ -38,6 +38,15 @@ export class TokenIdentityError extends Error {
   }
 }
 
+/** Renouvellement refusé (401) : la session de la console n'est plus valable. */
+export class TokenRefusedError extends Error {
+  readonly code = 'unauthenticated'
+  constructor(cause: unknown) {
+    super('renouvellement du jeton refusé', { cause })
+    this.name = 'TokenRefusedError'
+  }
+}
+
 interface JwtClaims {
   exp?: unknown
   iat?: unknown

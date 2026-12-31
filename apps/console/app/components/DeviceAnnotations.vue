@@ -10,7 +10,7 @@ import { formatDateTime } from '~/utils/parc-format'
 const { t, locale } = useI18n()
 const api = useRmmClient()
 const { can } = useRmmMe()
-const { machine, reload } = useDeviceContext()
+const { machine, reload, latestRead } = useDeviceContext()
 
 const editable = computed(() => can('manage_machines'))
 const tags = computed(() => machine.value?.tags ?? [])
@@ -95,7 +95,8 @@ async function saveNote() {
       return
     }
     if (apiErrorCode(error) === 'note_changed') {
-      const current = await reload()
+      // Une relecture dépassée n'est pas un échec : la plus récente décide.
+      const current = (await reload()) || ((await latestRead?.()) ?? false)
       if (machine.value?.id !== m.id) return
       // Sans la version actuelle à l'écran, rien à remplacer : la révision citée reste la même, un nouvel envoi
       // est donc refusé et relit la note.

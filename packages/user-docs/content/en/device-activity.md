@@ -20,7 +20,7 @@ An action run on several devices appears on the page of each one, with the resul
 2. In **Filters**, set a period with **From** and **To**.
 3. Follow the link on a row to open the execution, the deployment or the terminal session recording.
 
-**Restart requested** usually comes from the **Restart** action on the device page; a script written by hand on the same model gets the same name. **No effect** means a restart was already planned, or there was nothing to cancel. **Run by hand** marks a scheduled task run started by the person shown.
+**Restart requested** usually comes from the **Restart** action on the device page; a script written by hand that follows the same pattern gets the same name. **No effect** means a restart was already planned, or there was nothing to cancel. **Run by hand** marks a scheduled task run started by the person shown.
 
 **End not recorded** marks a session whose end the server did not log: it is still in progress, or a server shutdown cut it off.
 

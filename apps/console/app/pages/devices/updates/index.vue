@@ -146,6 +146,11 @@ function clearFilters() {
   search.value = ''
   update({ q: '', severity: '', group: '', outdated: false })
 }
+// Le champ est vidé au clic : l'adresse, écrite par la page elle-même, ne le fera pas.
+function showOutdated() {
+  search.value = ''
+  update({ view: 'devices', outdated: true, q: '', severity: '' })
+}
 
 // Au téléphone, sans icônes : « Filtres » et la bascule tiennent sur une ligne.
 const viewOptions = computed(() => [
@@ -239,7 +244,7 @@ const deviceColumns = 'grid-cols-[minmax(200px,1.6fr)_minmax(130px,1fr)_110px_mi
           {{ $t('fleetUpdates.outdated', { n: outdated, total: summary.machines }, outdated) }}
           <span class="text-(--text-2)">{{ $t('fleetUpdates.outdatedDetail', { never: summary.never, failed: summary.failed, stale: summary.stale }) }}</span>
         </span>
-        <button type="button" class="rmm-btn h-11 min-[960px]:h-8!" data-test="see-outdated" @click="update({ view: 'devices', outdated: true, q: '', severity: '' })">{{ $t('fleetUpdates.seeDevices') }}</button>
+        <button type="button" class="rmm-btn h-11 min-[960px]:h-8!" data-test="see-outdated" @click="showOutdated">{{ $t('fleetUpdates.seeDevices') }}</button>
       </div>
 
       <div class="flex items-center gap-3 flex-wrap">

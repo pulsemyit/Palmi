@@ -8,8 +8,13 @@ export type DeviceMachine = Schemas['MachineDto']
 
 export interface DeviceContext {
   machine: Ref<DeviceMachine | null>
-  /** Relit la fiche ; `false` si elle n'a pas pu l'être (la page le dit, l'onglet reste affiché). */
+  /**
+   * Relit la fiche ; `false` si elle n'a pas pu l'être (la page le dit, l'onglet reste affiché) ou si une
+   * relecture plus récente l'a dépassée.
+   */
   reload: () => Promise<boolean>
+  /** Résultat de la dernière relecture lancée, attendue ; absent hors de la fiche. */
+  latestRead?: () => Promise<boolean>
   /** Redémarrage depuis la fiche (#459) ; absent hors de la fiche. */
   reboot?: { available: Readonly<Ref<boolean>>; open: () => void }
 }

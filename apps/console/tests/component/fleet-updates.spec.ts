@@ -134,6 +134,19 @@ describe('Correctifs du parc', () => {
     expect(api.callsTo('GET', '/windows-updates/machines')[0]?.options.params?.query).toEqual({ outdated: true, limit: 25, offset: 0 })
   })
 
+  it('« Voir les appareils » vide le champ de recherche, qui n’est plus appliqué', async () => {
+    const api = serve()
+    h.client = api.client
+    const w = await mount(FleetUpdatesPage, { route: '/devices/updates' })
+    await waitFor(() => w.find('[data-test="see-outdated"]').exists())
+    await w.get('[data-test="search"]').setValue('kb5')
+    await waitFor(() => useRouter().currentRoute.value.query.q === 'kb5')
+    await waitFor(() => w.find('[data-test="see-outdated"]').exists())
+    await w.get('[data-test="see-outdated"]').trigger('click')
+    await waitFor(() => api.callsTo('GET', '/windows-updates/machines').length === 1)
+    expect((w.get('[data-test="search"]').element as HTMLInputElement).value).toBe('')
+  })
+
   it.each([
     [1, '/devices/updates', 'sur les 2 appareils relevés récemment'],
     [3, '/devices/updates', 'Aucun relevé encore'],

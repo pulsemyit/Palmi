@@ -1,10 +1,11 @@
 // Détail d'un appareil : en-tête, onglets des autres lots désactivés, onglets masqués sans leur capacité,
 // inventaire (onglet Général), logiciels avec recherche, terminal, journaux, scripts, appareil introuvable.
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { createRmmApiClient } from '@rmm/api-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
-import { useBreadcrumbs, useRouter } from '#imports'
+import { useBreadcrumbs, useRouter, useToast } from '#imports'
 import { DEVICE_CONTEXT } from '~/composables/useDeviceContext'
 import DevicePage from '~/pages/devices/[id].vue'
 import DesktopTab from '~/pages/devices/[id]/desktop.vue'
@@ -484,6 +485,41 @@ describe('Détail d’un appareil', () => {
     await waitFor(() => fake.callsTo('DELETE', '/machines/{id}').length === 1)
     expect(fake.callsTo('DELETE', '/machines/{id}')[0]?.options.params?.path).toEqual({ id: M.id })
     expect(await navigated).toBe('/devices')
+  })
+
+  it('suppression : un 502 sans corps n’annonce aucune suppression', async () => {
+    const deleted: string[] = []
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    h.client = createRmmApiClient({
+      baseUrl: 'http://api.test/api/v1',
+      getToken: () => 'jeton',
+      fetch: async (request) => {
+        const path = new URL(request.url).pathname
+        if (request.method === 'DELETE') {
+          deleted.push(path)
+          return new Response(null, { status: 502, headers: { 'Content-Length': '0' } })
+        }
+        if (path.endsWith(`/machines/${M.id}`)) return json(M)
+        return path.endsWith('/inventory') ? json(INVENTORY) : json({ items: GROUPS, next_offset: null })
+      },
+    })
+    useToast().toasts.value = []
+    const w = await mount(DevicePage, { route: `/devices/${M.id}` })
+    await waitFor(() => w.find('[data-test="hostname"]').exists())
+    const menus = [...w.findAllComponents({ name: 'DropdownMenu' }), ...w.findAllComponents({ name: 'UDropdownMenu' })]
+    const items = menus.flatMap((m) => (m.props('items') as { label: string; onSelect: () => void }[] | undefined) ?? [])
+    items.find((i) => i.label === 'Supprimer l’appareil')?.onSelect()
+    await waitFor(() => !!document.body.querySelector('[data-test="delete-confirm"]'))
+    const dialog = document.body.querySelector('[data-test="delete-confirm"]')!.closest<HTMLElement>('[role="dialog"]')!
+    const input = dialog.querySelector<HTMLInputElement>('[data-test="delete-confirm"]')!
+    input.value = M.hostname
+    input.dispatchEvent(new Event('input'))
+    const confirm = () => [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Supprimer l’appareil')
+    await waitFor(() => confirm()?.disabled === false)
+    confirm()!.click()
+    await waitFor(() => deleted.length === 1 && useToast().toasts.value.length === 1)
+    expect(String(useToast().toasts.value[0]?.title)).toContain('Serveur indisponible')
+    expect(useRouter().currentRoute.value.path).toBe(`/devices/${M.id}`)
   })
 
   it('appareil introuvable (ou d’une autre organisation)', async () => {
