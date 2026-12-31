@@ -24,11 +24,10 @@ use crate::error::{Error, Result, unexpected};
 use crate::ids::{GroupId, MachineId};
 use crate::page::{Page, PageRequest};
 use crate::repo::machines::like_pattern;
-use crate::repo::update_scans::UPDATE_SCAN_PERIOD;
 use crate::scope::OrgScope;
 
-/// Âge au-delà duquel un relevé abouti est dit ancien : deux relevés quotidiens manqués.
-pub const UPDATE_SCAN_STALE_AFTER: time::Duration = UPDATE_SCAN_PERIOD.saturating_mul(2);
+/// Âge au-delà duquel un relevé abouti est dit ancien.
+pub const UPDATE_SCAN_STALE_AFTER: time::Duration = time::Duration::days(3);
 
 /// Lignes au plus d'un export : au-delà, il est refusé (jamais tronqué).
 pub const MAX_FLEET_EXPORT_ROWS: usize = 50_000;
@@ -300,6 +299,32 @@ impl Database {
             page: page.into_page(rows.into_iter().map(FleetUpdate::from).collect()),
             total: u64::try_from(total).unwrap_or(0),
         })
+    }
+
+    /// Le correctif `update_id` tel que la liste le montre ; `None` si aucune machine du parc (ou du
+    /// groupe) ne l'attend.
+    pub async fn fleet_update(
+        &self,
+        scope: &OrgScope,
+        update_id: &str,
+        group_id: Option<GroupId>,
+        now: OffsetDateTime,
+    ) -> Result<Option<FleetUpdate>> {
+        let sql = format!(
+            "WITH {FLEET_CTE}, {UPDATES_CTE} SELECT u.update_id, u.title, u.kbs, u.severity_rank, \
+             u.reboot_required, u.min_revision, u.max_revision, u.machine_count \
+             FROM updates u WHERE u.update_id = $6"
+        );
+        let row: Option<UpdateRow> = sqlx::query_as(&sql)
+            .bind(scope.org_id().as_str())
+            .bind(group_id.map(|g| g.0))
+            .bind(now - UPDATE_SCAN_STALE_AFTER)
+            .bind(None::<String>)
+            .bind(None::<i32>)
+            .bind(update_id)
+            .fetch_optional(self.pool())
+            .await?;
+        Ok(row.map(FleetUpdate::from))
     }
 
     /// Machines du parc (ou du groupe) où manque le correctif `update_id`, par nom d'hôte.

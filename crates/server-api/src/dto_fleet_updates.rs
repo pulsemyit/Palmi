@@ -45,7 +45,7 @@ impl From<UpdateSeverityDto> for UpdateSeverity {
 }
 
 /// État du relevé : `never` (jamais relevé), `failed` (dernier essai en échec), `stale` (plus de
-/// 48 heures), `current`.
+/// 3 jours), `current`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ScanStatusDto {
@@ -207,6 +207,8 @@ pub struct FleetMachinePageDto {
 /// Page des machines où manque un correctif.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct FleetUpdateMachinePageDto {
+    /// Le correctif ; absent si aucune machine visée ne l'attend.
+    pub update: Option<FleetUpdateDto>,
     pub items: Vec<FleetUpdateMachineDto>,
     pub next_offset: Option<u64>,
     pub total: u64,
@@ -215,6 +217,7 @@ pub struct FleetUpdateMachinePageDto {
 impl From<Counted<FleetUpdateMachine>> for FleetUpdateMachinePageDto {
     fn from(c: Counted<FleetUpdateMachine>) -> Self {
         Self {
+            update: None,
             items: c.page.items.into_iter().map(Into::into).collect(),
             next_offset: c.page.next_offset,
             total: c.total,

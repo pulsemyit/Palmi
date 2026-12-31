@@ -246,7 +246,7 @@ async fn un_releve_absent_ancien_ou_en_echec_ne_passe_jamais_pour_a_jour() {
     let deleted = enrolled_machine(&db, &scope, &g, "RETIRE").await.machine.id;
     let one = [patch("u1", 1, "Correctif", "1", Some("Low"))];
     scanned(&db, &scope, current, &[], now).await;
-    scanned(&db, &scope, stale, &[], now - Duration::hours(49)).await;
+    scanned(&db, &scope, stale, &[], now - Duration::hours(73)).await;
     scanned(&db, &scope, failed, &one, now - Duration::hours(1)).await;
     scanned(&db, &scope, disabled, &one, now).await;
     scanned(&db, &scope, deleted, &one, now).await;
@@ -559,4 +559,38 @@ async fn mesure_sur_un_parc_de_1000_machines() {
         .expect("journal");
         assert!(elapsed.as_secs() < 5, "{what} : {elapsed:?}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_releve_devient_ancien_apres_trois_jours_et_un_correctif_se_lit_seul() {
+    let db = database().await;
+    let scope = owner(&random_org());
+    let g = group(&db, &scope, "Postes").await;
+    let recent = enrolled_machine(&db, &scope, &g, "PC-71H").await.machine.id;
+    let old = enrolled_machine(&db, &scope, &g, "PC-73H").await.machine.id;
+    let now = OffsetDateTime::now_utc();
+    let one = [patch("u1", 1, "Correctif", "1", Some("Low"))];
+    scanned(&db, &scope, recent, &one, now - Duration::hours(71)).await;
+    scanned(&db, &scope, old, &one, now - Duration::hours(73)).await;
+    let summary = db
+        .fleet_scan_summary(&scope, None, now)
+        .await
+        .expect("fraîcheur");
+    assert_eq!(summary.stale, 1);
+    let update = db
+        .fleet_update(&scope, "u1", None, now)
+        .await
+        .expect("correctif")
+        .expect("présent");
+    assert_eq!(
+        (update.title.as_str(), update.machine_count),
+        ("Correctif", 2)
+    );
+    assert!(
+        db.fleet_update(&scope, "absent", None, now)
+            .await
+            .expect("correctif")
+            .is_none()
+    );
 }

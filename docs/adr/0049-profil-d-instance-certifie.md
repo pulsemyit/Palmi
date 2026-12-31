@@ -344,6 +344,10 @@ porte ses tests (DEV-13).
 | 8 | **Développé** le 30 décembre 2026, **sans clé** : `crates/server-core/certified-agents-keys.txt` attend les deux clés publiques de l'éditeur ; d'ici là, toute liste est refusée et aucune version n'est dite certifiée. Outil `tools/release/sign-certified-agents.mjs`, vérification `crates/server-core/src/certified_agents.rs`, import `PUT /agent-certification`, mention et date dans la liste des versions publiées. Migration additive 0038. Définition en révision 8, reportée dans `profils/cspn.caddy` : route d'import incluse. L'envoi par `publish-agents.mjs`, facultatif, n'est pas fait. [Procédure](../exploitation/versions-certifiees.md). Révision 9 ensuite, hors de ce lot (#456) : route `GET /machines/{id}/activity` incluse, reportée au même endroit |
 | 6, 9 à 13 | À développer |
 
+Depuis le lot 8, la définition suit les routes ajoutées au produit. En **révision 10**, reportée dans `profils/cspn.caddy`,
+les cinq routes de lecture du catalogue des logiciels du parc (`/api/v1/software/…`) sont incluses, comme
+`GET /api/v1/software`.
+
 - Le lot 1 classe les routes de l'API et de Nitro, et les exemptions de liste d'IP : une route ou une exemption ajoutée sans
   décision fait échouer la CI. Le lot 4 y ajoute les chemins de Better Auth **inclus** : un endpoint apporté par un greffon ou
   une montée de version, et non classé, la fait échouer aussi. Les routes hors OpenAPI de rmm-server sont déclarées ; depuis

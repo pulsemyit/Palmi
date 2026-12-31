@@ -834,11 +834,13 @@ mod tests {
         assert!(!is_long_route(&Method::GET, "/api/v1/machines/{id}"));
     }
 
-    /// Un export ajouté au contrat est une route longue, ou figure ici : ceux des correctifs du parc
-    /// n'ont pas de délai propre (lecture en base, 50 000 lignes au plus), le délai commun les borne.
+    /// Un export ajouté au contrat est une route longue, ou figure ici : ceux des correctifs et des
+    /// logiciels du parc n'ont pas de délai propre (lecture en base, 50 000 lignes au plus), le délai
+    /// commun les borne.
     #[test]
     fn chaque_export_a_un_delai_choisi() {
-        const COMMON_TIMEOUT: [&str; 2] = [
+        const COMMON_TIMEOUT: [&str; 3] = [
+            "/software/export",
             "/windows-updates/export",
             "/windows-updates/machines/export",
         ];

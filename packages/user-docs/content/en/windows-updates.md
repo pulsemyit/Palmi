@@ -4,24 +4,24 @@ See on a single screen the Windows updates missing on the organization’s devic
 
 ## Open the screen
 
-In **Devices**, open the **⋯** menu, then **Fleet updates**. The screen reads the last scans already received: it does not query any device. The server asks connected Windows devices for one scan a day.
+In **Devices**, open the **Updates** tab. The screen reads the last scans already received: it does not query any device. The server asks connected Windows devices for one scan a day.
 
 Only the organization’s active Windows devices are counted: neither disabled devices nor devices removed from the fleet.
 
 ## By update
 
-Each row gives the title, the KB number, the severity, whether a restart is required and the number of affected devices. Click that number to list the devices; **Show all** lists the rest when the list is long. Updates are sorted by severity (an unspecified severity comes after “Important”), then by number of devices.
+Each row gives the title, the KB number, the severity, whether a restart is required and the number of affected devices. Click the title or that number to open the update’s page and its devices; that page has its own address. **Show all** lists the rest when the list is long. Updates are sorted by severity (an unspecified severity comes after “Important”), then by number of devices.
 
 A row is one Windows Update update, recognized by its identifier: two updates sharing a KB number (x64 and ARM64 versions, for instance) stay on two rows, and the same update seen by devices in different languages makes a single row. When devices did not scan the same revision, the row says so.
 
-**Install updates**, under an update’s list, opens a deployment on the listed devices: **all** their pending updates will be installed, not only this one. To install only some of them, open a device: its **Updates** tab lets you select them.
+**Install updates**, on an update’s page, opens a deployment on the listed devices: **all** their pending updates will be installed, not only this one. To install only some of them, open a device: its **Updates** tab lets you select them.
 
 ## By device
 
 Each row gives the number of pending updates, the date of the last scan and its state:
 
-- **Recent scan**: successful scan less than 48 hours old.
-- **Old scan**: the last successful scan is more than 48 hours old.
+- **Recent scan**: successful scan less than 3 days old.
+- **Old scan**: the last successful scan is more than 3 days old.
 - **Scan failed**: the last attempt failed; the date and reason are shown.
 - **Never scanned**: no number is shown, it is not “zero”.
 

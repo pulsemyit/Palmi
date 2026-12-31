@@ -84,7 +84,7 @@ Pour lister les logiciels installés sur des ordinateurs distants, installez l�
 
 - 2. Lire la liste d’un appareil : La fiche de l’appareil a un onglet des logiciels. Un filtre cherche dans le nom, l’éditeur et la version.
 
-- 3. Chercher sur tout le parc : « Quels appareils ont ce logiciel ? » : saisissez son nom exact, sans tenir compte des majuscules. La version est facultative.
+- 3. Chercher sur tout le parc : « Quels appareils ont ce logiciel ? » : saisissez une partie de son nom, sans tenir compte des majuscules. La page du logiciel liste ses versions et les appareils concernés.
 
 Tous les rôles de l’organisation peuvent lire ces listes, lecture seule comprise. Chaque organisation ne voit que ses appareils.
 
@@ -132,9 +132,9 @@ Une information que le système ne donne pas reste vide.
 
 ## Quelles sont les limites ?
 
-- Pas d’export des logiciels du parc : La liste des appareils et la liste des logiciels d’un appareil s’exportent en CSV. Il n’y a pas d’export des logiciels pour tout le parc.
+- Export borné : Les logiciels du parc s’exportent en CSV, une ligne par logiciel, version et appareil, 50 000 lignes au plus. Au-delà, précisez le nom ou ouvrez un logiciel.
 
-- Un logiciel à la fois : Il n’y a pas de rapport de tous les logiciels du parc. La recherche de la console demande le nom exact.
+- D’après le dernier inventaire : La liste du parc ne compte que les appareils actifs. Ceux sans inventaire depuis plus de 3 jours sont signalés : ce qui y est installé aujourd’hui n’est pas connu.
 
 - Pas d’historique ni d’alerte : Chaque inventaire remplace le précédent. PALMI ne signale pas un logiciel ajouté ou retiré.
 
@@ -164,7 +164,7 @@ Pas pour l’inventaire. C’est l’agent qui ouvre la connexion vers le serveu
 
 ### Peut-on trouver les postes qui ont une ancienne version ?
 
-Oui, version par version : saisissez le nom du logiciel et la version exacte. La recherche ne compare pas les numéros.
+Oui, version par version : ouvrez le logiciel puis choisissez une version dans la liste. PALMI ne compare pas les numéros et ne dit pas laquelle est ancienne.
 
 ### Que se passe-t-il si l’ordinateur est éteint ?
 
@@ -4373,7 +4373,7 @@ To list installed software on remote computers, install the PALMI agent on each 
 
 - 2. Read the list of one device : The device page has a software tab. A filter searches the name, publisher and version.
 
-- 3. Search the whole fleet : “Which devices have this program?”: enter its exact name, in any letter case. The version is optional.
+- 3. Search the whole fleet : “Which devices have this program?”: enter part of its name, in any letter case. The program page lists its versions and the devices concerned.
 
 Every role of the organization can read these lists, read-only included. Each organization sees only its own devices.
 
@@ -4421,9 +4421,9 @@ Information that the system does not give stays empty.
 
 ## What are the limits?
 
-- No fleet-wide software export : The device list and the software list of one device can be exported as CSV. There is no software export for the whole fleet.
+- Bounded export : The software of the fleet can be exported as CSV, one row per program, version and device, 50,000 rows at most. Beyond that, narrow the name or open one program.
 
-- One program at a time : There is no report of all the software in the fleet. The console search needs the exact name.
+- As of the last inventory : The fleet list counts active devices only. Those without an inventory for more than 3 days are flagged: what is installed there today is unknown.
 
 - No history, no alert : Each inventory replaces the previous one. PALMI does not flag a program added or removed.
 
@@ -4453,7 +4453,7 @@ Not for the inventory. The agent opens the connection to the server.
 
 ### Can you find the computers that have an old version?
 
-Yes, one version at a time: enter the program name and the exact version. The search does not compare numbers.
+Yes, one version at a time: open the program, then pick a version in the list. PALMI does not compare numbers and does not say which one is old.
 
 ### What if the computer is off?
 

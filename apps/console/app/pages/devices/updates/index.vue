@@ -1,21 +1,17 @@
 <script setup lang="ts">
 // « Correctifs du parc » (#450) : correctifs Windows manquants de toute l'organisation active, lus dans
 // les derniers relevés (aucun agent n'est interrogé). Deux vues, par correctif et par appareil ; vue,
-// filtres et page vivent dans l'adresse (utils/fleet-updates.ts).
+// filtres et page vivent dans l'adresse (utils/fleet-updates.ts). Le détail d'un correctif a sa page
+// (`[updateId].vue`).
 //
 // Un relevé ancien, en échec ou jamais fait se voit partout : il ne doit jamais passer pour « à jour ».
-//
-// La création d'un déploiement reçoit des appareils mais pas une sélection de correctifs : elle installe
-// tous les correctifs en attente. L'écran le dit avant le clic ; pour en choisir, la fiche d'un appareil.
 import type { Schemas } from '@rmm/api-client'
 
 import { useMachineGroups } from '~/composables/useMachineGroups'
 import { apiErrorKey } from '~/utils/api-errors'
-import { MAX_SELECTION } from '~/utils/device-query'
 import type { FilterChip } from '~/utils/filter-chips'
 import { FLEET_PAGE_SIZE, FLEET_SEVERITIES, fleetMachinesCsv, fleetUpdatesCsv, kbText, parseFleetQuery, toFleetApiFilters, toFleetQuery, type FleetCsvLabels, type FleetFilters, type FleetSeverity } from '~/utils/fleet-updates'
 import type { MoreMenuItem } from '~/utils/more-menu'
-import { deploymentLink } from '~/utils/packages'
 import { formatDateTime } from '~/utils/parc-format'
 import { usePhone } from '~/utils/phone'
 import { SEVERITY_PILL } from '~/utils/windows-updates'
@@ -35,9 +31,13 @@ const { groups, groupName } = useMachineGroups()
 useBreadcrumbs(['nav.devices', 'fleetUpdates.title'])
 useHead({ title: () => t('fleetUpdates.title') })
 
+// Dernière recherche que la page a portée à l'adresse : son retour ne réécrit pas le champ, où la frappe
+// a pu continuer (même règle que la liste des appareils, #491, et les scripts, #492).
+let sent = ''
 const filters = computed(() => parseFleetQuery(route.query))
 function update(patch: Partial<FleetFilters>, resetPage = true) {
   const next = { ...filters.value, ...(resetPage ? { page: 1 } : {}), ...patch }
+  sent = next.q
   void router.replace({ path: route.path, query: toFleetQuery(next) })
 }
 
@@ -73,7 +73,6 @@ async function load() {
     else machines.value = res.data.items as Machine[]
     total.value = res.data.total
     summary.value = res.data.summary
-    opened.value = {}
     state.value = 'success'
   } catch (e) {
     if (ticket !== sequence) return
@@ -86,51 +85,8 @@ watch(() => JSON.stringify(filters.value), () => void load(), { immediate: true 
 const rows = computed(() => (filters.value.view === 'updates' ? updates.value : machines.value))
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / FLEET_PAGE_SIZE)))
 
-// Machines d'un correctif, dépliées à la demande, par pages.
-interface Opened { items: Machine[], next: number | null, total: number, pending: boolean, error: string | null }
-const opened = ref<Record<string, Opened>>({})
-async function loadMachines(id: string, limit = FLEET_PAGE_SIZE) {
-  const current = opened.value[id]
-  if (!current || current.pending) return
-  current.pending = true
-  current.error = null
-  const ticket = sequence
-  const query = { ...(filters.value.group ? { group_id: filters.value.group } : {}), limit, offset: current.next ?? 0 }
-  try {
-    const { data, error } = await api.GET('/windows-updates/{update_id}/machines', { params: { path: { update_id: id }, query } })
-    if (ticket !== sequence) return
-    if (error || !data) {
-      current.error = t(apiErrorKey(error))
-      return
-    }
-    current.items = [...current.items, ...data.items]
-    current.next = data.next_offset ?? null
-    current.total = data.total
-  } catch (e) {
-    current.error = t(apiErrorKey(e))
-  } finally {
-    current.pending = false
-  }
-}
-// « Voir tous » : les pages restantes, à la taille la plus grande que l'API accepte.
-async function loadAllMachines(id: string) {
-  const ticket = sequence
-  do {
-    // Une autre lecture de ce correctif court (replié, déplié, redemandé) : `loadMachines` rendrait la main
-    // sans rien lire et la boucle tournerait sans attendre.
-    if (opened.value[id]?.pending) return
-    await loadMachines(id, 200)
-  } while (ticket === sequence && opened.value[id] && !opened.value[id].error && opened.value[id].next !== null)
-}
-const installLink = (items: Machine[]) => deploymentLink(items.slice(0, MAX_SELECTION).map((m) => m.machine_id), { kind: 'windows_updates' })
-function toggle(id: string) {
-  if (opened.value[id]) {
-    delete opened.value[id]
-    return
-  }
-  opened.value[id] = { items: [], next: null, total: 0, pending: false, error: null }
-  void loadMachines(id)
-}
+// La page d'un correctif garde le filtre de groupe.
+const updateLink = (id: string) => ({ path: `/devices/updates/${encodeURIComponent(id)}`, query: filters.value.group ? { group: filters.value.group } : {} })
 
 const outdated = computed(() => {
   const s = summary.value
@@ -156,13 +112,17 @@ function failureText(m: Machine): string | null {
 const scanDate = (m: Machine) => (m.collected_at ? formatDateTime(m.collected_at, locale.value) : t('fleetUpdates.noScan'))
 
 const search = ref(filters.value.q)
+sent = filters.value.q
 let debounce: ReturnType<typeof setTimeout> | undefined
 watch(search, (value) => {
   clearTimeout(debounce)
-  if (value.trim() === filters.value.q) return
+  if (value.trim() === sent) return
   debounce = setTimeout(() => update({ q: value.trim() }), 300)
 })
+// Une adresse venue d'ailleurs (bouton Précédent, lien) remplace la saisie.
 watch(() => filters.value.q, (q) => {
+  if (q === sent) return
+  sent = q
   if (q !== search.value.trim()) search.value = q
 })
 onBeforeUnmount(() => clearTimeout(debounce))
@@ -257,8 +217,7 @@ const deviceColumns = 'grid-cols-[minmax(200px,1.6fr)_minmax(130px,1fr)_110px_mi
 
 <template>
   <div class="flex flex-col gap-6">
-    <!-- Au téléphone, l'en-tête de la console porte déjà le retour. -->
-    <BackButton to="/devices" class="max-sm:hidden!" />
+    <DeviceSectionTabs active="updates" />
     <div class="rmm-page-head">
       <div class="flex flex-col gap-1.5">
         <h1 class="rmm-h1">{{ $t('fleetUpdates.title') }}</h1>
@@ -315,7 +274,7 @@ const deviceColumns = 'grid-cols-[minmax(200px,1.6fr)_minmax(130px,1fr)_110px_mi
             <template v-for="u in updates" :key="u.update_id">
               <div class="rmm-list__row grid gap-4 items-center px-5 py-3 border-b border-(--border) text-ui" :class="[updateColumns, state === 'pending' ? 'opacity-60' : '']" data-test="update-row" :data-update="u.update_id">
                 <span class="rmm-list__name min-w-0 flex flex-col">
-                  <span class="font-medium break-words">{{ u.title }}</span>
+                  <NuxtLink :to="updateLink(u.update_id)" class="rmm-list__link font-medium break-words" data-test="update-link">{{ u.title }}</NuxtLink>
                   <span v-if="u.min_revision !== u.max_revision" class="text-small text-(--text-3)" data-test="revisions">{{ $t('fleetUpdates.revisions', { min: u.min_revision, max: u.max_revision }) }}</span>
                 </span>
                 <span class="font-mono text-(--text-2)" :data-label="$t('updates.columns.kb')">{{ kbText(u.kb_article_ids) || '—' }}</span>
@@ -325,32 +284,10 @@ const deviceColumns = 'grid-cols-[minmax(200px,1.6fr)_minmax(130px,1fr)_110px_mi
                   <span v-else class="text-(--text-2)">—</span>
                 </span>
                 <span class="rmm-list__actions">
-                  <button type="button" class="rmm-btn h-11 min-[960px]:h-8!" :aria-expanded="!!opened[u.update_id]" data-test="show-devices" @click="toggle(u.update_id)">
+                  <NuxtLink :to="updateLink(u.update_id)" class="rmm-btn h-11 min-[960px]:h-8! no-underline hover:no-underline" data-test="show-devices">
                     <RmmIcon name="devices" :size="18" />{{ $t('fleetUpdates.deviceCount', { n: u.machine_count }, u.machine_count) }}
-                  </button>
-                </span>
-              </div>
-              <div v-if="opened[u.update_id]" class="px-5 py-3 border-b border-(--border) bg-(--surface-2) flex flex-col gap-2" data-test="update-devices">
-                <ul class="m-0 p-0 list-none flex flex-col">
-                  <li v-for="m in opened[u.update_id]?.items" :key="m.machine_id" class="flex items-center gap-x-3 gap-y-1 flex-wrap py-1.5" data-test="update-device">
-                    <NuxtLink :to="`/devices/${m.machine_id}/updates`" class="font-semibold inline-flex items-center min-h-11 min-[960px]:min-h-0">{{ m.hostname }}</NuxtLink>
-                    <span class="text-ui text-(--text-2)">{{ groupName(m.group_id) }} · {{ $t('fleetUpdates.scannedAt', { date: scanDate(m) }) }}</span>
-                    <span v-if="m.scan_status !== 'current'" class="rmm-pill h-[22px]!" :class="STATUS_PILL[m.scan_status]" data-test="scan-status">{{ $t(`fleetUpdates.status.${m.scan_status}`) }}</span>
-                  </li>
-                </ul>
-                <span v-if="opened[u.update_id]?.pending" class="text-ui text-(--text-3)">{{ $t('common.loading') }}</span>
-                <FormError :message="opened[u.update_id]?.error ?? null" />
-                <div v-if="!opened[u.update_id]?.pending && (opened[u.update_id]?.next !== null || opened[u.update_id]?.error)" class="flex items-center gap-3 flex-wrap">
-                  <span v-if="opened[u.update_id]?.total" class="text-ui text-(--text-2)" data-test="shown-of">{{ $t('fleetUpdates.shownOf', { shown: opened[u.update_id]?.items.length, total: opened[u.update_id]?.total }) }}</span>
-                  <button type="button" class="rmm-btn h-11 min-[960px]:h-8!" data-test="all-devices" @click="loadAllMachines(u.update_id)">{{ $t('fleetUpdates.seeAll') }}</button>
-                </div>
-                <div v-if="can('install_patches') && opened[u.update_id]?.items.length" class="flex items-center gap-3 flex-wrap pt-1">
-                  <span class="text-ui text-(--text-2)" data-test="install-warning">{{ $t('fleetUpdates.installWarning') }}</span>
-                  <span v-if="(opened[u.update_id]?.items.length ?? 0) > MAX_SELECTION" class="text-ui text-(--warn)" data-test="install-truncated">{{ $t('fleetUpdates.installTruncated', { max: MAX_SELECTION }) }}</span>
-                  <NuxtLink :to="installLink(opened[u.update_id]?.items ?? [])" class="rmm-btn h-11 min-[960px]:h-8! no-underline hover:no-underline" data-test="install">
-                    <RmmIcon name="update" :size="18" />{{ $t('devices.selection.updates') }}
                   </NuxtLink>
-                </div>
+                </span>
               </div>
             </template>
             <div v-if="state === 'success' && !updates.length" class="flex flex-col items-center gap-3 px-5 py-16 text-center text-(--text-2)" data-test="empty">

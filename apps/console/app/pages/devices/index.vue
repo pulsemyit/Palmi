@@ -231,13 +231,10 @@ async function exportCsv() {
   }
 }
 
-// En-tête (#125) : « Ajouter un appareil » reste le seul bouton principal ; logiciels, jetons d'enrôlement et
-// export passent dans le menu « ⋯ ».
+// En-tête (#125) : « Ajouter un appareil » reste le seul bouton principal ; jetons d'enrôlement et export
+// passent dans le menu « ⋯ ». Correctifs et logiciels sont des onglets de la rubrique (#451).
 const moreItems = computed<MoreMenuItem[]>(() => {
-  const items: MoreMenuItem[] = [
-    { label: t('software.action'), icon: 'i-material-symbols-apps-outline-rounded', to: '/devices/software', test: 'more-software' },
-    { label: t('fleetUpdates.action'), icon: 'i-material-symbols-update-rounded', to: '/devices/updates', test: 'more-fleet-updates' },
-  ]
+  const items: MoreMenuItem[] = []
   if (can('manage_enrollment')) items.push({ label: t('enrollment.tokensAction'), icon: 'i-material-symbols-key-outline-rounded', to: '/devices/enrollment', test: 'more-enrollment' })
   items.push({ label: t('devices.export'), icon: 'i-material-symbols-download-outline-rounded', disabled: exporting.value || total.value === 0, test: 'more-export', onSelect: () => void exportCsv() })
   return items
@@ -308,6 +305,7 @@ const agentColumn = 'hidden min-[1360px]:block'
 
 <template>
   <div class="flex flex-col gap-6">
+    <DeviceSectionTabs active="devices" />
     <div class="rmm-page-head" data-test="page-head">
       <div class="flex flex-col gap-1.5">
         <h1 class="rmm-h1 flex items-center gap-3">

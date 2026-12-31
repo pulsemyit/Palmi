@@ -27,6 +27,7 @@ pub mod dto_billing;
 pub mod dto_download_pages;
 pub mod dto_features;
 pub mod dto_files;
+pub mod dto_fleet_software;
 pub mod dto_fleet_updates;
 pub mod dto_instance;
 pub mod dto_lot5;
@@ -146,8 +147,9 @@ fn operations(paths: &Paths) -> Vec<(&'static str, String)> {
 fn api_router(profile: Option<&Profile>) -> OpenApiRouter<ApiState> {
     use routes::{
         agent_certification, agent_updates, ai_access, ai_actions, billing, deployments, desktop,
-        download_pages, features, files, fleet_updates, instance, maintenance, packages,
-        scheduled_tasks, scripts, software, terminal, terminal_recordings, windows_updates,
+        download_pages, features, files, fleet_software, fleet_updates, instance, maintenance,
+        packages, scheduled_tasks, scripts, software, terminal, terminal_recordings,
+        windows_updates,
     };
     use routes::{audit, enrollment, eventlogs, executions, groups, ip_allowlist, machines, me};
     let mount = Mount {
@@ -168,6 +170,11 @@ fn api_router(profile: Option<&Profile>) -> OpenApiRouter<ApiState> {
         .routes(routes!(eventlogs::read_event_log))
         .routes(routes!(eventlogs::export_event_log))
         .routes(routes!(software::search_software))
+        .routes(routes!(fleet_software::list_software_catalog))
+        .routes(routes!(fleet_software::list_software_versions))
+        .routes(routes!(fleet_software::list_software_machines))
+        .routes(routes!(fleet_software::list_outdated_inventory_machines))
+        .routes(routes!(fleet_software::export_fleet_software))
         .routes(routes!(groups::list_groups, groups::create_group))
         .routes(routes!(
             groups::get_group,

@@ -1636,26 +1636,6 @@
       }
     }
   },
-  "software": {
-    "action": "Rechercher un logiciel",
-    "title": "Recherche par logiciel",
-    "subtitle": "Quels appareils ont tel logiciel, dans telle version ?",
-    "name": "Nom du logiciel",
-    "namePlaceholder": "Mozilla Firefox (x64 fr)",
-    "exactHint": "Nom exact, tel qu’il apparaît dans l’inventaire (majuscules indifférentes).",
-    "version": "Version (facultative)",
-    "versionPlaceholder": "128.0.3",
-    "versionHint": "Version exacte.",
-    "search": "Rechercher",
-    "loadError": "Impossible d’effectuer la recherche.",
-    "empty": "Aucun appareil n’a ce logiciel.",
-    "noVersion": "Sans version",
-    "columns": {
-      "device": "Appareil",
-      "software": "Logiciel",
-      "version": "Version"
-    }
-  },
   "groups": {
     "sidebarTitle": "Groupes d’appareils",
     "sidebarEmpty": "Aucun groupe",
@@ -3442,7 +3422,6 @@
     }
   },
   "fleetUpdates": {
-    "action": "Correctifs du parc",
     "title": "Correctifs du parc",
     "subtitle": "Correctifs Windows manquants sur les appareils actifs de l’organisation, d’après leur dernier relevé.",
     "views": {
@@ -3466,9 +3445,9 @@
       "current": "Relevé récent"
     },
     "outdated": "{n} appareil sur {total} sans relevé récent : ce qui lui manque peut ne pas figurer ici. | {n} appareils sur {total} sans relevé récent : ce qui leur manque peut ne pas figurer ici.",
-    "outdatedDetail": "Jamais relevés : {never} · en échec : {failed} · relevés de plus de 48 heures : {stale}.",
+    "outdatedDetail": "Jamais relevés : {never} · en échec : {failed} · relevés de plus de 3 jours : {stale}.",
     "seeDevices": "Voir les appareils",
-    "installElsewhere": "Pour n’installer que certains correctifs, ouvrez un appareil depuis la liste d’un correctif.",
+    "installElsewhere": "Pour n’installer que certains correctifs, ouvrez un appareil depuis la page d’un correctif.",
     "revisions": "Révisions {min} à {max}",
     "deviceCount": "{n} appareil | {n} appareils",
     "scannedAt": "Dernier relevé : {date}",
@@ -3511,7 +3490,8 @@
     "seeAll": "Voir tous",
     "nonePending": "Aucun correctif en attente au dernier relevé",
     "noScanYet": "Aucun relevé encore : le serveur en demande un par jour à chaque appareil Windows connecté.",
-    "clearFilters": "Effacer les filtres"
+    "clearFilters": "Effacer les filtres",
+    "unknownUpdate": "Aucun appareil du dernier relevé n’attend ce correctif."
   },
   "files": {
     "roots": "Racines",
@@ -4400,6 +4380,61 @@
       "action": "Se reconnecter"
     },
     "crumb": "Démarrage"
+  },
+  "deviceSections": {
+    "label": "Rubrique Appareils",
+    "devices": "Appareils",
+    "updates": "Correctifs",
+    "software": "Logiciels"
+  },
+  "fleetSoftware": {
+    "title": "Logiciels du parc",
+    "subtitle": "Logiciels installés sur les appareils actifs de l’organisation, d’après leur dernier inventaire.",
+    "search": "Nom du logiciel",
+    "clearSearch": "Effacer la recherche",
+    "columns": {
+      "software": "Logiciel",
+      "versions": "Versions",
+      "devices": "Appareils",
+      "installed": "Version installée",
+      "inventoryAt": "Date d’inventaire"
+    },
+    "outdated": "{n} appareil sans inventaire récent | {n} appareils sans inventaire récent",
+    "outdatedUnknown": "On ne sait pas ce qui y est installé aujourd’hui.",
+    "seeDevices": "Voir les appareils",
+    "outdatedTitle": "Appareils sans inventaire récent",
+    "backToCatalog": "Retour au catalogue",
+    "noOutdated": "Tous les appareils ont un inventaire récent.",
+    "noInventory": "aucun inventaire",
+    "noDevices": "Aucun appareil actif.",
+    "noInventoryYet": "Aucun inventaire reçu : les logiciels du parc ne sont pas encore connus.",
+    "empty": "Aucun logiciel remonté par les inventaires.",
+    "emptyFiltered": "Aucun logiciel dont le nom contient cette recherche.",
+    "unknown": "Aucun inventaire du parc ne mentionne ce logiciel.",
+    "noDeviceForVersion": "Aucun inventaire ne mentionne cette version.",
+    "noVersion": "Sans version",
+    "allVersions": "Toutes les versions",
+    "moreVersions": "Voir plus de versions",
+    "allDevices": "Appareils",
+    "devicesOfVersion": "Appareils · version {version}",
+    "deviceCount": "{n} appareil | {n} appareils",
+    "versionCount": "{n} version | {n} versions",
+    "total": {
+      "software": "{n} logiciel | {n} logiciels",
+      "devices": "{n} appareil | {n} appareils"
+    },
+    "loadError": "Impossible de charger les logiciels du parc.",
+    "export": "Exporter en CSV",
+    "exportTooLarge": "Trop de lignes à exporter : précisez le nom ou ouvrez un logiciel.",
+    "csv": {
+      "filename": "logiciels-du-parc.csv",
+      "software": "Logiciel",
+      "publisher": "Éditeur",
+      "version": "Version",
+      "device": "Appareil",
+      "group": "Groupe",
+      "inventoryAt": "Date d’inventaire"
+    }
   },
   "quickSearch": {
     "title": "Recherche rapide",

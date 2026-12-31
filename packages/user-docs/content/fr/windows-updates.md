@@ -4,24 +4,24 @@ Voir sur un seul écran les correctifs Windows qui manquent aux appareils de l�
 
 ## Ouvrir l’écran
 
-Dans **Appareils**, ouvrez le menu **⋯** puis **Correctifs du parc**. L’écran lit les derniers relevés déjà reçus : il n’interroge aucun appareil. Le serveur demande un relevé par jour aux appareils Windows connectés.
+Dans **Appareils**, ouvrez l’onglet **Correctifs**. L’écran lit les derniers relevés déjà reçus : il n’interroge aucun appareil. Le serveur demande un relevé par jour aux appareils Windows connectés.
 
 Seuls les appareils Windows actifs de l’organisation sont pris en compte : ni les appareils désactivés, ni les appareils retirés du parc.
 
 ## Par correctif
 
-Chaque ligne donne le titre, le numéro KB, la gravité, le redémarrage éventuellement demandé et le nombre d’appareils concernés. Cliquez sur ce nombre pour afficher les appareils ; **Voir tous** affiche la suite quand la liste est longue. Les correctifs sont triés par gravité (une gravité non précisée vient après « Important »), puis par nombre d’appareils.
+Chaque ligne donne le titre, le numéro KB, la gravité, le redémarrage éventuellement demandé et le nombre d’appareils concernés. Cliquez sur le titre ou sur ce nombre pour ouvrir la page du correctif et ses appareils ; cette page a sa propre adresse. **Voir tous** affiche la suite quand la liste est longue. Les correctifs sont triés par gravité (une gravité non précisée vient après « Important »), puis par nombre d’appareils.
 
 Une ligne correspond à un correctif Windows Update, reconnu par son identifiant : deux correctifs qui partagent un numéro KB (versions x64 et ARM64, par exemple) restent sur deux lignes, et un même correctif vu par des appareils de langues différentes n’en fait qu’une. Quand les appareils n’ont pas relevé la même révision, la ligne l’indique.
 
-**Installer les correctifs**, sous la liste d’un correctif, ouvre un déploiement sur les appareils affichés : **tous** leurs correctifs en attente seront installés, pas seulement celui-ci. Pour n’en installer que certains, ouvrez un appareil : son onglet **Correctifs** permet de les choisir.
+**Installer les correctifs**, sur la page d’un correctif, ouvre un déploiement sur les appareils affichés : **tous** leurs correctifs en attente seront installés, pas seulement celui-ci. Pour n’en installer que certains, ouvrez un appareil : son onglet **Correctifs** permet de les choisir.
 
 ## Par appareil
 
 Chaque ligne donne le nombre de correctifs en attente, la date du dernier relevé et son état :
 
-- **Relevé récent** : relevé abouti depuis moins de 48 heures.
-- **Relevé ancien** : dernier relevé abouti de plus de 48 heures.
+- **Relevé récent** : relevé abouti depuis moins de 3 jours.
+- **Relevé ancien** : dernier relevé abouti de plus de 3 jours.
 - **Relevé en échec** : le dernier essai a échoué, la date et le motif sont affichés.
 - **Jamais relevé** : aucun nombre n’est affiché, ce n’est pas « zéro ».
 

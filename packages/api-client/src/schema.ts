@@ -1615,6 +1615,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/software/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Logiciels du parc, les plus répandus d'abord. */
+        get: operations["list_software_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/software/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export de la vue filtrée : une ligne par logiciel, version et machine. Au-delà de 50 000 lignes,
+         *     refusé (`400`) plutôt que tronqué.
+         */
+        get: operations["export_fleet_software"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/software/machines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Machines qui ont un logiciel, chacune une fois. */
+        get: operations["list_software_machines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/software/outdated-machines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Machines sans inventaire récent (jamais reçu, ou de plus de 3 jours). */
+        get: operations["list_outdated_inventory_machines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/software/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Un logiciel et ses versions, les plus répandues d'abord. */
+        get: operations["list_software_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/terminal-recording": {
         parameters: {
             query?: never;
@@ -2365,6 +2453,16 @@ export interface components {
          * @enum {string}
          */
         CapabilityDto: "view_machines" | "manage_machines" | "run_commands" | "open_terminal" | "read_event_logs" | "read_security_log" | "remote_control" | "manage_packages" | "install_patches" | "transfer_files" | "manage_scripts" | "manage_enrollment" | "manage_ip_allowlist" | "view_audit" | "manage_members" | "manage_billing" | "manage_ai_access" | "manage_terminal_recording" | "manage_download_page" | "manage_features";
+        /** @description Un logiciel du parc. */
+        CatalogSoftwareDto: {
+            /** Format: int64 */
+            machine_count: number;
+            name: string;
+            /** @description Le plus fréquent. */
+            publisher?: string | null;
+            /** Format: int64 */
+            version_count: number;
+        };
         /** @description Liste signée en place. */
         CertifiedListDto: {
             /**
@@ -3017,6 +3115,7 @@ export interface components {
             next_offset?: number | null;
             /** Format: int64 */
             total: number;
+            update?: null | components["schemas"]["FleetUpdateDto"];
         };
         /** @description Page des correctifs du parc. */
         FleetUpdatePageDto: {
@@ -3120,6 +3219,21 @@ export interface components {
             server: components["schemas"]["ServerInfoDto"];
             sessions: components["schemas"]["SessionsDto"];
             storage: components["schemas"]["StorageDto"];
+        };
+        /** @description Fraîcheur des inventaires des machines actives. */
+        InventoryCoverageDto: {
+            /** Format: int64 */
+            machines: number;
+            /**
+             * Format: int64
+             * @description Jamais d'inventaire reçu.
+             */
+            never: number;
+            /**
+             * Format: int64
+             * @description Dernier inventaire de plus de 3 jours.
+             */
+            stale: number;
         };
         /**
          * @description Dernier inventaire complet d'une machine. Les logiciels sont servis à part, paginés
@@ -3842,7 +3956,7 @@ export interface components {
         RoleDto: "owner" | "admin" | "technician" | "viewer";
         /**
          * @description État du relevé : `never` (jamais relevé), `failed` (dernier essai en échec), `stale` (plus de
-         *     48 heures), `current`.
+         *     3 jours), `current`.
          * @enum {string}
          */
         ScanStatusDto: "never" | "failed" | "stale" | "current";
@@ -4026,12 +4140,57 @@ export interface components {
             /** @description `v1:` et 128 chiffres hexadécimaux. */
             signature: string;
         };
+        SoftwareCatalogPageDto: {
+            coverage: components["schemas"]["InventoryCoverageDto"];
+            items: components["schemas"]["CatalogSoftwareDto"][];
+            /** Format: int64 */
+            next_offset?: number | null;
+            /**
+             * Format: int64
+             * @description Logiciels qui répondent à la recherche.
+             */
+            total: number;
+        };
         /** @description Logiciel installé sur une machine. */
         SoftwareDto: {
             install_date?: string | null;
             name: string;
             publisher?: string | null;
             version?: string | null;
+        };
+        SoftwareExportDto: {
+            rows: components["schemas"]["SoftwareExportRowDto"][];
+        };
+        /**
+         * @description Une version d'un logiciel sur une machine ; sans logiciel pour les machines sans inventaire
+         *     récent.
+         */
+        SoftwareExportRowDto: {
+            machine: components["schemas"]["SoftwareMachineDto"];
+            name?: string | null;
+            publisher?: string | null;
+            version?: string | null;
+        };
+        SoftwareMachineDto: {
+            /** Format: uuid */
+            group_id: string;
+            hostname: string;
+            /**
+             * Format: date-time
+             * @description Date de réception du dernier inventaire ; absente s'il n'y en a jamais eu.
+             */
+            inventory_at?: string | null;
+            /** Format: uuid */
+            machine_id: string;
+            /** @description Versions retenues (`null` : non renseignée) ; vide sans logiciel visé. */
+            versions: (string | null)[];
+        };
+        SoftwareMachinePageDto: {
+            items: components["schemas"]["SoftwareMachineDto"][];
+            /** Format: int64 */
+            next_offset?: number | null;
+            /** Format: int64 */
+            total: number;
         };
         /** @description Machine qui a le logiciel cherché. */
         SoftwareMatchDto: {
@@ -4056,6 +4215,25 @@ export interface components {
              * @description Décalage de la page suivante, absent sur la dernière page.
              */
             next_offset?: number | null;
+        };
+        SoftwareVersionDto: {
+            /** Format: int64 */
+            machine_count: number;
+            /** @description Absente : version non renseignée. */
+            version?: string | null;
+        };
+        /** @description Un logiciel et une page de ses versions. */
+        SoftwareVersionPageDto: {
+            coverage: components["schemas"]["InventoryCoverageDto"];
+            items: components["schemas"]["SoftwareVersionDto"][];
+            /** Format: int64 */
+            next_offset?: number | null;
+            software?: null | components["schemas"]["CatalogSoftwareDto"];
+            /**
+             * Format: int64
+             * @description Nombre de versions.
+             */
+            total: number;
         };
         /** @description Dépôt des binaires (paquets et versions d'agent). */
         StorageDto: {
@@ -8777,6 +8955,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SoftwareMatchPageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_software_catalog: {
+        parameters: {
+            query?: {
+                /** @description Fragment du nom du logiciel, sans distinction de casse (300 caractères au plus). */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoftwareCatalogPageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_fleet_software: {
+        parameters: {
+            query?: {
+                /** @description Fragment du nom (catalogue filtré). */
+                q?: string;
+                /** @description Nom exact (un logiciel). */
+                name?: string;
+                version?: string;
+                no_version?: boolean;
+                /** @description `true` : les machines sans inventaire récent ; les autres filtres sont ignorés. */
+                outdated?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoftwareExportDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_software_machines: {
+        parameters: {
+            query: {
+                /** @description Nom exact du logiciel, sans distinction de casse. */
+                name: string;
+                /** @description Version exacte (facultative). */
+                version?: string;
+                /** @description `true` : seulement les machines où la version n'est pas renseignée. */
+                no_version?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoftwareMachinePageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_outdated_inventory_machines: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoftwareMachinePageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_software_versions: {
+        parameters: {
+            query: {
+                /** @description Nom exact du logiciel, sans distinction de casse. */
+                name: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoftwareVersionPageDto"];
                 };
             };
             400: {
