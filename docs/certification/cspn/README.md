@@ -42,11 +42,12 @@ Pour décider du projet, commencer par **00, 01, 02, 15 et 16**. Pour réaliser 
 | [19 — Inventaire et SBOM](19-inventaire-et-sbom.md) | Composants de chaque artefact du périmètre, preuves, contrôle d'échantillon ; méthode de SBOM | Relevé sur 0.17.20 prise comme échantillon, à refaire sur le candidat ; SBOM CycloneDX produite à chaque version par `sbom.yml` ([#74](https://github.com/pulsemyit/Palmi/issues/74)) |
 | [20 — Preuves et couverture](20-preuves-et-couverture.md) | Classement des 46 essais, tests cités, fiches de preuve, revue de gel | Méthode proposée ; un historique collecté, aucun essai réussi sur un candidat ([#78](https://github.com/pulsemyit/Palmi/issues/78)) |
 | [21 — Essai d'installation et de reprise](21-essai-installation-et-reprise.md) | Protocole pour un tiers : installation, sauvegarde, restauration, cas de reprise ; procès-verbal à remplir | Prêt à jouer ; répété par l'éditeur sur la 0.17.24, relecteur, banc et domaines à désigner ([#79](https://github.com/pulsemyit/Palmi/issues/79)) |
-| [22 — Registre d'impact](22-registre-impact-et-fiche-de-changement.md) | Une ligne par version depuis 0.17.20 ; modèle de fiche de changement | Prêt à l'emploi ; onze versions préremplies, non validées |
+| [22 — Registre d'impact](22-registre-impact-et-fiche-de-changement.md) | Une ligne par version depuis 0.17.20 ; modèle de fiche de changement | Prêt à l'emploi ; douze versions préremplies, non validées |
 | [23 — Exercice](23-exercice-vulnerabilite-fictive.md) | Vulnérabilité fictive de la réception à l'avis ; simulations de la veille | Simulations exécutées ; exercice écrit, à jouer par les personnes désignées |
 | [IMP-0.17.29](IMP-0.17.29.md) | Fiche de changement de la 0.17.29 | Proposée, non relue ni validée |
 | [IMP-0.17.30](IMP-0.17.30.md) | Fiche de changement de la 0.17.30 | Proposée, non relue ni validée |
 | [IMP-0.17.31](IMP-0.17.31.md) | Fiche de changement de la 0.17.31 | Proposée, non relue ni validée |
+| [IMP-0.17.32](IMP-0.17.32.md) | Fiche de changement de la 0.17.32 | Proposée, non relue ni validée |
 
 La numérotation est un classement interne. Elle ne prétend pas être la liste officielle de formulaires ANSSI. Le document 01 distingue les fournitures de l'éditeur, les documents d'appui, le rapport du CESTI et la décision de certification. Le formulaire CER-F-01 devra être renseigné dans sa version officielle applicable ; le document 12 en prépare les données sans le remplacer.
 
