@@ -11,7 +11,7 @@ import type { Schemas } from '@rmm/api-client'
 
 import { useMachineSelection } from '~/composables/useMachineSelection'
 import { useMachineGroups } from '~/composables/useMachineGroups'
-import { CAMPAIGN_LIMITS, publishedVersions } from '~/utils/agent-updates'
+import { CAMPAIGN_LIMITS, coveredSystems, publishedVersions } from '~/utils/agent-updates'
 import { apiErrorKey } from '~/utils/api-errors'
 import { parseIdList } from '~/utils/execution-route'
 import { inRange } from '~/utils/packages'
@@ -33,7 +33,7 @@ const releases = ref<Schemas['AgentReleaseDto'][]>([])
 const versions = computed(() => publishedVersions(releases.value))
 const version = ref('')
 // Systèmes couverts par la version choisie : rappelés sous la liste.
-const coverage = computed(() => releases.value.filter((r) => r.version === version.value && !r.retired_at).map((r) => `${t(`agentUpdates.os.${r.os_family}`)} ${r.arch}`))
+const coverage = computed(() => coveredSystems(releases.value, version.value).map((r) => `${t(`agentUpdates.os.${r.os_family}`)} ${r.arch}`))
 
 const targetMode = ref<string>('machines')
 const groupId = ref('')

@@ -48,29 +48,40 @@ const versionId = ref('')
 const readyVersions = computed(() => versions.value.filter((v) => v.ready))
 const selectedPackage = computed(() => packages.value.find((p) => p.id === packageId.value) ?? null)
 const selectedVersion = computed(() => versions.value.find((v) => v.id === versionId.value) ?? null)
+// Listes non lues : dites comme telles, jamais montrées vides.
+const packagesState = ref<'loading' | 'ready' | 'error'>('loading')
+const versionsState = ref<'loading' | 'ready' | 'error'>('ready')
 
 async function loadPackages() {
+  packagesState.value = 'loading'
   try {
     const { data } = await api.GET('/packages', { params: { query: { limit: 200 } } })
     packages.value = data?.items ?? []
+    packagesState.value = data ? 'ready' : 'error'
   } catch {
-    // Dépôt injoignable : la liste reste vide, le formulaire ne peut pas être envoyé.
-    packages.value = []
+    packagesState.value = 'error'
   }
 }
-// Seule la réponse du dernier paquet choisi est gardée.
+// Seule la réponse du dernier paquet choisi est gardée. Liste non lue : la version choisie est conservée,
+// « Réessayer » la retrouve.
 let versionsSeq = 0
 async function loadVersions(id: string) {
   const mine = ++versionsSeq
   versions.value = []
+  versionsState.value = id ? 'loading' : 'ready'
   if (!id) return
   try {
     const { data } = await api.GET('/packages/{id}', { params: { path: { id } } })
     if (mine !== versionsSeq) return
-    versions.value = (data?.versions ?? []).filter((v) => !v.retired_at).sort((a, b) => b.created_at.localeCompare(a.created_at))
+    if (!data) {
+      versionsState.value = 'error'
+      return
+    }
+    versions.value = data.versions.filter((v) => !v.retired_at).sort((a, b) => b.created_at.localeCompare(a.created_at))
+    versionsState.value = 'ready'
   } catch {
-    if (mine !== versionsSeq) return
-    versions.value = []
+    if (mine === versionsSeq) versionsState.value = 'error'
+    return
   }
   if (!readyVersions.value.some((v) => v.id === versionId.value)) versionId.value = readyVersions.value[0]?.id ?? ''
 }
@@ -110,6 +121,11 @@ const startOptions = computed(() => [
   { value: 'later', label: t('deployments.form.startLater') },
 ])
 const zone = browserTimeZone()
+// Heure à laquelle le départ programmé est jugé : relue à chaque saisie et au clic.
+const clock = ref(Date.now())
+watch(startLocal, () => {
+  clock.value = Date.now()
+})
 const concurrency = ref<number>(LIMITS.concurrency.default)
 const attempts = ref<number>(LIMITS.attempts.default)
 
@@ -163,7 +179,11 @@ const problems = computed(() => {
   if (targetMode.value === 'machines' && readingSelection.value) list.push('reading')
   if (windowsState.value !== 'ready') list.push('windows')
   if (incompatible.value.length) list.push('compatibility')
-  if (startMode.value === 'later' && !localInputToIso(startLocal.value)) list.push('start')
+  if (startMode.value === 'later') {
+    const start = localInputToIso(startLocal.value)
+    if (!start) list.push('start')
+    else if (Date.parse(start) <= clock.value) list.push('startPast')
+  }
   if (!inRange(concurrency.value, LIMITS.concurrency.min, LIMITS.concurrency.max)) list.push('concurrency')
   if (!inRange(attempts.value, LIMITS.attempts.min, LIMITS.attempts.max)) list.push('attempts')
   return list
@@ -174,6 +194,7 @@ const errorText = ref<string | null>(null)
 
 async function submit() {
   showProblems.value = true
+  clock.value = Date.now()
   if (problems.value.length || pending.value) return
   pending.value = true
   errorText.value = null
@@ -192,7 +213,9 @@ async function submit() {
       : await api.POST('/windows-update-deployments', { body: { ...common, update_ids: [] } })
     if (res.error || !res.data) {
       const code = (res.error as { code?: unknown } | undefined)?.code
-      errorText.value = t(code === 'incompatible_targets' ? 'deployments.form.errors.incompatible' : apiErrorKey(res.error))
+      // Un groupe n'a pas de sélection à corriger : le serveur ne le refuse que si aucun appareil ne convient.
+      const incompatibleKey = common.group_id ? 'deployments.form.errors.incompatibleGroup' : 'deployments.form.errors.incompatible'
+      errorText.value = t(code === 'incompatible_targets' ? incompatibleKey : apiErrorKey(res.error))
       return
     }
     toast.add({ title: t('deployments.form.created', { name: res.data.name }), icon: 'i-material-symbols-check-circle-outline-rounded' })
@@ -228,20 +251,22 @@ async function submit() {
           <label class="flex flex-col gap-1.5">
             <span class="rmm-label">{{ $t('deployments.form.package') }}</span>
             <select v-model="packageId" class="rmm-input cursor-pointer" data-test="package">
-              <option value="" disabled>{{ $t('deployments.form.choosePackage') }}</option>
+              <option value="" disabled>{{ packagesState === 'loading' ? $t('common.loading') : $t('deployments.form.choosePackage') }}</option>
               <option v-for="p in packages" :key="p.id" :value="p.id">{{ p.name }}</option>
             </select>
           </label>
           <label class="flex flex-col gap-1.5">
             <span class="rmm-label">{{ $t('deployments.form.version') }}</span>
-            <select v-model="versionId" class="rmm-input cursor-pointer font-mono" :disabled="!packageId" data-test="version">
-              <option value="" disabled>{{ $t('deployments.form.chooseVersion') }}</option>
+            <select v-model="versionId" class="rmm-input cursor-pointer font-mono" :disabled="!packageId || versionsState !== 'ready'" data-test="version">
+              <option value="" disabled>{{ versionsState === 'loading' ? $t('common.loading') : $t('deployments.form.chooseVersion') }}</option>
               <option v-for="v in readyVersions" :key="v.id" :value="v.id">{{ v.version }} · {{ $t(`packages.kinds.${v.kind}`) }}</option>
             </select>
           </label>
         </div>
         <span v-if="packageId && versions.length && !readyVersions.length" class="text-small text-(--warn)">{{ $t('deployments.form.noReadyVersion') }}</span>
-        <span v-if="showProblems && problems.includes('version')" class="text-small text-(--err)">{{ $t('deployments.form.problems.version') }}</span>
+        <ErrorState v-if="packagesState === 'error'" compact :title="$t('deployments.form.packagesError')" data-test="packages-error" @retry="loadPackages" />
+        <ErrorState v-if="versionsState === 'error'" compact :title="$t('deployments.form.versionsError')" data-test="versions-error" @retry="loadVersions(packageId)" />
+        <span v-if="showProblems && problems.includes('version') && packagesState !== 'error' && versionsState !== 'error'" class="text-small text-(--err)">{{ packagesState === 'loading' || versionsState === 'loading' ? $t('deployments.form.problems.packages') : $t('deployments.form.problems.version') }}</span>
         <div v-if="selectedVersion?.sha256" class="text-small text-(--text-2) flex flex-col gap-0.5">
           {{ $t('packages.upload.sha256') }}<span class="font-mono break-all">{{ selectedVersion.sha256 }}</span>
         </div>
@@ -290,6 +315,7 @@ async function submit() {
           <input v-if="startMode === 'later'" v-model="startLocal" type="datetime-local" class="rmm-input font-mono" data-test="start-at">
           <span v-if="startMode === 'later'" class="text-small text-(--text-2)">{{ $t('deployments.form.startZone', { zone }) }}</span>
           <span v-if="showProblems && problems.includes('start')" class="text-small text-(--err)">{{ $t('deployments.form.problems.start') }}</span>
+          <span v-if="problems.includes('startPast')" class="text-small text-(--err)" data-test="start-past">{{ $t('deployments.form.problems.startPast') }}</span>
         </div>
       </div>
 

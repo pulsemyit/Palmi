@@ -3101,13 +3101,18 @@
         "version": "Choisissez une version installable.",
         "target": "Choisissez au moins un appareil, ou un groupe.",
         "start": "Indiquez une date et une heure de départ.",
+        "startPast": "Cette date est passée. Choisissez une date à venir.",
+        "packages": "Attendez la lecture des paquets et des versions.",
         "concurrency": "Entre 1 et 1000.",
         "attempts": "Entre 1 et 10.",
         "windows": "Attendez la lecture des fenêtres de maintenance."
       },
       "errors": {
-        "incompatible": "Le serveur a refusé des appareils dont le système ne convient pas à ce contenu : retirez-les de la sélection."
+        "incompatible": "Le serveur a refusé des appareils dont le système ne convient pas à ce contenu : retirez-les de la sélection.",
+        "incompatibleGroup": "Aucun appareil de ce groupe ne peut recevoir ce contenu. Choisissez un autre groupe ou un autre contenu."
       },
+      "packagesError": "Les paquets n’ont pas pu être lus.",
+      "versionsError": "Les versions de ce paquet n’ont pas pu être lues.",
       "windowsError": "Les fenêtres de maintenance n’ont pas pu être lues."
     },
     "detail": {
