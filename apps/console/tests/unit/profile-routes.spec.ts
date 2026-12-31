@@ -13,6 +13,9 @@ import { createAltchaChallenge, createUsedChallenges, verifyAltchaPayload, type 
 
 const state = vi.hoisted(() => ({ profile: null as unknown }))
 vi.mock('../../server/lib/profile', () => ({ loadProfile: () => state.profile }))
+// Better Auth, facturation et courriels : 00.ip-filter.ts ne s'en sert que pour une requête munie d'un cookie de session,
+// qu'aucun cas n'envoie. Leur chargement prenait l'essentiel du délai du premier cas. Module vide : un usage échouerait.
+vi.mock('../../server/utils/auth', () => ({}))
 
 const ADMITTED = '203.0.113.7'
 const REFUSED = '192.0.2.9'
