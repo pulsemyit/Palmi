@@ -14,6 +14,11 @@ use super::*;
 
 const FLAVOR: PathFlavor = PathFlavor::Unix;
 
+/// Garde-fou des attentes d'un point que l'essai observe ensuite : ce n'est pas un délai vérifié. Il
+/// évite seulement qu'un blocage laisse l'essai pendre ; large, car une machine de test saturée peut
+/// retenir une écriture disque de longues secondes.
+const HANG_GUARD: Duration = Duration::from_secs(60);
+
 async fn prepare(flavor: PathFlavor, order: &FileTransfer) -> Prepared {
     super::prepare(flavor, order, open_sole).await
 }
@@ -1072,12 +1077,8 @@ async fn une_reprise_supplante_l_execution_en_cours_du_meme_transfert() {
         .await
         .expect("premier tour");
     let second_cancel = CancellationToken::new();
-    let second = tokio::spawn(take_turn(
-        transfer_id,
-        second_cancel.clone(),
-        Duration::from_secs(5),
-    ));
-    tokio::time::timeout(Duration::from_secs(5), first_cancel.cancelled())
+    let second = tokio::spawn(take_turn(transfer_id, second_cancel.clone(), HANG_GUARD));
+    tokio::time::timeout(HANG_GUARD, first_cancel.cancelled())
         .await
         .expect("l'exécution en cours est annulée");
     tokio::time::sleep(Duration::from_millis(50)).await;
@@ -1086,7 +1087,7 @@ async fn une_reprise_supplante_l_execution_en_cours_du_meme_transfert() {
         "la reprise attend que l'ancienne rende la main"
     );
     drop(first);
-    let second = tokio::time::timeout(Duration::from_secs(5), second)
+    let second = tokio::time::timeout(HANG_GUARD, second)
         .await
         .expect("tour dans le délai")
         .expect("tâche")
@@ -1138,6 +1139,7 @@ async fn une_execution_qui_ne_s_arrete_pas_rend_la_reprise_busy() {
 #[derive(Default)]
 struct StalledLeg {
     stalled: bool,
+    reached: Arc<tokio::sync::Notify>,
 }
 
 #[async_trait]
@@ -1145,6 +1147,7 @@ impl Leg for StalledLeg {
     async fn send(&mut self, frame: RelayFrame) -> Result<(), LegLost> {
         self.stalled |= matches!(frame, RelayFrame::Data(_));
         if self.stalled {
+            self.reached.notify_one();
             std::future::pending::<()>().await;
         }
         Ok(())
@@ -1166,15 +1169,21 @@ async fn une_recuperation_bloquee_sur_le_relais_s_interrompt_a_l_annulation() {
     fs::write(&source, content(3 * rmm_protocol::files::FILE_CHUNK_BYTES)).expect("source");
     let prepared = prepare(FLAVOR, &order(TransferDirection::FromAgent, &source, None)).await;
     let cancel = CancellationToken::new();
+    let mut leg = StalledLeg::default();
+    let reached = Arc::clone(&leg.reached);
     let task = {
         let cancel = cancel.clone();
         tokio::spawn(async move {
             let origin = CloseOrigin::default();
-            drive(prepared, &mut StalledLeg::default(), &cancel, &origin).await
+            drive(prepared, &mut leg, &cancel, &origin).await
         })
     };
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    tokio::time::timeout(HANG_GUARD, reached.notified())
+        .await
+        .expect("bloquée sur le relais");
     assert!(!task.is_finished(), "bloquée sur le relais");
+    // Horloge figée : le délai de fin se mesure sans la charge de la machine.
+    tokio::time::pause();
     cancel.cancel();
     let status = tokio::time::timeout(Duration::from_secs(5), task)
         .await
@@ -1192,7 +1201,7 @@ fn end_from_tray(origin: &CloseOrigin, cancel: &CancellationToken) {
 
 /// Attend que le poste ait vraiment écrit des octets dans le temporaire.
 async fn part_written(dir: &Path) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(HANG_GUARD, async {
         while !parts(dir)
             .iter()
             .any(|part| fs::metadata(part).is_ok_and(|metadata| metadata.len() > 0))
@@ -1307,14 +1316,17 @@ async fn la_fin_par_l_utilisateur_est_bornee_quand_le_relais_ne_lit_plus() {
     fs::write(&source, content(3 * rmm_protocol::files::FILE_CHUNK_BYTES)).expect("source");
     let prepared = prepare(FLAVOR, &order(TransferDirection::FromAgent, &source, None)).await;
     let (cancel, origin) = (CancellationToken::new(), CloseOrigin::default());
+    let mut leg = StalledLeg::default();
+    let reached = Arc::clone(&leg.reached);
     let task = {
         let (cancel, origin) = (cancel.clone(), origin.clone());
-        tokio::spawn(
-            async move { drive(prepared, &mut StalledLeg::default(), &cancel, &origin).await },
-        )
+        tokio::spawn(async move { drive(prepared, &mut leg, &cancel, &origin).await })
     };
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    tokio::time::timeout(HANG_GUARD, reached.notified())
+        .await
+        .expect("bloquée sur le relais");
     assert!(!task.is_finished(), "bloquée sur le relais");
+    tokio::time::pause();
     end_from_tray(&origin, &cancel);
     let status = tokio::time::timeout(CLOSE_WAIT + Duration::from_secs(3), task)
         .await
@@ -1519,9 +1531,12 @@ async fn un_done_bloque_sur_le_relais_cede_a_l_annulation() {
             let (cancel, origin) = (cancel.clone(), origin.clone());
             tokio::spawn(async move { drive(prepared, &mut leg, &cancel, &origin).await })
         };
-        tokio::time::timeout(Duration::from_secs(5), reached.notified())
+        tokio::time::timeout(HANG_GUARD, reached.notified())
             .await
-            .expect("`done` en cours d'envoi");
+            .unwrap_or_else(|_| panic!("`done` en cours d'envoi ({direction:?})"));
+        // Horloge figée à partir d'ici : sans l'annulation, seul `CONCLUDE_WAIT` rendrait la main,
+        // bien après le délai vérifié.
+        tokio::time::pause();
         end_from_tray(&origin, &cancel);
         let status = tokio::time::timeout(CLOSE_WAIT + Duration::from_secs(3), task)
             .await
@@ -1531,6 +1546,8 @@ async fn un_done_bloque_sur_le_relais_cede_a_l_annulation() {
             matches!(status, TransferStatus::Completed { .. }),
             "{status:?}"
         );
+        // Le tour suivant prépare de nouveau sur le disque, à l'heure réelle.
+        tokio::time::resume();
     }
 }
 
