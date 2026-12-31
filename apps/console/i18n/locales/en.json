@@ -4511,5 +4511,73 @@
       "desktop": "Take control of {name}",
       "script": "Run a script on {name}"
     }
+  },
+  "fleetReport": {
+    "title": "Fleet report",
+    "print": "Print or save as PDF",
+    "generatedAt": "Generated on {date}",
+    "scope": "Devices: {group}",
+    "unknownGroup": "Unknown group",
+    "disabledExcluded": "Disabled devices are not counted.",
+    "online": "Online",
+    "unknownVersion": "Unknown version",
+    "forbidden": "Section left out: your role or the organization policy does not allow reading it.",
+    "failed": "This section could not be loaded.",
+    "more": "{n} more device is not listed here. | {n} more devices are not listed here.",
+    "columns": {
+      "device": "Device",
+      "system": "System",
+      "version": "Version",
+      "devices": "Devices",
+      "lastSeen": "Last connection",
+      "freeSpace": "Free space",
+      "inventory": "Inventory date",
+      "software": "Software",
+      "publisher": "Publisher",
+      "pending": "Missing updates"
+    },
+    "systems": {
+      "title": "Systems and versions",
+      "total": "{n} device | {n} devices",
+      "partial": "The version breakdown only covers the first {n} devices."
+    },
+    "absent": {
+      "title": "Not seen for more than {n} days",
+      "none": "No device has been away that long.",
+      "total": "{n} device, never connected or offline for that long | {n} devices, never connected or offline for that long"
+    },
+    "updates": {
+      "title": "Missing Windows updates by severity",
+      "intro": "From the latest scans of {n} active Windows device. | From the latest scans of {n} active Windows devices.",
+      "distinct": "Different missing updates"
+    },
+    "disks": {
+      "title": "Disks with less than {n}% free",
+      "stale": "{n} device has no inventory for 30 days or none at all: its disks are not known today. | {n} devices have no inventory for 30 days or none at all: their disks are not known today.",
+      "none": "No nearly full disk in the inventories received.",
+      "total": "{n} device has a nearly full disk. | {n} devices have a nearly full disk."
+    },
+    "software": {
+      "title": "Most installed software",
+      "noGroup": "Section left out: the software catalog cannot be filtered by group.",
+      "coverage": "Active devices: {n}. Never inventoried: {never}. Inventory older than 3 days: {stale}.",
+      "none": "No software collected.",
+      "shown": "{n} of {total} software shown."
+    },
+    "devices": {
+      "title": "Device list",
+      "none": "No device.",
+      "limited": "Limited list: {shown} devices out of {total}. {missing} are missing.",
+      "pendingForbidden": "Updates per device left out: your role or the organization policy does not allow reading them.",
+      "pendingError": "Updates per device could not be loaded."
+    },
+    "pending": {
+      "notWindows": "Not applicable",
+      "unavailable": "Not available",
+      "never": "Never scanned",
+      "failed": "Scan failed",
+      "failedWith": "Scan failed ({n} in the scan of {date})",
+      "stale": "{n} (old scan, {date})"
+    }
   }
 }

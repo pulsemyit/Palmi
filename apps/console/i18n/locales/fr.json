@@ -4511,5 +4511,73 @@
       "desktop": "Prendre la main sur {name}",
       "script": "Lancer un script sur {name}"
     }
+  },
+  "fleetReport": {
+    "title": "Rapport du parc",
+    "print": "Imprimer ou enregistrer en PDF",
+    "generatedAt": "Établi le {date}",
+    "scope": "Appareils : {group}",
+    "unknownGroup": "Groupe inconnu",
+    "disabledExcluded": "Les appareils désactivés ne sont pas comptés.",
+    "online": "En ligne",
+    "unknownVersion": "Version inconnue",
+    "forbidden": "Section absente : votre rôle ou la politique de l’organisation ne permet pas de la lire.",
+    "failed": "Cette section n’a pas été chargée.",
+    "more": "{n} appareil de plus n’est pas écrit ici. | {n} appareils de plus ne sont pas écrits ici.",
+    "columns": {
+      "device": "Appareil",
+      "system": "Système",
+      "version": "Version",
+      "devices": "Appareils",
+      "lastSeen": "Dernière connexion",
+      "freeSpace": "Espace libre",
+      "inventory": "Inventaire du",
+      "software": "Logiciel",
+      "publisher": "Éditeur",
+      "pending": "Correctifs manquants"
+    },
+    "systems": {
+      "title": "Systèmes et versions",
+      "total": "{n} appareil | {n} appareils",
+      "partial": "La répartition par version ne porte que sur les {n} premiers appareils."
+    },
+    "absent": {
+      "title": "Absents depuis plus de {n} jours",
+      "none": "Aucun appareil absent depuis aussi longtemps.",
+      "total": "{n} appareil, jamais connecté ou hors ligne depuis ce délai | {n} appareils, jamais connectés ou hors ligne depuis ce délai"
+    },
+    "updates": {
+      "title": "Correctifs Windows manquants par gravité",
+      "intro": "D’après les derniers relevés de {n} appareil Windows actif. | D’après les derniers relevés de {n} appareils Windows actifs.",
+      "distinct": "Correctifs différents manquants"
+    },
+    "disks": {
+      "title": "Disques à moins de {n} % libres",
+      "stale": "{n} appareil sans inventaire depuis 30 jours ou jamais inventorié : ses disques ne sont pas connus à ce jour. | {n} appareils sans inventaire depuis 30 jours ou jamais inventoriés : leurs disques ne sont pas connus à ce jour.",
+      "none": "Aucun disque presque plein dans les inventaires reçus.",
+      "total": "{n} appareil a un disque presque plein. | {n} appareils ont un disque presque plein."
+    },
+    "software": {
+      "title": "Logiciels les plus présents",
+      "noGroup": "Section absente : le catalogue des logiciels ne se filtre pas par groupe.",
+      "coverage": "Appareils actifs : {n}. Jamais inventoriés : {never}. Inventaire de plus de 3 jours : {stale}.",
+      "none": "Aucun logiciel relevé.",
+      "shown": "{n} logiciels affichés sur {total}."
+    },
+    "devices": {
+      "title": "Liste des appareils",
+      "none": "Aucun appareil.",
+      "limited": "Liste limitée : {shown} appareils sur {total}. Il en manque {missing}.",
+      "pendingForbidden": "Correctifs par appareil absents : votre rôle ou la politique de l’organisation ne permet pas de les lire.",
+      "pendingError": "Les correctifs par appareil n’ont pas été chargés."
+    },
+    "pending": {
+      "notWindows": "Sans objet",
+      "unavailable": "Non disponible",
+      "never": "Jamais relevé",
+      "failed": "Relevé en échec",
+      "failedWith": "Relevé en échec ({n} au relevé du {date})",
+      "stale": "{n} (relevé ancien, du {date})"
+    }
   }
 }

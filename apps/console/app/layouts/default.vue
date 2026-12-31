@@ -120,7 +120,7 @@ const version = useRuntimeConfig().public.appVersion
 </script>
 
 <template>
-  <div class="flex min-h-screen bg-(--bg) text-(--text)">
+  <div class="flex min-h-screen bg-(--bg) text-(--text) print:block print:min-h-0 print:bg-(--surface)">
     <SidebarDrawer v-model:open="menuOpen">
       <AppLogo inverted />
       <OrgSwitcher />
@@ -142,8 +142,8 @@ const version = useRuntimeConfig().public.appVersion
       </div>
     </SidebarDrawer>
 
-    <main class="flex-1 min-w-0 flex flex-col">
-      <header class="sticky top-0 z-5 h-16 flex-none flex items-center gap-3 px-4 min-[960px]:gap-5 min-[960px]:px-10 bg-(--bg) border-b border-(--border)">
+    <main class="flex-1 min-w-0 flex flex-col print:block">
+      <header class="rmm-noprint sticky top-0 z-5 h-16 flex-none flex items-center gap-3 px-4 min-[960px]:gap-5 min-[960px]:px-10 bg-(--bg) border-b border-(--border)">
         <button
           type="button"
           class="h-[44px] -ml-1 px-2.5 flex-none flex items-center gap-2 rounded-(--radius-sm) bg-transparent text-(--text) font-medium cursor-pointer hover:bg-(--surface-2) min-[960px]:hidden"
@@ -170,7 +170,7 @@ const version = useRuntimeConfig().public.appVersion
           </button>
         </div>
       </header>
-      <div class="w-full max-w-page mx-auto px-4 pt-6 pb-12 min-[960px]:px-10 min-[960px]:pt-8 min-[960px]:pb-[72px]">
+      <div class="w-full max-w-page mx-auto px-4 pt-6 pb-12 min-[960px]:px-10 min-[960px]:pt-8 min-[960px]:pb-[72px] print:max-w-none print:p-0">
         <SessionScopeBoundary :key="screenKey"><slot /></SessionScopeBoundary>
       </div>
     </main>

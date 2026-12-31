@@ -246,6 +246,7 @@ async function exportCsv() {
 const moreItems = computed<MoreMenuItem[]>(() => {
   const items: MoreMenuItem[] = []
   if (can('manage_enrollment')) items.push({ label: t('enrollment.tokensAction'), icon: 'i-material-symbols-key-outline-rounded', to: '/devices/enrollment', test: 'more-enrollment' })
+  items.push({ label: t('fleetReport.title'), icon: 'i-material-symbols-description-outline-rounded', to: filters.value.group ? `/devices/report?group=${filters.value.group}` : '/devices/report', test: 'more-report' })
   items.push({ label: t('devices.export'), icon: 'i-material-symbols-download-outline-rounded', disabled: exporting.value || total.value === 0, test: 'more-export', onSelect: () => void exportCsv() })
   return items
 })
