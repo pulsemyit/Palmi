@@ -35,7 +35,7 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const { can, status: meStatus } = useRmmMe()
-const { groups, groupName, reload: reloadGroups } = useMachineGroups()
+const { groups, status: groupsStatus, groupName, reload: reloadGroups, ready: readGroups } = useMachineGroups()
 const groupEditor = useGroupEditor()
 
 useBreadcrumbs(['nav.devices'])
@@ -138,7 +138,9 @@ const pageLabel = computed(() => {
 const subtitle = computed(() => {
   if (!counts.value) return ''
   const all = counts.value.online + counts.value.offline
-  return currentGroup.value
+  // Groupes non lus : leur nombre est inconnu, pas nul.
+  const unknownGroups = groupsStatus.value !== 'success' && groups.value.length === 0
+  return currentGroup.value || unknownGroups
     ? t('devices.subtitleGroup', { total: all, online: counts.value.online })
     : t('devices.subtitle', { total: all, groups: groups.value.length, online: counts.value.online })
 })
@@ -382,6 +384,7 @@ const agentColumn = 'hidden min-[1360px]:block'
           <option value="">{{ $t('devices.filters.allGroups') }}</option>
           <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
         </select>
+        <ErrorState v-if="groupsStatus === 'error'" compact :title="$t('groups.loadError')" data-test="filter-groups-error" @retry="readGroups" />
         <label class="flex items-center gap-2 w-full h-[38px] px-3 rounded-(--radius-sm) bg-(--surface) border border-(--border) text-(--text-3)">
           <RmmIcon name="deployed-code" :size="18" />
           <input v-model="versionInput" list="rmm-agent-versions" class="flex-1 min-w-0 border-none bg-transparent outline-none text-(--text) text-ui font-mono" :placeholder="$t('devices.filters.version')" :aria-label="$t('devices.filters.versionLabel')" data-test="filter-version">
@@ -531,6 +534,7 @@ const agentColumn = 'hidden min-[1360px]:block'
           <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
         </select>
       </label>
+      <ErrorState v-if="groupsStatus === 'error'" compact :title="$t('groups.loadError')" data-test="move-groups-error" @retry="readGroups" />
       <FormError :message="moveError" />
     </RmmModal>
 

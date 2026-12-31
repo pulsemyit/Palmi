@@ -79,7 +79,7 @@ async function change(value: boolean) {
       </SettingsRow>
       <div class="flex flex-col gap-2 pb-4 text-ui text-(--text-2)">
         <p class="m-0" data-test="terminal-recording-details">{{ $t('terminalRecording.policy.details') }}</p>
-        <p v-if="!canManage" class="m-0" data-test="terminal-recording-readonly">{{ $t('terminalRecording.policy.readOnly') }}</p>
+        <p v-if="meStatus === 'success' && !canManage" class="m-0" data-test="terminal-recording-readonly">{{ $t('terminalRecording.policy.readOnly') }}</p>
         <NuxtLink :to="userDocPath('terminal-sessions')" class="self-start" data-test="terminal-recording-help">{{ $t('terminalRecording.policy.help') }}</NuxtLink>
       </div>
     </template>

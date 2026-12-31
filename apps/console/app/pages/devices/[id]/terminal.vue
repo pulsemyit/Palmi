@@ -19,6 +19,7 @@ const joinSessionId = computed(() => sessionIdFromQuery(route.query.session))
 
 <template>
   <div v-if="status === 'pending' || status === 'idle'" class="rmm-card px-5 py-10 text-center text-(--text-3)">{{ $t('common.loading') }}</div>
+  <RightsUnreadable v-else-if="status === 'error'" />
   <div v-else-if="!can('open_terminal')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="terminal-forbidden">{{ $t(missingCapabilityKey('open_terminal', canStop, 'terminal.forbidden')) }}</div>
   <TerminalView v-else-if="machine" :key="`${machine.id}:${joinSessionId ?? ''}`" :machine="machine" :api-base="apiBase" :get-token="getToken" :join-session-id="joinSessionId" />
 </template>

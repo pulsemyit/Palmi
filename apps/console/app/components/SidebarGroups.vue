@@ -3,7 +3,7 @@
 // filtrée, avec « en ligne / total », et le bouton « Nouveau groupe » (capacité manage_machines).
 const route = useRoute()
 const { can } = useRmmMe()
-const { groups, status, revision } = useMachineGroups()
+const { groups, status, revision, ready } = useMachineGroups()
 const editor = useGroupEditor()
 const api = useRmmClient()
 
@@ -29,6 +29,8 @@ async function loadCounts() {
 }
 
 watch([groups, revision], () => void loadCounts(), { immediate: true })
+// Liste illisible : relue à chaque navigation (sans effet une fois lue).
+watch(() => route.fullPath, () => void ready())
 
 function isActive(id: string): boolean {
   return route.path === '/devices' && route.query.group === id
@@ -61,6 +63,10 @@ function isActive(id: string): boolean {
       <span v-if="counts[g.id]" class="font-mono text-caption opacity-75">{{ counts[g.id]?.online }}/{{ counts[g.id]?.total }}</span>
     </NuxtLink>
     <span v-if="status === 'success' && groups.length === 0" class="px-3 py-1.5 text-small text-(--side-text-2)">{{ $t('groups.sidebarEmpty') }}</span>
+    <div v-if="status === 'error'" role="status" class="px-3 py-1.5 flex flex-col items-start gap-1 text-small text-(--side-text-2)" data-test="sidebar-groups-error">
+      <span>{{ $t('groups.loadError') }}</span>
+      <button type="button" class="rmm-touch bg-transparent border-0 p-0 text-small text-(--side-text) underline cursor-pointer" data-test="sidebar-groups-retry" @click="ready">{{ $t('common.retry') }}</button>
+    </div>
     <GroupEditorModal />
   </div>
 </template>

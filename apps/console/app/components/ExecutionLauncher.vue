@@ -17,6 +17,7 @@ import { useI18n } from 'vue-i18n'
 import ErrorState from '~/components/ErrorState.vue'
 import FormError from '~/components/FormError.vue'
 import MachinePicker from '~/components/MachinePicker.vue'
+import RightsNotice from '~/components/RightsNotice.vue'
 import RmmIcon from '~/components/RmmIcon.vue'
 import UnreadMachines from '~/components/UnreadMachines.vue'
 import { useCapabilities } from '~/composables/useCapabilities'
@@ -54,7 +55,7 @@ const MAX_MACHINES = 1_000
 
 const { t } = useI18n()
 const client = useRmmClient()
-const { has, capabilities } = useCapabilities()
+const { has, capabilities, failure: rightsFailure, reload: reloadRights } = useCapabilities()
 const { selected, unread, goneCount, loading: readingSelection, machineIds, load, retry: retrySelection, forget } = useMachineSelection()
 
 const source = ref<'inline' | 'library'>('inline')
@@ -344,7 +345,8 @@ const contextIcon: Record<Context, string> = { system: 'shield', logged_on_user:
 
 <template>
   <form class="flex flex-col gap-[18px]" @submit.prevent="submit">
-    <div v-if="capabilities && !canRun" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="note" data-test="no-capability">
+    <RightsNotice v-if="rightsFailure" :failure="rightsFailure" @retry="reloadRights" />
+    <div v-else-if="capabilities && !canRun" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--warn-soft) text-ui" role="note" data-test="no-capability">
       <RmmIcon name="lock" :size="18" class="text-(--warn)" />
       <span>{{ t('executions.launch.notAllowed') }}</span>
     </div>

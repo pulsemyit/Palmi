@@ -23,7 +23,7 @@ const api = useRmmClient()
 const route = useRoute()
 const toast = useToast()
 const { can, status: meStatus } = useRmmMe()
-const { groups } = useMachineGroups()
+const { groups, status: groupsStatus, ready: readGroups } = useMachineGroups()
 const { selected, unread, goneCount, loading: readingSelection, machineIds, load: loadSelection, retry: retrySelection, forget } = useMachineSelection()
 
 useBreadcrumbs(['nav.packages', 'deployments.new'])
@@ -263,6 +263,7 @@ async function submit() {
           <option value="" disabled>{{ $t('deployments.form.chooseGroup') }}</option>
           <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
         </select>
+        <ErrorState v-if="targetMode === 'group' && groupsStatus === 'error'" compact :title="$t('groups.loadError')" data-test="groups-error" @retry="readGroups" />
         <span v-if="targetMode === 'group' && requirementText" class="text-small text-(--text-2)" data-test="group-note">{{ $t('deployments.form.groupNotApplicable') }}</span>
         <div v-if="incompatible.length" class="flex flex-wrap items-center gap-2 text-small text-(--warn)" data-test="incompatible">
           <span>{{ $t('deployments.form.incompatible', { n: incompatible.length, system: requirementText, names: incompatible.map((m) => m.hostname).join(', ') }) }}</span>

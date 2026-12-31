@@ -18,7 +18,7 @@ const api = useRmmClient()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
-const { can, canStop } = useRmmMe()
+const { can, canStop, status: meStatus } = useRmmMe()
 const { groups, groupName, reload: reloadGroups } = useMachineGroups()
 
 const id = computed(() => String(route.params.id ?? ''))
@@ -140,6 +140,10 @@ const tabs = computed(() =>
   }),
 )
 
+// Droits illisibles : les onglets soumis à une capacité sont masqués, la page le dit. Un tel onglet déjà ouvert
+// le dit lui-même.
+const onCapabilityTab = computed(() => TABS.some((tab) => tab.capability && route.path.startsWith(`/devices/${id.value}/${tab.sub}`)))
+
 // « Prendre la main » (en-tête) : mène à l'onglet Bureau, avec la règle de cet onglet (capacité
 // `remote_control`, Windows et Linux, lue dans `TABS`) et la machine en ligne. Sinon, bouton désactivé
 // dont l'infobulle donne la raison (clé i18n).
@@ -147,6 +151,7 @@ const DESKTOP_TAB = TABS.find((tab) => tab.key === 'desktop')
 const remoteBlocker = computed<string | null>(() => {
   const m = machine.value
   if (!DESKTOP_TAB) return 'desktop.forbidden'
+  if (meStatus.value === 'error') return 'rights.unreadable'
   if (DESKTOP_TAB.capability && !can(DESKTOP_TAB.capability)) return missingCapabilityKey(DESKTOP_TAB.capability, canStop, 'desktop.forbidden')
   if (DESKTOP_TAB.osFamilies && !DESKTOP_TAB.osFamilies.includes(m?.os_family ?? '')) return 'desktop.unsupportedOs'
   // Fonctions annoncées par l'agent : sans `desktop`, il refuserait (agent trop ancien).
@@ -158,6 +163,7 @@ const remoteBlocker = computed<string | null>(() => {
 // Motif court affiché sous le bouton désactivé (#125) : la raison se lit sans survoler l'infobulle.
 const REMOTE_REASON_SHORT: Record<string, string> = {
   'desktop.forbidden': 'forbidden',
+  'rights.unreadable': 'rightsUnreadable',
   [FEATURE_DISABLED_KEY]: 'featureDisabled',
   'desktop.unsupportedOs': 'unsupportedOs',
   'desktop.agentLacksDesktop': 'agentLacksDesktop',
@@ -371,6 +377,8 @@ async function remove() {
           </span>
         </template>
       </ScrollTabs>
+
+      <RightsUnreadable v-if="meStatus === 'error' && !onCapabilityTab" />
 
       <NuxtPage />
     </template>

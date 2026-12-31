@@ -99,7 +99,7 @@ async function change(key: Feature, value: boolean) {
       </SettingsRow>
       <div class="flex flex-col gap-2 pb-4 text-ui text-(--text-2)">
         <p class="m-0" data-test="features-details">{{ $t('features.details') }}</p>
-        <p v-if="!canManage" class="m-0" data-test="features-readonly">{{ $t('features.readOnly') }}</p>
+        <p v-if="meStatus === 'success' && !canManage" class="m-0" data-test="features-readonly">{{ $t('features.readOnly') }}</p>
       </div>
     </template>
   </SettingsCard>

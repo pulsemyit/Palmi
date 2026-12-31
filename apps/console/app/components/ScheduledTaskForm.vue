@@ -21,7 +21,7 @@ const emit = defineEmits<{ saved: [task: Task] }>()
 
 const { t } = useI18n()
 const api = useRmmClient()
-const { groups } = useMachineGroups()
+const { groups, status: groupsStatus, ready: readGroups } = useMachineGroups()
 const { machines: known, resolve } = useMachines()
 
 // Réglages de départ.
@@ -191,6 +191,7 @@ async function submit() {
           <option value="" disabled>{{ t('scheduledTasks.form.chooseGroup') }}</option>
           <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
         </select>
+        <ErrorState v-if="groupsStatus === 'error'" compact :title="t('groups.loadError')" data-test="groups-error" @retry="readGroups" />
         <span class="text-small text-(--text-2)">{{ t('scheduledTasks.form.groupHelp') }}</span>
       </template>
       <span v-if="showProblems && problems.includes('target')" class="text-small text-(--err)">{{ t('scheduledTasks.form.problems.target') }}</span>

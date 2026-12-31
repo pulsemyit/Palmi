@@ -10,6 +10,7 @@ import { pendingAccountRequirements, type RequirementFields } from '#shared/acco
 
 import { authClient } from '~/utils/auth-client'
 import { authErrorKey, authExceptionKey } from '~/utils/auth-errors'
+import { isOutageStatus } from '~/utils/outage'
 
 definePageMeta({ layout: 'auth' })
 
@@ -36,7 +37,13 @@ async function refreshSession() {
   sessionError.value = null
   refreshFailed.value = false
   try {
-    const { data } = await authClient.getSession()
+    const { data, error } = await authClient.getSession()
+    // Panne : la session est peut-être valable, on reste ici et l'on propose de réessayer.
+    if (error && isOutageStatus(error.status)) {
+      sessionError.value = t(authErrorKey(error))
+      refreshFailed.value = true
+      return
+    }
     if (!data) {
       await navigateTo('/login')
       return
