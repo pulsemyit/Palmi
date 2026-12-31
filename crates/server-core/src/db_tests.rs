@@ -15,6 +15,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use uuid::Uuid;
 
+use crate::audit::{AbandonableRead, set_if_supported};
 use crate::repo::enrollment::NewEnrollmentToken;
 use crate::repo::groups::ConsentMode;
 use crate::{AuditEvent, Database, DatabaseConfig, OrgId, OrgRole, OrgScope, PageRequest, UserId};
@@ -455,4 +456,68 @@ async fn le_garde_du_pool_coute_un_aller_retour() {
         with_guard < without_guard * 3 + std::time::Duration::from_millis(1),
         "garde trop coûteux : {with_guard:?} avec, {without_guard:?} sans"
     );
+}
+
+/// Une vraie requête, bien plus longue que l'essai : abandonnée, elle s'arrête chez PostgreSQL aussi. Le
+/// délai de l'essai n'est qu'un plafond d'attente.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_lecture_abandonnee_s_arrete_chez_postgresql() {
+    let marker = format!("abandonnee_{}", Uuid::new_v4().simple());
+    let query = format!("SELECT pg_sleep(600) /* {marker} */");
+    let watcher = database().await;
+    // Sessions qui portent la requête : endormies dans `pg_sleep`, ou quel que soit leur état.
+    let wait_for = async |asleep: bool, expected: i64| {
+        tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            loop {
+                let sessions: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM pg_stat_activity \
+                     WHERE strpos(query, $1) > 0 AND (NOT $2 OR wait_event = 'PgSleep')",
+                )
+                .bind(&marker)
+                .bind(asleep)
+                .fetch_one(watcher.pool())
+                .await
+                .expect("sessions");
+                if sessions == expected {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("nombre de sessions non atteint");
+    };
+
+    let db = database().await;
+    let pool = db.pool().clone();
+    let read = tokio::spawn(async move {
+        let mut reader = AbandonableRead::open(&pool).await.expect("connexion");
+        let mut tx = reader.begin().await.expect("transaction");
+        sqlx::query(&query)
+            .execute(&mut *tx)
+            .await
+            .expect("requête");
+    });
+    wait_for(true, 1).await;
+    read.abort();
+    wait_for(false, 0).await;
+}
+
+/// PostgreSQL refuse le réglage (version ou système) : la transaction continue sans lui.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_reglage_refuse_n_arrete_pas_la_lecture() {
+    let db = database().await;
+    let mut reader = AbandonableRead::open(db.pool()).await.expect("connexion");
+    let mut tx = reader.begin().await.expect("transaction");
+    set_if_supported(&mut tx, "SET LOCAL reglage_inconnu = 1000")
+        .await
+        .expect("refus toléré");
+    // La transaction répond encore, et garde ce qui a été posé avant le refus.
+    let kept: String = sqlx::query_scalar("SHOW client_connection_check_interval")
+        .fetch_one(&mut *tx)
+        .await
+        .expect("transaction annulée par le refus");
+    assert_eq!(kept, "1s");
 }

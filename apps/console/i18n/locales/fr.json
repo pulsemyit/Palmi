@@ -2019,7 +2019,8 @@
         "delete": "Script supprimé"
       },
       "eventlog": {
-        "export": "Journal Windows exporté",
+        "export": "Export d’un journal Windows demandé",
+        "export_interrupted": "Export d’un journal Windows interrompu",
         "security": {
           "read": "Journal Sécurité consulté"
         }
@@ -2128,7 +2129,8 @@
       },
       "audit": {
         "denials_throttled": "Refus répétés regroupés",
-        "export": "Journal d’audit exporté"
+        "export": "Export du journal d’audit demandé",
+        "export_interrupted": "Export du journal d’audit interrompu"
       },
       "deployment": {
         "create": "Déploiement créé",

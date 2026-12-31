@@ -37,6 +37,7 @@ thiserror = "2"
 time = { version = "0.3", features = ["serde", "serde-well-known", "formatting", "parsing", "macros"] }
 tokio = { version = "1", features = ["fs", "io-util", "rt", "sync", "time"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
+tokio-util = { version = "0.7", features = ["rt"] }
 tracing = "0.1"
 utoipa = { version = "5", features = ["axum_extras", "uuid", "time"] }
 utoipa-axum = "0.2"
@@ -51,7 +52,7 @@ getrandom = "0.3"
 http-body-util = "0.1"
 # Lignes de facturation posées par les tests : la console seule les écrit (ADR 0035).
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "time"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
 tower = { version = "0.5", features = ["util"] }
 
 [lints]

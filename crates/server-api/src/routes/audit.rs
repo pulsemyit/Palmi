@@ -9,17 +9,19 @@ use axum::extract::{FromRequest, Request};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
 use rmm_server_core::{
-    AuditEntry, AuditEvent, AuditExport, AuditFilter, InstanceAuditor, OrgScope, Outcome,
+    ABANDONED_READ_CHECK, AuditEntry, AuditEvent, AuditExport, AuditFilter, InstanceAuditor,
+    OrgScope, Outcome,
 };
 use serde_json::{Value, json};
 use time::UtcOffset;
 use time::format_description::well_known::Rfc3339;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::auth::{ApiJson, ApiQuery, Need, need};
 use crate::dto::{AuditExportLabelsDto, AuditPageDto, AuditQuery, page_request, parse_time};
 use crate::error::{ApiError, ErrorBody};
-use crate::export_body::export_response;
+use crate::export_body::{ExportFile, cancellation, export_response, failed, run_detached};
 use crate::routes::eventlogs::{ExportBusy, ExportSlot, csv_field, export_busy};
 use crate::state::ApiState;
 
@@ -89,17 +91,11 @@ pub(crate) async fn export_audit(
     let filter = audit_filter(&query)?;
     let labels = read_labels(request, LABELS_READ_TIMEOUT).await?;
     check_labels(&labels, &LABEL_LIMITS)?;
-    // Préparation et trace dans une tâche détachée, que le gestionnaire attend : si le client ferme
-    // la connexion, la tentative est quand même inscrite. L'arrêt du serveur l'attend (#415).
-    let state = state.0.clone();
-    let export = state
-        .relay()
-        .clone()
-        .spawn_traced(async move { run_export(&state, &ctx.scope, &query, &filter, labels).await });
-    export.await.map_err(|error| {
-        tracing::error!(%error, "export du journal d'audit interrompu");
-        ApiError::internal()
-    })?
+    let task_state = state.0.clone();
+    run_detached(&state, |cancelled| async move {
+        run_export(&task_state, &ctx.scope, &query, &filter, labels, cancelled).await
+    })
+    .await
 }
 
 /// Délai de réception des libellés : la route est exclue du délai de requête commun.
@@ -117,22 +113,19 @@ async fn read_labels(request: Request, limit: Duration) -> Result<AuditExportLab
     Ok(labels)
 }
 
-/// Prépare le fichier, inscrit la tentative, puis construit la réponse.
+/// Prépare le fichier, puis la réponse. La tentative est inscrite ici si la préparation échoue ou si
+/// `cancelled` l'arrête, sinon juste avant l'envoi ([`export_response`]).
 async fn run_export(
     state: &ApiState,
     scope: &OrgScope,
     query: &AuditQuery,
     filter: &AuditFilter,
     labels: AuditExportLabelsDto,
+    cancelled: CancellationToken,
 ) -> Result<Response, ApiError> {
     // Un export à la fois par organisation, dans les mêmes places que les exports de journaux.
-    let body = match state.exports().try_acquire_audit(scope.org_id()) {
-        Ok(slot) => state
-            .relay()
-            .stopping()
-            .run_until_cancelled(prepare_export(state, scope, filter, labels, slot))
-            .await
-            .unwrap_or_else(|| Err(ApiError::server_stopping())),
+    let prepared = match state.exports().try_acquire_audit(scope.org_id()) {
+        Ok(slot) => prepare_export(state, scope, filter, labels, slot, &cancelled).await,
         Err(ExportBusy::Machine) => Err(ApiError::new(
             StatusCode::CONFLICT,
             "export_in_progress",
@@ -140,37 +133,36 @@ async fn run_export(
         )),
         Err(busy) => Err(export_busy(busy)),
     };
-
-    // La trace précède la réponse : sans elle, le fichier ne part pas.
-    let mut details = json!({
+    let event = AuditEvent::new("audit.export").details(json!({
         "format": "csv",
-        "records": body.as_ref().map_or(0, |file| file.records),
+        "records": prepared.as_ref().map_or(0, |file| file.records),
         "filters": filter_summary(query),
-    });
-    let outcome = match &body {
-        Ok(_) => Outcome::Success,
-        Err(error) => {
-            details["error"] = json!(error.code());
-            Outcome::Failure
+    }));
+    match prepared {
+        Ok(PreparedExport { csv, slot, .. }) => {
+            let file = ExportFile {
+                content_type: "text/csv; charset=utf-8",
+                disposition: HeaderValue::from_static("attachment; filename=\"audit.csv\""),
+                content: csv,
+                slot,
+            };
+            export_response(
+                state,
+                file,
+                scope.clone(),
+                event,
+                "audit.export_interrupted",
+            )
+            .await
         }
-    };
-    state
-        .db()
-        .record_audit(
-            scope,
-            AuditEvent::new("audit.export")
-                .outcome(outcome)
-                .details(details),
-        )
-        .await?;
-    let file = body?;
-    Ok(export_response(
-        "text/csv; charset=utf-8",
-        HeaderValue::from_static("attachment; filename=\"audit.csv\""),
-        file.csv,
-        file.slot,
-        state.config().export_send_timeout,
-    ))
+        Err(error) => {
+            state
+                .db()
+                .record_audit(scope, failed(event, &error))
+                .await?;
+            Err(error)
+        }
+    }
 }
 
 /// Fichier prêt à partir, et la place d'export qu'il garde jusqu'à la fin de l'envoi.
@@ -178,6 +170,16 @@ struct PreparedExport {
     records: usize,
     csv: String,
     slot: ExportSlot,
+}
+
+/// Garde la place d'une lecture abandonnée tant que sa session PostgreSQL peut lui survivre. Rendue
+/// aussitôt, une suite d'abandons laisserait derrière elle des sessions que ni les places ni le pool,
+/// qui ne compte plus une connexion fermée, ne limiteraient.
+fn release_after_abandoned_read(slot: ExportSlot) {
+    tokio::spawn(async move {
+        tokio::time::sleep(ABANDONED_READ_CHECK).await;
+        drop(slot);
+    });
 }
 
 /// Lit les entrées, puis les noms des machines, puis construit le fichier. Toute erreur revient à
@@ -188,6 +190,7 @@ async fn prepare_export(
     filter: &AuditFilter,
     labels: AuditExportLabelsDto,
     slot: ExportSlot,
+    cancelled: &CancellationToken,
 ) -> Result<PreparedExport, ApiError> {
     let config = state.config();
     let max_records = config.audit_export_max_records;
@@ -195,15 +198,22 @@ async fn prepare_export(
     let read = state
         .db()
         .export_audit(scope, filter, max_records, max_bytes);
-    let read = tokio::time::timeout(config.export_timeout, read)
-        .await
-        .map_err(|_| {
-            ApiError::new(
+    let read = tokio::time::timeout(config.export_timeout, read);
+    let read = match cancelled.run_until_cancelled(read).await {
+        Some(Ok(read)) => read?,
+        Some(Err(_)) => {
+            release_after_abandoned_read(slot);
+            return Err(ApiError::new(
                 StatusCode::GATEWAY_TIMEOUT,
                 "export_timeout",
                 "l'export du journal d'audit a dépassé sa durée maximale : réduire la période",
-            )
-        })??;
+            ));
+        }
+        None => {
+            release_after_abandoned_read(slot);
+            return Err(cancellation(state));
+        }
+    };
     let entries = match read {
         AuditExport::Entries(entries) => entries,
         AuditExport::TooManyRecords => {
@@ -215,11 +225,15 @@ async fn prepare_export(
         }
         AuditExport::TooLarge => return Err(export_too_large()),
     };
-    let names = machine_names(state, scope, &entries).await?;
+    let names = cancelled
+        .run_until_cancelled(machine_names(state, scope, &entries))
+        .await
+        .unwrap_or_else(|| Err(cancellation(state)))?;
     // Des dizaines de mégaoctets à mettre en forme : hors du fil asynchrone. La place suit le
-    // travail, qui va à son terme même si le client abandonne la requête.
-    tokio::task::spawn_blocking(move || -> Result<PreparedExport, ApiError> {
-        let csv = to_csv(&entries, &names, &labels, max_bytes)?;
+    // travail, qui s'arrête à la ligne en cours si l'export est annulé.
+    let stop = cancelled.clone();
+    let built = tokio::task::spawn_blocking(move || -> Result<PreparedExport, ApiError> {
+        let csv = to_csv(&entries, &names, &labels, max_bytes, &stop)?;
         Ok(PreparedExport {
             records: entries.len(),
             csv,
@@ -230,7 +244,11 @@ async fn prepare_export(
     .map_err(|error| {
         tracing::error!(%error, "construction de l'export d'audit interrompue");
         ApiError::internal()
-    })?
+    })?;
+    if cancelled.is_cancelled() {
+        return Err(cancellation(state));
+    }
+    built
 }
 
 fn export_too_large() -> ApiError {
@@ -342,12 +360,14 @@ async fn machine_names(
 /// l'écran affiche, en JSON.
 ///
 /// Le fichier fait au plus `max_bytes` octets, guillemets et échappement compris : chaque ligne est
-/// comptée avant d'être ajoutée, et la première de trop arrête la construction.
+/// comptée avant d'être ajoutée, et la première de trop arrête la construction. `cancelled` l'arrête
+/// aussi, entre deux lignes.
 fn to_csv(
     entries: &[AuditEntry],
     machines: &HashMap<Uuid, String>,
     labels: &AuditExportLabelsDto,
     max_bytes: usize,
+    cancelled: &CancellationToken,
 ) -> Result<String, ApiError> {
     let header: Vec<String> = if labels.columns.is_empty() {
         CSV_COLUMNS.iter().map(|c| csv_field(c)).collect()
@@ -364,6 +384,10 @@ fn to_csv(
         words.get(code).map_or(code, String::as_str).to_owned()
     };
     for e in entries {
+        if cancelled.is_cancelled() {
+            // Personne n'attend plus ce résultat : la trace porte la raison de l'annulation.
+            return Err(ApiError::internal());
+        }
         let occurred_at = e
             .occurred_at
             .to_offset(UtcOffset::UTC)
@@ -625,15 +649,47 @@ mod tests {
             ..Default::default()
         };
         let names = HashMap::new();
-        let whole = to_csv(&entries, &names, &labels, usize::MAX).expect("sans borne");
+        let whole = to_csv(
+            &entries,
+            &names,
+            &labels,
+            usize::MAX,
+            &CancellationToken::new(),
+        )
+        .expect("sans borne");
         assert!(whole.contains("\"Dupont; \"\"Camille\"\"\""), "{whole}");
-        let exact = to_csv(&entries, &names, &labels, whole.len()).expect("à la borne");
+        let exact = to_csv(
+            &entries,
+            &names,
+            &labels,
+            whole.len(),
+            &CancellationToken::new(),
+        )
+        .expect("à la borne");
         assert_eq!(exact, whole);
         for max_bytes in [whole.len() - 1, 10] {
-            let error = to_csv(&entries, &names, &labels, max_bytes).expect_err("un octet de trop");
+            let error = to_csv(
+                &entries,
+                &names,
+                &labels,
+                max_bytes,
+                &CancellationToken::new(),
+            )
+            .expect_err("un octet de trop");
             assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
             assert_eq!(error.code(), "export_too_large");
         }
+    }
+
+    /// Un export abandonné ne met pas en forme les lignes restantes.
+    #[test]
+    fn un_export_annule_arrete_la_mise_en_forme() {
+        let entries = [entry(json!({}))];
+        let (names, labels) = (HashMap::new(), AuditExportLabelsDto::default());
+        let cancelled = CancellationToken::new();
+        to_csv(&entries, &names, &labels, usize::MAX, &cancelled).expect("export en cours");
+        cancelled.cancel();
+        to_csv(&entries, &names, &labels, usize::MAX, &cancelled).expect_err("export annulé");
     }
 
     #[test]

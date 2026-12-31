@@ -12,9 +12,11 @@
 
 use std::net::IpAddr;
 use std::str::FromStr;
+use std::time::Duration;
 
 use serde_json::Value;
-use sqlx::PgConnection;
+use sqlx::pool::PoolConnection;
+use sqlx::{Connection as _, PgConnection, PgPool, Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -328,6 +330,124 @@ fn observe(
     Ok(())
 }
 
+/// Période à laquelle PostgreSQL vérifie qu'une lecture longue a encore un client : une session
+/// abandonnée lui survit au plus ce temps.
+pub const ABANDONED_READ_CHECK: Duration = Duration::from_secs(1);
+
+/// Connexion d'une lecture longue. Abandonnée en route (client parti), elle est fermée au lieu d'être
+/// rendue au pool : sqlx attendrait sinon la fin de la requête, et une suite d'abandons occuperait
+/// toutes les connexions.
+pub(crate) struct AbandonableRead {
+    conn: PoolConnection<Postgres>,
+    finished: bool,
+}
+
+impl AbandonableRead {
+    pub(crate) async fn open(pool: &PgPool) -> Result<Self> {
+        Ok(Self {
+            conn: pool.acquire().await?,
+            finished: false,
+        })
+    }
+
+    /// Transaction en lecture seule, sur un seul instantané. PostgreSQL ne constate une connexion
+    /// fermée qu'en écrivant : le réglage posé ici arrête aussi un compte ou un tri dont personne
+    /// n'attend plus le résultat.
+    pub(crate) async fn begin(&mut self) -> Result<Transaction<'_, Postgres>> {
+        let mut tx = self.conn.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(&mut *tx)
+            .await?;
+        let check = format!(
+            "SET LOCAL client_connection_check_interval = {}",
+            ABANDONED_READ_CHECK.as_millis()
+        );
+        set_if_supported(&mut tx, &check).await?;
+        Ok(tx)
+    }
+}
+
+/// Pose un réglage dont la transaction peut se passer : refusé par PostgreSQL (version ou système sans
+/// ce réglage), il est ignoré et la transaction continue. Le point de reprise évite que le refus
+/// l'annule.
+pub(crate) async fn set_if_supported(tx: &mut PgConnection, setting: &str) -> Result<()> {
+    let mut attempt = tx.begin().await?;
+    let applied = sqlx::query(setting).execute(&mut *attempt).await;
+    match applied {
+        Ok(_) => attempt.commit().await?,
+        Err(sqlx::Error::Database(error)) => {
+            attempt.rollback().await?;
+            tracing::warn!(%error, setting, "réglage refusé par PostgreSQL : lecture sans lui");
+        }
+        Err(error) => return Err(error.into()),
+    }
+    Ok(())
+}
+
+impl Drop for AbandonableRead {
+    fn drop(&mut self) {
+        if !self.finished {
+            self.conn.close_on_drop();
+        }
+    }
+}
+
+/// Lecture de [`Database::export_audit`], dans une transaction de `reader`.
+async fn read_export(
+    reader: &mut AbandonableRead,
+    scope: &OrgScope,
+    filter: &AuditFilter,
+    max_records: u32,
+    max_bytes: usize,
+) -> Result<AuditExport> {
+    let mut tx = reader.begin().await?;
+    // Mesure avant lecture : la mémoire reste bornée quel que soit le volume des détails.
+    // La ligne en trop (`max_records + 1`) signale le dépassement.
+    let action_prefix = filter
+        .action
+        .as_deref()
+        .filter(|a| a.ends_with('.'))
+        .map(|a| format!("{}%", crate::repo::machines::like_escape(a)));
+    let action_exact = filter.action.as_deref().filter(|a| !a.ends_with('.'));
+    let (records, details_bytes): (i64, i64) = sqlx::query_as(concat!(
+        "SELECT count(*), coalesce(sum(octet_length(selected.details::text)), 0)::bigint \
+         FROM (",
+        org_audit_sql!(" LIMIT $11"),
+        ") AS selected"
+    ))
+    .bind(scope.org_id().as_str())
+    .bind(action_exact)
+    .bind(action_prefix)
+    .bind(filter.actor_id.as_deref())
+    .bind(filter.target_kind.as_deref())
+    .bind(filter.target_id.as_deref())
+    .bind(filter.outcome.map(Outcome::as_str))
+    .bind(filter.since)
+    .bind(filter.until)
+    .bind(filter.via.as_deref())
+    .bind(i64::from(max_records) + 1)
+    .fetch_one(&mut *tx)
+    .await?;
+    if records > i64::from(max_records) {
+        return Ok(AuditExport::TooManyRecords);
+    }
+    let bytes = details_bytes.saturating_add(records.saturating_mul(ENTRY_FIXED_BYTES));
+    if usize::try_from(bytes).unwrap_or(usize::MAX) > max_bytes {
+        return Ok(AuditExport::TooLarge);
+    }
+    let rows: Vec<AuditRow> =
+        bind_org_filter(sqlx::query_as(org_audit_sql!(" LIMIT $11")), scope, filter)
+            .bind(i64::from(max_records))
+            .fetch_all(&mut *tx)
+            .await?;
+    tx.commit().await?;
+    let entries = rows
+        .into_iter()
+        .map(AuditEntry::try_from)
+        .collect::<Result<Vec<_>>>()?;
+    Ok(AuditExport::Entries(entries))
+}
+
 impl Database {
     /// Enregistre un événement qui n'accompagne pas une écriture : lecture sensible, refus.
     pub async fn record_audit(&self, scope: &OrgScope, event: AuditEvent) -> Result<()> {
@@ -379,55 +499,10 @@ impl Database {
         max_records: u32,
         max_bytes: usize,
     ) -> Result<AuditExport> {
-        let mut tx = self.pool().begin().await?;
-        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-            .execute(&mut *tx)
-            .await?;
-        // Mesure avant lecture : la mémoire reste bornée quel que soit le volume des détails.
-        // La ligne en trop (`max_records + 1`) signale le dépassement.
-        let action_prefix = filter
-            .action
-            .as_deref()
-            .filter(|a| a.ends_with('.'))
-            .map(|a| format!("{}%", crate::repo::machines::like_escape(a)));
-        let action_exact = filter.action.as_deref().filter(|a| !a.ends_with('.'));
-        let (records, details_bytes): (i64, i64) = sqlx::query_as(concat!(
-            "SELECT count(*), coalesce(sum(octet_length(selected.details::text)), 0)::bigint \
-             FROM (",
-            org_audit_sql!(" LIMIT $11"),
-            ") AS selected"
-        ))
-        .bind(scope.org_id().as_str())
-        .bind(action_exact)
-        .bind(action_prefix)
-        .bind(filter.actor_id.as_deref())
-        .bind(filter.target_kind.as_deref())
-        .bind(filter.target_id.as_deref())
-        .bind(filter.outcome.map(Outcome::as_str))
-        .bind(filter.since)
-        .bind(filter.until)
-        .bind(filter.via.as_deref())
-        .bind(i64::from(max_records) + 1)
-        .fetch_one(&mut *tx)
-        .await?;
-        if records > i64::from(max_records) {
-            return Ok(AuditExport::TooManyRecords);
-        }
-        let bytes = details_bytes.saturating_add(records.saturating_mul(ENTRY_FIXED_BYTES));
-        if usize::try_from(bytes).unwrap_or(usize::MAX) > max_bytes {
-            return Ok(AuditExport::TooLarge);
-        }
-        let rows: Vec<AuditRow> =
-            bind_org_filter(sqlx::query_as(org_audit_sql!(" LIMIT $11")), scope, filter)
-                .bind(i64::from(max_records))
-                .fetch_all(&mut *tx)
-                .await?;
-        tx.commit().await?;
-        let entries = rows
-            .into_iter()
-            .map(AuditEntry::try_from)
-            .collect::<Result<Vec<_>>>()?;
-        Ok(AuditExport::Entries(entries))
+        let mut reader = AbandonableRead::open(self.pool()).await?;
+        let read = read_export(&mut reader, scope, filter, max_records, max_bytes).await;
+        reader.finished = true;
+        read
     }
 
     /// Noms des machines de l'organisation parmi `ids`, retirées du parc comprises : la cible des

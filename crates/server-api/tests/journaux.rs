@@ -11,6 +11,7 @@ use axum::http::{Method, StatusCode};
 use common::*;
 use rmm_protocol::eventlog::{EventLevel, EventLogName, EventLogQuery};
 use rmm_protocol::messages::ServerMessage;
+use rmm_server_core::Outcome;
 use rmm_server_core::repo::machines::MachineStatus;
 use serde_json::Value;
 
@@ -192,12 +193,12 @@ async fn le_journal_security_exige_son_droit_et_sa_lecture_est_auditee() {
         .collect();
     let denied = reads
         .iter()
-        .filter(|e| e.outcome == rmm_server_core::Outcome::Denied)
+        .filter(|e| e.outcome == Outcome::Denied)
         .count();
     assert_eq!(denied, 4, "deux rôles × lecture et export refusés");
     let success = reads
         .iter()
-        .find(|e| e.outcome == rmm_server_core::Outcome::Success)
+        .find(|e| e.outcome == Outcome::Success)
         .expect("lecture réussie auditée");
     assert_eq!(success.actor_id, admin);
     assert_eq!(success.target_id.as_deref(), Some(id.to_string().as_str()));
@@ -251,9 +252,7 @@ async fn un_canal_libre_nommant_security_exige_le_meme_droit() {
         .expect("audit")
         .items
         .into_iter()
-        .filter(|e| {
-            e.action == "eventlog.security.read" && e.outcome == rmm_server_core::Outcome::Denied
-        })
+        .filter(|e| e.action == "eventlog.security.read" && e.outcome == Outcome::Denied)
         .count();
     assert_eq!(
         denied,
@@ -279,8 +278,9 @@ async fn un_canal_libre_nommant_security_exige_le_meme_droit() {
         .expect("audit")
         .items;
     assert!(
-        audit.iter().any(|e| e.action == "eventlog.security.read"
-            && e.outcome == rmm_server_core::Outcome::Success),
+        audit
+            .iter()
+            .any(|e| e.action == "eventlog.security.read" && e.outcome == Outcome::Success),
         "lecture réussie auditée"
     );
 }
@@ -485,8 +485,9 @@ async fn une_machine_hors_ligne_est_signalee() {
         .expect("audit")
         .items;
     assert!(
-        audit.iter().any(|e| e.action == "eventlog.security.read"
-            && e.outcome == rmm_server_core::Outcome::Failure)
+        audit
+            .iter()
+            .any(|e| e.action == "eventlog.security.read" && e.outcome == Outcome::Failure)
     );
 }
 
@@ -585,9 +586,7 @@ async fn forwarded_events_exige_le_droit_de_security_et_sa_lecture_est_auditee()
         .expect("audit")
         .items
         .into_iter()
-        .filter(|e| {
-            e.action == "eventlog.security.read" && e.outcome == rmm_server_core::Outcome::Denied
-        })
+        .filter(|e| e.action == "eventlog.security.read" && e.outcome == Outcome::Denied)
         .count();
     assert_eq!(
         denied,
@@ -625,9 +624,7 @@ async fn forwarded_events_exige_le_droit_de_security_et_sa_lecture_est_auditee()
         .expect("audit")
         .items
         .into_iter()
-        .filter(|e| {
-            e.action == "eventlog.security.read" && e.outcome == rmm_server_core::Outcome::Success
-        })
+        .filter(|e| e.action == "eventlog.security.read" && e.outcome == Outcome::Success)
         .collect();
     assert_eq!(granted.len(), 2, "lecture et export audités");
     assert!(
@@ -659,7 +656,7 @@ async fn export_failures(app: &TestApp, f: &Fleet) -> Vec<String> {
         .expect("audit")
         .items
         .into_iter()
-        .filter(|e| e.action == "eventlog.export" && e.outcome == rmm_server_core::Outcome::Failure)
+        .filter(|e| e.action == "eventlog.export" && e.outcome == Outcome::Failure)
         .map(|e| e.details["error"].as_str().unwrap_or_default().to_owned())
         .collect()
 }
@@ -962,13 +959,16 @@ async fn la_place_d_un_export_de_journal_suit_l_envoi_du_fichier() {
     let token = app.token(&f.org, &random_user(), "viewer");
     let id = f.machine.id;
     let uri = format!("/machines/{id}/event-logs/export?format=csv&log=system&max_records=1");
-    assert_slot_follows_body(|| app.open(Method::GET, &uri, &token, None)).await;
+    assert_slot_follows_body(&app, &f, "eventlog.export", || {
+        app.open(Method::GET, &uri, &token, None)
+    })
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
 async fn un_export_de_journal_jamais_lu_rend_sa_place_au_delai_d_envoi() {
-    let app = app_with_export_send_timeout(std::time::Duration::from_millis(300)).await;
+    let app = app_with_export_send_idle_timeout(std::time::Duration::from_millis(300)).await;
     let f = fleet(&app, "PC-01").await;
     app.hub.set_rogue_event_log(large_event());
     let token = app.token(&f.org, &random_user(), "viewer");
@@ -977,7 +977,8 @@ async fn un_export_de_journal_jamais_lu_rend_sa_place_au_delai_d_envoi() {
     assert_slot_freed_at_deadline(|| app.open(Method::GET, &uri, &token, None)).await;
 }
 
-/// Un client parti pendant que l'agent répond : la tentative est inscrite, journal *Security* compris.
+/// Un client parti pendant que l'agent répond : la lecture s'arrête, la place est rendue et la tentative
+/// est inscrite une fois, journal *Security* compris. L'agent ne répond jamais.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
 async fn un_export_de_journal_abandonne_est_inscrit() {
@@ -995,9 +996,44 @@ async fn un_export_de_journal_abandonne_est_inscrit() {
         _ = app.open(Method::GET, &uri, &token, None) => panic!("réponse avant l'agent"),
         () = gate.arrivals(1) => {}
     }
-    // La requête est abandonnée ici ; l'agent répond ensuite.
-    gate.open();
+    // La requête du client est abandonnée ici.
     for action in ["eventlog.security.read", "eventlog.export"] {
-        audited(&app, &f, |e| e.action == action).await;
+        let traces = traces(&app, &f, action).await;
+        assert_eq!(traces.len(), 1, "{action} : {traces:?}");
+        let (outcome, details) = &traces[0];
+        assert_eq!(*outcome, Outcome::Failure, "{action}");
+        assert_eq!(details["error"], "client_closed", "{action}");
     }
+    app.hub.set_rogue_event_log(large_event());
+    assert_slot_freed(|| app.open(Method::GET, &uri, &token, None)).await;
+}
+
+/// L'envoi coupé est un échec ; la lecture du journal *Security*, faite, reste inscrite avant l'envoi.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_envoi_d_export_de_journal_coupe_n_est_pas_inscrit_comme_reussi() {
+    let app = app().await;
+    let f = fleet(&app, "PC-01").await;
+    app.hub.set_rogue_event_log(large_event());
+    let token = app.token(&f.org, &random_user(), "admin");
+    let id = f.machine.id;
+    let uri = format!("/machines/{id}/event-logs/export?format=csv&log=security&max_records=1");
+    let opened = app.open(Method::GET, &uri, &token, None).await;
+    let read = traces_now(&app, &f, "eventlog.security.read").await;
+    assert_eq!(read.len(), 1, "{read:?}");
+    assert_eq!(read[0].0, Outcome::Success);
+    assert_cut_send_is_a_failure(&app, &f, "eventlog.export", opened).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn sans_trace_aucun_export_de_journal_n_est_rendu() {
+    let app = app().await;
+    let f = fleet(&app, "PC-01").await;
+    app.hub.set_rogue_event_log(large_event());
+    let token = app.token(&f.org, &random_user(), "viewer");
+    let id = f.machine.id;
+    let uri = format!("/machines/{id}/event-logs/export?format=csv&log=system&max_records=1");
+    let open = || app.open(Method::GET, &uri, &token, None);
+    assert_no_file_without_trace(&f, "eventlog.export", open).await;
 }
