@@ -340,6 +340,24 @@ impl Database {
         Ok(())
     }
 
+    /// « Hors ligne » que la passerelle n'a pas pu enregistrer à la fin de la session, refait plus
+    /// tard : `last_seen_at` n'est pas touché, l'appareil n'a pas été vu depuis. Rend `false` s'il
+    /// n'y avait rien à changer (déjà hors ligne, retirée du parc, réenrôlée, autre organisation).
+    /// Un agent ne met à jour que sa propre machine.
+    pub async fn set_machine_offline_late(&self, scope: &OrgScope, id: MachineId) -> Result<bool> {
+        let done = sqlx::query(
+            "UPDATE rmm.machines SET status = 'offline' \
+             WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL AND status = 'online' \
+             AND ($3::bytea IS NULL OR agent_id = $3)",
+        )
+        .bind(scope.org_id().as_str())
+        .bind(id.0)
+        .bind(agent_key(scope))
+        .execute(self.pool())
+        .await?;
+        Ok(done.rows_affected() > 0)
+    }
+
     /// Connexion de l'agent établie (passerelle) : en ligne, version et fonctions annoncées. Un
     /// agent ne met à jour que sa propre machine.
     pub async fn set_machine_connected(

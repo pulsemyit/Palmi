@@ -966,6 +966,35 @@ impl Database {
         Ok(u32::try_from(done.rows_affected()).unwrap_or(u32::MAX))
     }
 
+    /// Comme [`Database::fail_inflight_commands`], pour une session finie il y a `age` : seules les
+    /// exécutions parties avant cette fin sont closes, jamais celles d'une session plus récente.
+    pub async fn fail_inflight_commands_older_than(
+        &self,
+        scope: &OrgScope,
+        machine: MachineId,
+        age: std::time::Duration,
+    ) -> Result<u32> {
+        let done = sqlx::query(&format!(
+            "UPDATE rmm.command_results r SET status = 'failed', failure_reason = $3, \
+             finished_at = now() \
+             FROM rmm.command_jobs j \
+             WHERE j.organization_id = r.organization_id AND j.id = r.job_id \
+             AND r.organization_id = $1 AND r.machine_id = $2 \
+             AND r.status IN ('pending', 'running') \
+             AND coalesce(r.dispatched_at, j.created_at) <= now() - make_interval(secs => $5) \
+             AND {guard}",
+            guard = agent_guard(4)
+        ))
+        .bind(scope.org_id().as_str())
+        .bind(machine.0)
+        .bind(SESSION_LOST_REASON)
+        .bind(agent_key(scope))
+        .bind(age.as_secs_f64())
+        .execute(self.pool())
+        .await?;
+        Ok(u32::try_from(done.rows_affected()).unwrap_or(u32::MAX))
+    }
+
     /// Système (planificateur) : organisations qui ont des exécutions `pending` ou `running` dont
     /// le délai, augmenté de `grace_secs`, est dépassé à `now`. Ne rend que des organisations ;
     /// la clôture se fait ensuite avec une portée de chacune ([`Database::expire_overdue_commands`]).

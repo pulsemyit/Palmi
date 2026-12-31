@@ -296,6 +296,15 @@ async fn c3_l_organisation_a_ne_voit_ni_ne_modifie_aucune_ressource_de_b() {
             .await,
         "set_machine_status",
     );
+    assert!(
+        !db.set_machine_offline_late(&a, machine_b)
+            .await
+            .expect("rattrapage"),
+        "set_machine_offline_late"
+    );
+    // En ligne avant comme après : le refus vient bien du cloisonnement.
+    let untouched = db.get_machine(&b, machine_b).await.expect("machine de B");
+    assert_eq!(untouched.status, MachineStatus::Online);
     assert_not_found(
         db.move_machine_to_group(&a, machine_b, group_a.id).await,
         "move_machine_to_group (machine de B)",
@@ -645,6 +654,13 @@ async fn c3_l_organisation_a_ne_voit_ni_ne_modifie_aucune_ressource_de_b() {
                 .expect("fin de session"),
             0,
             "fail_inflight_commands"
+        );
+        assert_eq!(
+            db.fail_inflight_commands_older_than(scope, machine_b, std::time::Duration::ZERO)
+                .await
+                .expect("rattrapage"),
+            0,
+            "fail_inflight_commands_older_than"
         );
     }
     // Échéance des exécutions : A ne clôt rien de B, même bien après le délai de son ordre.

@@ -22,6 +22,9 @@
 //! si la base ne l'enregistre pas, l'enregistreur la refait ([`ONLINE_RETRY_DELAYS`]) tant que la
 //! session est la session courante de l'agent, jamais après sa fin.
 //!
+//! Le « hors ligne » de la fin que la base n'enregistre pas est confié au rattrapage de la
+//! passerelle ([`Catchup`]), qui survit à la session.
+//!
 //! Bornes d'un agent (#4, #5, #94). Admissions, débit, audit et inventaire sont tenus **par agent**
 //! et non par session ([`AgentBudget`], partagé par toutes ses sessions) : une reconnexion ne les
 //! remet pas à neuf (#284) :
@@ -80,6 +83,7 @@ use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_util::sync::CancellationToken;
 
+use crate::catchup::{self, Catchup, Lost};
 use crate::config::GatewayConfig;
 use crate::decoding::{self, Decoded, LargeDecoder};
 use crate::handshake::Admitted;
@@ -164,8 +168,10 @@ struct OnlineRetry {
 }
 
 impl OnlineRetry {
-    /// Prochaine tentative, ou `None` une fois toutes les attentes consommées.
+    /// Prochaine tentative, ou `None` une fois toutes les attentes consommées. L'attente est
+    /// décalée d'un appareil à l'autre.
     fn after(
+        machine: MachineId,
         announced: Option<(String, Vec<AgentCapability>)>,
         attempts: usize,
         now: Instant,
@@ -174,7 +180,7 @@ impl OnlineRetry {
         Some(Self {
             announced,
             attempts,
-            at: now + *delay,
+            at: now + catchup::spread(*delay, machine, attempts),
         })
     }
 }
@@ -198,6 +204,17 @@ enum SessionEnd {
     ProtocolViolation,
 }
 
+/// Ce qu'est devenue la machine après le « hors ligne » d'une session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Left {
+    /// Une session l'a reprise : elle reste en ligne.
+    Reconnected,
+    /// Hors ligne, ou disparue.
+    Offline,
+    /// La base n'a pas enregistré l'écriture.
+    Unsaved,
+}
+
 /// Ce que la session partage avec la passerelle.
 pub(crate) struct SessionContext {
     pub(crate) db: Database,
@@ -209,6 +226,8 @@ pub(crate) struct SessionContext {
     pub(crate) relay: Option<Relay>,
     /// Analyse des gros messages, commune à toutes les sessions.
     pub(crate) large_messages: LargeDecoder,
+    /// Mises hors ligne à refaire, commune à toutes les sessions.
+    pub(crate) catchup: Arc<Catchup>,
 }
 
 /// Trames illisibles d'une session : journalisées pour les premières, comptées toutes.
@@ -455,6 +474,8 @@ where
     let registration = ctx
         .hub
         .register(agent_id, session.scope.org_id().clone(), session.machine);
+    // Une reprise « hors ligne » d'une session précédente n'a plus lieu d'être.
+    ctx.catchup.forget(session.machine);
     let mut guard = RegistrationGuard {
         hub: Arc::clone(&ctx.hub),
         registration,
@@ -554,11 +575,29 @@ impl Session<'_> {
         if !guard.release() {
             return;
         }
-        if self.set_offline().await && *end != SessionEnd::Shutdown {
-            // Arrêt du serveur : l'agent poursuit ses exécutions et peut en rapporter la fin à sa
-            // reconnexion ; à défaut, l'échéance du planificateur les clôt.
-            self.fail_inflight_commands().await;
+        let ended = Instant::now();
+        let left = self.set_offline().await;
+        if left == Left::Reconnected {
+            return;
         }
+        // Arrêt du serveur : l'agent poursuit ses exécutions et peut en rapporter la fin à sa
+        // reconnexion ; à défaut, l'échéance du planificateur les clôt.
+        let unclosed = *end != SessionEnd::Shutdown && !self.fail_inflight_commands().await;
+        if left == Left::Unsaved || unclosed {
+            self.catch_up(ended, unclosed);
+        }
+    }
+
+    /// Confie au rattrapage ce que la base n'a pas enregistré à la fin de la session.
+    fn catch_up(&self, ended: Instant, close_commands: bool) {
+        // Liste pleine : journalisé par elle, une seule fois.
+        self.ctx.catchup.add(Lost {
+            agent: self.agent,
+            machine: self.machine,
+            scope: self.scope.clone(),
+            close_commands,
+            at: ended,
+        });
     }
 
     /// Boucle de la connexion. Ne lit une trame de l'agent qu'avec une place réservée dans la file
@@ -773,14 +812,16 @@ impl Session<'_> {
         match saved {
             Saved::Done => {
                 tracing::info!(agent_id = %self.agent, attempts, "machine en ligne enregistrée après nouvelle tentative");
-                if !self.ctx.hub.is_online(&self.agent) {
-                    self.set_offline().await;
+                if !self.ctx.hub.is_online(&self.agent) && self.set_offline().await == Left::Unsaved
+                {
+                    self.catch_up(Instant::now(), false);
                 }
                 None
             }
             Saved::Gone => None,
             Saved::Failed => {
-                let next = OnlineRetry::after(retry.announced, attempts, Instant::now());
+                let next =
+                    OnlineRetry::after(self.machine, retry.announced, attempts, Instant::now());
                 if next.is_none() {
                     tracing::warn!(agent_id = %self.agent, attempts, "connexion de la machine non enregistrée : tentatives épuisées");
                 }
@@ -789,16 +830,19 @@ impl Session<'_> {
         }
     }
 
-    /// Passe la machine hors ligne ; rend `true` si l'agent est resté sans session.
-    async fn set_offline(&self) -> bool {
-        self.set_status(MachineStatus::Offline, None).await;
+    /// Passe la machine hors ligne.
+    async fn set_offline(&self) -> Left {
+        let saved = self.set_status(MachineStatus::Offline, None).await;
         // Une nouvelle session a pu s'inscrire et écrire « en ligne » avant notre « hors ligne » :
         // on rétablit l'état qu'elle a écrit.
         if self.ctx.hub.is_online(&self.agent) {
             self.set_status(MachineStatus::Online, None).await;
-            return false;
+            return Left::Reconnected;
         }
-        true
+        match saved {
+            Saved::Failed => Left::Unsaved,
+            Saved::Done | Saved::Gone => Left::Offline,
+        }
     }
 
     async fn set_status(&self, status: MachineStatus, agent_version: Option<&str>) -> Saved {
@@ -822,24 +866,31 @@ impl Session<'_> {
     }
 
     /// Clôt en échec les exécutions de commandes encore en vol de la machine.
-    async fn fail_inflight_commands(&self) {
+    /// Rend `false` si la base n'a pas enregistré la clôture.
+    async fn fail_inflight_commands(&self) -> bool {
         match self
             .ctx
             .db
             .fail_inflight_commands(&self.scope, self.machine)
             .await
         {
-            Ok(0) => {}
-            Ok(closed) => tracing::info!(
-                agent_id = %self.agent,
-                closed,
-                "exécutions en vol closes en échec à la fin de la session"
-            ),
-            Err(error) => tracing::warn!(
-                agent_id = %self.agent,
-                %error,
-                "exécutions en vol non closes à la fin de la session"
-            ),
+            Ok(0) => true,
+            Ok(closed) => {
+                tracing::info!(
+                    agent_id = %self.agent,
+                    closed,
+                    "exécutions en vol closes en échec à la fin de la session"
+                );
+                true
+            }
+            Err(error) => {
+                tracing::warn!(
+                    agent_id = %self.agent,
+                    %error,
+                    "exécutions en vol non closes à la fin de la session"
+                );
+                false
+            }
         }
     }
 
@@ -889,7 +940,7 @@ impl Session<'_> {
                     );
                     if self.set_connected(&agent_version, &capabilities).await == Saved::Failed {
                         let announced = Some((agent_version, capabilities));
-                        retry = OnlineRetry::after(announced, 0, Instant::now());
+                        retry = OnlineRetry::after(self.machine, announced, 0, Instant::now());
                     }
                 }
                 Write::Status(status, version) => {
@@ -908,7 +959,7 @@ impl Session<'_> {
                     }
                     // Candidat en période d'essai : son ouverture n'écrit que l'état.
                     if opening && saved == Saved::Failed {
-                        retry = OnlineRetry::after(None, 0, Instant::now());
+                        retry = OnlineRetry::after(self.machine, None, 0, Instant::now());
                     }
                 }
                 Write::Message(message, size) => self.on_message(message, size, pending).await,
@@ -1445,6 +1496,7 @@ mod tests {
             shutdown: CancellationToken::new(),
             relay: None,
             large_messages: LargeDecoder::start(1).expect("fil d'analyse"),
+            catchup: Arc::new(Catchup::default()),
         };
         let admitted = Admitted {
             agent_id,
@@ -1582,6 +1634,7 @@ mod tests {
             shutdown: CancellationToken::new(),
             relay: None,
             large_messages: decoder,
+            catchup: Arc::new(Catchup::default()),
         });
         let mut events = ctx.hub.subscribe();
         let mut next_event = async || {
@@ -1638,7 +1691,10 @@ mod tests {
     fn les_nouvelles_tentatives_en_ligne_sont_bornees() {
         let now = Instant::now();
         let mut attempts = 0;
-        while let Some(retry) = OnlineRetry::after(None, attempts, now) {
+        let machine = "6f0e2c4a-0d8b-4a63-9c2e-1d3f5b7a9c11"
+            .parse()
+            .expect("identifiant");
+        while let Some(retry) = OnlineRetry::after(machine, None, attempts, now) {
             assert!(retry.at > now, "attente avant chaque tentative");
             attempts = retry.attempts + 1;
         }
