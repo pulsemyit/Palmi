@@ -3585,7 +3585,8 @@
       "choose": "Choisir des fichiers",
       "overwrite": "Remplacer les fichiers existants",
       "submit": "Envoyer",
-      "submitMany": "Envoyer {n} fichiers"
+      "submitMany": "Envoyer {n} fichiers",
+      "remove": "Retirer {name}"
     },
     "delete": {
       "title": "Supprimer l’élément",
@@ -3599,6 +3600,7 @@
       "moreMany": "{names} et {n} autres"
     },
     "transfers": {
+      "pending": "En attente",
       "starting": "Préparation…",
       "done": "Terminé, empreinte vérifiée",
       "cancel": "Annuler",

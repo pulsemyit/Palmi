@@ -3585,7 +3585,8 @@
       "choose": "Choose files",
       "overwrite": "Replace existing files",
       "submit": "Upload",
-      "submitMany": "Upload {n} files"
+      "submitMany": "Upload {n} files",
+      "remove": "Remove {name}"
     },
     "delete": {
       "title": "Delete item",
@@ -3599,6 +3600,7 @@
       "moreMany": "{names} and {n} others"
     },
     "transfers": {
+      "pending": "Waiting",
       "starting": "Preparing…",
       "done": "Done, checksum verified",
       "cancel": "Cancel",
