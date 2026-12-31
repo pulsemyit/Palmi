@@ -1,6 +1,6 @@
 {
   "profile": "cspn",
-  "revision": 9,
+  "revision": 10,
   "complete": false,
   "forbiddenVariables": [
     {
@@ -176,6 +176,11 @@
         "PATCH /api/v1/scripts/{id}",
         "DELETE /api/v1/scripts/{id}",
         "GET /api/v1/software",
+        "GET /api/v1/software/catalog",
+        "GET /api/v1/software/export",
+        "GET /api/v1/software/machines",
+        "GET /api/v1/software/outdated-machines",
+        "GET /api/v1/software/versions",
         "GET /api/v1/terminal-recording",
         "PUT /api/v1/terminal-recording",
         "GET /api/v1/terminal-recordings",

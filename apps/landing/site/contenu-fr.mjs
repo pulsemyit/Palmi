@@ -115,7 +115,7 @@ export const FR = {
         body: points([
           { icon: 'i-computer', title: '1. Installer l’agent', text: 'L’agent s’installe sur chaque ordinateur. Il envoie son inventaire au serveur quand il s’y connecte.' },
           { icon: 'i-receipt-long', title: '2. Lire la liste d’un appareil', text: 'La fiche de l’appareil a un onglet des logiciels. Un filtre cherche dans le nom, l’éditeur et la version.' },
-          { icon: 'i-inventory-2', title: '3. Chercher sur tout le parc', text: '« Quels appareils ont ce logiciel ? » : saisissez son nom exact, sans tenir compte des majuscules. La version est facultative.' }
+          { icon: 'i-inventory-2', title: '3. Chercher sur tout le parc', text: '« Quels appareils ont ce logiciel ? » : saisissez une partie de son nom, sans tenir compte des majuscules. La page du logiciel liste ses versions et les appareils concernés.' }
         ]) + prose('<p>Tous les rôles de l’organisation peuvent lire ces listes, lecture seule comprise. Chaque organisation ne voit que ses appareils.</p>')
       },
       {
@@ -158,8 +158,8 @@ export const FR = {
       {
         title: 'Quelles sont les limites ?',
         body: points([
-          { icon: 'i-download', title: 'Pas d’export des logiciels du parc', text: 'La liste des appareils et la liste des logiciels d’un appareil s’exportent en CSV. Il n’y a pas d’export des logiciels pour tout le parc.' },
-          { icon: 'i-inventory-2', title: 'Un logiciel à la fois', text: 'Il n’y a pas de rapport de tous les logiciels du parc. La recherche de la console demande le nom exact.' },
+          { icon: 'i-download', title: 'Export borné', text: 'Les logiciels du parc s’exportent en CSV, une ligne par logiciel, version et appareil, 50 000 lignes au plus. Au-delà, précisez le nom ou ouvrez un logiciel.' },
+          { icon: 'i-inventory-2', title: 'D’après le dernier inventaire', text: 'La liste du parc ne compte que les appareils actifs. Ceux sans inventaire depuis plus de 3 jours sont signalés : ce qui y est installé aujourd’hui n’est pas connu.' },
           { icon: 'i-history', title: 'Pas d’historique ni d’alerte', text: 'Chaque inventaire remplace le précédent. PALMI ne signale pas un logiciel ajouté ou retiré.' },
           { icon: 'i-policy', title: 'Pas de gestion des licences', text: 'PALMI ne compte pas les licences et ne désinstalle pas un logiciel.' },
           { icon: 'i-computer', title: '5 000 logiciels au plus', text: 'Au-delà, sur un même appareil, seuls les 5 000 premiers logiciels, par nom, sont gardés.' }
@@ -181,7 +181,7 @@ export const FR = {
       titre: 'Questions fréquentes',
       questions: [
         { q: 'Faut-il ouvrir un port sur les ordinateurs ?', a: '<p>Pas pour l’inventaire. C’est l’agent qui ouvre la connexion vers le serveur.</p>' },
-        { q: 'Peut-on trouver les postes qui ont une ancienne version ?', a: '<p>Oui, version par version : saisissez le nom du logiciel et la version exacte. La recherche ne compare pas les numéros.</p>' },
+        { q: 'Peut-on trouver les postes qui ont une ancienne version ?', a: '<p>Oui, version par version : ouvrez le logiciel puis choisissez une version dans la liste. PALMI ne compare pas les numéros et ne dit pas laquelle est ancienne.</p>' },
         { q: 'Que se passe-t-il si l’ordinateur est éteint ?', a: '<p>Sa dernière liste connue reste affichée, avec sa date.</p>' }
       ]
     }]

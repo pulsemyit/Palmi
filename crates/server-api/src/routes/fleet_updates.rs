@@ -105,17 +105,25 @@ pub(crate) async fn list_fleet_update_machines(
     ApiQuery(query): ApiQuery<FleetUpdateMachinesQuery>,
 ) -> Result<Json<FleetUpdateMachinePageDto>, ApiError> {
     bounded("update_id", &update_id)?;
+    let now = OffsetDateTime::now_utc();
+    let group_id = query.group_id.map(GroupId);
+    let update = state
+        .db()
+        .fleet_update(&ctx.scope, &update_id, group_id, now)
+        .await?;
     let found = state
         .db()
         .fleet_update_machines(
             &ctx.scope,
             &update_id,
-            query.group_id.map(GroupId),
+            group_id,
             page_request(query.limit, query.offset),
-            OffsetDateTime::now_utc(),
+            now,
         )
         .await?;
-    Ok(Json(found.into()))
+    let mut body = FleetUpdateMachinePageDto::from(found);
+    body.update = update.map(Into::into);
+    Ok(Json(body))
 }
 
 /// Export de la vue « par correctif » filtrée : une ligne par correctif et par machine. Au-delà de

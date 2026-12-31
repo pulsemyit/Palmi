@@ -1636,26 +1636,6 @@
       }
     }
   },
-  "software": {
-    "action": "Find software",
-    "title": "Software search",
-    "subtitle": "Which devices have this software, in this version?",
-    "name": "Software name",
-    "namePlaceholder": "Mozilla Firefox (x64 en-US)",
-    "exactHint": "Exact name, as shown in the inventory (case-insensitive).",
-    "version": "Version (optional)",
-    "versionPlaceholder": "128.0.3",
-    "versionHint": "Exact version.",
-    "search": "Search",
-    "loadError": "Could not run the search.",
-    "empty": "No device has this software.",
-    "noVersion": "No version",
-    "columns": {
-      "device": "Device",
-      "software": "Software",
-      "version": "Version"
-    }
-  },
   "groups": {
     "sidebarTitle": "Device groups",
     "sidebarEmpty": "No groups",
@@ -3444,7 +3424,6 @@
     }
   },
   "fleetUpdates": {
-    "action": "Fleet updates",
     "title": "Fleet updates",
     "subtitle": "Windows updates missing on the organization’s active devices, as of their last scan.",
     "views": {
@@ -3468,9 +3447,9 @@
       "current": "Recent scan"
     },
     "outdated": "{n} of {total} devices without a recent scan: what it is missing may not be listed here. | {n} of {total} devices without a recent scan: what they are missing may not be listed here.",
-    "outdatedDetail": "Never scanned: {never} · failed: {failed} · scans older than 48 hours: {stale}.",
+    "outdatedDetail": "Never scanned: {never} · failed: {failed} · scans older than 3 days: {stale}.",
     "seeDevices": "View devices",
-    "installElsewhere": "To install only some updates, open a device from an update’s list.",
+    "installElsewhere": "To install only some updates, open a device from an update’s page.",
     "revisions": "Revisions {min} to {max}",
     "deviceCount": "{n} device | {n} devices",
     "scannedAt": "Last scan: {date}",
@@ -3513,7 +3492,8 @@
     "seeAll": "Show all",
     "nonePending": "No pending update at the last scan",
     "noScanYet": "No scan yet: the server asks every connected Windows device for one a day.",
-    "clearFilters": "Clear filters"
+    "clearFilters": "Clear filters",
+    "unknownUpdate": "No device is waiting for this update at its last scan."
   },
   "files": {
     "roots": "Roots",
@@ -4402,6 +4382,61 @@
       "action": "Sign in again"
     },
     "crumb": "Get started"
+  },
+  "deviceSections": {
+    "label": "Devices section",
+    "devices": "Devices",
+    "updates": "Updates",
+    "software": "Software"
+  },
+  "fleetSoftware": {
+    "title": "Fleet software",
+    "subtitle": "Software installed on the organization’s active devices, as of their last inventory.",
+    "search": "Software name",
+    "clearSearch": "Clear search",
+    "columns": {
+      "software": "Software",
+      "versions": "Versions",
+      "devices": "Devices",
+      "installed": "Installed version",
+      "inventoryAt": "Inventory date"
+    },
+    "outdated": "{n} device without a recent inventory | {n} devices without a recent inventory",
+    "outdatedUnknown": "What is installed there today is unknown.",
+    "seeDevices": "View devices",
+    "outdatedTitle": "Devices without a recent inventory",
+    "backToCatalog": "Back to the catalog",
+    "noOutdated": "Every device has a recent inventory.",
+    "noInventory": "no inventory",
+    "noDevices": "No active device.",
+    "noInventoryYet": "No inventory received: the fleet’s software is not known yet.",
+    "empty": "No software reported by the inventories.",
+    "emptyFiltered": "No software whose name contains this search.",
+    "unknown": "No inventory of the fleet mentions this software.",
+    "noDeviceForVersion": "No inventory mentions this version.",
+    "noVersion": "No version",
+    "allVersions": "All versions",
+    "moreVersions": "Show more versions",
+    "allDevices": "Devices",
+    "devicesOfVersion": "Devices · version {version}",
+    "deviceCount": "{n} device | {n} devices",
+    "versionCount": "{n} version | {n} versions",
+    "total": {
+      "software": "{n} software title | {n} software titles",
+      "devices": "{n} device | {n} devices"
+    },
+    "loadError": "Could not load the fleet software.",
+    "export": "Export as CSV",
+    "exportTooLarge": "Too many rows to export: narrow the name or open one software.",
+    "csv": {
+      "filename": "fleet-software.csv",
+      "software": "Software",
+      "publisher": "Publisher",
+      "version": "Version",
+      "device": "Device",
+      "group": "Group",
+      "inventoryAt": "Inventory date"
+    }
   },
   "quickSearch": {
     "title": "Quick search",

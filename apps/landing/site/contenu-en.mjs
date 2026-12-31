@@ -112,7 +112,7 @@ export const EN = {
         body: points([
           { icon: 'i-computer', title: '1. Install the agent', text: 'The agent is installed on each computer. It sends its inventory to the server when it connects.' },
           { icon: 'i-receipt-long', title: '2. Read the list of one device', text: 'The device page has a software tab. A filter searches the name, publisher and version.' },
-          { icon: 'i-inventory-2', title: '3. Search the whole fleet', text: '“Which devices have this program?”: enter its exact name, in any letter case. The version is optional.' }
+          { icon: 'i-inventory-2', title: '3. Search the whole fleet', text: '“Which devices have this program?”: enter part of its name, in any letter case. The program page lists its versions and the devices concerned.' }
         ]) + prose('<p>Every role of the organization can read these lists, read-only included. Each organization sees only its own devices.</p>')
       },
       {
@@ -155,8 +155,8 @@ export const EN = {
       {
         title: 'What are the limits?',
         body: points([
-          { icon: 'i-download', title: 'No fleet-wide software export', text: 'The device list and the software list of one device can be exported as CSV. There is no software export for the whole fleet.' },
-          { icon: 'i-inventory-2', title: 'One program at a time', text: 'There is no report of all the software in the fleet. The console search needs the exact name.' },
+          { icon: 'i-download', title: 'Bounded export', text: 'The software of the fleet can be exported as CSV, one row per program, version and device, 50,000 rows at most. Beyond that, narrow the name or open one program.' },
+          { icon: 'i-inventory-2', title: 'As of the last inventory', text: 'The fleet list counts active devices only. Those without an inventory for more than 3 days are flagged: what is installed there today is unknown.' },
           { icon: 'i-history', title: 'No history, no alert', text: 'Each inventory replaces the previous one. PALMI does not flag a program added or removed.' },
           { icon: 'i-policy', title: 'No licence management', text: 'PALMI does not count licences and does not uninstall software.' },
           { icon: 'i-computer', title: '5,000 programs at most', text: 'Above that, on one device, only the first 5,000 programs by name are kept.' }
@@ -178,7 +178,7 @@ export const EN = {
       titre: 'Frequently asked questions',
       questions: [
         { q: 'Do you need to open a port on the computers?', a: '<p>Not for the inventory. The agent opens the connection to the server.</p>' },
-        { q: 'Can you find the computers that have an old version?', a: '<p>Yes, one version at a time: enter the program name and the exact version. The search does not compare numbers.</p>' },
+        { q: 'Can you find the computers that have an old version?', a: '<p>Yes, one version at a time: open the program, then pick a version in the list. PALMI does not compare numbers and does not say which one is old.</p>' },
         { q: 'What if the computer is off?', a: '<p>Its last known list stays on screen, with its date.</p>' }
       ]
     }]

@@ -3,12 +3,11 @@
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { toRaw } from 'vue'
-
 import { useRouter } from '#imports'
-import FleetUpdatesPage from '~/pages/devices/updates.vue'
+import FleetUpdatePage from '~/pages/devices/updates/[updateId].vue'
+import FleetUpdatesPage from '~/pages/devices/updates/index.vue'
 
-import { createFakeClient, GROUP_A, GROUPS, mount, ok, resetApp, settle, waitFor } from './helpers'
+import { createFakeClient, GROUP_A, GROUPS, mount, ok, resetApp, waitFor } from './helpers'
 
 const h = await vi.hoisted(async () => {
   const { ref } = await import('vue')
@@ -51,7 +50,7 @@ function serve(options: { updates?: unknown[], never?: number } = {}) {
     'GET /groups': () => ok({ items: GROUPS, next_offset: null }),
     'GET /windows-updates': () => ok({ items, total: items.length, next_offset: null, summary: summary(options.never ?? 1) }),
     'GET /windows-updates/machines': () => ok({ items: [DEVICE], total: 1, next_offset: null, summary: summary(options.never ?? 1) }),
-    'GET /windows-updates/{update_id}/machines': () => ok({ items: [DEVICE], total: 1, next_offset: null }),
+    'GET /windows-updates/{update_id}/machines': () => ok({ update: UPDATE, items: [DEVICE], total: 1, next_offset: null }),
   })
 }
 
@@ -64,16 +63,52 @@ afterEach(async () => {
 })
 
 describe('Correctifs du parc', () => {
-  it('liste les correctifs, signale les relevés manquants et déplie les appareils vers leur fiche', async () => {
-    const api = serve()
-    h.client = api.client
+  it('liste les correctifs, signale les relevés manquants et mène à la page de chacun', async () => {
+    h.client = serve().client
     const w = await mount(FleetUpdatesPage, { route: '/devices/updates' })
     await waitFor(() => w.findAll('[data-test="update-row"]').length === 1)
     expect(w.text()).toContain('KB5048667')
     expect(w.get('[data-test="revisions"]').text()).toContain('200')
     expect(w.get('[data-test="outdated"]').text()).toContain('1 appareil sur 3')
-    await w.get('[data-test="show-devices"]').trigger('click')
+    expect(w.get('[data-test="update-link"]').attributes('href')).toBe('/devices/updates/cumul-x64')
+    expect(w.get('[data-test="show-devices"]').attributes('href')).toBe('/devices/updates/cumul-x64')
+    // Les onglets de la rubrique remplacent « Retour ».
+    expect(w.get('[data-test="section-tab-updates"]').attributes('aria-current')).toBe('page')
+    expect(w.get('[data-test="section-tab-software"]').attributes('href')).toBe('/devices/software')
+  })
+
+  it('une adresse en retard ne réécrit pas le champ ; une adresse venue d’ailleurs, si', async () => {
+    h.client = serve().client
+    const w = await mount(FleetUpdatesPage, { route: '/devices/updates' })
+    await waitFor(() => w.findAll('[data-test="update-row"]').length === 1)
+    const router = useRouter()
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    // L'adresse arrive après la frappe suivante.
+    const release = router.beforeEach(async () => { await pause(200) })
+    const field = w.get('[data-test="search"]')
+    const value = () => (field.element as HTMLInputElement).value
+    try {
+      await field.setValue('fi')
+      await pause(350)
+      await field.setValue('fire')
+      await waitFor(() => router.currentRoute.value.query.q === 'fi')
+      await pause(0)
+      expect(value()).toBe('fire')
+      await waitFor(() => router.currentRoute.value.query.q === 'fire')
+
+      await router.replace({ path: '/devices/updates', query: { q: 'zip' } })
+      await waitFor(() => value() === 'zip')
+    } finally {
+      release()
+    }
+  })
+
+  it('page d’un correctif : sa fiche, ses appareils vers leur fiche, l’avertissement d’installation', async () => {
+    h.client = serve().client
+    const w = await mount(FleetUpdatePage, { route: '/devices/updates/cumul-x64' })
     await waitFor(() => w.findAll('[data-test="update-device"]').length === 1)
+    expect(w.get('h1').text()).toBe(UPDATE.title)
+    expect(w.get('[data-test="summary"]').text()).toContain('KB5048667')
     expect(w.get('[data-test="update-device"] a').attributes('href')).toBe(`/devices/${DEVICE.machine_id}/updates`)
     expect(w.get('[data-test="update-device"] [data-test="scan-status"]').text()).toBe('Jamais relevé')
     // L'installation vise tous les correctifs des appareils : c'est écrit avant le clic.
@@ -84,9 +119,7 @@ describe('Correctifs du parc', () => {
   it('sans le droit d’installer : aucun lien vers un déploiement', async () => {
     h.capabilities.value = ['view_machines']
     h.client = serve().client
-    const w = await mount(FleetUpdatesPage, { route: '/devices/updates' })
-    await waitFor(() => w.findAll('[data-test="update-row"]').length === 1)
-    await w.get('[data-test="show-devices"]').trigger('click')
+    const w = await mount(FleetUpdatePage, { route: '/devices/updates/cumul-x64' })
     await waitFor(() => w.findAll('[data-test="update-device"]').length === 1)
     expect(w.html()).not.toContain('/deployments/new')
   })
@@ -146,50 +179,9 @@ describe('Correctifs du parc', () => {
     const api = serve()
     api.routes['GET /windows-updates/{update_id}/machines'] = () => ok({ items: many, total: 501, next_offset: null })
     h.client = api.client
-    const w = await mount(FleetUpdatesPage, { route: '/devices/updates' })
-    await waitFor(() => w.findAll('[data-test="update-row"]').length === 1)
-    await w.get('[data-test="show-devices"]').trigger('click')
+    const w = await mount(FleetUpdatePage, { route: '/devices/updates/cumul-x64' })
     await waitFor(() => w.find('[data-test="install-truncated"]').exists())
     expect(w.get('[data-test="install-truncated"]').text()).toContain('500')
-  })
-
-  it('« Voir tous », replié, déplié puis redemandé avant la réponse : pas de boucle sans attente (#465)', async () => {
-    const page = (next_offset: number | null) => ok({ items: [DEVICE], total: 3, next_offset })
-    const held: (() => void)[] = []
-    const api = serve()
-    api.routes['GET /windows-updates/{update_id}/machines'] = ({ params }: { params?: { query?: { limit?: number } } }) =>
-      params?.query?.limit === 200 ? new Promise((r) => { held.push(() => r(page(null))) }) : page(1)
-    h.client = api.client
-    const w = await mount(FleetUpdatesPage, { route: '/devices/updates' })
-    await waitFor(() => w.findAll('[data-test="update-row"]').length === 1)
-    const show = () => w.get('[data-test="show-devices"]').trigger('click')
-    const all = async () => {
-      await waitFor(() => w.find('[data-test="all-devices"]').exists())
-      await w.get('[data-test="all-devices"]').trigger('click')
-    }
-    await show()
-    await all()
-    await show()
-    await show()
-    await all()
-    // Compte les passages de la boucle et la coupe : sans le correctif, l'essai échoue au lieu de se figer.
-    const opened = (w.vm.$ as unknown as { setupState: { opened: Record<string, object> } }).setupState.opened
-    const entry = toRaw(opened[UPDATE.update_id] as { pending: boolean })
-    let pending = entry.pending
-    let reads = 0
-    Object.defineProperty(entry, 'pending', {
-      configurable: true,
-      get: () => {
-        if (++reads > 1000) throw new Error('boucle sans attente')
-        return pending
-      },
-      set: (value: boolean) => { pending = value },
-    })
-    held[0]?.()
-    await settle()
-    expect(reads).toBeLessThan(100)
-    held[1]?.()
-    await waitFor(() => w.findAll('[data-test="update-device"]').length === 2)
   })
 
   it('sans le droit de voir les appareils : ni liste ni export', async () => {

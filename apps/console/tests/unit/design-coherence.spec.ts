@@ -78,7 +78,9 @@ describe('bouton principal en haut à droite (point 12)', () => {
     // Menu « ⋯ » commun (#125, arbitrage 5) : `RmmMoreMenu`, son déclencheur porte `more-actions`.
     expect(head).toContain('<RmmMoreMenu :items="moreItems" />')
     expect(head).not.toContain('to="/devices/software"')
-    expect(source).toMatch(/moreItems[\s\S]*software\.action[\s\S]*enrollment\.tokensAction[\s\S]*devices\.export/)
+    expect(source).toMatch(/moreItems[\s\S]*enrollment\.tokensAction[\s\S]*devices\.export/)
+    // Correctifs et logiciels : onglets de la rubrique, pas des entrées de menu (#451).
+    expect(source).toContain('<DeviceSectionTabs active="devices" />')
   })
 
   it('Jetons : « Ajouter un téléphone Android » à côté du principal au bureau, dans « ⋯ » sous 640 px', () => {

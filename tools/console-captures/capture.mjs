@@ -105,6 +105,18 @@ const fleetDevices = [
   fleetDevice(203, 'PC-COMPTA-02', 'current', 4, ago(130)),
 ]
 
+// Catalogue des logiciels (#451).
+const fleetSoftware = [
+  { name: 'Mozilla Firefox', publisher: 'Mozilla', version_count: 3, machine_count: 5 },
+  { name: '7-Zip 24.09 (x64)', publisher: 'Igor Pavlov', version_count: 1, machine_count: 4 },
+  { name: 'Suite bureautique Exemple avec un nom particulièrement long, édition professionnelle', publisher: 'Éditeur Exemple', version_count: 2, machine_count: 3 },
+  { name: 'outil-interne', publisher: null, version_count: 1, machine_count: 1 },
+]
+const softwareCoverage = { machines: 8, never: 1, stale: 2 }
+const softwareDevices = [['PC-ACCUEIL', ['133.0.3']], ['PC-COMPTA-02', ['128.5.0', '133.0.3']], ['PORTABLE-07', [null]]].map(([hostname, versions], i) => ({
+  machine_id: id(201 + i), hostname, group_id: id(101), versions, inventory_at: ago(60 * (3 + i)),
+}))
+
 function extraRoutes (base) {
   // Un poste désactivé dans la liste, pour la troisième pastille d'état.
   const disable = (m) => (m && m.id === M.portable7 ? { ...m, disabled_at: ago(60 * 24 * 3) } : m)
@@ -223,7 +235,21 @@ function extraRoutes (base) {
       const items = query.get('outdated') ? fleetDevices.filter((d) => d.scan_status !== 'current') : fleetDevices
       return { items, next_offset: null, total: items.length, summary: { machines: 4, never: 1, failed: 1, stale: 1 } }
     }],
-    ['GET', /^\/windows-updates\/[^/]+\/machines$/, () => ({ items: fleetDevices.filter((d) => d.scan_status !== 'never'), next_offset: null, total: 3 })],
+    ['GET', /^\/windows-updates\/[^/]+\/machines$/, () => ({ update: fleetUpdate('a1', '2026-12 Mise à jour cumulative pour Windows 11 Version 24H2 pour les systèmes x64', '5048667', 'critical', true, 3), items: fleetDevices.filter((d) => d.scan_status !== 'never'), next_offset: null, total: 3 })],
+    // Catalogue des logiciels du parc (#451) : logiciels inventés.
+    ['GET', /^\/software\/catalog$/, (_m, query) => {
+      const items = fleetSoftware.filter((s) => s.name.toLowerCase().includes((query.get('q') ?? '').toLowerCase()))
+      return { items, next_offset: null, total: items.length, coverage: softwareCoverage }
+    }],
+    ['GET', /^\/software\/versions$/, () => ({
+      software: fleetSoftware[0], items: [{ version: '133.0.3', machine_count: 3 }, { version: '128.5.0', machine_count: 1 }, { version: null, machine_count: 1 }],
+      next_offset: null, total: 3, coverage: softwareCoverage,
+    })],
+    ['GET', /^\/software\/machines$/, () => ({ items: softwareDevices, next_offset: null, total: softwareDevices.length })],
+    ['GET', /^\/software\/outdated-machines$/, () => ({
+      items: fleetDevices.slice(0, 3).map((d, i) => ({ machine_id: d.machine_id, hostname: d.hostname, group_id: d.group_id, versions: [], inventory_at: i === 0 ? null : ago(60 * 24 * (4 + i)) })),
+      next_offset: null, total: 3,
+    })],
     ['GET', /^\/agent-releases$/, () => ({
       items: [
         { id: id(1501), version: '0.9.0', os_family: 'windows', arch: 'x86_64', kind: 'binary', file_name: 'rmm-agent-0.9.0-windows-x86_64.exe', notes: '', published_at: ago(60 * 24 * 5), retired_at: null, sha256: 'ab'.repeat(32), size_bytes: 9_400_000 },
@@ -294,7 +320,7 @@ async function openRun (page) {
 // Écrans touchés par les lots 3 (#129, #131, #166) et 4 (#125). `auth: false` : capturé déconnecté.
 const SCREENS = [
   { key: 'parc-correctifs', path: '/devices/updates', waitFor: 'text=KB5048667' },
-  { key: 'parc-correctifs-appareils-d-un-correctif', path: '/devices/updates', prepare: async (page) => { await page.locator('[data-test=show-devices]').first().click(); await page.waitForSelector('[data-test=update-device]') } },
+  { key: 'parc-correctifs-appareils-d-un-correctif', path: '/devices/updates/invent%C3%A9-a1', waitFor: '[data-test=update-device]' },
   { key: 'parc-correctifs-par-appareil', path: '/devices/updates?view=devices', waitFor: '[data-test=device-row]' },
   { key: 'parc-correctifs-sans-releve-recent', path: '/devices/updates?view=devices&scan=outdated', waitFor: '[data-test=device-row]' },
   { key: 'connexion', path: '/login', auth: false, waitFor: 'input[type=email]' },
@@ -421,7 +447,10 @@ const SCREENS = [
   { key: 'invitations-non-lues', path: '/users', waitFor: '[data-test=invitations-error]', mock: { '**/api/auth/organization/list-invitations*': { status: 503, body: {} } } },
   { key: 'invitation-panne', path: '/invitation/exemple-invitation?k=exemple', auth: false, waitFor: '[data-test=error-retry]', mock: { '**/api/console/invitations/*': { status: 503, body: {} } } },
   { key: 'enrolement', path: '/devices/enrollment', waitFor: 'text=Postes de la comptabilité' },
-  { key: 'logiciels', path: '/devices/software?name=Firefox', waitFor: 'text=PC-COMPTA-02' },
+  { key: 'logiciels', path: '/devices/software', waitFor: '[data-test=software-row]' },
+  { key: 'logiciels-recherche', path: '/devices/software?q=fire', waitFor: '[data-test=software-row]' },
+  { key: 'logiciel', path: '/devices/software/detail?name=Mozilla%20Firefox', waitFor: '[data-test=device-row]' },
+  { key: 'logiciels-sans-inventaire-recent', path: '/devices/software?inventory=outdated', waitFor: '[data-test=device-row]' },
   { key: 'enregistrements', path: '/terminal-recordings', waitFor: 'text=SRV-FICHIERS' },
   { key: 'actions-ia', path: '/ai-actions', waitFor: 'text=Actions des agents IA' },
   { key: 'terminal-ouverture', path: `/devices/${M.srv}/terminal`, waitFor: '[data-test=terminal-setup]' },

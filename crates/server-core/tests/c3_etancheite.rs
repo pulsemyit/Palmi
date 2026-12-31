@@ -37,6 +37,7 @@ use rmm_server_core::repo::deployments::{
 };
 use rmm_server_core::repo::download_pages::PasswordChange;
 use rmm_server_core::repo::enrollment::NewEnrollmentToken;
+use rmm_server_core::repo::fleet_software::VersionFilter;
 use rmm_server_core::repo::fleet_updates::FleetUpdateFilter;
 use rmm_server_core::repo::groups::{ConsentMode, GroupUpdate};
 use rmm_server_core::repo::help_requests::HelpCloseReason;
@@ -406,6 +407,65 @@ async fn c3_l_organisation_a_ne_voit_ni_ne_modifie_aucune_ressource_de_b() {
             .expect("recherche partielle")
             .items
             .is_empty()
+    );
+    // Catalogue du parc (#451) : ni ligne, ni compte, ni machine, ni export de B.
+    let now = time::OffsetDateTime::now_utc();
+    let catalog = db
+        .software_catalog(&a, Some("Logiciel B"), page())
+        .await
+        .expect("catalogue");
+    assert_eq!((catalog.total, catalog.page.items.len()), (0, 0));
+    assert!(
+        db.software_summary(&a, "Logiciel B")
+            .await
+            .expect("en-tête")
+            .is_none()
+    );
+    let versions = db
+        .software_versions(&a, "Logiciel B", page())
+        .await
+        .expect("versions");
+    assert_eq!((versions.total, versions.page.items.len()), (0, 0));
+    let found = db
+        .software_machines(&a, "Logiciel B", &VersionFilter::Any, page())
+        .await
+        .expect("machines");
+    assert_eq!((found.total, found.page.items.len()), (0, 0));
+    assert!(
+        db.export_fleet_software(&a, None, None, &VersionFilter::Any)
+            .await
+            .expect("export")
+            .iter()
+            .all(|row| row.machine.machine_id == machine_a)
+    );
+    let later = now + time::Duration::days(30);
+    let coverage = db.inventory_coverage(&a, later).await.expect("couverture");
+    assert_eq!(coverage.machines, 1);
+    let outdated = db
+        .outdated_inventory_machines(&a, page(), later)
+        .await
+        .expect("sans inventaire récent");
+    assert!(
+        outdated
+            .page
+            .items
+            .iter()
+            .all(|m| m.machine_id == machine_a)
+    );
+    assert!(
+        db.export_outdated_inventory_machines(&a, later)
+            .await
+            .expect("export")
+            .iter()
+            .all(|m| m.machine_id == machine_a)
+    );
+    assert_eq!(
+        db.software_machines(&b, "Logiciel B", &VersionFilter::Any, page())
+            .await
+            .expect("témoin")
+            .total,
+        1,
+        "témoin : B lit le sien"
     );
     covered.insert("machine_software");
 
@@ -2822,6 +2882,12 @@ async fn lot5_a_reaches_nothing_of_b(
     // Vue de tout le parc (#450) : la machine de B et son correctif n'y paraissent pas.
     let page = PageRequest::first(200);
     let filter = FleetUpdateFilter::default();
+    assert!(
+        db.fleet_update(a, "upd-b", None, now)
+            .await
+            .expect("correctif de B")
+            .is_none()
+    );
     let fleet = db
         .fleet_updates(a, &filter, page, now)
         .await

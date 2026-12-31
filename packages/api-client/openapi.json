@@ -6868,6 +6868,339 @@
         }
       }
     },
+    "/software/catalog": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "Logiciels du parc, les plus répandus d'abord.",
+        "operationId": "list_software_catalog",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Fragment du nom du logiciel, sans distinction de casse (300 caractères au plus).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoftwareCatalogPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/software/export": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "Export de la vue filtrée : une ligne par logiciel, version et machine. Au-delà de 50 000 lignes,\nrefusé (`400`) plutôt que tronqué.",
+        "operationId": "export_fleet_software",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Fragment du nom (catalogue filtré).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Nom exact (un logiciel).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "no_version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "outdated",
+            "in": "query",
+            "description": "`true` : les machines sans inventaire récent ; les autres filtres sont ignorés.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoftwareExportDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/software/machines": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "Machines qui ont un logiciel, chacune une fois.",
+        "operationId": "list_software_machines",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Nom exact du logiciel, sans distinction de casse.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "Version exacte (facultative).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "no_version",
+            "in": "query",
+            "description": "`true` : seulement les machines où la version n'est pas renseignée.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoftwareMachinePageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/software/outdated-machines": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "Machines sans inventaire récent (jamais reçu, ou de plus de 3 jours).",
+        "operationId": "list_outdated_inventory_machines",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoftwareMachinePageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/software/versions": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "Un logiciel et ses versions, les plus répandues d'abord.",
+        "operationId": "list_software_versions",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Nom exact du logiciel, sans distinction de casse.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoftwareVersionPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/terminal-recording": {
       "get": {
         "tags": [
@@ -9067,6 +9400,37 @@
           "manage_features"
         ]
       },
+      "CatalogSoftwareDto": {
+        "type": "object",
+        "description": "Un logiciel du parc.",
+        "required": [
+          "name",
+          "version_count",
+          "machine_count"
+        ],
+        "properties": {
+          "machine_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Le plus fréquent."
+          },
+          "version_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "CertifiedListDto": {
         "type": "object",
         "description": "Liste signée en place.",
@@ -10954,6 +11318,17 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "update": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FleetUpdateDto",
+                "description": "Le correctif ; absent si aucune machine visée ne l'attend."
+              }
+            ]
           }
         }
       },
@@ -11247,6 +11622,34 @@
           },
           "storage": {
             "$ref": "#/components/schemas/StorageDto"
+          }
+        }
+      },
+      "InventoryCoverageDto": {
+        "type": "object",
+        "description": "Fraîcheur des inventaires des machines actives.",
+        "required": [
+          "machines",
+          "never",
+          "stale"
+        ],
+        "properties": {
+          "machines": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "never": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Jamais d'inventaire reçu.",
+            "minimum": 0
+          },
+          "stale": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Dernier inventaire de plus de 3 jours.",
+            "minimum": 0
           }
         }
       },
@@ -13244,7 +13647,7 @@
       },
       "ScanStatusDto": {
         "type": "string",
-        "description": "État du relevé : `never` (jamais relevé), `failed` (dernier essai en échec), `stale` (plus de\n48 heures), `current`.",
+        "description": "État du relevé : `never` (jamais relevé), `failed` (dernier essai en échec), `stale` (plus de\n3 jours), `current`.",
         "enum": [
           "never",
           "failed",
@@ -13709,6 +14112,39 @@
           }
         }
       },
+      "SoftwareCatalogPageDto": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "coverage"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/InventoryCoverageDto"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSoftwareDto"
+            }
+          },
+          "next_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Logiciels qui répondent à la recherche.",
+            "minimum": 0
+          }
+        }
+      },
       "SoftwareDto": {
         "type": "object",
         "description": "Logiciel installé sur une machine.",
@@ -13736,6 +14172,118 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SoftwareExportDto": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SoftwareExportRowDto"
+            }
+          }
+        }
+      },
+      "SoftwareExportRowDto": {
+        "type": "object",
+        "description": "Une version d'un logiciel sur une machine ; sans logiciel pour les machines sans inventaire\nrécent.",
+        "required": [
+          "machine"
+        ],
+        "properties": {
+          "machine": {
+            "$ref": "#/components/schemas/SoftwareMachineDto"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "publisher": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SoftwareMachineDto": {
+        "type": "object",
+        "required": [
+          "machine_id",
+          "hostname",
+          "group_id",
+          "versions"
+        ],
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "inventory_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Date de réception du dernier inventaire ; absente s'il n'y en a jamais eu."
+          },
+          "machine_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Versions retenues (`null` : non renseignée) ; vide sans logiciel visé."
+          }
+        }
+      },
+      "SoftwareMachinePageDto": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SoftwareMachineDto"
+            }
+          },
+          "next_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -13808,6 +14356,71 @@
             ],
             "format": "int64",
             "description": "Décalage de la page suivante, absent sur la dernière page.",
+            "minimum": 0
+          }
+        }
+      },
+      "SoftwareVersionDto": {
+        "type": "object",
+        "required": [
+          "machine_count"
+        ],
+        "properties": {
+          "machine_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absente : version non renseignée."
+          }
+        }
+      },
+      "SoftwareVersionPageDto": {
+        "type": "object",
+        "description": "Un logiciel et une page de ses versions.",
+        "required": [
+          "items",
+          "total",
+          "coverage"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/InventoryCoverageDto"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SoftwareVersionDto"
+            }
+          },
+          "next_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "software": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogSoftwareDto",
+                "description": "Absent si aucune machine du parc n'a ce logiciel."
+              }
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Nombre de versions.",
             "minimum": 0
           }
         }

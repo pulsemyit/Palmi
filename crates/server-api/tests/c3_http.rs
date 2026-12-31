@@ -443,6 +443,36 @@ async fn c3_http_l_organisation_a_n_atteint_aucune_ressource_de_b() {
         .await;
     partial.expect(StatusCode::OK);
     assert_eq!(partial.json()["items"], json!([]));
+    // Catalogue du parc (#451) : rien de B.
+    for (template, uri) in [
+        ("/software/catalog", "/software/catalog?q=bravo"),
+        (
+            "/software/versions",
+            "/software/versions?name=Logiciel%20Bravo",
+        ),
+        (
+            "/software/machines",
+            "/software/machines?name=Logiciel%20Bravo",
+        ),
+        ("/software/export", "/software/export?name=Logiciel%20Bravo"),
+    ] {
+        let found = probe.hit(Method::GET, template, uri, None).await;
+        found.expect(StatusCode::OK);
+        let body = found.json();
+        let items = if template == "/software/export" {
+            &body["rows"]
+        } else {
+            &body["items"]
+        };
+        assert_eq!(items, &json!([]), "{uri}");
+    }
+    probe
+        .list(
+            "/software/outdated-machines",
+            "/software/outdated-machines",
+            &machines_a,
+        )
+        .await;
 
     // --- Groupes.
     probe

@@ -77,6 +77,8 @@ const NOT_SEARCHED = [
   '/', '/settings',
   // Formulaires de création, ouverts depuis leur liste.
   '/agent-updates/new', '/deployments/new', '/executions/new', '/packages/new', '/scheduled-tasks/new',
+  // Détail d'un logiciel, ouvert depuis le catalogue : sans nom en adresse, il n'a rien à montrer.
+  '/devices/software/detail',
   // Revue des structures, ouverte depuis « Serveur ».
   '/server/onboarding-reviews',
 ]
