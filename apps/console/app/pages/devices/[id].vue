@@ -74,7 +74,7 @@ const osText = computed(() => {
 // Onglets : une page enfant par onglet ; un onglet sans page est affiché désactivé. Un onglet que le rôle
 // ne permet pas (capacité absente) ou qui ne vaut pas pour le système de la machine est masqué.
 type Capability = Parameters<typeof can>[0]
-// Ordre par usage (#202) : Général, Bureau, Terminal, Fichiers, Scripts, Logiciels, Correctifs, Journaux.
+// Ordre par usage (#202) : Général, Bureau, Terminal, Fichiers, Scripts, Logiciels, Correctifs, Journaux, Activité.
 // `notOn` : systèmes où l'onglet n'a pas d'objet (téléphone Android : ni terminal, ni fichiers, ni
 // scripts, ADR 0020).
 const TABS: readonly { key: string; icon: string; sub: string; capability?: Capability; osFamilies?: readonly string[]; notOn?: readonly string[] }[] = [
@@ -90,6 +90,8 @@ const TABS: readonly { key: string; icon: string; sub: string; capability?: Capa
   // installer exigent `install_patches` (masqués dans l'onglet).
   { key: 'updates', icon: 'update', sub: 'updates', osFamilies: ['windows'] },
   { key: 'events', icon: 'receipt-long', sub: 'events', capability: 'read_event_logs', osFamilies: ['windows'] },
+  // Activité (issue #456) : même droit que la fiche ; ce qui vient du journal d'audit suit `view_audit`.
+  { key: 'activity', icon: 'history', sub: 'activity' },
 ]
 
 const tabs = computed(() =>

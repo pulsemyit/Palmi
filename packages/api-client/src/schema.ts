@@ -993,6 +993,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/machines/{id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Activité de la machine, de la plus récente à la plus ancienne : scripts, paquets, correctifs et
+         *     demandes d'aide pour qui voit le parc ; prises en main, terminaux, fichiers et changements de
+         *     groupe, tirés du journal d'audit, seulement pour qui a le droit de le lire. Sans ce droit,
+         *     `journal_included` est faux, et demander une de ces natures est refusé (`403`, audité).
+         */
+        get: operations["list_machine_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/machines/{id}/desktop-sessions": {
         parameters: {
             query?: never;
@@ -1823,6 +1845,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Geste précis : opération sur un fichier, arrivée dans une session ouverte par quelqu'un d'autre
+         *     (`join`), redémarrage demandé ou annulé depuis la fiche.
+         * @enum {string}
+         */
+        ActivityActionDto: "upload" | "download" | "delete" | "create_directory" | "join" | "reboot" | "cancel_reboot";
+        /**
+         * @description Auteur : un membre, le système (tâche planifiée), ou l'utilisateur du poste.
+         * @enum {string}
+         */
+        ActivityActorKindDto: "user" | "system" | "device";
         /** @description Travail en cours sur le parc. */
         ActivityDto: {
             /** Format: int64 */
@@ -1838,6 +1871,85 @@ export interface components {
              * @description Installations de paquets en cours (ordre envoyé, résultat attendu).
              */
             installs_running: number;
+        };
+        /** @description Une activité de la machine. */
+        ActivityEntryDto: {
+            action?: null | components["schemas"]["ActivityActionDto"];
+            /** @description Identifiant du membre ou du service ; absent pour l'utilisateur du poste. */
+            actor_id?: string | null;
+            actor_kind: components["schemas"]["ActivityActorKindDto"];
+            /**
+             * Format: uuid
+             * @description `GET /deployments/{id}`.
+             */
+            deployment_id?: string | null;
+            /** Format: int64 */
+            duration_ms?: number | null;
+            /**
+             * Format: uuid
+             * @description `GET /executions/{id}`.
+             */
+            execution_id?: string | null;
+            /**
+             * Format: int32
+             * @description Code de retour du script ou de l'installation.
+             */
+            exit_code?: number | null;
+            /** @description Unique avec `kind` pour une machine. */
+            id: string;
+            kind: components["schemas"]["ActivityKindDto"];
+            /** @description Première ligne du script, paquet et version, nom du déploiement, chemin du fichier ou groupe. */
+            label?: string | null;
+            /**
+             * Format: date-time
+             * @description Envoi à la machine, à défaut création de l'ordre ; ouverture d'une session.
+             */
+            occurred_at: string;
+            outcome: components["schemas"]["ActivityOutcomeDto"];
+            /**
+             * Format: uuid
+             * @description `GET /terminal-recordings/{id}`, si l'enregistrement existe encore.
+             */
+            recording_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Tâche planifiée dont le script est un passage ; l'auteur est un membre s'il l'a lancé à la main.
+             */
+            scheduled_task_id?: string | null;
+            /** @description Faite par un agent IA, au nom de l'auteur. */
+            via_ai: boolean;
+        };
+        /**
+         * @description Nature d'une activité. `remote_control`, `terminal`, `file` et `group` viennent du journal d'audit et
+         *     demandent le droit de le lire.
+         * @enum {string}
+         */
+        ActivityKindDto: "script" | "remote_control" | "terminal" | "file" | "package" | "patch" | "group" | "help_request";
+        /**
+         * @description Issue sur cette machine. `unfinished` : session ouverte dont la fin n'est pas au journal (en cours, ou
+         *     coupée par un arrêt brutal du serveur). `open` et `closed` : demande d'aide.
+         * @enum {string}
+         */
+        ActivityOutcomeDto: "pending" | "running" | "succeeded" | "succeeded_reboot_required" | "failed" | "offline" | "cancelled" | "not_applicable" | "unfinished" | "open" | "closed";
+        /** @description Une page d'activité. */
+        ActivityPageDto: {
+            /**
+             * Format: int32
+             * @description Conservation de l'historique, en jours : rien de plus ancien n'est garanti. Absente si
+             *     l'instance ne supprime rien.
+             */
+            history_days?: number | null;
+            items: components["schemas"]["ActivityEntryDto"][];
+            /**
+             * @description Le journal d'audit est compris. Faux : le rôle ne permet pas de le lire, et la liste n'a ni prise
+             *     en main, ni terminal, ni fichier, ni changement de groupe, ni demande d'aide close.
+             */
+            journal_included: boolean;
+            /**
+             * Format: int64
+             * @description Décalage de la page suivante, absent sur la dernière page.
+             */
+            next_offset?: number | null;
         };
         /**
          * @description Fonction que l'agent annonce savoir rendre sur ce poste (poignée de main).
@@ -6656,6 +6768,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_machine_activity: {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["ActivityKindDto"];
+                /** @description Début (RFC 3339, inclus). */
+                since?: string;
+                /** @description Fin (RFC 3339, exclue). */
+                until?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             404: {
                 headers: {

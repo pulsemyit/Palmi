@@ -277,6 +277,8 @@ pub async fn run_with_listeners(
                 }),
                 server_cert_provided: identity.certificate_provided(),
                 metrics_enabled: config.metrics_listen.is_some(),
+                history_retention_days: (!config.core.retention_dry_run)
+                    .then_some(config.core.audit_retention_days),
                 hosting: config.hosting,
                 profile: config.profile.clone(),
                 profile_prepared_at: profile_mark.as_ref().map(|mark| mark.prepared_at),

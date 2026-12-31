@@ -68,6 +68,8 @@ pub const PEER: &str = "203.0.113.10";
 pub const PROXY: &str = "10.0.0.10";
 /// Taille maximale d'un fichier de paquet dans les tests.
 pub const MAX_PACKAGE_FILE: u64 = 64 * 1024;
+/// Conservation de l'historique annoncée par l'API de test, en jours.
+pub const HISTORY_DAYS: u32 = 90;
 /// Quota du dépôt de paquets par organisation dans les tests.
 pub const PACKAGE_QUOTA: u64 = 100 * 1024;
 
@@ -739,6 +741,7 @@ async fn app_configured(
         export_max_concurrent: EXPORT_MAX_CONCURRENT,
         max_file_transfer_bytes: 1024 * 1024,
         started_at: Some(std::time::SystemTime::now()),
+        history_retention_days: Some(HISTORY_DAYS),
         hosting,
         profile,
         ..ApiConfig::default()

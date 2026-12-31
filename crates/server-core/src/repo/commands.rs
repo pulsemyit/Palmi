@@ -98,7 +98,7 @@ impl ResultStatus {
         }
     }
 
-    fn parse(value: &str) -> Result<Self> {
+    pub(crate) fn parse(value: &str) -> Result<Self> {
         match value {
             "queued" => Ok(Self::Queued),
             "pending" => Ok(Self::Pending),

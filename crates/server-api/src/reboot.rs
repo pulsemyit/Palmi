@@ -8,6 +8,7 @@
 
 use rmm_protocol::command::{ExecContext, Shell};
 use rmm_protocol::handshake::OsFamily;
+use rmm_server_core::repo::activity::RebootCancelScripts;
 use rmm_server_core::repo::commands::{CommandJob, CommandResult, ResultStatus};
 use rmm_server_core::{MachineId, OrgScope, PageRequest};
 use time::{Duration, OffsetDateTime};
@@ -35,6 +36,16 @@ fn cancel_script(os: OsFamily) -> Option<(Shell, &'static str)> {
         OsFamily::Linux => Some((Shell::Sh, include_str!("reboot/cancel-linux.sh"))),
         OsFamily::Macos => Some((Shell::Sh, include_str!("reboot/cancel-macos.sh"))),
         OsFamily::Android => None,
+    }
+}
+
+/// Les mêmes textes, pour nommer l'annulation dans l'activité d'un appareil (#456).
+pub(crate) fn cancel_scripts() -> RebootCancelScripts {
+    let text = |os| cancel_script(os).map(|(_, script)| script);
+    RebootCancelScripts {
+        windows: text(OsFamily::Windows),
+        linux: text(OsFamily::Linux),
+        macos: text(OsFamily::Macos),
     }
 }
 

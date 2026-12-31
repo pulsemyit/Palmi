@@ -124,7 +124,7 @@ describe('Détail d’un appareil', () => {
     await waitFor(() => w.find('[data-test="hostname"]').exists())
     const bar = w.get('[data-test="scroll-tabs"]')
     const order = bar.findAll('nav > [data-test^="tab-"]').map((t) => t.attributes('data-test'))
-    expect(order).toEqual(['tab-general', 'tab-desktop', 'tab-terminal', 'tab-files', 'tab-scripts', 'tab-software', 'tab-updates', 'tab-events'])
+    expect(order).toEqual(['tab-general', 'tab-desktop', 'tab-terminal', 'tab-files', 'tab-scripts', 'tab-software', 'tab-updates', 'tab-events', 'tab-activity'])
     expect(w.get('[data-test="tab-events"]').text()).toBe('Journaux')
     // Barre défilante avec chevrons (ScrollTabs), onglet courant repéré pour être amené dans la vue.
     expect(w.find('[data-test="scroll-tabs"]').exists()).toBe(true)

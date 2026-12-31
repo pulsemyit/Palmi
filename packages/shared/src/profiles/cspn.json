@@ -1,6 +1,6 @@
 {
   "profile": "cspn",
-  "revision": 8,
+  "revision": 9,
   "complete": false,
   "forbiddenVariables": [
     {
@@ -129,6 +129,7 @@
         "GET /api/v1/machines",
         "GET /api/v1/machines/{id}",
         "DELETE /api/v1/machines/{id}",
+        "GET /api/v1/machines/{id}/activity",
         "POST /api/v1/machines/{id}/desktop-sessions",
         "POST /api/v1/machines/{id}/disable",
         "POST /api/v1/machines/{id}/enable",

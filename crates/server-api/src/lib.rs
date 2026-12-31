@@ -20,6 +20,7 @@ mod ai_desktop;
 pub mod auth;
 mod denials;
 pub mod dto;
+pub mod dto_activity;
 pub mod dto_agent_updates;
 pub mod dto_ai_actions;
 pub mod dto_billing;
@@ -159,6 +160,7 @@ fn api_router(profile: Option<&Profile>) -> OpenApiRouter<ApiState> {
         .routes(routes!(machines::get_machine, machines::delete_machine))
         .routes(routes!(machines::get_inventory))
         .routes(routes!(machines::list_machine_software))
+        .routes(routes!(machines::list_machine_activity))
         .routes(routes!(machines::disable_machine))
         .routes(routes!(machines::enable_machine))
         .routes(routes!(machines::move_machine))

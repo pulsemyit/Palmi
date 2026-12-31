@@ -3858,6 +3858,114 @@
         }
       }
     },
+    "/machines/{id}/activity": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "Activité de la machine, de la plus récente à la plus ancienne : scripts, paquets, correctifs et\ndemandes d'aide pour qui voit le parc ; prises en main, terminaux, fichiers et changements de\ngroupe, tirés du journal d'audit, seulement pour qui a le droit de le lire. Sans ce droit,\n`journal_included` est faux, et demander une de ces natures est refusé (`403`, audité).",
+        "operationId": "list_machine_activity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ActivityKindDto"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Début (RFC 3339, inclus).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Fin (RFC 3339, exclue).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/machines/{id}/desktop-sessions": {
       "post": {
         "tags": [
@@ -7598,6 +7706,28 @@
   },
   "components": {
     "schemas": {
+      "ActivityActionDto": {
+        "type": "string",
+        "description": "Geste précis : opération sur un fichier, arrivée dans une session ouverte par quelqu'un d'autre\n(`join`), redémarrage demandé ou annulé depuis la fiche.",
+        "enum": [
+          "upload",
+          "download",
+          "delete",
+          "create_directory",
+          "join",
+          "reboot",
+          "cancel_reboot"
+        ]
+      },
+      "ActivityActorKindDto": {
+        "type": "string",
+        "description": "Auteur : un membre, le système (tâche planifiée), ou l'utilisateur du poste.",
+        "enum": [
+          "user",
+          "system",
+          "device"
+        ]
+      },
       "ActivityDto": {
         "type": "object",
         "description": "Travail en cours sur le parc.",
@@ -7629,6 +7759,184 @@
             "type": "integer",
             "format": "int64",
             "description": "Installations de paquets en cours (ordre envoyé, résultat attendu)."
+          }
+        }
+      },
+      "ActivityEntryDto": {
+        "type": "object",
+        "description": "Une activité de la machine.",
+        "required": [
+          "kind",
+          "id",
+          "occurred_at",
+          "actor_kind",
+          "via_ai",
+          "outcome"
+        ],
+        "properties": {
+          "action": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivityActionDto",
+                "description": "Absent quand la nature suffit, et pour un transfert dont le journal ne dit pas le sens."
+              }
+            ]
+          },
+          "actor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identifiant du membre ou du service ; absent pour l'utilisateur du poste."
+          },
+          "actor_kind": {
+            "$ref": "#/components/schemas/ActivityActorKindDto"
+          },
+          "deployment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`GET /deployments/{id}`."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "execution_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`GET /executions/{id}`."
+          },
+          "exit_code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Code de retour du script ou de l'installation."
+          },
+          "id": {
+            "type": "string",
+            "description": "Unique avec `kind` pour une machine."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ActivityKindDto"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Première ligne du script, paquet et version, nom du déploiement, chemin du fichier ou groupe."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Envoi à la machine, à défaut création de l'ordre ; ouverture d'une session."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ActivityOutcomeDto"
+          },
+          "recording_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`GET /terminal-recordings/{id}`, si l'enregistrement existe encore."
+          },
+          "scheduled_task_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Tâche planifiée dont le script est un passage ; l'auteur est un membre s'il l'a lancé à la main."
+          },
+          "via_ai": {
+            "type": "boolean",
+            "description": "Faite par un agent IA, au nom de l'auteur."
+          }
+        }
+      },
+      "ActivityKindDto": {
+        "type": "string",
+        "description": "Nature d'une activité. `remote_control`, `terminal`, `file` et `group` viennent du journal d'audit et\ndemandent le droit de le lire.",
+        "enum": [
+          "script",
+          "remote_control",
+          "terminal",
+          "file",
+          "package",
+          "patch",
+          "group",
+          "help_request"
+        ]
+      },
+      "ActivityOutcomeDto": {
+        "type": "string",
+        "description": "Issue sur cette machine. `unfinished` : session ouverte dont la fin n'est pas au journal (en cours, ou\ncoupée par un arrêt brutal du serveur). `open` et `closed` : demande d'aide.",
+        "enum": [
+          "pending",
+          "running",
+          "succeeded",
+          "succeeded_reboot_required",
+          "failed",
+          "offline",
+          "cancelled",
+          "not_applicable",
+          "unfinished",
+          "open",
+          "closed"
+        ]
+      },
+      "ActivityPageDto": {
+        "type": "object",
+        "description": "Une page d'activité.",
+        "required": [
+          "items",
+          "journal_included"
+        ],
+        "properties": {
+          "history_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Conservation de l'historique, en jours : rien de plus ancien n'est garanti. Absente si\nl'instance ne supprime rien.",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityEntryDto"
+            }
+          },
+          "journal_included": {
+            "type": "boolean",
+            "description": "Le journal d'audit est compris. Faux : le rôle ne permet pas de le lire, et la liste n'a ni prise\nen main, ni terminal, ni fichier, ni changement de groupe, ni demande d'aide close."
+          },
+          "next_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Décalage de la page suivante, absent sur la dernière page.",
+            "minimum": 0
           }
         }
       },

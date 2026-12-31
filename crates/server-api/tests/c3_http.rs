@@ -365,6 +365,14 @@ async fn c3_http_l_organisation_a_n_atteint_aucune_ressource_de_b() {
         .await;
     probe
         .not_found(
+            Method::GET,
+            "/machines/{id}/activity",
+            &format!("/machines/{mb}/activity"),
+            None,
+        )
+        .await;
+    probe
+        .not_found(
             Method::POST,
             "/machines/{id}/disable",
             &format!("/machines/{mb}/disable"),

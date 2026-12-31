@@ -70,6 +70,23 @@ const INVITATIONS = [
   { id: 'exemple-1', email: 'karim.lefevre@exemple.fr', role: 'technician', status: 'pending', expiresAt: later(60 * 24 * 5) },
   { id: 'exemple-2', email: 'nadia.roche@exemple.fr', role: 'viewer', status: 'pending', expiresAt: ago(60 * 24 * 2) },
 ]
+const activity = (n, kind, minutes, outcome, extra = {}) => ({
+  id: String(n), kind, occurred_at: ago(minutes), outcome, actor_kind: 'user', actor_id: 'Thomas Fontaine', via_ai: false,
+  action: null, label: null, duration_ms: null, execution_id: null, deployment_id: null, recording_id: null, scheduled_task_id: null, exit_code: null, ...extra,
+})
+const ACTIVITY = [
+  activity(1, 'help_request', 6, 'open', { actor_kind: 'device', actor_id: null }),
+  activity(2, 'script', 12, 'succeeded', { label: 'Get-Service Spooler | Restart-Service -Force -PassThru', duration_ms: 4_200, execution_id: id(402) }),
+  activity(10, 'script', 25, 'failed', { action: 'reboot', label: '# rmm:reboot delay=5', exit_code: 1190, duration_ms: 300, execution_id: id(404) }),
+  activity(3, 'terminal', 40, 'succeeded', { duration_ms: 512_000, recording_id: id(1402) }),
+  activity(4, 'file', 48, 'failed', { action: 'upload', label: 'C:\\Installations\\lecteur-pdf-24.5.1.msi', duration_ms: 31_000 }),
+  activity(5, 'package', 60 * 26, 'succeeded_reboot_required', { actor_id: 'Julien Garnier', label: 'Lecteur PDF du cabinet 24.5.1', deployment_id: id(303) }),
+  activity(6, 'script', 60 * 27, 'offline', { actor_kind: 'system', actor_id: 'system:scheduled_task', label: 'Stop-Service Spooler', execution_id: id(403) }),
+  activity(11, 'remote_control', 60 * 28 - 1, 'succeeded', { action: 'join', duration_ms: 120_000 }),
+  activity(7, 'remote_control', 60 * 28, 'succeeded', { via_ai: true, duration_ms: 185_000 }),
+  activity(8, 'patch', 60 * 52, 'pending', { actor_id: 'Julien Garnier', label: 'Correctifs Windows de décembre', deployment_id: id(302) }),
+  activity(9, 'group', 60 * 53, 'succeeded', { actor_id: 'Julien Garnier', label: 'Comptabilité' }),
+]
 
 /** Données fictives propres à ces captures, essayées avant celles de la landing. */
 // Correctifs du parc (#450) : correctifs et appareils inventés.
@@ -214,6 +231,8 @@ function extraRoutes (base) {
       ],
       next_offset: null,
     })],
+    // Onglet « Activité » (#456) : le serveur n'en a aucune, pour l'état vide.
+    ['GET', /^\/machines\/([^/]+)\/activity$/, (m) => ({ items: m[1] === M.srv ? [] : ACTIVITY, next_offset: null, journal_included: true, history_days: 365 })],
     ['GET', /^\/terminal-recordings$/, () => ({
       items: [
         { id: id(1401), machine_id: M.srv, machine_name: 'SRV-FICHIERS', opened_by: 'Thomas Fontaine', opened_at: ago(12), closed_at: ago(4), shell: 'powershell', context: 'system', cols: 120, rows: 32, bytes_in: 1_820, bytes_out: 96_400, truncated: false },
@@ -304,6 +323,8 @@ const SCREENS = [
   },
   { key: 'appareils', path: '/devices', waitFor: 'text=PORTABLE-07' },
   { key: 'appareil', path: `/devices/${M.compta2}`, waitFor: 'text=PC-COMPTA-02' },
+  { key: 'activite', path: `/devices/${M.compta2}/activity`, waitFor: '[data-test=activity-row]' },
+  { key: 'activite-vide', path: `/devices/${M.srv}/activity`, waitFor: '[data-test=activity-empty]' },
   { key: 'correctifs', path: `/devices/${M.compta2}/updates`, waitFor: 'text=KB5048667' },
   { key: 'appareil-logiciels', path: `/devices/${M.compta2}/software`, waitFor: '[data-test=software-row]' },
   // Redémarrage depuis la fiche (#459) : confirmation, puis demande acceptée.

@@ -371,6 +371,19 @@ async fn c3_l_organisation_a_ne_voit_ni_ne_modifie_aucune_ressource_de_b() {
     );
     covered.insert("machine_inventories");
 
+    // --- activité d'une machine (#456) : même avec le journal, A ne lit rien d'une machine de B.
+    let whole = rmm_server_core::repo::activity::ActivityFilter {
+        journal: true,
+        ..Default::default()
+    };
+    assert!(
+        db.list_machine_activity(&a, machine_b, &whole, page())
+            .await
+            .expect("activité")
+            .items
+            .is_empty()
+    );
+
     // --- machine_software
     assert!(
         db.list_machine_software(&a, machine_b, page())

@@ -1392,7 +1392,8 @@
       "files": "Fichiers",
       "events": "Journaux",
       "scripts": "Scripts",
-      "updates": "Correctifs"
+      "updates": "Correctifs",
+      "activity": "Activité"
     },
     "detail": {
       "title": "Appareil",
@@ -1509,6 +1510,66 @@
         "cellular": "Réseau mobile",
         "ethernet": "Ethernet",
         "none": "Aucun"
+      }
+    },
+    "activity": {
+      "title": "Activité de l’appareil",
+      "history": "L’historique est conservé {n} jour, sauf les demandes d’aide, qui ne sont pas supprimées. | L’historique est conservé {n} jours, sauf les demandes d’aide, qui ne sont pas supprimées.",
+      "filterKind": "Type d’activité",
+      "anyKind": "Tous les types",
+      "restricted": "Les prises en main, les sessions terminal, les transferts de fichiers, les changements de groupe et les demandes d’aide closes ne sont pas affichés : votre rôle ne permet pas de lire le journal d’audit.",
+      "loadError": "Impossible de charger l’activité.",
+      "empty": "Aucune activité enregistrée sur cet appareil.",
+      "emptyFiltered": "Aucune activité ne correspond aux filtres.",
+      "pastEnd": "Il n’y a rien à cette page : la liste s’arrête avant.",
+      "firstPage": "Revenir au début",
+      "transfer": "Transfert de fichier",
+      "noEffect": "Sans effet",
+      "noEffectReason": {
+        "already": "Un arrêt ou un redémarrage était déjà prévu sur l’appareil : cette demande n’a rien changé.",
+        "nothing": "Aucun redémarrage n’était programmé, ou il était trop tard pour l’arrêter."
+      },
+      "openExecution": "Voir l’exécution",
+      "openDeployment": "Voir le déploiement",
+      "duration": "durée {duration}",
+      "actor": {
+        "device": "Utilisateur de l’appareil",
+        "ai": "Agent IA, au nom de {name}"
+      },
+      "kind": {
+        "script": "Script",
+        "remote_control": "Prise en main",
+        "terminal": "Session terminal",
+        "file": "Fichier",
+        "package": "Paquet",
+        "patch": "Correctifs Windows",
+        "group": "Changement de groupe",
+        "help_request": "Demande d’aide"
+      },
+      "action": {
+        "upload": "Fichier envoyé vers l’appareil",
+        "download": "Fichier récupéré de l’appareil",
+        "delete": "Fichier supprimé",
+        "create_directory": "Dossier créé",
+        "reboot": "Redémarrage demandé",
+        "cancel_reboot": "Annulation d’un redémarrage"
+      },
+      "join": {
+        "remote_control": "Prise en main rejointe",
+        "terminal": "Session terminal rejointe"
+      },
+      "outcome": {
+        "pending": "En attente",
+        "running": "En cours",
+        "succeeded": "Réussi",
+        "succeeded_reboot_required": "Réussi, redémarrage requis",
+        "failed": "Échec",
+        "offline": "Non exécuté : hors ligne",
+        "cancelled": "Annulé",
+        "not_applicable": "Non applicable",
+        "unfinished": "Fin non enregistrée",
+        "open": "Ouverte",
+        "closed": "Close"
       }
     },
     "help": {

@@ -91,6 +91,9 @@ pub struct ApiConfig {
     pub server_cert_provided: bool,
     /// Écouteur des métriques Prometheus activé (`RMM_METRICS_LISTEN`).
     pub metrics_enabled: bool,
+    /// Conservation de l'historique, en jours (`RMM_AUDIT_RETENTION_DAYS`), dite à qui le lit. `None` :
+    /// rien n'est supprimé (purge en mode test, `RMM_RETENTION_DRY_RUN`).
+    pub history_retention_days: Option<u32>,
     /// Mode d'exploitation (`RMM_HOSTING_MODE`) : l'usage facturable n'est servi qu'en mode hébergé.
     pub hosting: HostingMode,
     /// Profil d'instance (`RMM_PROFILE`, ADR 0049) : seules ses routes sont montées, et le catalogue
@@ -129,6 +132,7 @@ impl Default for ApiConfig {
             server_cert_validity: None,
             server_cert_provided: false,
             metrics_enabled: false,
+            history_retention_days: None,
             hosting: HostingMode::default(),
             profile: None,
             profile_prepared_at: None,
