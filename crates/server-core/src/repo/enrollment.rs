@@ -25,6 +25,8 @@ use crate::repo::{arch_str, clean_name, os_family_str};
 use crate::scope::{OrgId, OrgScope};
 
 const TOKEN_PREFIX: &str = "rmm_enr_";
+/// Motif du conflit d'un agent qui a déjà sa machine.
+const ALREADY_ENROLLED: &str = "agent déjà enrôlé";
 /// Durée de validité maximale d'un jeton.
 pub const MAX_TOKEN_VALIDITY: Duration = Duration::days(30);
 /// Nombre d'usages maximal d'un jeton.
@@ -285,6 +287,10 @@ impl Database {
     /// (expiré, révoqué, épuisé, ou d'une organisation résiliée) est audité, refusé, dans l'organisation
     /// du jeton ; un jeton inconnu ne désigne aucune organisation : la passerelle le journalise
     /// seulement.
+    ///
+    /// Un agent **déjà enrôlé** reçoit [`Error::Conflict`], quel que soit l'état du jeton, et rien
+    /// n'est audité : c'est le cas d'un agent qui réessaie pendant que sa première tentative se
+    /// termine. Il attend ici le verrou du jeton, puis le trouve épuisé par lui-même.
     pub async fn enroll_agent_from(
         &self,
         token: &str,
@@ -305,9 +311,9 @@ impl Database {
         .await?;
         let Some((token_id, org, group)) = consumed else {
             tx.rollback().await?;
-            self.audit_refused_enrollment(token, agent_id, info, source_ip)
-                .await;
-            return Err(Error::EnrollmentRefused);
+            return Err(self
+                .refused_enrollment(token, agent_id, info, source_ip)
+                .await);
         };
         // Le verrou `SHARE` exclut toute écriture des fins de contrat jusqu'à la fin de cette
         // transaction : une résiliation en cours est attendue puis vue, une résiliation suivante
@@ -324,9 +330,9 @@ impl Database {
         .await?;
         if closed {
             tx.rollback().await?;
-            self.audit_refused_enrollment(token, agent_id, info, source_ip)
-                .await;
-            return Err(Error::EnrollmentRefused);
+            return Err(self
+                .refused_enrollment(token, agent_id, info, source_ip)
+                .await);
         }
         let mut scope = OrgScope::for_agent(OrgId::new(org)?, agent_id);
         if let Some(ip) = source_ip {
@@ -351,7 +357,7 @@ impl Database {
         .fetch_one(&mut *tx)
         .await
         .map_err(|e| match Error::from(e) {
-            Error::Conflict(_) => Error::Conflict("agent déjà enrôlé"),
+            Error::Conflict(_) => Error::Conflict(ALREADY_ENROLLED),
             other => other,
         })?;
         let machine = Machine::try_from(row)?;
@@ -369,6 +375,28 @@ impl Database {
         .await?;
         tx.commit().await?;
         Ok(AgentSession { scope, machine })
+    }
+
+    /// Erreur d'un enrôlement dont le jeton n'est pas accepté : l'agent est déjà enrôlé, ou le refus,
+    /// alors audité. À appeler transaction close : l'identité est relue après l'attente du verrou.
+    async fn refused_enrollment(
+        &self,
+        token: &str,
+        agent_id: AgentId,
+        info: &AgentInfo,
+        source_ip: Option<IpAddr>,
+    ) -> Error {
+        match self.lookup_agent(agent_id).await {
+            Ok(AgentLookup::Active(_) | AgentLookup::Disabled(_)) => {
+                Error::Conflict(ALREADY_ENROLLED)
+            }
+            Ok(AgentLookup::Unknown) => {
+                self.audit_refused_enrollment(token, agent_id, info, source_ip)
+                    .await;
+                Error::EnrollmentRefused
+            }
+            Err(error) => error,
+        }
     }
 
     /// Audite un enrôlement refusé quand le jeton existe (expiré, révoqué, épuisé, ou d'une

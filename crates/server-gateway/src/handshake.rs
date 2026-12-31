@@ -334,13 +334,71 @@ async fn admit(
     info: &AgentInfo,
     token: Option<&str>,
 ) -> Result<Result<AgentSession, RejectReason>, HandshakeFailure> {
+    if let Some(known) = recognise(ctx, agent_id, info).await? {
+        return Ok(known);
+    }
+    let Some(token) = token else {
+        tracing::warn!(%agent_id, peer = %ctx.peer, "agent inconnu sans jeton d'enrôlement");
+        return Ok(Err(RejectReason::EnrollmentRefused));
+    };
+    if ctx.refusals.dead_tokens.contains(token, Instant::now()) {
+        tracing::debug!(%agent_id, peer = %ctx.peer, "jeton d'enrôlement refusé récemment");
+        return Ok(Err(RejectReason::EnrollmentRefused));
+    }
+    let error = match ctx
+        .db
+        .enroll_agent_from(token, public_key, info, Some(ctx.peer))
+        .await
+    {
+        Ok(session) => {
+            tracing::info!(
+                %agent_id,
+                machine = %session.machine.id,
+                org = %session.scope.org_id(),
+                peer = %ctx.peer,
+                hostname = %info.hostname,
+                "agent enrôlé"
+            );
+            return Ok(Ok(session));
+        }
+        Err(error) if is_refusal(&error) => error,
+        Err(error) => return Err(HandshakeFailure::Database(error)),
+    };
+    match error {
+        // Jeton mort : refusé d'emblée pendant la fenêtre, sans base ni audit. Un conflit (agent
+        // enrôlé entre-temps) ne dit rien du jeton.
+        rmm_server_core::Error::EnrollmentRefused => {
+            ctx.refusals.dead_tokens.note(token, Instant::now());
+        }
+        // Enrôlé pendant que cette tentative attendait en base, le plus souvent par la tentative
+        // précédente du même agent : il est connu, il entre par sa clé et non par le jeton. Une
+        // seule relecture ; toujours inconnu, il est refusé.
+        rmm_server_core::Error::Conflict(_) => {
+            if let Some(known) = recognise(ctx, agent_id, info).await? {
+                tracing::info!(%agent_id, peer = %ctx.peer, "agent enrôlé entre-temps : reconnu");
+                return Ok(known);
+            }
+        }
+        _ => {}
+    }
+    tracing::warn!(%agent_id, peer = %ctx.peer, %error, "enrôlement refusé");
+    Ok(Err(RejectReason::EnrollmentRefused))
+}
+
+/// Admission d'un agent déjà enrôlé, par sa seule identité (clé prouvée par sa signature) :
+/// accepté, ou refusé si sa machine est désactivée. `None` : agent inconnu.
+async fn recognise(
+    ctx: &HandshakeContext<'_>,
+    agent_id: AgentId,
+    info: &AgentInfo,
+) -> Result<Option<Result<AgentSession, RejectReason>>, HandshakeFailure> {
     let lookup = ctx
         .db
         .lookup_agent(agent_id)
         .await
         .map_err(HandshakeFailure::Database)?;
     match lookup {
-        AgentLookup::Active(session) => Ok(Ok(session)),
+        AgentLookup::Active(session) => Ok(Some(Ok(session))),
         AgentLookup::Disabled(session) => {
             tracing::warn!(
                 %agent_id,
@@ -364,45 +422,9 @@ async fn admit(
                     tracing::warn!(%agent_id, %error, "audit du refus impossible");
                 }
             }
-            Ok(Err(RejectReason::AgentDisabled))
+            Ok(Some(Err(RejectReason::AgentDisabled)))
         }
-        AgentLookup::Unknown => {
-            let Some(token) = token else {
-                tracing::warn!(%agent_id, peer = %ctx.peer, "agent inconnu sans jeton d'enrôlement");
-                return Ok(Err(RejectReason::EnrollmentRefused));
-            };
-            if ctx.refusals.dead_tokens.contains(token, Instant::now()) {
-                tracing::debug!(%agent_id, peer = %ctx.peer, "jeton d'enrôlement refusé récemment");
-                return Ok(Err(RejectReason::EnrollmentRefused));
-            }
-            match ctx
-                .db
-                .enroll_agent_from(token, public_key, info, Some(ctx.peer))
-                .await
-            {
-                Ok(session) => {
-                    tracing::info!(
-                        %agent_id,
-                        machine = %session.machine.id,
-                        org = %session.scope.org_id(),
-                        peer = %ctx.peer,
-                        hostname = %info.hostname,
-                        "agent enrôlé"
-                    );
-                    Ok(Ok(session))
-                }
-                Err(error) if is_refusal(&error) => {
-                    // Jeton mort : refusé d'emblée pendant la fenêtre, sans base ni audit. Un
-                    // conflit (agent enrôlé entre-temps) ne dit rien du jeton.
-                    if matches!(error, rmm_server_core::Error::EnrollmentRefused) {
-                        ctx.refusals.dead_tokens.note(token, Instant::now());
-                    }
-                    tracing::warn!(%agent_id, peer = %ctx.peer, %error, "enrôlement refusé");
-                    Ok(Err(RejectReason::EnrollmentRefused))
-                }
-                Err(error) => Err(HandshakeFailure::Database(error)),
-            }
-        }
+        AgentLookup::Unknown => Ok(None),
     }
 }
 

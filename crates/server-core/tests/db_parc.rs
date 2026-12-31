@@ -17,7 +17,7 @@ use rmm_server_core::repo::groups::ConsentMode;
 use rmm_server_core::repo::inventory::{MAX_SOFTWARE_PER_INVENTORY, SoftwareNameMatch};
 use rmm_server_core::repo::ip_allowlist::{IpEntryUpdate, NewIpEntry};
 use rmm_server_core::repo::machines::{MachineFilter, MachineStatus};
-use rmm_server_core::{AuditEvent, Error, OrgScope, Outcome, PageRequest};
+use rmm_server_core::{AuditEntry, AuditEvent, Error, OrgScope, Outcome, PageRequest};
 use time::{Duration, OffsetDateTime};
 
 fn token_request(
@@ -206,6 +206,45 @@ async fn des_enrolements_concurrents_restent_dans_l_organisation_de_leur_jeton()
             "organisation {prefix} : machine de l'autre organisation"
         );
     }
+}
+
+/// Un agent qui réessaie avec le jeton que sa première tentative a épuisé est signalé comme déjà
+/// enrôlé, sans refus au journal ; un autre agent reste refusé, et le refus est audité.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_jeton_epuise_distingue_l_agent_deja_enrole_d_un_autre() {
+    let db = database().await;
+    let scope = owner(&random_org());
+    let g = group(&db, &scope, "Postes").await;
+    let (_, secret) = db
+        .create_enrollment_token(&scope, token_request(g.id, 1, Duration::hours(1)))
+        .await
+        .expect("jeton");
+    let key = random_key();
+    db.enroll_agent(secret.expose(), &key, &agent_info("PC-1"))
+        .await
+        .expect("enrôlement");
+    let denied = || async {
+        let entries = db
+            .list_audit(&scope, PageRequest::first(50))
+            .await
+            .expect("journal")
+            .items;
+        let refused = |e: &&AuditEntry| e.outcome == Outcome::Denied;
+        entries.iter().filter(refused).count()
+    };
+
+    let again = db
+        .enroll_agent(secret.expose(), &key, &agent_info("PC-1"))
+        .await;
+    assert!(matches!(again, Err(Error::Conflict(_))), "{again:?}");
+    assert_eq!(denied().await, 0);
+
+    let other = db
+        .enroll_agent(secret.expose(), &random_key(), &agent_info("PC-1"))
+        .await;
+    assert!(matches!(other, Err(Error::EnrollmentRefused)), "{other:?}");
+    assert_eq!(denied().await, 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
