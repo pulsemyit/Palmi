@@ -322,6 +322,20 @@ describe('Nouveau déploiement : cohérence du système (lot 9)', () => {
     await waitFor(() => w.text().includes('Aucun appareil de ce groupe ne peut recevoir ce contenu'))
   })
 
+  it('groupe sans appareil actif : le motif est dit, pas « valeur refusée » (#556)', async () => {
+    const fake = linuxApi(() => fail(400, 'no_active_machine'))
+    h.client = fake.client
+    const w = await mount(NewDeploymentPage, { route: `/deployments/new?version=${DEB}`, ...provide(fake.client) })
+    await waitFor(() => (w.get('[data-test="version"]').element as HTMLSelectElement).value === DEB)
+    const group = w.findAll('button').find((b) => b.text() === 'Groupe')
+    if (!group) throw new Error('segment « Groupe » introuvable')
+    await group.trigger('click')
+    await waitFor(() => w.find('[data-test="group"]').exists())
+    await w.get('[data-test="group"]').setValue(GROUPS[1]?.id)
+    await w.get('form').trigger('submit')
+    await waitFor(() => w.text().includes('Ce groupe ne contient aucun appareil actif'))
+  })
+
   it('plafond des déploiements atteint : la raison et quoi faire sont affichés (#320)', async () => {
     const fake = linuxApi(() => fail(409, 'deployment_limit'))
     h.client = fake.client

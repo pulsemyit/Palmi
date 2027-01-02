@@ -144,6 +144,11 @@ impl From<rmm_server_core::Error> for ApiError {
             Error::IncompatibleTargets(message) => {
                 Self::new(StatusCode::BAD_REQUEST, "incompatible_targets", message)
             }
+            Error::NoActiveMachine => Self::new(
+                StatusCode::BAD_REQUEST,
+                "no_active_machine",
+                "le groupe ne contient aucune machine active",
+            ),
             Error::Rejected { code, message } => Self::new(StatusCode::CONFLICT, code, message),
             Error::Forbidden(_) => Self::forbidden(),
             // Enrôlement, agent refusé, base, migrations : rien de cela ne concerne l'appelant.
@@ -207,6 +212,11 @@ mod tests {
                 Error::IncompatibleTargets("x".into()),
                 StatusCode::BAD_REQUEST,
                 "incompatible_targets",
+            ),
+            (
+                Error::NoActiveMachine,
+                StatusCode::BAD_REQUEST,
+                "no_active_machine",
             ),
             (
                 Error::Rejected {

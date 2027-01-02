@@ -408,6 +408,7 @@ export interface paths {
          *     démarre à `start_at`, dans la fenêtre de maintenance s'il en a une. Système incompatible (paquet
          *     Windows sur Linux, `.deb`/`.rpm` sur Windows, `.rpm` sur Debian ou Ubuntu, `.deb` sur Rocky,
          *     AlmaLinux ou Fedora) : machine désignée, `400 incompatible_targets` ; machine d'un groupe, `not_applicable`.
+         *     Groupe sans machine active : `400 no_active_machine`.
          */
         post: operations["create_deployment"];
         delete?: never;
@@ -1405,8 +1406,8 @@ export interface paths {
         get: operations["get_package_version"];
         /**
          * Corrige une version encore au dépôt : arguments, codes de succès, délai, libellé, identifiant
-         *     winget (audité). Type et fichier inchangés. Refusé (`409`) tant qu'un déploiement actif
-         *     l'utilise.
+         *     winget (audité). Type et fichier inchangés. Refusé : `409 conflict` tant qu'un déploiement actif
+         *     l'utilise, `409 version_exists` si une autre version au dépôt porte déjà ce numéro.
          */
         put: operations["update_package_version"];
         post?: never;
@@ -1491,7 +1492,8 @@ export interface paths {
         put?: never;
         /**
          * Ajoute une version à un paquet (audité). MSI, EXE, `.deb`, `.rpm` : déposer ensuite le
-         *     fichier.
+         *     fichier. `409 version_exists` si une version au dépôt porte déjà ce numéro ; celui d'une version
+         *     retirée est libre.
          */
         post: operations["create_package_version"];
         delete?: never;
@@ -1873,7 +1875,8 @@ export interface paths {
         /**
          * Déclenche l'installation de correctifs Windows (lot 5 critère 4), sur des machines ou un
          *     groupe, tout de suite ou dans une fenêtre (audité : `windows_updates.install`). Machine non
-         *     Windows : désignée, `400 incompatible_targets` ; dans un groupe, `not_applicable`.
+         *     Windows : désignée, `400 incompatible_targets` ; dans un groupe, `not_applicable`. Groupe sans
+         *     machine active : `400 no_active_machine`.
          */
         post: operations["create_updates_deployment"];
         delete?: never;

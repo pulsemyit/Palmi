@@ -63,7 +63,7 @@ async fn les_migrations_s_annulent_et_se_rejouent() {
         Database::embedded_migration_versions(),
         vec![
             1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 25, 26,
-            27, 28, 29, 30, 31, 32, 33, 34, 36, 37, 38, 39
+            27, 28, 29, 30, 31, 32, 33, 34, 36, 37, 38, 39, 40
         ]
     );
     assert_eq!(db.schema_tables().await.expect("tables"), TABLES);
@@ -71,6 +71,8 @@ async fn les_migrations_s_annulent_et_se_rejouent() {
     // Idempotent : rejouer au démarrage ne change rien.
     db.migrate().await.expect("migrations rejouées");
 
+    // En premier : elle rend possibles les retours arrière qui suivent.
+    reused_version_numbers_block_the_revert_of_0040(&db).await;
     store_versions_are_backfilled(&db).await;
     existing_releases_have_no_signature(&db).await;
     tags_and_notes_come_and_go_without_touching_machines(&db).await;
@@ -133,6 +135,91 @@ async fn winget_version(
     .await
     .expect("version")
     .id
+}
+
+/// 0040 : une version d'avant se retire, son numéro se réutilise ; le retour arrière s'arrête alors sans rien
+/// changer, puis passe avec la requête écrite dans son fichier.
+async fn reused_version_numbers_block_the_revert_of_0040(db: &Database) {
+    const DOWN: &str = include_str!("../migrations/0040_numero_de_version_libere.down.sql");
+    let pool = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").expect("DATABASE_URL"))
+        .await
+        .expect("connexion");
+    // La requête du mode d'emploi, telle qu'un exploitant la copie.
+    let remedy: String = DOWN
+        .lines()
+        .filter_map(|line| line.strip_prefix("--   "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        remedy.starts_with("UPDATE rmm.package_versions"),
+        "{remedy}"
+    );
+    // Les autres binaires partagent la base et ont pu réutiliser un numéro.
+    sqlx::query(&remedy).execute(&pool).await.expect("ménage");
+    db.revert_migrations_to(39)
+        .await
+        .expect("annulation de 0040 sans doublon");
+
+    let scope = owner(&random_org());
+    let old = winget_version(db, &scope, "Test.Numero", &[]).await;
+    let package = db
+        .get_package_version(&scope, old)
+        .await
+        .expect("version")
+        .package_id;
+    let same = || NewPackageVersion {
+        version: "1.0".into(),
+        kind: PackageKind::Winget,
+        install_args: Vec::new(),
+        success_exit_codes: Vec::new(),
+        timeout_secs: None,
+        winget_id: Some("Test.Numero".into()),
+        winget_version: None,
+        winget_source: None,
+    };
+    db.retire_package_version(&scope, old)
+        .await
+        .expect("retrait");
+    db.create_package_version(&scope, package, same())
+        .await
+        .expect_err("avant 0040, le numéro reste pris");
+
+    db.migrate().await.expect("0040 appliquée");
+    let new = db
+        .create_package_version(&scope, package, same())
+        .await
+        .expect("numéro libéré")
+        .id;
+    db.create_package_version(&scope, package, same())
+        .await
+        .expect_err("un numéro au dépôt reste unique");
+
+    // Accès à part, fermé aussitôt : après un échec, sqlx garde son verrou de migration jusqu'à la fin de la
+    // connexion.
+    let operator = database().await;
+    let refused = operator
+        .revert_migrations_to(39)
+        .await
+        .expect_err("doublon : retour arrière refusé");
+    drop(operator);
+    assert!(format!("{refused:?}").contains("en double"), "{refused:?}");
+    // Rien n'a changé : l'unicité de 0040 est toujours là.
+    db.create_package_version(&scope, package, same())
+        .await
+        .expect_err("index de 0040 gardé");
+
+    sqlx::query(&remedy).execute(&pool).await.expect("remède");
+    db.revert_migrations_to(39)
+        .await
+        .expect("annulation de 0040 après le remède");
+    for (id, expected) in [(new, "1.0".to_owned()), (old, format!("1.0 ({})", old.0))] {
+        let version = db
+            .get_package_version(&scope, id)
+            .await
+            .expect("version relue");
+        assert_eq!(version.version, expected);
+    }
+    db.migrate().await.expect("0040 réappliquée");
 }
 
 /// 0013 : une version du Store créée sans source (avant 0013) passe en `msstore` ; un identifiant

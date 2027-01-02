@@ -21,6 +21,12 @@ describe('erreurs de l’API', () => {
     expect(parcError('fr', 'machine_disabled')).not.toBe(parcError('fr', 'machine_offline'))
   })
 
+  it('409 `version_exists` (numéro de version déjà pris) : code reconnu, message distinct du conflit commun (#556)', () => {
+    expect(apiErrorKey({ code: 'version_exists', message: 'x' })).toBe('parc.errors.version_exists')
+    expect(parcError('fr', 'version_exists')).toContain('déjà une version de ce numéro')
+    expect(parcError('en', 'version_exists')).toContain('already has a version with this number')
+  })
+
   it('403 `feature_disabled` (fonctionnalité coupée pour l’organisation, ADR 0026) : message distinct d’un refus du rôle', () => {
     expect(apiErrorKey({ code: 'feature_disabled', message: 'x' })).toBe('parc.errors.feature_disabled')
     expect(parcError('fr', 'feature_disabled')).toContain('désactivée pour l’organisation')

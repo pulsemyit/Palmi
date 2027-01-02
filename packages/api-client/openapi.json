@@ -1614,7 +1614,7 @@
         "tags": [
           "deployments"
         ],
-        "summary": "Déploie une version de paquet sur des machines ou un groupe (audité). Le planificateur le\ndémarre à `start_at`, dans la fenêtre de maintenance s'il en a une. Système incompatible (paquet\nWindows sur Linux, `.deb`/`.rpm` sur Windows, `.rpm` sur Debian ou Ubuntu, `.deb` sur Rocky,\nAlmaLinux ou Fedora) : machine désignée, `400 incompatible_targets` ; machine d'un groupe, `not_applicable`.",
+        "summary": "Déploie une version de paquet sur des machines ou un groupe (audité). Le planificateur le\ndémarre à `start_at`, dans la fenêtre de maintenance s'il en a une. Système incompatible (paquet\nWindows sur Linux, `.deb`/`.rpm` sur Windows, `.rpm` sur Debian ou Ubuntu, `.deb` sur Rocky,\nAlmaLinux ou Fedora) : machine désignée, `400 incompatible_targets` ; machine d'un groupe, `not_applicable`.\nGroupe sans machine active : `400 no_active_machine`.",
         "operationId": "create_deployment",
         "requestBody": {
           "content": {
@@ -5789,7 +5789,7 @@
         "tags": [
           "packages"
         ],
-        "summary": "Corrige une version encore au dépôt : arguments, codes de succès, délai, libellé, identifiant\nwinget (audité). Type et fichier inchangés. Refusé (`409`) tant qu'un déploiement actif\nl'utilise.",
+        "summary": "Corrige une version encore au dépôt : arguments, codes de succès, délai, libellé, identifiant\nwinget (audité). Type et fichier inchangés. Refusé : `409 conflict` tant qu'un déploiement actif\nl'utilise, `409 version_exists` si une autre version au dépôt porte déjà ce numéro.",
         "operationId": "update_package_version",
         "parameters": [
           {
@@ -6261,7 +6261,7 @@
         "tags": [
           "packages"
         ],
-        "summary": "Ajoute une version à un paquet (audité). MSI, EXE, `.deb`, `.rpm` : déposer ensuite le\nfichier.",
+        "summary": "Ajoute une version à un paquet (audité). MSI, EXE, `.deb`, `.rpm` : déposer ensuite le\nfichier. `409 version_exists` si une version au dépôt porte déjà ce numéro ; celui d'une version\nretirée est libre.",
         "operationId": "create_package_version",
         "parameters": [
           {
@@ -7822,7 +7822,7 @@
         "tags": [
           "deployments"
         ],
-        "summary": "Déclenche l'installation de correctifs Windows (lot 5 critère 4), sur des machines ou un\ngroupe, tout de suite ou dans une fenêtre (audité : `windows_updates.install`). Machine non\nWindows : désignée, `400 incompatible_targets` ; dans un groupe, `not_applicable`.",
+        "summary": "Déclenche l'installation de correctifs Windows (lot 5 critère 4), sur des machines ou un\ngroupe, tout de suite ou dans une fenêtre (audité : `windows_updates.install`). Machine non\nWindows : désignée, `400 incompatible_targets` ; dans un groupe, `not_applicable`. Groupe sans\nmachine active : `400 no_active_machine`.",
         "operationId": "create_updates_deployment",
         "requestBody": {
           "content": {
