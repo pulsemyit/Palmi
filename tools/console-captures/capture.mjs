@@ -165,6 +165,15 @@ function extraRoutes (base) {
       const out = base.http('GET', path, query)
       return out.status === 404 ? null : disable(out.body)
     }],
+    // Inventaire d'un appareil, que les données de la landing n'ont pas (#521).
+    ['GET', new RegExp(`^/machines/${M.compta2}/inventory$`), () => ({
+      machine_id: M.compta2, hostname: 'PC-COMPTA-02', collected_at: ago(35), received_at: ago(35), boot_time: ago(60 * 26), software_count: 5,
+      os: { family: 'windows', name: 'Windows 11 Professionnel', version: '24H2', build: '26100.2605', arch: 'x86_64' },
+      hardware: { cpu_model: 'Intel Core i5-1245U', cpu_cores: 10, cpu_threads: 12, memory_bytes: 16 * 1024 ** 3, manufacturer: 'Fabricant inventé', model: 'Portable 14', serial_number: 'EXEMPLE-0203' },
+      disks: [{ mount_point: 'C:', total_bytes: 512 * 1024 ** 3, free_bytes: 148 * 1024 ** 3, file_system: 'NTFS' }],
+      network: [{ name: 'Ethernet', addresses: ['192.0.2.23/24'], mac_address: '00:00:5e:00:53:23' }],
+      logged_on_users: ['CABINET\\utilisateur.exemple'],
+    })],
     ['GET', /^\/machines\/[^/]+\/windows-updates$/, (m, _q, path) => ({
       machine_id: path.split('/')[2],
       collected_at: ago(50),
@@ -342,6 +351,55 @@ async function openRun (page) {
   await page.locator('text=Lancer maintenant').first().click()
   await page.waitForSelector('[role=dialog]')
 }
+
+/** « Copier le résumé » (#521) : ouvert par le menu de la fiche. */
+async function openSummary (page, waitFor = '[data-test=summary-text]', label = 'Copier le résumé') {
+  await page.click('main [data-test=more-actions]')
+  await page.locator(`text=${label}`).first().click()
+  await page.waitForSelector(waitFor)
+}
+
+const INVENTORY_ROUTE = '**/api/v1/machines/*/inventory'
+const summaryScreen = (key, extra = {}) => ({ key, path: `/devices/${M.compta2}`, waitFor: 'text=PC-COMPTA-02', prepare: (page) => openSummary(page), ...extra })
+const SUMMARY_SCREENS = [
+  summaryScreen('resume'),
+  summaryScreen('resume-options', {
+    prepare: async (page) => {
+      await openSummary(page)
+      await page.click('[data-test=summary-users]')
+      await page.click('[data-test=summary-addresses]')
+    },
+  }),
+  summaryScreen('resume-chargement', { setup: (page) => page.route(INVENTORY_ROUTE, () => {}), prepare: (page) => openSummary(page, '[data-test=summary-pending]') }),
+  summaryScreen('resume-sans-inventaire', { mock: { [INVENTORY_ROUTE]: { status: 404, body: { code: 'not_found', message: 'absent' } } } }),
+  summaryScreen('resume-inventaire-en-erreur', { mock: { [INVENTORY_ROUTE]: { status: 503, body: { code: 'unavailable', message: 'indisponible' } } } }),
+  // La fiche s'affiche, puis sa relecture à l'ouverture échoue.
+  summaryScreen('resume-fiche-non-relue', {
+    prepare: async (page) => {
+      await page.route(`**/api/v1/machines/${M.compta2}`, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'unavailable', message: 'indisponible' }) }))
+      await openSummary(page, '[data-test=summary-machine-error]')
+    },
+  }),
+  summaryScreen('resume-tout-en-erreur', {
+    mock: { [INVENTORY_ROUTE]: { status: 503, body: { code: 'unavailable', message: 'indisponible' } } },
+    prepare: async (page) => {
+      await page.route(`**/api/v1/machines/${M.compta2}`, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'unavailable', message: 'indisponible' }) }))
+      await openSummary(page, '[data-test=summary-both-error]')
+    },
+  }),
+  summaryScreen('resume-anglais', {
+    setup: (page) => page.context().addCookies([{ name: 'rmm_locale', value: 'en', url: values.base }]),
+    prepare: (page) => openSummary(page, '[data-test=summary-text]', 'Copy summary'),
+  }),
+  summaryScreen('resume-copie-refusee', {
+    setup: (page) => page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('refus')) } }) }),
+    prepare: async (page) => {
+      await openSummary(page)
+      await page.click('[role=dialog] button:text-is("Copier")')
+      await page.waitForSelector('[role=dialog] [role=alert]')
+    },
+  }),
+]
 
 // Écrans touchés par les lots 3 (#129, #131, #166) et 4 (#125). `auth: false` : capturé déconnecté.
 const SCREENS = [
@@ -538,6 +596,7 @@ const SCREENS = [
     },
     settle: 1200,
   },
+  ...SUMMARY_SCREENS,
 ]
 
 /**

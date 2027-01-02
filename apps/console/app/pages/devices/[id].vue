@@ -186,6 +186,7 @@ watch(onDesktopTab, (now, before) => {
 })
 
 // Actions.
+const deviceSummaryModal = ref<{ open: () => void } | null>(null)
 const menuItems = computed(() => {
   const m = machine.value
   if (!m) return []
@@ -199,6 +200,7 @@ const menuItems = computed(() => {
         : { label: t('devices.detail.disable'), icon: 'i-material-symbols-block', onSelect: () => (confirmDisable.value = true) },
     )
   }
+  items.push({ label: t('devices.summary.action'), icon: 'i-material-symbols-content-paste-outline-rounded', onSelect: () => deviceSummaryModal.value?.open() })
   items.push({ label: t('devices.detail.copyId'), icon: 'i-material-symbols-content-copy-outline-rounded', onSelect: () => void copyId() })
   if (can('manage_machines')) items.push({ label: t('devices.detail.delete'), icon: 'i-material-symbols-delete-outline-rounded', danger: true, onSelect: () => openDelete() })
   return items
@@ -351,6 +353,8 @@ async function remove() {
       <ErrorState v-if="reloadFailed" card compact :title="$t('devices.detail.reloadError')" :detail="errorText" data-test="reload-error" @retry="load" />
 
       <DeviceReboot :key="machine.id" ref="deviceReboot" />
+
+      <DeviceSummaryModal :key="machine.id" ref="deviceSummaryModal" :machine="machine" />
 
       <HelpRequestBanner v-if="!onDesktopTab" :machine="machine" :remote-blocker="remoteBlocker" @closed="load" />
 

@@ -31,6 +31,14 @@ export function formatDateTime(value: string | Date | null | undefined, locale: 
   return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
+/** Comme `formatDateTime`, suivi du fuseau court : pour un texte lu hors de la console. */
+export function formatDateTimeZone(value: string | Date | null | undefined, locale: string): string {
+  if (!value) return ''
+  const parts = new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', timeZoneName: 'short' }).formatToParts(new Date(value))
+  const zone = parts.find((p) => p.type === 'timeZoneName')?.value
+  return [formatDateTime(value, locale), zone].filter(Boolean).join(' ')
+}
+
 /** Date sans heure (`AAAA-MM-JJ`). */
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/
 
