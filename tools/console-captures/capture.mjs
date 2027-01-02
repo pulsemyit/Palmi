@@ -144,6 +144,15 @@ function extraRoutes (base) {
       const me = base.http('GET', path, query).body
       return { ...me, capabilities: [...me.capabilities, 'view_audit'] }
     }],
+    // « Sans ce logiciel » (#524) : « Agent » ne laisse aucun appareil, « Panne » échoue.
+    ['GET', /^\/machines$/, (_m, query, path) => {
+      const without = query.get('without_software')
+      if (!without) return null
+      if (without === 'Panne') return { refused: 500, body: { code: 'internal', message: 'erreur interne' } }
+      const out = base.http('GET', path, query).body
+      const items = without === 'Agent' ? [] : out.items.slice(0, 3).map(annotate)
+      return { items, total: items.length, next_offset: null, software_unknown: 4 }
+    }],
     ['GET', /^\/machines$/, (_m, query, path) => {
       if (query.get('os') === 'windows' && query.get('limit') === '200') return { items: WINDOWS_DEVICES, total: WINDOWS_DEVICES.length, next_offset: null }
       const out = base.http('GET', path, query)
@@ -307,7 +316,7 @@ function extraRoutes (base) {
         const match = verb === method && path.match(pattern)
         if (!match) continue
         const out = handler(match, query, path)
-        if (out === null && path === '/executions') continue
+        if (out === null && (path === '/executions' || path === '/machines')) continue
         if (out?.refused) return { status: out.refused, body: out.body }
         return out === null ? { status: 404, body: { error: 'introuvable' } } : { body: out }
       }
@@ -345,6 +354,11 @@ async function openRun (page) {
 
 // Écrans touchés par les lots 3 (#129, #131, #166) et 4 (#125). `auth: false` : capturé déconnecté.
 const SCREENS = [
+  // « Sans ce logiciel » (#524) : résultats et inconnus, filtre ouvert, aucun appareil, erreur.
+  { key: 'sans-logiciel', path: '/devices?without=Antivirus', waitFor: '[data-test=software-unknown]' },
+  { key: 'sans-logiciel-filtre', path: '/devices?without=Antivirus', waitFor: '[data-test=software-unknown]', prepare: async (page) => { await page.click('[data-test=filters-toggle]'); await page.locator('[data-test=filter-without]').scrollIntoViewIfNeeded() } },
+  { key: 'sans-logiciel-vide', path: '/devices?without=Agent', waitFor: '[data-test=empty]' },
+  { key: 'sans-logiciel-erreur', path: '/devices?without=Panne', waitFor: '[data-test=load-error]' },
   { key: 'etiquettes-liste', path: '/devices', waitFor: '[data-test=tag-list]' },
   { key: 'etiquettes-filtre', path: '/devices?tag=Site%20Nord', waitFor: '[data-chip=tag]', prepare: async (page) => { await page.click('[data-test=filters-toggle]'); await page.locator('[data-test=filter-tag]').scrollIntoViewIfNeeded() } },
   {

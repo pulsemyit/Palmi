@@ -63,7 +63,7 @@ pub enum ActivityActorKindDto {
 }
 
 /// Geste précis : opération sur un fichier, arrivée dans une session ouverte par quelqu'un d'autre
-/// (`join`), redémarrage demandé ou annulé depuis la fiche.
+/// (`join`), redémarrage demandé ou annulé par le script de la console.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ActivityActionDto {

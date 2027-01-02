@@ -19,6 +19,10 @@ use crate::error::{ApiError, ErrorBody};
 use crate::routes::reject_nul;
 use crate::state::ApiState;
 
+/// Longueur maximale d'un nom de logiciel en base : celle que la passerelle garde d'un champ
+/// d'inventaire.
+const MAX_SOFTWARE_NAME_CHARS: usize = 512;
+
 type State = axum::extract::State<ApiState>;
 
 /// Valeurs admises par les filtres « pas vu depuis » et « disque libre sous » (#452).
@@ -105,10 +109,11 @@ async fn machine_page(
         ("q", &query.q),
         ("tag", &query.tag),
         ("agent_version", &query.agent_version),
+        ("without_software", &query.without_software),
     ] {
         reject_nul(name, value.as_deref())?;
     }
-    let filter = MachineFilter {
+    let mut filter = MachineFilter {
         hostname_contains: query.q.filter(|q| !q.trim().is_empty()),
         group_id: query.group_id.map(GroupId),
         status: query.status.map(Into::into),
@@ -120,12 +125,37 @@ async fn machine_page(
         disk_free_below: query.disk_free_below,
         stale_inventory: query.stale_inventory.unwrap_or(false),
         tag: query.tag.filter(|tag| !tag.trim().is_empty()),
+        only: None,
     };
+    // « Sans ce logiciel » (#524) : classé une fois, pour la page et les deux comptes.
+    let mut unknown = None;
+    let name = query.without_software.as_deref().map(str::trim);
+    if let Some(name) = name.filter(|name| !name.is_empty()) {
+        if name.chars().count() > MAX_SOFTWARE_NAME_CHARS {
+            return Err(ApiError::invalid(format!(
+                "without_software : {MAX_SOFTWARE_NAME_CHARS} caractères au plus"
+            )));
+        }
+        let classes = state.db().machines_without_software(scope, name).await?;
+        filter.only = Some(classes.without);
+        unknown = Some(classes.unknown);
+    }
     let page = state
         .db()
         .list_machines(scope, &filter, page_request(query.limit, query.offset))
         .await?;
     let total = state.db().count_machines(scope, &filter).await?;
+    // Mêmes filtres, autre classe : les appareils dont on ne peut pas dire qu'ils sont « sans ».
+    let software_unknown = match unknown {
+        Some(only) => {
+            let filter = MachineFilter {
+                only: Some(only),
+                ..filter.clone()
+            };
+            Some(state.db().count_machines(scope, &filter).await?)
+        }
+        None => None,
+    };
     let ids: Vec<MachineId> = page.items.iter().map(|m| m.id).collect();
     let mut help = state.db().open_help_requests(scope, &ids).await?;
     let mut summaries = state.db().inventory_summaries(scope, &ids).await?;
@@ -143,6 +173,7 @@ async fn machine_page(
             .collect(),
         next_offset: page.next_offset,
         total,
+        software_unknown,
     })
 }
 

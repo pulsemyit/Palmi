@@ -216,6 +216,16 @@ l'agent ne dit pas si un volume est monté en lecture seule. Une donnée absente
 plus de place libre que de place) écarte le volume : l'appareil n'est alors pas évalué par le filtre disque,
 et sa colonne « espace libre » reste vide dans l'export.
 
+**Sans ce logiciel (#524, hors maquette).** Même panneau, mêmes usages (`without` dans l'URL, `without_software`
+dans l'API et dans l'outil `machines_list` des agents IA) : les appareils dont aucun logiciel n'a un nom contenant
+la saisie, sans distinction de casse. « Sans » ne se dit que d'un inventaire de moins de 3 jours (même règle que
+les écrans « Logiciels »), qui liste au moins un logiciel et moins de 5 000 (au-delà, la liste est tronquée). Les
+autres appareils qui ne le listent pas sont « inconnus » : comptés à part (`software_unknown`), annoncés à l'écran,
+absents de la liste, de la sélection et de l'export CSV, dont le nom de fichier le rappelle. Un appareil qui le
+liste, même dans un inventaire ancien, n'est dans aucun des deux. Poser le filtre vide la sélection.
+**Limites** : Android ne remonte aucun logiciel, ses appareils sont donc toujours inconnus ; une source que
+l'agent n'a lue qu'en partie ne se voit pas.
+
 **Étiquettes et note (#458).** Texte libre, borné, sans effet sur l'appareil : ni CMDB, ni règle automatique (N1),
 ni cible de script ou de déploiement. Lues par qui voit le parc, modifiées par qui le gère (propriétaire,
 administrateur).

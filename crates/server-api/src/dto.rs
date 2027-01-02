@@ -468,6 +468,10 @@ pub struct MachinePageDto {
     pub items: Vec<MachineDto>,
     pub next_offset: Option<u64>,
     pub total: u64,
+    /// Avec `without_software` seulement : nombre de machines, avec les mêmes filtres, dont on ne
+    /// peut pas dire qu'elles sont sans ce logiciel. Absentes de `items` et de `total`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub software_unknown: Option<u64>,
 }
 
 /// Filtres de la liste des machines.
@@ -493,6 +497,10 @@ pub struct MachineQuery {
     pub stale_inventory: Option<bool>,
     /// Seulement les machines qui portent cette étiquette, sans distinction de casse.
     pub tag: Option<String>,
+    /// Seulement les machines sans aucun logiciel dont le nom contient ce texte, sans distinction
+    /// de casse. Une machine dont l'inventaire manque, a plus de 3 jours, ne liste aucun logiciel ou
+    /// est tronqué n'est pas rendue : elle est comptée dans `software_unknown`.
+    pub without_software: Option<String>,
     pub limit: Option<u32>,
     pub offset: Option<u64>,
 }

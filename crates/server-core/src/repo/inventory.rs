@@ -13,6 +13,7 @@ use crate::db::Database;
 use crate::error::{Error, Result};
 use crate::ids::MachineId;
 use crate::page::{Page, PageRequest};
+use crate::repo::fleet_software::INVENTORY_STALE_AFTER;
 use crate::repo::machines::{USABLE_VOLUMES_SQL, like_escape};
 use crate::repo::{agent_key, arch_str, os_family_str};
 use crate::scope::OrgScope;
@@ -108,6 +109,17 @@ pub struct SoftwareMatch {
     pub hostname: String,
     pub name: String,
     pub version: Option<String>,
+}
+
+/// Les machines de l'organisation qui ne listent pas un logiciel, en deux classes (#524). Une
+/// machine qui le liste n'est dans aucune, quel que soit l'âge de son inventaire.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WithoutSoftware {
+    /// Sans ce logiciel : inventaire de moins de [`INVENTORY_STALE_AFTER`], avec une liste de
+    /// logiciels non vide et non tronquée ([`MAX_SOFTWARE_PER_INVENTORY`]).
+    pub without: Vec<MachineId>,
+    /// « Inconnues » : leur inventaire ne permet pas de conclure.
+    pub unknown: Vec<MachineId>,
 }
 
 /// Ce que la liste des machines et son export tirent du dernier inventaire (#452).
@@ -239,6 +251,43 @@ impl Database {
             );
         }
         Ok(())
+    }
+
+    /// Classe les machines de l'organisation dont aucun logiciel n'a un nom qui contient `name`,
+    /// sans distinction de casse (#524).
+    ///
+    /// Un seul parcours des logiciels de l'organisation : une sous-requête par machine, répétée par
+    /// la page et les comptes, prenait plusieurs secondes sur un million de lignes.
+    pub async fn machines_without_software(
+        &self,
+        scope: &OrgScope,
+        name: &str,
+    ) -> Result<WithoutSoftware> {
+        let rows: Vec<(Uuid, bool)> = sqlx::query_as(&format!(
+            "SELECT m.id, coalesce(m.inventory_at >= now() - make_interval(days => {days}) \
+                    AND s.total <= {complete}, false) \
+             FROM rmm.machines m \
+             LEFT JOIN (SELECT machine_id, count(*) AS total, \
+                    bool_or(lower(name) LIKE lower($2) ESCAPE '\\') AS listed \
+                  FROM rmm.machine_software WHERE organization_id = $1 GROUP BY machine_id) s \
+               ON s.machine_id = m.id \
+             WHERE m.organization_id = $1 AND m.deleted_at IS NULL AND s.listed IS NOT TRUE",
+            days = INVENTORY_STALE_AFTER.whole_days(),
+            complete = MAX_SOFTWARE_PER_INVENTORY - 1,
+        ))
+        .bind(scope.org_id().as_str())
+        .bind(format!("%{}%", like_escape(name)))
+        .fetch_all(self.pool())
+        .await?;
+        let mut classes = WithoutSoftware::default();
+        for (id, conclusive) in rows {
+            if conclusive {
+                classes.without.push(MachineId(id));
+            } else {
+                classes.unknown.push(MachineId(id));
+            }
+        }
+        Ok(classes)
     }
 
     /// Résumé du dernier inventaire de ces machines de l'organisation. Lu champ par champ dans

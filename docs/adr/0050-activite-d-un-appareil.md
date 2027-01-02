@@ -70,6 +70,12 @@ occurred_at)` sur les entrées qui visent une machine serait à mesurer. L'essai
 La requête trie et pagine d'abord, puis lit le libellé et le geste des scripts de la seule page. Quand elle lisait le texte de
 toutes les exécutions, le dernier cas prenait 1,50 s de médiane (pire : 1,96 s).
 
+**Première lecture à froid.** Le pire du dernier cas (1,54 s pour 105 120 exécutions) est la première lecture de l'appareil.
+La requête réunit et trie toutes ses exécutions avant de paginer ; à la première lecture, les lignes et les index que
+l'essai vient d'écrire ne sont pas tous dans les caches de la base et du système, les suivantes les y trouvent (médiane
+212 ms). L'essai ne mesure pas les lectures du disque : cette cause est déduite, pas isolée. C'est le temps à attendre à la
+première ouverture de l'onglet d'un appareil très sollicité, ou après un redémarrage de la base.
+
 Mesure du 30 décembre 2026, un seul passage ; l'essai la refait à chaque passage de `rust-db`.
 
 ## Limites connues

@@ -12,6 +12,9 @@
 // Étiquettes (#458) : pastilles sous le nom, filtre (`?tag=`), action sur la sélection ; elles et la note sont dans
 // l'export CSV.
 //
+// « Sans ce logiciel » (#524, `?without=`) : les appareils dont on ne peut pas le dire sont comptés à part ; la
+// liste, la sélection et l'export ne les contiennent pas, et l'écran le dit.
+//
 // Écarts (docs/console/maquette.md) : pas de filtre « Alertes » (N1, E14), ni « Réveiller » /
 // « Redémarrer » (E23) ; l'API ne donne ni l'adresse IP ni l'utilisateur connecté dans la liste (ils sont
 // dans l'inventaire de chaque machine) : les colonnes sont remplacées par la version de l'agent.
@@ -52,6 +55,8 @@ const latest = (): DeviceFilters => requested ?? filters.value
 function update(patch: Partial<DeviceFilters>, resetPage = true) {
   const next = { ...latest(), ...patch }
   if (resetPage && !('page' in patch)) next.page = 1
+  // « Sans ce logiciel » (#524) : une sélection faite avant pourrait contenir des appareils équipés ou inconnus.
+  if (next.without && next.without !== latest().without) next.selected = []
   requested = next
   sent = { q: next.q, version: next.version }
   void router.replace({ path: route.path, query: toDeviceQuery(next) }).finally(() => {
@@ -92,6 +97,9 @@ const helpCount = ref<number | null>(null)
 const loadState = ref<'pending' | 'success' | 'error'>('pending')
 const loadError = ref<string | null>(null)
 const seenVersions = ref<string[]>([])
+/** « Sans ce logiciel » : appareils des mêmes filtres dont on ne peut pas le dire (#524). */
+const softwareUnknown = ref<number | null>(null)
+let shownWithout = ''
 let requestSeq = 0
 
 async function load() {
@@ -99,6 +107,13 @@ async function load() {
   loadState.value = 'pending'
   loadError.value = null
   const f = filters.value
+  // Les lignes d'avant ce filtre ne doivent pas rester cochables pendant la lecture.
+  if (f.without !== shownWithout) {
+    shownWithout = f.without
+    machines.value = []
+    total.value = 0
+    softwareUnknown.value = null
+  }
   try {
     const [page, online, offline, asking] = await Promise.all([
       api.GET('/machines', { params: { query: toMachineQuery(f) } }),
@@ -114,6 +129,7 @@ async function load() {
     }
     machines.value = page.data.items
     total.value = page.data.total
+    softwareUnknown.value = page.data.software_unknown ?? null
     counts.value = online.data && offline.data ? { online: online.data.total, offline: offline.data.total } : null
     helpCount.value = asking?.data ? asking.data.total : null
     seenVersions.value = [...new Set([...seenVersions.value, ...page.data.items.map((m) => m.agent_version)])].sort()
@@ -221,10 +237,12 @@ async function exportCsv() {
   try {
     const rows: Machine[] = []
     let offset = 0
+    let unknown = 0
     while (rows.length < 10000) {
       const { data, error } = await api.GET('/machines', { params: { query: toMachineQuery(filters.value, { limit: 200, offset }) } })
       if (error || !data) throw error ?? new Error('export')
       rows.push(...data.items)
+      unknown = data.software_unknown ?? 0
       if (data.next_offset === null || data.next_offset === undefined) break
       offset = data.next_offset
     }
@@ -233,9 +251,11 @@ async function exportCsv() {
     const blob = new Blob([`﻿${toCsv([header, ...lines])}`], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = t('devices.csv.filename')
+    // Le nom du fichier le dit aussi : il circule sans l'écran.
+    a.download = t(unknown ? 'devices.csv.filenameUnknownExcluded' : 'devices.csv.filename')
     a.click()
     URL.revokeObjectURL(a.href)
+    if (unknown) toast.add({ title: t('devices.without.exported', { n: unknown }, unknown), color: 'warning', icon: 'i-material-symbols-help-outline-rounded' })
   } catch (e) {
     toast.add({ title: t(apiErrorKey(e)), color: 'error' })
   } finally {
@@ -277,7 +297,7 @@ function openDevice(m: Machine) {
 const addOpen = ref(false)
 // « Filtres » (#125) : le bouton compte les filtres posés hors filtre principal (l'état).
 const filtersOpen = ref(false)
-const extraFilterCount = computed(() => [filters.value.help, filters.value.os, filters.value.group, filters.value.version, filters.value.disabled, filters.value.notSeen, filters.value.diskFree, filters.value.stale, filters.value.tag].filter(Boolean).length)
+const extraFilterCount = computed(() => [filters.value.help, filters.value.os, filters.value.group, filters.value.version, filters.value.disabled, filters.value.notSeen, filters.value.diskFree, filters.value.stale, filters.value.tag, filters.value.without].filter(Boolean).length)
 // Filtres posés hors filtre principal, en étiquettes retirables sous la barre (#125, arbitrage 6).
 const filterChips = computed<FilterChip[]>(() => {
   const f = filters.value
@@ -291,6 +311,7 @@ const filterChips = computed<FilterChip[]>(() => {
   if (f.diskFree) chips.push({ key: 'diskFree', label: t('devices.filters.diskBelow', { n: f.diskFree }) })
   if (f.stale) chips.push({ key: 'stale', label: t('devices.filters.stale') })
   if (f.tag) chips.push({ key: 'tag', label: t('common.filterChip', { label: t('devices.filters.tag'), value: f.tag }) })
+  if (f.without) chips.push({ key: 'without', label: t('common.filterChip', { label: t('devices.filters.without'), value: f.without }) })
   return chips
 })
 function removeFilter(key: string) {
@@ -305,13 +326,17 @@ function removeFilter(key: string) {
   else if (key === 'diskFree') update({ diskFree: null })
   else if (key === 'stale') update({ stale: false })
   else if (key === 'tag') update({ tag: '' })
+  else if (key === 'without') update({ without: '' })
 }
 // Demandes d'aide en attente (#125, arbitrage 7) : le filtre est dans « Filtres » au téléphone, mais un
 // bandeau « N demandes d'aide » reste visible tant qu'il y en a ; un clic applique le filtre.
 const helpBanner = computed(() => !filters.value.help && (helpCount.value ?? 0) > 0)
 
-const hasFilters = computed(() => !!(filters.value.q || filters.value.status !== 'all' || filters.value.os || filters.value.version || filters.value.help || filters.value.notSeen || filters.value.diskFree || filters.value.stale || filters.value.tag))
-const emptyText = computed(() => (currentGroup.value && !hasFilters.value ? t('devices.emptyGroup') : hasFilters.value ? t('devices.emptyFiltered') : t('devices.empty')))
+const hasFilters = computed(() => !!(filters.value.q || filters.value.status !== 'all' || filters.value.os || filters.value.version || filters.value.help || filters.value.notSeen || filters.value.diskFree || filters.value.stale || filters.value.tag || filters.value.without))
+const emptyText = computed(() => {
+  if (filters.value.without) return t('devices.without.empty')
+  return currentGroup.value && !hasFilters.value ? t('devices.emptyGroup') : hasFilters.value ? t('devices.emptyFiltered') : t('devices.empty')
+})
 // Point 1 de #125 : la liste tient dans sa carte. Sous 1 360 px (carte de 952 px à 1 280 px), la colonne Agent
 // est masquée : 778 px de pistes, 5 gouttières, 2 retraits = 898 px. À partir de 1 360 px (carte de 1 032 px),
 // elle revient : 888 px de pistes, 6 gouttières, 2 retraits = 1 024 px.
@@ -397,6 +422,7 @@ const agentColumn = 'hidden min-[1360px]:block'
           {{ $t('devices.filters.includeDisabled') }}
         </label>
         <DeviceTagFilter :model-value="filters.tag" @update:model-value="update({ tag: $event })" />
+        <DeviceSoftwareFilter :model-value="filters.without" @update:model-value="update({ without: $event })" />
         <DeviceCleanupFilters :filters="filters" @update="update" />
         </div>
       </FilterPanel>
@@ -408,6 +434,13 @@ const agentColumn = 'hidden min-[1360px]:block'
     </div>
 
     <FilterChips :chips="filterChips" @remove="removeFilter" />
+    <div v-if="filters.without && softwareUnknown && loadState !== 'error'" role="status" class="flex items-start gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--surface-2) text-ui" data-test="software-unknown">
+      <RmmIcon name="help" :size="20" class="flex-none text-(--text-2)" />
+      <div class="flex flex-col gap-1">
+        <span>{{ $t('devices.without.unknown', { n: softwareUnknown }, softwareUnknown) }}</span>
+        <NuxtLink to="/devices/software?inventory=outdated" class="self-start inline-flex items-center min-h-11 min-[960px]:min-h-0" data-test="software-unknown-link">{{ $t('devices.without.outdated') }}</NuxtLink>
+      </div>
+    </div>
     <button
       v-if="helpBanner"
       type="button"

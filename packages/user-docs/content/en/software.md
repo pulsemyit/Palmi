@@ -23,7 +23,15 @@ Click a software title. Its page, which has its own address, first gives its ver
 An inventory is recent if it was received less than 3 days ago. A banner counts the devices that have none, and **View devices** lists them with the date of their last inventory.
 
 > [!WARNING]
-> The screen never says that a device does not have an application. Without a recent inventory, what is installed there today is unknown. A device left connected for several days without a restart or a deployment can appear in this list.
+> Without a recent inventory, what is installed on a device today is unknown. A device left connected for several days without a restart or a deployment can appear in this list.
+
+## Find the devices without an application
+
+In the **Devices** list, open **Filters**, type part of the name in **Without software** and press Enter. The filter combines with the others; the selection and the CSV export follow it. Applying it clears the current selection.
+
+A device is said to be without it only when its inventory allows that. It is counted apart, as **unknown**, when its inventory is missing, older than 3 days, lists no software (always the case on Android) or is truncated (5,000 applications or more). Unknown devices are not in the list, the selection or the export.
+
+The text is compared with names regardless of capitals: a short text excludes every application whose name contains it. The compared list is what the agent could read: check on one device before a wide deployment.
 
 ## Export
 

@@ -412,6 +412,18 @@ async fn un_outil_lit_le_parc_de_l_organisation_et_respecte_le_reglage_et_le_rol
         .filter_map(|machine| machine["id"].as_str())
         .collect();
     assert_eq!(ids, [a.machine.id.to_string()]);
+    assert!(listed.get("software_unknown").is_none(), "{listed}");
+    // « Sans ce logiciel » (#524) : sans inventaire, la machine est « inconnue », pas « sans ».
+    let without = app
+        .mcp_tool(
+            &token,
+            "machines_list",
+            json!({ "without_software": "antivirus" }),
+        )
+        .await;
+    let without = expect_ok(&without);
+    assert_eq!(without["total"], 0, "{without}");
+    assert_eq!(without["software_unknown"], 1, "{without}");
     let machine = app
         .mcp_tool(
             &token,

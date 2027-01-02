@@ -174,6 +174,8 @@ pub struct MachineFilter {
     pub stale_inventory: bool,
     /// Seulement les machines qui portent cette étiquette, sans distinction de casse (#458).
     pub tag: Option<String>,
+    /// Seulement ces machines : une classe de [`Database::machines_without_software`] (#524).
+    pub only: Option<Vec<MachineId>>,
 }
 
 /// Âge au-delà duquel un inventaire est « ancien » (#452). L'agent l'envoie à chaque connexion et
@@ -200,7 +202,7 @@ pub(crate) const USABLE_VOLUMES_SQL: &str = "SELECT v.mount_point, v.total, v.fr
                'iso9660', 'udf', 'squashfs', 'cdfs') \
            AND v.mount_point !~ '^/(Volumes|media|run/media)/'";
 
-/// Conditions SQL de [`MachineFilter`], paramètres `$2` à `$12` (`$1` : l'organisation), liés par
+/// Conditions SQL de [`MachineFilter`], paramètres `$2` à `$13` (`$1` : l'organisation), liés par
 /// `bind_filter!`. Les machines retirées du parc n'y figurent jamais.
 fn machine_filter_sql() -> String {
     format!(
@@ -221,12 +223,13 @@ fn machine_filter_sql() -> String {
          AND (NOT $11 OR inventory_at IS NULL \
               OR inventory_at < now() - make_interval(days => {STALE_INVENTORY_DAYS})) \
          AND ($12::text IS NULL OR EXISTS (SELECT 1 FROM rmm.machine_tags g \
-              WHERE g.organization_id = $1 AND g.machine_id = machines.id AND g.tag_key = $12))",
+              WHERE g.organization_id = $1 AND g.machine_id = machines.id AND g.tag_key = $12)) \
+         AND ($13::uuid[] IS NULL OR id = ANY($13))",
         volumes = USABLE_VOLUMES_SQL
     )
 }
 
-/// Lie `$1` à `$12` de [`machine_filter_sql`], pour la liste comme pour le compte.
+/// Lie `$1` à `$13` de [`machine_filter_sql`], pour la liste comme pour le compte.
 macro_rules! bind_filter {
     ($query:expr, $scope:expr, $filter:expr) => {
         $query
@@ -242,6 +245,12 @@ macro_rules! bind_filter {
             .bind($filter.disk_free_below.map(i32::from))
             .bind($filter.stale_inventory)
             .bind($filter.tag.as_deref().map(annotations::tag_key))
+            .bind(
+                $filter
+                    .only
+                    .as_ref()
+                    .map(|ids| ids.iter().map(|id| id.0).collect::<Vec<Uuid>>()),
+            )
     };
 }
 
@@ -285,7 +294,7 @@ impl Database {
     ) -> Result<Page<Machine>> {
         let sql = format!(
             "SELECT {MACHINE_COLUMNS} FROM rmm.machines WHERE organization_id = $1 \
-             AND {} ORDER BY lower(hostname), id LIMIT $13 OFFSET $14",
+             AND {} ORDER BY lower(hostname), id LIMIT $14 OFFSET $15",
             machine_filter_sql()
         );
         let rows: Vec<MachineRow> = bind_filter!(sqlx::query_as(&sql), scope, filter)

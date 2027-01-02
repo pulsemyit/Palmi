@@ -1348,7 +1348,10 @@
       "diskBelow": "Free disk under {n}%",
       "stale": "Old or missing inventory",
       "inventoryHint": "Old: more than 30 days. A device with unknown free space is not assessed by the disk filter.",
-      "tag": "Tag"
+      "tag": "Tag",
+      "without": "Without software",
+      "withoutPlaceholder": "Part of the name",
+      "withoutHint": "Part of the name is enough. Unknown: inventory missing, older than 3 days, with no software list or truncated."
     },
     "view": {
       "list": "List",
@@ -1402,7 +1405,8 @@
       "freeSpace": "Free space (fullest volume)",
       "inventoryAt": "Inventory date",
       "tags": "Tags",
-      "note": "Note"
+      "note": "Note",
+      "filenameUnknownExcluded": "devices-without-software-excluding-unknown.csv"
     },
     "tabs": {
       "general": "General",
@@ -1682,6 +1686,12 @@
       "replace": "Replace note",
       "by": "Edited by {name}, {date}",
       "hint": "{n} / {max} characters. Visible to the whole team: do not store passwords here."
+    },
+    "without": {
+      "empty": "No device known to be without this software, with these filters.",
+      "unknown": "{n} unknown device: it cannot be said to be without this software. It is not in the list, the selection or the export. | {n} unknown devices: they cannot be said to be without this software. They are not in the list, the selection or the export.",
+      "outdated": "See outdated or missing inventories across the fleet",
+      "exported": "Export done. {n} unknown device is not in it. | Export done. {n} unknown devices are not in it."
     }
   },
   "groups": {
