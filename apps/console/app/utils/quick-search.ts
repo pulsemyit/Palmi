@@ -70,6 +70,7 @@ const needs = (capability: Capability) => (rights: PageRights) => rights.can(cap
 
 export const CONSOLE_PAGES: readonly ConsolePage[] = [
   { to: '/devices', label: 'nav.devices', icon: 'devices', visible: needs('view_machines') },
+  { to: '/needs-attention', label: 'attention.title', icon: 'checklist', visible: needs('view_machines') },
   { to: '/devices/software', label: 'fleetSoftware.title', section: 'nav.devices', icon: 'apps', visible: needs('view_machines') },
   { to: '/devices/updates', label: 'fleetUpdates.title', section: 'nav.devices', icon: 'update', visible: needs('view_machines') },
   { to: '/devices/end-of-support', label: 'endOfSupport.title', section: 'nav.devices', icon: 'event-busy', visible: needs('view_machines') },

@@ -171,6 +171,7 @@
   "nav": {
     "label": "Main navigation",
     "devices": "Devices",
+    "attention": "Needs attention",
     "events": "Events",
     "users": "Users",
     "server": "Server",
@@ -4619,6 +4620,47 @@
       "terminal": "Open a terminal on {name}",
       "desktop": "Take control of {name}",
       "script": "Run a script on {name}"
+    }
+  },
+  "attention": {
+    "title": "Needs attention",
+    "subtitle": "A device can appear on several lines, so there is no overall total.",
+    "readAt": "Read on {date}",
+    "summary": "Reading complete. Counters read: {read}. Unavailable: {failed}.",
+    "refresh": "Refresh",
+    "unavailable": "Unavailable",
+    "retryLine": "Retry: {line}",
+    "loadError": "The counters could not be read.",
+    "none": {
+      "devices": "No devices",
+      "updates": "No updates"
+    },
+    "unit": {
+      "devices": "device | devices",
+      "updates": "update | updates"
+    },
+    "outdated": "{n} device without a recent scan | {n} devices without a recent scan",
+    "lines": {
+      "help": {
+        "label": "Help requests",
+        "hint": "The user of the device is asking for help."
+      },
+      "disk": {
+        "label": "Disk almost full",
+        "hint": "Less than 10% free on a volume. Unknown free space: device not assessed."
+      },
+      "absent": {
+        "label": "Not seen for 30 days",
+        "hint": "Includes devices never seen."
+      },
+      "updates": {
+        "label": "Missing updates",
+        "hint": "Pending Windows updates, from the latest scans."
+      },
+      "inventory": {
+        "label": "Old or missing inventory",
+        "hint": "More than 30 days old, or never received."
+      }
     }
   }
 }

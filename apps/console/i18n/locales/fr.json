@@ -171,6 +171,7 @@
   "nav": {
     "label": "Navigation principale",
     "devices": "Appareils",
+    "attention": "À traiter",
     "events": "Événements",
     "users": "Utilisateurs",
     "server": "Serveur",
@@ -4619,6 +4620,47 @@
       "terminal": "Ouvrir le terminal de {name}",
       "desktop": "Prendre la main sur {name}",
       "script": "Lancer un script sur {name}"
+    }
+  },
+  "attention": {
+    "title": "À traiter",
+    "subtitle": "Un appareil peut figurer dans plusieurs lignes : il n’y a pas de total.",
+    "readAt": "Lu le {date}",
+    "summary": "Lecture terminée. Compteurs lus : {read}. Indisponibles : {failed}.",
+    "refresh": "Actualiser",
+    "unavailable": "Indisponible",
+    "retryLine": "Réessayer : {line}",
+    "loadError": "Impossible de lire les compteurs.",
+    "none": {
+      "devices": "Aucun appareil",
+      "updates": "Aucun correctif"
+    },
+    "unit": {
+      "devices": "appareil | appareils",
+      "updates": "correctif | correctifs"
+    },
+    "outdated": "{n} appareil sans relevé récent | {n} appareils sans relevé récent",
+    "lines": {
+      "help": {
+        "label": "Demandes d’aide",
+        "hint": "L’utilisateur de l’appareil demande de l’aide."
+      },
+      "disk": {
+        "label": "Disque presque plein",
+        "hint": "Moins de 10 % libres sur un volume. Place inconnue : appareil non évalué."
+      },
+      "absent": {
+        "label": "Absents depuis 30 jours",
+        "hint": "Appareils jamais vus compris."
+      },
+      "updates": {
+        "label": "Correctifs manquants",
+        "hint": "Correctifs Windows en attente, d’après les derniers relevés."
+      },
+      "inventory": {
+        "label": "Inventaire ancien ou absent",
+        "hint": "Plus de 30 jours, ou jamais reçu."
+      }
     }
   }
 }

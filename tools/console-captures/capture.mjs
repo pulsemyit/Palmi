@@ -37,6 +37,8 @@ const { chromium } = await import(pathToFileURL(join(resolve(process.env.PLAYWRI
 const WIDTHS = [
   { width: 1280, height: 800 },
   { width: 390, height: 844 },
+  // Petit téléphone : seulement pour les écrans qui le demandent (`widths`).
+  { width: 360, height: 780, onDemand: true },
   // Tablette : mesure des cibles de 44 px sous 960 px (grille encore en colonnes), sans capture.
   { width: 800, height: 1000, measureOnly: true },
 ]
@@ -410,6 +412,25 @@ const SUMMARY_SCREENS = [
   }),
 ]
 
+/**
+ * « À traiter » (#523) : les compteurs, par filtre de `GET /machines` ; les données de la landing ignorent ces
+ * filtres. `null` : la lecture échoue.
+ */
+function attentionCounts (totals, updates) {
+  const down = { status: 503, json: { code: 'unavailable', message: 'indisponible' } }
+  return async (page) => {
+    await page.route((url) => url.pathname === '/api/v1/machines' && url.searchParams.get('limit') === '1', (route) => {
+      const query = new URL(route.request().url()).searchParams
+      const key = ['help_requested', 'disk_free_below', 'not_seen_days', 'stale_inventory'].find((k) => query.has(k))
+      if (!key) return route.fallback()
+      return totals[key] === null ? route.fulfill(down) : route.fulfill({ json: { items: [], next_offset: null, total: totals[key] } })
+    })
+    await page.route((url) => url.pathname === '/api/v1/windows-updates', (route) => (updates === null
+      ? route.fulfill(down)
+      : route.fulfill({ json: { items: [], next_offset: null, total: updates.total, summary: { machines: 9, never: updates.outdated, failed: 0, stale: 0 } } })))
+  }
+}
+
 // Écrans touchés par les lots 3 (#129, #131, #166) et 4 (#125). `auth: false` : capturé déconnecté.
 const SCREENS = [
   // « Sans ce logiciel » (#524) : résultats et inconnus, filtre ouvert, aucun appareil, erreur.
@@ -453,6 +474,22 @@ const SCREENS = [
   { key: 'fin-de-support-vide', path: '/devices/end-of-support', waitFor: '[data-test=empty]', mock: { '**/api/v1/machines?*': { body: { items: [], total: 0, next_offset: null } } } },
   { key: 'fin-de-support-erreur', path: '/devices/end-of-support', waitFor: '[data-test=load-error]', mock: { '**/api/v1/machines?*': { status: 500, body: { code: 'internal', message: 'erreur' } } } },
   { key: 'fin-de-support-incomplet', path: '/devices/end-of-support', waitFor: '[data-test=truncated]', mock: { '**/api/v1/machines?*': { body: { items: WINDOWS_DEVICES, total: 12000, next_offset: null } } } },
+  { key: 'a-traiter', path: '/needs-attention', setup: attentionCounts({ help_requested: 2, disk_free_below: 3, not_seen_days: 1, stale_inventory: 4 }, { total: 12, outdated: 3 }), waitFor: '[data-test=attention-read-at]' },
+  { key: 'a-traiter-zero', path: '/needs-attention', setup: attentionCounts({ help_requested: 0, disk_free_below: 0, not_seen_days: 0, stale_inventory: 0 }, { total: 0, outdated: 0 }), waitFor: '[data-test=attention-read-at]' },
+  { key: 'a-traiter-indisponible', path: '/needs-attention', setup: attentionCounts({ help_requested: 2, disk_free_below: null, not_seen_days: 1, stale_inventory: 4 }, null), waitFor: '[data-test=attention-retry]' },
+  { key: 'a-traiter-erreur', path: '/needs-attention', setup: attentionCounts({ help_requested: null, disk_free_below: null, not_seen_days: null, stale_inventory: null }, null), waitFor: '[data-test=attention-error]' },
+  // Grands nombres au téléphone, en français et en anglais : rien n'est coupé en plein mot.
+  ...['fr', 'en'].map((lang) => ({
+    key: `a-traiter-grand-nombre-${lang}`,
+    path: '/needs-attention',
+    widths: [390, 360],
+    fullPage: true,
+    setup: async (page) => {
+      await page.context().addCookies([{ name: 'rmm_locale', value: lang, url: values.base }])
+      await attentionCounts({ help_requested: 1234, disk_free_below: 1234, not_seen_days: 1234, stale_inventory: 1234 }, { total: 1234, outdated: 1234 })(page)
+    },
+    waitFor: '[data-test=attention-read-at]',
+  })),
   { key: 'connexion', path: '/login', auth: false, waitFor: 'input[type=email]' },
   // Recherche rapide (#457) : appareils et leurs actions, puis scripts et tâches.
   {
@@ -794,7 +831,7 @@ async function shoot (viewport, theme, screen, last) {
     if (screen.prepare) await screen.prepare(page)
     await page.waitForTimeout(screen.settle ?? 800)
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-    if (!viewport.measureOnly) await writeFile(join(out, `${name}.jpg`), await page.screenshot({ type: 'jpeg', quality: 82 }))
+    if (!viewport.measureOnly) await writeFile(join(out, `${name}.jpg`), await page.screenshot({ type: 'jpeg', quality: 82, fullPage: screen.fullPage }))
     lines.push(`${name} : ok${overflow > 0 ? `, défilement horizontal de ${overflow} px` : ''}`)
     // Cibles au doigt : relevées une fois par écran et par largeur sous 960 px, en clair.
     if (viewport.width < 960 && theme.scheme === 'light') {
@@ -818,7 +855,7 @@ for (const viewport of WIDTHS) {
   for (const theme of THEMES) {
     if (viewport.measureOnly && theme.scheme !== 'light') continue
     for (const screen of screens) {
-      if (screen.widths && !screen.widths.includes(viewport.width)) continue
+      if (screen.widths ? !screen.widths.includes(viewport.width) : viewport.onDemand) continue
       if (await shoot(viewport, theme, screen, false)) continue
       await new Promise((done) => setTimeout(done, 11_000))
       await rm(join(out, `${screen.key}-${viewport.width}-${theme.name}.echec.jpg`), { force: true })
