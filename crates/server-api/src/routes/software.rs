@@ -6,6 +6,7 @@ use rmm_server_core::repo::inventory::SoftwareNameMatch;
 use crate::auth::{ApiQuery, Need, need};
 use crate::dto::{SoftwareMatchPageDto, SoftwareSearchQuery, page_request};
 use crate::error::{ApiError, ErrorBody};
+use crate::routes::reject_nul;
 use crate::state::ApiState;
 
 /// Machines de l'organisation qui ont le logiciel `name` (en version `version` si donnée) ; avec
@@ -26,6 +27,8 @@ pub(crate) async fn search_software(
     if name.is_empty() {
         return Err(ApiError::invalid("name : nom du logiciel attendu"));
     }
+    reject_nul("name", Some(name))?;
+    reject_nul("version", query.version.as_deref())?;
     let page = state
         .db()
         .search_software(

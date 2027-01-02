@@ -511,3 +511,30 @@ async fn etiquettes_et_note_d_une_machine() {
     cleared.expect(StatusCode::OK);
     assert_eq!(cleared.json(), json!({ "note": null }));
 }
+
+/// #542 : un caractère nul dans un filtre texte est une demande invalide, pas une erreur du serveur.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_filtre_texte_avec_un_caractere_nul_est_une_demande_invalide() {
+    let app = app().await;
+    let f = fleet(&app, "PC-NUL").await;
+    let admin = app.token(&f.org, &random_user(), "admin");
+    for path in [
+        "/machines?tag=a%00b",
+        "/machines?q=a%00b",
+        "/machines?agent_version=a%00b",
+        "/machine-tags?q=a%00b",
+        "/software?name=a%00b",
+        "/software?name=a&version=a%00b",
+        "/terminal-recordings?user_id=a%00b",
+        "/audit?action=a%00b",
+        "/audit?actor_id=a%00b",
+        "/audit?target_kind=a%00b",
+        "/audit?target_id=a%00b",
+        "/audit?via=a%00b",
+    ] {
+        let response = app.get(path, &admin).await;
+        assert_eq!(response.status, StatusCode::BAD_REQUEST, "{path}");
+        assert_eq!(response.code(), "invalid", "{path}");
+    }
+}

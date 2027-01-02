@@ -23,6 +23,7 @@ use crate::dto::{AuditExportLabelsDto, AuditPageDto, AuditQuery, page_request, p
 use crate::error::{ApiError, ErrorBody};
 use crate::export_body::{ExportFile, cancellation, export_response, failed, run_detached};
 use crate::routes::eventlogs::{ExportBusy, ExportSlot, csv_field, export_busy};
+use crate::routes::reject_nul;
 use crate::state::ApiState;
 
 /// Entrées du journal d'audit, du plus récent au plus ancien.
@@ -483,6 +484,7 @@ fn audit_filter(query: &AuditQuery) -> Result<AuditFilter, ApiError> {
         ("until", &query.until),
         ("via", &query.via),
     ] {
+        reject_nul(name, value.as_deref())?;
         if value
             .as_ref()
             .is_some_and(|value| value.chars().count() > MAX_FILTER_CHARS)

@@ -12,6 +12,7 @@ use crate::dto_annotations::{
     MachineTagsChangedDto, SetMachineNoteDto,
 };
 use crate::error::{ApiError, ErrorBody};
+use crate::routes::reject_nul;
 use crate::state::ApiState;
 
 type State = axum::extract::State<ApiState>;
@@ -59,6 +60,7 @@ pub(crate) async fn list_machine_tags(
     state: State,
     ApiQuery(query): ApiQuery<MachineTagQuery>,
 ) -> Result<Json<MachineTagPageDto>, ApiError> {
+    reject_nul("q", query.q.as_deref())?;
     let contains = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
     let page = state
         .db()

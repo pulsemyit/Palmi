@@ -27,6 +27,7 @@ use crate::dto_terminal_recordings::{
     TerminalRecordingSettingsDto,
 };
 use crate::error::{ApiError, ErrorBody};
+use crate::routes::reject_nul;
 use crate::state::ApiState;
 
 type State = axum::extract::State<ApiState>;
@@ -94,6 +95,7 @@ pub(crate) async fn list_terminal_recordings(
     state: State,
     ApiQuery(query): ApiQuery<TerminalRecordingQuery>,
 ) -> Result<Json<TerminalRecordingPageDto>, ApiError> {
+    reject_nul("user_id", query.user_id.as_deref())?;
     let filter = TerminalRecordingFilter {
         machine_id: query.machine_id.map(rmm_server_core::MachineId),
         opened_by: query.user_id.clone().filter(|u| !u.is_empty()),

@@ -43,6 +43,19 @@ pub const NOTE_CHANGED: &str = "note_changed";
 /// Code de refus : une machine dépasserait [`MAX_TAGS_PER_MACHINE`].
 pub const TOO_MANY_TAGS: &str = "too_many_tags";
 
+/// Ajout d'étiquettes (`$1` organisation, `$2` machines, `$3` formes comparées, `$4` graphies
+/// saisies). La graphie déjà utilisée dans l'organisation l'emporte sur celle de la saisie ; elle est
+/// lue une fois par étiquette (`MATERIALIZED`), pas pour chaque machine (#542). Publique pour que
+/// l'essai en lise le plan.
+#[doc(hidden)]
+pub const ADD_TAGS_SQL: &str = "\
+    INSERT INTO rmm.machine_tags (machine_id, organization_id, tag_key, tag) \
+    WITH k AS MATERIALIZED (SELECT i.key, coalesce((SELECT min(u.tag) FROM rmm.machine_tags u \
+        WHERE u.organization_id = $1 AND u.tag_key = i.key), i.tag) AS tag \
+        FROM unnest($3::text[], $4::text[]) AS i(key, tag)) \
+    SELECT m.id, $1, k.key, k.tag FROM unnest($2::uuid[]) AS m(id) CROSS JOIN k \
+    ON CONFLICT DO NOTHING RETURNING machine_id";
+
 /// Note d'une machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MachineNote {
@@ -309,21 +322,13 @@ impl Database {
         }
         if !add.is_empty() {
             let (keys, tags): (Vec<String>, Vec<String>) = add.into_iter().unzip();
-            // La graphie déjà utilisée dans l'organisation l'emporte sur celle de la saisie.
-            let added: Vec<Uuid> = sqlx::query_scalar(
-                "INSERT INTO rmm.machine_tags (machine_id, organization_id, tag_key, tag) \
-                 SELECT m.id, $1, k.key, coalesce((SELECT min(u.tag) FROM rmm.machine_tags u \
-                     WHERE u.organization_id = $1 AND u.tag_key = k.key), k.tag) \
-                 FROM unnest($2::uuid[]) AS m(id) \
-                 CROSS JOIN unnest($3::text[], $4::text[]) AS k(key, tag) \
-                 ON CONFLICT DO NOTHING RETURNING machine_id",
-            )
-            .bind(org)
-            .bind(&ids)
-            .bind(&keys)
-            .bind(&tags)
-            .fetch_all(tx.conn())
-            .await?;
+            let added: Vec<Uuid> = sqlx::query_scalar(ADD_TAGS_SQL)
+                .bind(org)
+                .bind(&ids)
+                .bind(&keys)
+                .bind(&tags)
+                .fetch_all(tx.conn())
+                .await?;
             for machine in added {
                 changes.entry(machine).or_default().0 += 1;
             }

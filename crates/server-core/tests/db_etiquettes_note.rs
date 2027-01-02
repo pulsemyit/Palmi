@@ -8,8 +8,8 @@ mod common;
 
 use common::*;
 use rmm_server_core::repo::annotations::{
-    Annotations, MAX_MACHINES_PER_TAG_CHANGE, MAX_NOTE_CHARS, MAX_TAG_CHARS, MAX_TAGS_PER_MACHINE,
-    NOTE_CHANGED, TOO_MANY_TAGS,
+    ADD_TAGS_SQL, Annotations, MAX_MACHINES_PER_TAG_CHANGE, MAX_NOTE_CHARS, MAX_TAG_CHARS,
+    MAX_TAGS_PER_MACHINE, NOTE_CHANGED, TOO_MANY_TAGS,
 };
 use rmm_server_core::repo::machines::MachineFilter;
 use rmm_server_core::repo::retention::{ORPHAN_MACHINE_NOTES, ORPHAN_MACHINE_TAGS, PurgeMode};
@@ -566,4 +566,89 @@ async fn la_fin_de_contrat_efface_etiquettes_et_note() {
         .expect("note");
     assert_eq!(end_and_purge(&db, &pool, &scope).await, (2, 1));
     assert_eq!(rows(&pool, id).await, 0);
+}
+
+/// Nombre d'exécutions (`Actual Loops`) du nœud qui lit la graphie déjà utilisée (alias `u`).
+fn lookups(node: &serde_json::Value) -> Option<u64> {
+    if node["Alias"] == "u" {
+        return node["Actual Loops"].as_f64().map(|loops| loops as u64);
+    }
+    node["Plans"].as_array()?.iter().find_map(lookups)
+}
+
+/// #542 : sur une grande sélection, la graphie déjà utilisée d'une étiquette est lue une fois par
+/// étiquette, pas une fois par machine et par étiquette.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn la_graphie_deja_utilisee_est_lue_une_fois_par_etiquette() {
+    let _db = database().await;
+    let pool = raw().await;
+    let org = random_org();
+    // Tout est annulé à la fin : 5 000 machines portent 20 étiquettes, 500 autres les reçoivent.
+    let mut tx = pool.begin().await.expect("transaction");
+    let group: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO rmm.machine_groups (id, organization_id, name, consent_mode) \
+         VALUES (gen_random_uuid(), $1, 'Volume', 'none') RETURNING id",
+    )
+    .bind(org.as_str())
+    .fetch_one(&mut *tx)
+    .await
+    .expect("groupe");
+    let machines: Vec<uuid::Uuid> = sqlx::query_scalar(
+        "INSERT INTO rmm.machines \
+             (id, organization_id, group_id, agent_id, public_key, hostname, agent_version) \
+         SELECT gen_random_uuid(), $1, $2, \
+                uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()), \
+                uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()), 'PC-' || n, '0.1.0' \
+         FROM generate_series(1, 5500) n RETURNING id",
+    )
+    .bind(org.as_str())
+    .bind(group)
+    .fetch_all(&mut *tx)
+    .await
+    .expect("machines");
+    sqlx::query(
+        "INSERT INTO rmm.machine_tags (machine_id, organization_id, tag_key, tag) \
+         SELECT m, $1, 'etiquette ' || n, 'Etiquette ' || n \
+         FROM unnest($2::uuid[]) m, generate_series(1, 20) n",
+    )
+    .bind(org.as_str())
+    .bind(&machines[500..])
+    .execute(&mut *tx)
+    .await
+    .expect("étiquettes en place");
+    sqlx::query("ANALYZE rmm.machine_tags")
+        .execute(&mut *tx)
+        .await
+        .expect("statistiques");
+
+    let keys: Vec<String> = (1..=20).map(|n| format!("etiquette {n}")).collect();
+    let typed: Vec<String> = (1..=20).map(|n| format!("ETIQUETTE {n}")).collect();
+    let plan: serde_json::Value =
+        sqlx::query_scalar(&format!("EXPLAIN (ANALYZE, FORMAT JSON) {ADD_TAGS_SQL}"))
+            .bind(org.as_str())
+            .bind(&machines[..500])
+            .bind(&keys)
+            .bind(&typed)
+            .fetch_one(&mut *tx)
+            .await
+            .expect("plan");
+    eprintln!("durée : {} ms\n{plan:#}", plan[0]["Execution Time"]);
+    assert_eq!(lookups(&plan[0]["Plan"]), Some(20), "{plan:#}");
+
+    let spellings: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT tag FROM rmm.machine_tags \
+         WHERE organization_id = $1 AND machine_id = ANY($2)",
+    )
+    .bind(org.as_str())
+    .bind(&machines[..500])
+    .fetch_all(&mut *tx)
+    .await
+    .expect("graphies");
+    assert_eq!(spellings.len(), 20, "{spellings:?}");
+    assert!(
+        spellings.iter().all(|tag| tag.starts_with("Etiquette ")),
+        "{spellings:?}"
+    );
+    tx.rollback().await.expect("annulation");
 }

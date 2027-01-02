@@ -31,3 +31,14 @@ pub(crate) mod software;
 pub(crate) mod terminal;
 pub(crate) mod terminal_recordings;
 pub(crate) mod windows_updates;
+
+use crate::error::ApiError;
+
+/// Un filtre texte lu en base ne porte pas de caractère nul : PostgreSQL le refuse, et la demande
+/// finirait en erreur du serveur au lieu d'une demande invalide (#542).
+pub(crate) fn reject_nul(name: &str, value: Option<&str>) -> Result<(), ApiError> {
+    if value.is_some_and(|value| value.contains('\0')) {
+        return Err(ApiError::invalid(format!("{name} : caractère nul refusé")));
+    }
+    Ok(())
+}

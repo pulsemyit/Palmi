@@ -8,12 +8,15 @@
 mod common;
 
 use common::*;
+use rmm_protocol::command::{ExecContext, Shell};
 use rmm_protocol::ids::AgentId;
 use rmm_server_core::repo::enrollment::NewEnrollmentToken;
 use rmm_server_core::repo::retention::{
     AUDIT_LOG, KEPT_ORGANIZATION_TABLES, ORGANIZATION_DATA_PURGED_ACTION, ORGANIZATION_TABLES,
     PurgeMode,
 };
+use rmm_server_core::repo::scheduled_tasks::{NewScheduledTask, ScheduledTargets};
+use rmm_server_core::repo::scripts::NewScript;
 use rmm_server_core::{
     AuditEvent, AuditFilter, Database, EnrollmentTokenId, Error, InstanceAuditor, OrgId, OrgScope,
     Outcome, PageRequest,
@@ -564,4 +567,152 @@ async fn une_resiliation_attend_l_enrolement_en_cours() {
         .expect("enrôlé avant la résiliation");
     ending.await.expect("résiliation");
     assert!(db.organization_closed(&org).await.expect("fermée"));
+}
+
+/// Attend qu'une connexion soit bloquée par `holder`, et rend la sienne.
+async fn blocked_by(pool: &sqlx::PgPool, holder: i32) -> i32 {
+    for _ in 0..200 {
+        let waiting: Option<i32> = sqlx::query_scalar(
+            "SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) LIMIT 1",
+        )
+        .bind(holder)
+        .fetch_optional(pool)
+        .await
+        .expect("verrous");
+        if let Some(pid) = waiting {
+            return pid;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("aucune connexion n'attend");
+}
+
+/// #542 : une tâche planifiée échue pendant la transaction de suppression ne laisse aucune exécution
+/// et ne s'interbloque pas avec elle. Une connexion retient la suppression au milieu (sur la campagne,
+/// supprimée après les exécutions), une autre déclenche le passage. `earlier_pass` : un passage
+/// précédent attend encore, et le nouveau doit le clore.
+async fn purge_while_a_task_fires(earlier_pass: bool) {
+    let db = database().await;
+    let pool = pool().await;
+    let org = random_org();
+    let scope = owner(&org);
+    let g = group(&db, &scope, "Siège").await;
+    let machine = enrolled_machine(&db, &scope, &g, "PC-1").await.machine.id;
+    let script = db
+        .create_script(
+            &scope,
+            NewScript {
+                name: "Contrôle".into(),
+                description: String::new(),
+                shell: Shell::PowerShell,
+                body: "Get-Date".into(),
+                parameters: Vec::new(),
+            },
+        )
+        .await
+        .expect("script");
+    let now = OffsetDateTime::now_utc();
+    let task = db
+        .create_scheduled_task(
+            &scope,
+            NewScheduledTask {
+                name: "Contrôle quotidien".into(),
+                script_id: script.id,
+                targets: ScheduledTargets::Machines(vec![machine]),
+                context: ExecContext::System,
+                cron: "0 3 * * *".into(),
+                timezone: "UTC".into(),
+                catchup_minutes: 60,
+                timeout_secs: 60,
+                maintenance_window_id: None,
+                enabled: true,
+            },
+            now,
+        )
+        .await
+        .expect("tâche");
+    let system = OrgScope::system_for(org.clone(), "scheduled_task");
+    let mut due = task.next_run_at.expect("prochain passage");
+    if earlier_pass {
+        db.fire_scheduled_task(&system, task.id, due)
+            .await
+            .expect("passage précédent");
+        due += Duration::days(1);
+    }
+    sqlx::query(
+        "INSERT INTO rmm.agent_update_campaigns (id, organization_id, name, version, batch_size, \
+         failure_threshold_percent, rollback_after_secs, created_by, deadline_at) \
+         VALUES (gen_random_uuid(), $1, 'Campagne', '1.0.0', 1, 50, 60, 'system:test', \
+                 now() + interval '1 day')",
+    )
+    .bind(org.as_str())
+    .execute(&pool)
+    .await
+    .expect("campagne");
+    end_contract(&pool, &org, now, now).await;
+
+    let mut hold = pool.begin().await.expect("transaction");
+    let holder = backend_pid(&mut hold).await;
+    sqlx::query("SELECT 1 FROM rmm.agent_update_campaigns WHERE organization_id = $1 FOR UPDATE")
+        .bind(org.as_str())
+        .execute(&mut *hold)
+        .await
+        .expect("verrou de la campagne");
+    let purging = tokio::spawn({
+        let (db, org) = (db.clone(), org.clone());
+        async move {
+            db.purge_ended_organization(&org, now, PurgeMode::Apply)
+                .await
+        }
+    });
+    let purger = blocked_by(&pool, holder).await;
+    let firing = tokio::spawn({
+        let (db, id) = (db.clone(), task.id);
+        async move { db.fire_scheduled_task(&system, id, due).await }
+    });
+    // Le passage attend la suppression, ou finit sans elle.
+    for _ in 0..200 {
+        let waiting: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
+        )
+        .bind(purger)
+        .fetch_one(&pool)
+        .await
+        .expect("verrous");
+        if waiting || firing.is_finished() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    hold.rollback().await.expect("verrou rendu");
+
+    let (purge, fired) = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        (
+            purging.await.expect("suppression"),
+            firing.await.expect("passage"),
+        )
+    })
+    .await
+    .expect("ni l'une ni l'autre ne reste bloquée");
+    assert!(purge.expect("suppression sans interblocage").is_some());
+    assert_eq!(fired.expect("passage sans interblocage"), None);
+    let left: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM rmm.command_jobs WHERE organization_id = $1")
+            .bind(org.as_str())
+            .fetch_one(&pool)
+            .await
+            .expect("exécutions");
+    assert_eq!(left, 0, "aucune exécution ne reste");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_tache_echue_pendant_la_suppression_ne_laisse_aucune_execution() {
+    purge_while_a_task_fires(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn une_tache_echue_pendant_la_suppression_ne_s_interbloque_pas_avec_elle() {
+    purge_while_a_task_fires(true).await;
 }
