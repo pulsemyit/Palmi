@@ -2125,7 +2125,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-agent"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "async-trait",
  "bytes",
@@ -2162,7 +2162,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-agent-android"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "async-trait",
  "hex",
@@ -2187,7 +2187,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-agent-linux"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "futures-util",
  "hex",
@@ -2216,7 +2216,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-agent-macos"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "hex",
  "libc",
@@ -2237,7 +2237,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-agent-windows"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "chrono",
  "rmm-desktop",
@@ -2258,7 +2258,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-agent-windows-host"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "async-trait",
  "bytes",
@@ -2277,7 +2277,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-desktop"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "jpeg-encoder",
  "rmm-protocol",
@@ -2289,7 +2289,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-protocol"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -2304,7 +2304,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-recovery"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.3.4",
@@ -2320,7 +2320,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-server"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "async-trait",
  "axum",
@@ -2360,7 +2360,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-server-api"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2392,7 +2392,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-server-auth"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -2407,7 +2407,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-server-core"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -2432,7 +2432,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-server-gateway"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "axum",
  "ed25519-dalek",
@@ -2464,7 +2464,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-server-relay"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -2488,7 +2488,7 @@ dependencies = [
 
 [[package]]
 name = "rmm-server-tasks"
-version = "0.17.32"
+version = "0.17.33"
 dependencies = [
  "axum",
  "bytes",

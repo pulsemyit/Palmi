@@ -4,7 +4,7 @@ Modèle : [registre d'impact](22-registre-impact-et-fiche-de-changement.md), § 
 
 ## Identification
 
-- Version et commit : 0.17.32 ; commit à compléter après intégration.
+- Version et commit : 0.17.32, `33efd2a875bbfea7d52c919eace6ec3dbd3b326d`.
 - Version de référence et commit : 0.17.20, `ff711e80a800e60baa1b3e98e8475f042e26a7f0` (aucune candidate gelée). Écart
   décrit ici : depuis la 0.17.31, `df69376b46363692e992ee6932f545d03a11bed7`.
 - Type : évolution et corrections. Cette fiche ne qualifie aucune vulnérabilité et ne porte aucune référence
