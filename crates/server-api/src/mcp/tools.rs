@@ -98,7 +98,10 @@ const TOOLS: &[ToolSpec] = &[
         "machines_list",
         "Machines de l'organisation, triées par nom d'hôte : filtres `q` (fragment du nom), \
          `status`, `os`, `group_id`, `agent_version`, `include_disabled`, `not_seen_days` (7, 30, \
-         90), `disk_free_below` (5, 10, en %), `stale_inventory` ; pagination `limit`, `offset`.",
+         90), `disk_free_below` (5, 10, en %), `stale_inventory`, `without_software` (partie d'un \
+         nom de logiciel : les machines qui ne l'ont pas ; celles qu'on ne peut pas juger sont \
+         comptées dans `software_unknown`, ne les dites pas sans ce logiciel) ; pagination \
+         `limit`, `offset`.",
         Some(("get", "/machines")),
     ),
     tool(
@@ -1537,6 +1540,11 @@ mod tests {
             machines["properties"]["limit"]
         );
         assert!(machines["properties"].get("tag").is_none(), "{machines}");
+        // « Sans ce logiciel » (#524) est ouvert aux agents IA, comme la recherche par logiciel.
+        assert!(
+            machines["properties"].get("without_software").is_some(),
+            "{machines}"
+        );
         // Les références du contrat sont résolues : l'énumération est dans le schéma.
         let status = machines["properties"]["status"].to_string();
         assert!(

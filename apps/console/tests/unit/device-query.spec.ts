@@ -8,7 +8,7 @@ const B = '0b6f2a52-6a0e-4c43-9a83-1f1a4d0c0002'
 
 describe('parseDeviceQuery / toDeviceQuery', () => {
   it('valeurs par défaut', () => {
-    expect(parseDeviceQuery({})).toEqual({ q: '', status: 'all', os: '', group: '', version: '', disabled: false, help: false, notSeen: null, diskFree: null, stale: false, tag: '', page: 1, view: 'list', selected: [] })
+    expect(parseDeviceQuery({})).toEqual({ q: '', status: 'all', os: '', group: '', version: '', disabled: false, help: false, notSeen: null, diskFree: null, stale: false, tag: '', without: '', page: 1, view: 'list', selected: [] })
     expect(toDeviceQuery(parseDeviceQuery({}))).toEqual({})
   })
 
@@ -44,6 +44,17 @@ describe('étiquette (#458)', () => {
     expect(toMachineQuery(f, { status: 'online', limit: 1, offset: 0 })).toEqual({ tag: 'Site Nord', status: 'online', limit: 1, offset: 0 })
     expect(parseDeviceQuery({ tag: 'x'.repeat(500) }).tag).toHaveLength(80)
     expect(toMachineQuery(parseDeviceQuery({ tag: ' ' }))).not.toHaveProperty('tag')
+  })
+})
+
+describe('sans ce logiciel (#524)', () => {
+  it('dans l’URL et dans la requête, rogné et borné ; les compteurs le gardent', () => {
+    const f = parseDeviceQuery({ without: '  Antivirus ' })
+    expect(f.without).toBe('Antivirus')
+    expect(toDeviceQuery(f)).toEqual({ without: 'Antivirus' })
+    expect(toMachineQuery(f, { status: 'online', limit: 1, offset: 0 })).toEqual({ without_software: 'Antivirus', status: 'online', limit: 1, offset: 0 })
+    expect(parseDeviceQuery({ without: 'x'.repeat(500) }).without).toHaveLength(200)
+    expect(toMachineQuery(parseDeviceQuery({ without: ' ' }))).not.toHaveProperty('without_software')
   })
 })
 

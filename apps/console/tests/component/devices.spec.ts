@@ -443,6 +443,8 @@ describe('Appareils : étiquettes et note (#458)', () => {
       blob = b as Blob
       return 'blob:csv'
     })
+    // Sans cela, le clic mène la page simulée à `blob:csv` et les essais suivants n'ont plus d'adresse.
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     const w = await mount(DevicesPage, { route: '/devices' })
     await waitFor(() => w.findAll('[data-test="device-row"]').length === 2)
     const items = w.findComponent({ name: 'RmmMoreMenu' }).props('items') as { test?: string; onSelect?: () => void }[]
@@ -452,5 +454,92 @@ describe('Appareils : étiquettes et note (#458)', () => {
     expect(text.split('\r\n')[0]).toMatch(/,Étiquettes,Note$/)
     expect(text).toContain(`"Paie, Site Nord, Sauvegarde, VIP","'=Ne pas éteindre\nserveur de paie"`)
     create.mockRestore()
+    click.mockRestore()
+  })
+})
+
+describe('Appareils : sans ce logiciel (#524)', () => {
+  /** API simulée : sous le filtre, un appareil « sans » et deux « inconnus », comptés à part. */
+  function without(rows = [machine(1)], unknown = 2) {
+    const api = serve([machine(1), machine(2), machine(3)])
+    const all = api.routes['GET /machines']!
+    api.routes['GET /machines'] = (opts) => {
+      const q = (opts.params as { query: Record<string, unknown> }).query
+      return q.without_software ? ok({ items: rows, total: rows.length, next_offset: null, software_unknown: unknown }) : all(opts)
+    }
+    h.client = api.client
+    return api
+  }
+  const queries = (api: ReturnType<typeof without>) => api.callsTo('GET', '/machines').map((c) => (c.options.params as { query: Record<string, unknown> }).query)
+
+  it('envoyé à l’API, en étiquette retirable, les inconnus annoncés à part', async () => {
+    const api = without()
+    const w = await mount(DevicesPage, { route: '/devices?without=Antivirus' })
+    await waitFor(() => w.findAll('[data-test="device-row"]').length === 1)
+    for (const q of queries(api)) expect(q).toMatchObject({ without_software: 'Antivirus' })
+    const notice = w.get('[data-test="software-unknown"]')
+    expect(notice.attributes('role')).toBe('status')
+    expect(notice.text()).toContain('2 appareils inconnus')
+    expect(notice.text()).toContain('ni dans la liste, ni dans la sélection, ni dans l’export')
+    expect(w.get('[data-test="filters-toggle"]').text()).toContain('(1)')
+
+    await w.get('[data-chip="without"]').trigger('click')
+    await waitFor(() => w.findAll('[data-test="device-row"]').length === 3)
+    expect(useRouter().currentRoute.value.query.without).toBeUndefined()
+    expect(w.find('[data-test="software-unknown"]').exists()).toBe(false)
+  })
+
+  it('poser le filtre vide la sélection, qui ne prend ensuite que les appareils rendus', async () => {
+    without()
+    const all = [1, 2, 3].map((i) => machine(i).id).join(',')
+    const w = await mount(DevicesPage, { route: `/devices?selected=${all}` })
+    await waitFor(() => w.findAll('[data-test="device-row"]').length === 3)
+    await w.get('[data-test="filter-without"]').setValue('Antivirus')
+    await waitFor(() => useRouter().currentRoute.value.query.without === 'Antivirus')
+    expect(useRouter().currentRoute.value.query.selected).toBeUndefined()
+    await waitFor(() => w.findAll('[data-test="device-row"]').length === 1)
+    await w.get('[data-test="select-page"]').trigger('click')
+    await waitFor(() => useRouter().currentRoute.value.query.selected === machine(1).id)
+  })
+
+  it('aucun appareil « sans » : le texte le dit, et les inconnus restent annoncés', async () => {
+    without([], 3)
+    const w = await mount(DevicesPage, { route: '/devices?without=Antivirus' })
+    await waitFor(() => w.find('[data-test="empty"]').exists())
+    expect(w.get('[data-test="empty"]').text()).toContain('dont on sait qu’il n’a pas ce logiciel')
+    expect(w.get('[data-test="software-unknown"]').text()).toContain('3 appareils inconnus')
+  })
+
+  it('en erreur : ni liste ni compte d’inconnus', async () => {
+    const api = without()
+    api.routes['GET /machines'] = () => fail(500, 'internal')
+    const w = await mount(DevicesPage, { route: '/devices?without=Antivirus' })
+    await waitFor(() => w.find('[data-test="load-error"]').exists())
+    expect(w.find('[data-test="software-unknown"]').exists()).toBe(false)
+  })
+
+  it('export CSV : la vue filtrée seule, et le nom du fichier dit que les inconnus en sont exclus', async () => {
+    const api = without()
+    let blob: Blob | null = null
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => {
+      blob = b as Blob
+      return 'blob:csv'
+    })
+    let filename = ''
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      filename = this.download
+    })
+    const w = await mount(DevicesPage, { route: '/devices?without=Antivirus' })
+    await waitFor(() => w.findAll('[data-test="device-row"]').length === 1)
+    const items = w.findComponent({ name: 'RmmMoreMenu' }).props('items') as { test?: string; onSelect?: () => void }[]
+    items.find((i) => i.test === 'more-export')!.onSelect!()
+    await waitFor(() => blob !== null)
+    expect(queries(api).at(-1)).toMatchObject({ without_software: 'Antivirus', limit: 200 })
+    const lines = (await blob!.text()).split('\r\n')
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toContain('PC-0001')
+    expect(filename).toBe('appareils-sans-logiciel-hors-inconnus.csv')
+    create.mockRestore()
+    click.mockRestore()
   })
 })

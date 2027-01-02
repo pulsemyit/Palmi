@@ -34,6 +34,8 @@ export interface DeviceFilters {
   stale: boolean
   /** Étiquette portée, en entier (#458). */
   tag: string
+  /** Sans aucun logiciel dont le nom contient ce texte (#524). */
+  without: string
   page: number
   view: 'list' | 'grid'
   selected: string[]
@@ -79,6 +81,7 @@ export function parseDeviceQuery(query: LocationQuery): DeviceFilters {
     diskFree: allowed(DISK_FREE_BELOW, one(query.disk_free)),
     stale: one(query.stale) === '1',
     tag: one(query.tag).trim().slice(0, 80),
+    without: one(query.without).trim().slice(0, 200),
     page: Number.isFinite(page) && page > 0 ? page : 1,
     view: one(query.view) === 'grid' ? 'grid' : 'list',
     selected: parseSelection(query[DEVICE_SELECTION_PARAM]),
@@ -99,6 +102,7 @@ export function toDeviceQuery(f: DeviceFilters): LocationQueryRaw {
   if (f.diskFree) q.disk_free = String(f.diskFree)
   if (f.stale) q.stale = '1'
   if (f.tag) q.tag = f.tag
+  if (f.without) q.without = f.without
   if (f.page > 1) q.page = String(f.page)
   if (f.view === 'grid') q.view = 'grid'
   return { ...q, ...selectionQuery(f.selected) }
@@ -116,6 +120,7 @@ export interface MachineListQuery {
   disk_free_below?: DiskFreeBelow
   stale_inventory?: boolean
   tag?: string
+  without_software?: string
   limit: number
   offset: number
 }
@@ -134,6 +139,7 @@ export function toMachineQuery(f: DeviceFilters, overrides: Partial<MachineListQ
   if (f.diskFree) q.disk_free_below = f.diskFree
   if (f.stale) q.stale_inventory = true
   if (f.tag) q.tag = f.tag
+  if (f.without) q.without_software = f.without
   return { ...q, ...overrides }
 }
 

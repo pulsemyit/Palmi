@@ -121,6 +121,60 @@ async fn p4_cent_machines_se_listent_et_se_filtrent_en_moins_de_deux_secondes() 
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn sans_ce_logiciel_ne_rend_que_les_machines_dont_on_le_sait() {
+    let app = app().await;
+    let f = fleet(&app, "PC-EQUIPE").await;
+    let others = enroll(
+        &app,
+        &f.scope,
+        &f.group,
+        &["PC-SANS".to_owned(), "PC-JAMAIS".to_owned()],
+    )
+    .await;
+    app.db
+        .store_inventory(
+            &f.scope,
+            f.machine.id,
+            &inventory("PC-EQUIPE", &[("Antivirus Pro", "12")]),
+        )
+        .await
+        .expect("inventaire");
+    app.db
+        .store_inventory(
+            &f.scope,
+            others[0].id,
+            &inventory("PC-SANS", &[("7-Zip", "24.08")]),
+        )
+        .await
+        .expect("inventaire");
+    let token = app.token(&f.org, &random_user(), "viewer");
+
+    let without = app
+        .get("/machines?without_software=antivirus", &token)
+        .await;
+    without.expect(StatusCode::OK);
+    assert_eq!(ids(&without.json()), [others[0].id.to_string()]);
+    assert_eq!(without.json()["total"], 1);
+    assert_eq!(without.json()["software_unknown"], 1);
+
+    // Sans le filtre, ou avec un texte vide, rien n'est classé.
+    for path in ["/machines", "/machines?without_software=%20"] {
+        let all = app.get(path, &token).await;
+        assert_eq!(all.json()["total"], 3, "{path}");
+        assert!(all.json().get("software_unknown").is_none(), "{path}");
+    }
+
+    // Une autre organisation ne voit ni les machines ni le compte.
+    let stranger = app.token(&random_org(), &random_user(), "owner");
+    let none = app
+        .get("/machines?without_software=antivirus", &stranger)
+        .await;
+    assert_eq!(none.json()["total"], 0);
+    assert_eq!(none.json()["software_unknown"], 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
 async fn detail_inventaire_logiciels_et_recherche_par_logiciel() {
     let app = app().await;
     let f = fleet(&app, "PC-COMPTA").await;
@@ -523,6 +577,7 @@ async fn un_filtre_texte_avec_un_caractere_nul_est_une_demande_invalide() {
         "/machines?tag=a%00b",
         "/machines?q=a%00b",
         "/machines?agent_version=a%00b",
+        "/machines?without_software=a%00b",
         "/machine-tags?q=a%00b",
         "/software?name=a%00b",
         "/software?name=a&version=a%00b",
@@ -536,5 +591,21 @@ async fn un_filtre_texte_avec_un_caractere_nul_est_une_demande_invalide() {
         let response = app.get(path, &admin).await;
         assert_eq!(response.status, StatusCode::BAD_REQUEST, "{path}");
         assert_eq!(response.code(), "invalid", "{path}");
+    }
+}
+
+/// #524 : `without_software` n'est pas plus long qu'un nom de logiciel en base, que la passerelle
+/// coupe à 512 caractères.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn un_nom_de_logiciel_exclu_trop_long_est_une_demande_invalide() {
+    let app = app().await;
+    let f = fleet(&app, "PC-LONG").await;
+    let admin = app.token(&f.org, &random_user(), "admin");
+    // Des caractères, pas des octets : « é » en occupe deux.
+    for (length, expected) in [(512, StatusCode::OK), (513, StatusCode::BAD_REQUEST)] {
+        let path = format!("/machines?without_software={}", "%C3%A9".repeat(length));
+        let response = app.get(&path, &admin).await;
+        assert_eq!(response.status, expected, "{length} caractères");
     }
 }

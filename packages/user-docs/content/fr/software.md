@@ -23,7 +23,15 @@ Cliquez sur un logiciel. Sa page, qui a sa propre adresse, donne d’abord ses v
 Un inventaire est récent s’il a été reçu depuis moins de 3 jours. Un bandeau compte les appareils qui n’en ont pas, et **Voir les appareils** les liste avec la date de leur dernier inventaire.
 
 > [!WARNING]
-> L’écran ne dit jamais qu’un appareil n’a pas un logiciel. Sans inventaire récent, on ne sait pas ce qui y est installé aujourd’hui. Un appareil resté connecté plusieurs jours sans redémarrage ni déploiement peut apparaître dans cette liste.
+> Sans inventaire récent, on ne sait pas ce qui est installé aujourd’hui sur un appareil. Un appareil resté connecté plusieurs jours sans redémarrage ni déploiement peut apparaître dans cette liste.
+
+## Trouver les appareils sans un logiciel
+
+Dans la liste des **Appareils**, ouvrez **Filtres**, saisissez une partie du nom dans **Sans le logiciel** et validez avec Entrée. Le filtre se combine avec les autres ; la sélection et l’export CSV le suivent. Le poser vide la sélection en cours.
+
+Un appareil n’est dit « sans » que si son inventaire permet de le savoir. Il est compté à part, **inconnu**, quand son inventaire manque, a plus de 3 jours, ne liste aucun logiciel (c’est toujours le cas sous Android) ou est tronqué (5 000 logiciels ou plus). Les appareils inconnus ne sont ni dans la liste, ni dans la sélection, ni dans l’export.
+
+La saisie est comparée aux noms sans tenir compte des majuscules : une saisie courte écarte tous les logiciels dont le nom la contient. La liste comparée est celle que l’agent a pu lire : vérifiez sur un appareil avant un déploiement large.
 
 ## Exporter
 

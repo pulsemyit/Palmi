@@ -1976,7 +1976,7 @@ export interface components {
     schemas: {
         /**
          * @description Geste précis : opération sur un fichier, arrivée dans une session ouverte par quelqu'un d'autre
-         *     (`join`), redémarrage demandé ou annulé depuis la fiche.
+         *     (`join`), redémarrage demandé ou annulé par le script de la console.
          * @enum {string}
          */
         ActivityActionDto: "upload" | "download" | "delete" | "create_directory" | "join" | "reboot" | "cancel_reboot";
@@ -3472,6 +3472,12 @@ export interface components {
             items: components["schemas"]["MachineDto"][];
             /** Format: int64 */
             next_offset?: number | null;
+            /**
+             * Format: int64
+             * @description Avec `without_software` seulement : nombre de machines, avec les mêmes filtres, dont on ne
+             *     peut pas dire qu'elles sont sans ce logiciel. Absentes de `items` et de `total`.
+             */
+            software_unknown?: number | null;
             /** Format: int64 */
             total: number;
         };
@@ -7065,6 +7071,12 @@ export interface operations {
                 stale_inventory?: boolean;
                 /** @description Seulement les machines qui portent cette étiquette, sans distinction de casse. */
                 tag?: string;
+                /**
+                 * @description Seulement les machines sans aucun logiciel dont le nom contient ce texte, sans distinction
+                 *     de casse. Une machine dont l'inventaire manque, a plus de 3 jours, ne liste aucun logiciel ou
+                 *     est tronqué n'est pas rendue : elle est comptée dans `software_unknown`.
+                 */
+                without_software?: string;
                 limit?: number;
                 offset?: number;
             };

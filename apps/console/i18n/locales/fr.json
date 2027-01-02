@@ -1348,7 +1348,10 @@
       "diskBelow": "Disque libre sous {n} %",
       "stale": "Inventaire ancien ou absent",
       "inventoryHint": "Ancien : plus de 30 jours. Un appareil dont la place libre est inconnue n’est pas évalué par le filtre disque.",
-      "tag": "Étiquette"
+      "tag": "Étiquette",
+      "without": "Sans le logiciel",
+      "withoutPlaceholder": "Partie du nom",
+      "withoutHint": "Une partie du nom suffit. Inconnu : inventaire absent, de plus de 3 jours, sans liste de logiciels ou tronqué."
     },
     "view": {
       "list": "Liste",
@@ -1402,7 +1405,8 @@
       "freeSpace": "Espace libre (volume le plus plein)",
       "inventoryAt": "Date de l’inventaire",
       "tags": "Étiquettes",
-      "note": "Note"
+      "note": "Note",
+      "filenameUnknownExcluded": "appareils-sans-logiciel-hors-inconnus.csv"
     },
     "tabs": {
       "general": "Général",
@@ -1705,6 +1709,12 @@
       "replace": "Remplacer la note",
       "by": "Modifiée par {name}, {date}",
       "hint": "{n} / {max} caractères. Visible par toute l’équipe : n’y mettez pas de mot de passe."
+    },
+    "without": {
+      "empty": "Aucun appareil dont on sait qu’il n’a pas ce logiciel, avec ces filtres.",
+      "unknown": "{n} appareil inconnu : on ne peut pas dire qu’il n’a pas ce logiciel. Il n’est ni dans la liste, ni dans la sélection, ni dans l’export. | {n} appareils inconnus : on ne peut pas dire qu’ils n’ont pas ce logiciel. Ils ne sont ni dans la liste, ni dans la sélection, ni dans l’export.",
+      "outdated": "Voir les inventaires anciens ou absents du parc",
+      "exported": "Export terminé. {n} appareil inconnu n’y figure pas. | Export terminé. {n} appareils inconnus n’y figurent pas."
     }
   },
   "groups": {

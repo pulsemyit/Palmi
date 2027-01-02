@@ -363,6 +363,13 @@ async fn c3_l_organisation_a_ne_voit_ni_ne_modifie_aucune_ressource_de_b() {
             "{filter:?}"
         );
     }
+    // « Sans ce logiciel » (#524) : ni machine ni logiciel de B vus de A.
+    let classes = db
+        .machines_without_software(&a, "logiciel absent")
+        .await
+        .expect("classes vues de A");
+    let mut classed = classes.without.iter().chain(&classes.unknown);
+    assert!(classed.all(|id| *id == machine_a), "{classes:?}");
     assert!(
         db.inventory_summaries(&a, &[machine_b])
             .await

@@ -3870,6 +3870,15 @@
             }
           },
           {
+            "name": "without_software",
+            "in": "query",
+            "description": "Seulement les machines sans aucun logiciel dont le nom contient ce texte, sans distinction\nde casse. Une machine dont l'inventaire manque, a plus de 3 jours, ne liste aucun logiciel ou\nest tronqué n'est pas rendue : elle est comptée dans `software_unknown`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -8244,7 +8253,7 @@
     "schemas": {
       "ActivityActionDto": {
         "type": "string",
-        "description": "Geste précis : opération sur un fichier, arrivée dans une session ouverte par quelqu'un d'autre\n(`join`), redémarrage demandé ou annulé depuis la fiche.",
+        "description": "Geste précis : opération sur un fichier, arrivée dans une session ouverte par quelqu'un d'autre\n(`join`), redémarrage demandé ou annulé par le script de la console.",
         "enum": [
           "upload",
           "download",
@@ -12480,6 +12489,15 @@
               "null"
             ],
             "format": "int64",
+            "minimum": 0
+          },
+          "software_unknown": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Avec `without_software` seulement : nombre de machines, avec les mêmes filtres, dont on ne\npeut pas dire qu'elles sont sans ce logiciel. Absentes de `items` et de `total`.",
             "minimum": 0
           },
           "total": {
