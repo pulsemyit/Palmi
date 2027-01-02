@@ -23,6 +23,10 @@ use crate::scope::OrgScope;
 /// Ce qui rend une machine facturable. Équivaut à [`Database::count_machines`] sans filtre.
 const BILLABLE_SQL: &str = "deleted_at IS NULL AND disabled_at IS NULL";
 
+/// Table de l'état d'abonnement, nommée ici pour que l'export d'une organisation la dise **exclue** sans la lire
+/// (ADR 0051) : la garde N6 ci-dessous reste entière.
+pub(crate) const SUBSCRIPTION_TABLE: &str = "organization_billing";
+
 /// Système d'une machine dont l'agent ne l'a pas annoncé.
 const UNKNOWN_OS: &str = "unknown";
 

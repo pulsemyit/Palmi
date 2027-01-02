@@ -46,6 +46,7 @@ const NOT_ACTIONS = new Set([
   'machines.group_id',
   'machines.public_key',
   'machines.status',
+  'manifest.json',
   'package_versions.kind',
   'recording.close_timeout',
   'recording.flush_interval',

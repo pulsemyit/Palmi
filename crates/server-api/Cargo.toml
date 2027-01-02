@@ -42,6 +42,8 @@ tracing = "0.1"
 utoipa = { version = "5", features = ["axum_extras", "uuid", "time"] }
 utoipa-axum = "0.2"
 uuid = { version = "1", features = ["v4", "serde"] }
+# Archive de l'export d'une organisation, écrite au fil de l'eau (ADR 0051) : Deflate seul.
+zip = { version = "9.8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
 bytes = "1"

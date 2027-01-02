@@ -5744,6 +5744,83 @@
         }
       }
     },
+    "/organization/export": {
+      "post": {
+        "tags": [
+          "organisation"
+        ],
+        "summary": "Exporte toutes les données de l'organisation dans une archive ZIP. Propriétaire seulement, connexion\nde moins de 15 minutes, un seul export à la fois par organisation.",
+        "description": "L'archive est envoyée pendant sa préparation, sans longueur annoncée : une réponse qui se termine par\nune erreur est un export interrompu, et son contenu n'est pas une archive lisible.",
+        "operationId": "export_organization",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationExportRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Archive ZIP",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/package-versions/{id}": {
       "get": {
         "tags": [
@@ -9609,7 +9686,8 @@
           "manage_ai_access",
           "manage_terminal_recording",
           "manage_download_page",
-          "manage_features"
+          "manage_features",
+          "export_organization"
         ]
       },
       "CatalogSoftwareDto": {
@@ -11081,6 +11159,54 @@
           "csv",
           "json"
         ]
+      },
+      "ExportedMemberDto": {
+        "type": "object",
+        "description": "Membre de l'organisation, repris tel quel dans l'archive.",
+        "required": [
+          "user_id",
+          "name",
+          "email",
+          "role",
+          "two_factor_enabled",
+          "disabled"
+        ],
+        "properties": {
+          "disabled": {
+            "type": "boolean",
+            "description": "Compte ou adhésion désactivés."
+          },
+          "email": {
+            "type": "string"
+          },
+          "joined_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_sign_in_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "two_factor_enabled": {
+            "type": "boolean"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "FileEntryDto": {
         "type": "object",
@@ -13466,6 +13592,32 @@
           "terminal": {
             "type": "boolean",
             "description": "Terminal interactif (`open_terminal`)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrganizationExportRequestDto": {
+        "type": "object",
+        "description": "Demande d'export. Au plus 5 000 membres et 256 caractères par texte ; au-delà, `400 invalid`.",
+        "required": [
+          "organization_id",
+          "name",
+          "members"
+        ],
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedMemberDto"
+            }
+          },
+          "name": {
+            "type": "string",
+            "description": "Nom affiché de l'organisation."
+          },
+          "organization_id": {
+            "type": "string",
+            "description": "Organisation dont la console a lu les membres. Différente de celle du jeton (organisation\nchangée dans un autre onglet) : `409 organization_changed`."
           }
         },
         "additionalProperties": false

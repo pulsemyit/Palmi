@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Paramètres › Organisation › Général (maquette) : identité de l'organisation (nom) et suppression.
-// Les autres champs de la maquette (domaine, support, adresse, personnalisation de l'agent, export,
+// Paramètres › Organisation › Général (maquette) : identité de l'organisation (nom), export des données et
+// suppression. Les autres champs de la maquette (domaine, support, adresse, personnalisation de l'agent,
 // transfert de propriété) attendent leurs lots : non livrés ici.
 import { ORGANIZATION_NAME_MAX } from '#shared/signup'
 import { authClient } from '~/utils/auth-client'
@@ -22,6 +22,7 @@ watch(
   { immediate: true },
 )
 const canUpdate = computed(() => allowed('organization', 'update'))
+const canExport = computed(() => allowed('organization', 'export'))
 const canDelete = computed(() => allowed('organization', 'delete'))
 const pending = ref(false)
 const error = ref<string | null>(null)
@@ -105,8 +106,9 @@ async function deleteOrganization() {
           <FormError :message="error" />
         </div>
       </SettingsCard>
-      <SettingsCard v-if="canDelete" :title="$t('settings.organization.dataTitle')">
-        <SettingsRow first :label="$t('settings.organization.delete')" :description="$t('settings.organization.deleteDescription')">
+      <SettingsCard v-if="canExport || canDelete" :title="$t('settings.organization.dataTitle')">
+        <OrganizationExport v-if="canExport" />
+        <SettingsRow v-if="canDelete" :first="!canExport" :label="$t('settings.organization.delete')" :description="$t('settings.organization.deleteDescription')">
           <button type="button" class="rmm-btn h-9! text-(--err)!" @click="openDelete">{{ $t('settings.organization.delete') }}</button>
         </SettingsRow>
       </SettingsCard>

@@ -35,12 +35,11 @@ use rmm_server_core::repo::ai_actions::{
 use rmm_server_core::repo::commands::{MAX_STORED_OUTPUT_BYTES, NewCommandJob, ParameterInput};
 use rmm_server_core::{AuditEvent, Capability, Channel, OrgScope};
 use serde_json::json;
-use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::executions::launch_execution;
 use crate::ai_desktop::AiDesktopSession;
-use crate::auth::{ApiJson, ApiPath, ApiQuery, Ctx, Need, need};
+use crate::auth::{ApiJson, ApiPath, ApiQuery, Ctx, Need, need, require_fresh_login};
 use crate::dto::page_request;
 use crate::dto_ai_actions::{
     AiActionDto, AiActionListQuery, AiActionPageDto, RefuseAiActionDto, scope_user,
@@ -49,11 +48,6 @@ use crate::error::{ApiError, ErrorBody};
 use crate::state::ApiState;
 
 type State = axum::extract::State<ApiState>;
-
-/// Âge maximal de la connexion pour valider une demande : un onglet resté ouvert ne suffit pas.
-pub const MAX_AUTH_AGE_SECS: i64 = 15 * 60;
-/// Tolérance d'horloge sur `auth_time` (connexion annoncée dans le futur).
-const AUTH_TIME_LEEWAY_SECS: i64 = 60;
 
 /// Demande telle que la console l'affiche : machines dans leur état actuel.
 pub(crate) async fn ai_action_dto(
@@ -73,22 +67,6 @@ pub(crate) async fn ai_action_dto(
         dto.session_ends_at = Some(session.deadline);
     }
     Ok(dto)
-}
-
-/// La connexion de la session est-elle assez récente pour valider ?
-fn fresh_login(auth_time: Option<i64>, now: i64) -> bool {
-    auth_time.is_some_and(|at| at <= now + AUTH_TIME_LEEWAY_SECS && now - at <= MAX_AUTH_AGE_SECS)
-}
-
-fn require_fresh_login(ctx: &Ctx) -> Result<(), ApiError> {
-    if fresh_login(ctx.auth_time, OffsetDateTime::now_utc().unix_timestamp()) {
-        return Ok(());
-    }
-    Err(ApiError::new(
-        axum::http::StatusCode::FORBIDDEN,
-        "reauth_required",
-        "connexion de plus de 15 minutes : confirmez-la par un code TOTP ou reconnectez-vous pour valider une action d'agent IA",
-    ))
 }
 
 /// Demandes de l'organisation, des plus récentes aux plus anciennes ; `mine=true` : celles de
@@ -552,21 +530,4 @@ pub(crate) async fn refuse_ai_action(
         .refuse_ai_action_request(&ctx.scope, id, body.note.as_deref())
         .await?;
     Ok(Json(ai_action_dto(&state, &ctx.scope, refused).await?))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn la_connexion_doit_dater_de_moins_de_15_minutes() {
-        let now = 1_800_000_000;
-        assert!(fresh_login(Some(now), now));
-        assert!(fresh_login(Some(now - MAX_AUTH_AGE_SECS), now));
-        assert!(!fresh_login(Some(now - MAX_AUTH_AGE_SECS - 1), now));
-        assert!(!fresh_login(None, now));
-        // Connexion annoncée dans le futur au-delà de la tolérance : refusée.
-        assert!(fresh_login(Some(now + 30), now));
-        assert!(!fresh_login(Some(now + 3_600), now));
-    }
 }

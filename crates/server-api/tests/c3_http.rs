@@ -1438,6 +1438,18 @@ async fn c3_http_l_organisation_a_n_atteint_aucune_ressource_de_b() {
         .await;
     aimed.expect(StatusCode::OK);
 
+    // Export des données de l'organisation : viser B est refusé. Le contenu de l'archive est éprouvé
+    // par `organization_export.rs` (aucune_ligne_d_une_autre_organisation).
+    let whole = probe
+        .hit(
+            Method::POST,
+            "/organization/export",
+            "/organization/export",
+            Some(json!({ "organization_id": b.org.as_str(), "name": "B", "members": [] })),
+        )
+        .await;
+    whole.expect(StatusCode::CONFLICT);
+
     // --- B est intact.
     let still = app.db.get_machine(&b.scope, mb).await.expect("machine B");
     assert!(still.disabled_at.is_none());

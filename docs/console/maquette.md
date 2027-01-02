@@ -340,6 +340,8 @@ Contenu :
   portail, E-mail du support, Téléphone du support, Adresse postale) ; « Personnalisation de l'agent »
   (nom affiché, message de consentement, bandeau, icône dans la barre des tâches) ; « Données et
   propriété » (Exporter les données, Transférer la propriété, Supprimer l'organisation avec saisie du nom).
+  L'export, propriétaire seul, rend un ZIP et non le seul JSON de la maquette ; confirmation, puis identité
+  redemandée après 15 minutes (#552, ADR 0051 ; captures dans `docs/design/export-organisation/`).
 - **Politiques de sécurité** : 2FA obligatoire, longueur minimale du mot de passe, verrouillage après 5
   échecs, expiration de session, **« Restreindre par adresse IP »** (simple interrupteur) ; consentement
   obligatoire, enregistrement des sessions, déconnexion après inactivité ; conservation des journaux,
@@ -367,7 +369,7 @@ Contenu :
 | Fiche utilisateur (tiroir) | `/users` | partiel | rôle, statut, retrait ; groupes et activité : tâches suivantes |
 | Paramètres › Profil › Préférences | `/settings/profile` | partiel | nom, langue, thème |
 | Paramètres › Sécurité | `/settings/security` | partiel | mot de passe, 2FA, codes de secours |
-| Paramètres › Organisation › Général | `/settings/organization` | partiel | nom de l'organisation, création, suppression |
+| Paramètres › Organisation › Général | `/settings/organization` | partiel | nom de l'organisation, création, export des données (#552), suppression |
 | Recherche et palette ⌘K | en-tête, Ctrl+K ou ⌘K | partiel | appareils, scripts, paquets, tâches planifiées, pages ; écart E29 |
 | Serveur | `/server` | partiel | administrateur de l'instance seulement, lecture seule sauf l'inscription libre (ADR 0046) ; écarts : E22 |
 

@@ -705,12 +705,13 @@ pub(crate) struct ExportSlots {
     busy: Arc<Mutex<Busy>>,
 }
 
-/// Ce qu'un export en cours occupe : une machine (journaux Windows) ou le journal d'audit d'une
-/// organisation. Les deux comptent dans les mêmes places par organisation et pour l'instance.
+/// Ce qu'un export en cours occupe : une machine (journaux Windows), le journal d'audit d'une
+/// organisation, ou toutes ses données (places à part, ADR 0051). Les deux premiers comptent dans les mêmes places par organisation et pour l'instance.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum SlotKey {
     Machine(MachineId),
     Audit(OrgId),
+    Organization(OrgId),
 }
 
 #[derive(Debug, Default)]
@@ -751,6 +752,11 @@ impl ExportSlots {
     /// Réserve l'export du journal d'audit d'une organisation : un seul à la fois par organisation.
     pub(crate) fn try_acquire_audit(&self, org: &OrgId) -> Result<ExportSlot, ExportBusy> {
         self.acquire(org, SlotKey::Audit(org.clone()))
+    }
+
+    /// Réserve l'export des données d'une organisation : un seul à la fois par organisation.
+    pub(crate) fn try_acquire_organization(&self, org: &OrgId) -> Result<ExportSlot, ExportBusy> {
+        self.acquire(org, SlotKey::Organization(org.clone()))
     }
 
     /// `ExportBusy::Machine` : la même ressource (machine ou journal d'audit) est déjà exportée.

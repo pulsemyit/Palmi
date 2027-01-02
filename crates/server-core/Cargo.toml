@@ -13,6 +13,8 @@ rmm-protocol = { path = "../protocol" }
 base64 = "0.22"
 # Signature de la liste des versions d'agent certifiées (ADR 0049 § 7).
 ed25519-dalek = "3"
+# Lecture ligne à ligne d'un export (`TryStreamExt`).
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.3"
 hex = "0.4"
 ipnet = "2"

@@ -61,7 +61,8 @@ impl OrgFeature {
             | ManageAiAccess
             | ManageTerminalRecording
             | ManageDownloadPage
-            | ManageFeatures => None,
+            | ManageFeatures
+            | ExportOrganization => None,
         }
     }
 

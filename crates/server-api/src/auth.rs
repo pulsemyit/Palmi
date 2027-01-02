@@ -240,6 +240,7 @@ pub mod need {
         ManageTerminalRecording => Some(Capability::ManageTerminalRecording);
         ManageDownloadPage => Some(Capability::ManageDownloadPage);
         ManageFeatures => Some(Capability::ManageFeatures);
+        ExportOrganization => Some(Capability::ExportOrganization);
     }
 
     /// `RunCommands` au **rôle seul**, interrupteur `scripts` ignoré : suivre et arrêter ce qui
@@ -252,6 +253,30 @@ pub mod need {
         const CAPABILITY: Option<Capability> = Some(Capability::RunCommands);
         const ROLE_ONLY: bool = true;
     }
+}
+
+/// Âge maximal de la connexion pour une action sensible : un onglet resté ouvert ne suffit pas.
+pub const MAX_AUTH_AGE_SECS: i64 = 15 * 60;
+/// Tolérance d'horloge sur `auth_time` (connexion annoncée dans le futur).
+const AUTH_TIME_LEEWAY_SECS: i64 = 60;
+
+/// La connexion de la session est-elle assez récente pour une action sensible ?
+fn fresh_login(auth_time: Option<i64>, now: i64) -> bool {
+    auth_time.is_some_and(|at| at <= now + AUTH_TIME_LEEWAY_SECS && now - at <= MAX_AUTH_AGE_SECS)
+}
+
+/// Exige une connexion de moins de 15 minutes (revendication `auth_time` : connexion, ou dernière
+/// confirmation de la session par un code TOTP) : validation d'une action d'agent IA, export des
+/// données de l'organisation.
+pub(crate) fn require_fresh_login(ctx: &Ctx) -> Result<(), ApiError> {
+    if fresh_login(ctx.auth_time, OffsetDateTime::now_utc().unix_timestamp()) {
+        return Ok(());
+    }
+    Err(ApiError::new(
+        StatusCode::FORBIDDEN,
+        "reauth_required",
+        "connexion de plus de 15 minutes : confirmez-la par un code TOTP ou reconnectez-vous",
+    ))
 }
 
 /// Extracteur : requête authentifiée qui a la capacité exigée par `R`.
@@ -540,6 +565,18 @@ mod tests {
     use axum::http::Request;
 
     use super::*;
+
+    #[test]
+    fn la_connexion_doit_dater_de_moins_de_15_minutes() {
+        let now = 1_800_000_000;
+        assert!(fresh_login(Some(now), now));
+        assert!(fresh_login(Some(now - MAX_AUTH_AGE_SECS), now));
+        assert!(!fresh_login(Some(now - MAX_AUTH_AGE_SECS - 1), now));
+        assert!(!fresh_login(None, now));
+        // Connexion annoncée dans le futur au-delà de la tolérance : refusée.
+        assert!(fresh_login(Some(now + 30), now));
+        assert!(!fresh_login(Some(now + 3_600), now));
+    }
 
     #[test]
     fn un_jeton_d_avant_la_preparation_du_profil_est_refuse() {

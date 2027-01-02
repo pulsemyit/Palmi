@@ -24,6 +24,7 @@ pub(crate) mod ip_allowlist;
 pub(crate) mod machines;
 pub(crate) mod maintenance;
 pub(crate) mod me;
+pub(crate) mod organization_export;
 pub(crate) mod packages;
 pub(crate) mod scheduled_tasks;
 pub(crate) mod scripts;

@@ -728,6 +728,27 @@
       "identity": "Organization identity",
       "identityDescription": "Shown in the console and in invitation emails.",
       "dataTitle": "Data and ownership",
+      "export": {
+        "title": "Export the data",
+        "description": "A ZIP file with all the data of the organization: devices, scripts, deployments, members, settings and audit log.",
+        "action": "Export",
+        "stop": "Stop",
+        "running": "Export in progress. Keep this page open: leaving it stops the export. A large fleet can take several minutes.",
+        "done": "Export finished: the file is complete",
+        "confirm": {
+          "title": "Export all the data?",
+          "description": "Your browser saves a ZIP file. The export is recorded in the audit log.",
+          "warning": "This file contains the text of scripts, their results and the addresses of members. Keep it in a safe place.",
+          "excluded": "Not included: passwords, keys and tokens, package files and the content of terminal sessions. The README file gives the details."
+        },
+        "errors": {
+          "invalid": "The export could not start: the member list exceeds what the server accepts.",
+          "export_in_progress": "An export of this organization is already in progress. Wait until it ends.",
+          "exports_busy": "The server is already preparing other exports. Try again in a few minutes.",
+          "organization_changed": "The active organization changed in another tab. Reload the page.",
+          "interrupted": "The export was interrupted and no file was saved. Try again."
+        }
+      },
       "delete": "Delete the organization",
       "deleteDescription": "Irreversible: members, invitations and settings of the organization are deleted. Its fleet must be empty first: no device, running deployment or campaign, active enrolment token or download link.",
       "deleteIrreversible": "This action is permanent.",
@@ -2272,6 +2293,9 @@
         }
       },
       "organization": {
+        "export": "Organization data export finished",
+        "export_start": "Organization data export started",
+        "export_interrupted": "Organization data export interrupted",
         "data_purged": "Organization data purged",
         "self_service_created": "Organization created through open sign-up"
       }

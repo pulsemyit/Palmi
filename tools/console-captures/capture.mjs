@@ -133,6 +133,17 @@ const WINDOWS_DEVICES = [
   windowsDevice(211, 'SRV-ESSAI', 'Windows Server Datacenter', '23H2', '25398.1'),
 ]
 
+async function openExport (page) {
+  await page.click('[data-test=organization-export-open]')
+  await page.waitForSelector('[data-test=organization-export-confirm]')
+}
+
+async function startExport (page, expected) {
+  await openExport(page)
+  await page.click('[role=dialog] button:text-is("Exporter")')
+  await page.waitForSelector(expected)
+}
+
 function extraRoutes (base) {
   // Un poste désactivé dans la liste, pour la troisième pastille d'état.
   // Étiquettes et note (#458), sur quelques postes.
@@ -565,6 +576,12 @@ const SCREENS = [
     prepare: async (page) => { await page.locator('[data-test=retire-version]').first().click(); await page.waitForSelector('[role=dialog]') },
   },
   { key: 'organisation', path: '/settings/organization', waitFor: 'text=Données et propriété' },
+  // Export des données (#552) : confirmation, envoi en cours, identité à confirmer, envoi coupé.
+  { key: 'export-reglages', path: '/settings/organization', waitFor: '[data-test=organization-export-open]', prepare: (page) => page.locator('[data-test=organization-export]').scrollIntoViewIfNeeded() },
+  { key: 'export-confirmation', path: '/settings/organization', waitFor: '[data-test=organization-export-open]', prepare: openExport },
+  { key: 'export-en-cours', path: '/settings/organization', waitFor: '[data-test=organization-export-open]', setup: (page) => page.route('**/api/v1/organization/export', () => {}), prepare: (page) => startExport(page, '[data-test=organization-export-running]') },
+  { key: 'export-identite', path: '/settings/organization', waitFor: '[data-test=organization-export-open]', setup: (page) => page.route('**/api/v1/organization/export', (route) => route.fulfill({ status: 403, json: { code: 'reauth_required', message: 'connexion récente demandée' } })), prepare: (page) => startExport(page, '[role=dialog]:has-text("identité")') },
+  { key: 'export-interrompu', path: '/settings/organization', waitFor: '[data-test=organization-export-open]', setup: (page) => page.route('**/api/v1/organization/export', (route) => route.abort()), prepare: (page) => startExport(page, '[data-test=organization-export] [role=alert]') },
   // Courriel des demandes d'agent IA (#163) : le serveur de captures n'a pas de SMTP, l'état disponible est simulé.
   { key: 'profil', path: '/settings/profile', waitFor: '[data-test=ai-action-mail]', setup: (page) => page.route('**/api/console/ai-action-mail', (route) => route.fulfill({ json: { enabled: true, available: true } })), prepare: showAiActionMail },
   { key: 'profil-sans-courriel', path: '/settings/profile', waitFor: '[data-test=ai-action-mail]', prepare: showAiActionMail },

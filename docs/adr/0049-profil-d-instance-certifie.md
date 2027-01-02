@@ -348,7 +348,9 @@ Depuis le lot 8, la définition suit les routes ajoutées au produit. En **révi
 les cinq routes de lecture du catalogue des logiciels du parc (`/api/v1/software/…`) sont incluses, comme
 `GET /api/v1/software`. En **révision 11**, reportée au même endroit, les trois routes des étiquettes et de la note d'un
 appareil (#458 : `GET` et `POST /api/v1/machine-tags`, `PUT /api/v1/machines/{id}/note`) sont incluses, comme les autres
-routes de gestion des appareils.
+routes de gestion des appareils. En **révision 12**, reportée au même endroit, l'export des données de l'organisation
+(#552, [ADR 0051](0051-export-des-donnees-d-une-organisation.md) : `POST /api/v1/organization/export`) est inclus, comme
+l'export du journal d'audit : propriétaire seul, sans tiers ni flux sortant.
 
 - Le lot 1 classe les routes de l'API et de Nitro, et les exemptions de liste d'IP : une route ou une exemption ajoutée sans
   décision fait échouer la CI. Le lot 4 y ajoute les chemins de Better Auth **inclus** : un endpoint apporté par un greffon ou

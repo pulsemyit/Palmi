@@ -48,10 +48,12 @@ pub enum Capability {
     ManageDownloadPage,
     /// Activer ou couper les fonctionnalités de l'organisation (ADR 0026).
     ManageFeatures,
+    /// Exporter toutes les données de l'organisation (ADR 0051).
+    ExportOrganization,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 20] = [
+    pub const ALL: [Capability; 21] = [
         Self::ViewMachines,
         Self::ManageMachines,
         Self::RunCommands,
@@ -72,6 +74,7 @@ impl Capability {
         Self::ManageTerminalRecording,
         Self::ManageDownloadPage,
         Self::ManageFeatures,
+        Self::ExportOrganization,
     ];
 }
 
@@ -93,7 +96,7 @@ pub fn decide(role: OrgRole, capability: Capability) -> Decision {
     let allowed = match role {
         OrgRole::Owner => true,
         OrgRole::Admin => match capability {
-            ManageBilling => false,
+            ManageBilling | ExportOrganization => false,
             ViewMachines
             | ManageMachines
             | RunCommands
@@ -129,7 +132,8 @@ pub fn decide(role: OrgRole, capability: Capability) -> Decision {
             | ManageAiAccess
             | ManageTerminalRecording
             | ManageDownloadPage
-            | ManageFeatures => false,
+            | ManageFeatures
+            | ExportOrganization => false,
         },
         OrgRole::Viewer => match capability {
             ViewMachines | ReadEventLogs => true,
@@ -150,7 +154,8 @@ pub fn decide(role: OrgRole, capability: Capability) -> Decision {
             | ManageAiAccess
             | ManageTerminalRecording
             | ManageDownloadPage
-            | ManageFeatures => false,
+            | ManageFeatures
+            | ExportOrganization => false,
         },
     };
     if allowed {
@@ -168,7 +173,7 @@ mod tests {
     const N: bool = false;
 
     /// Table attendue, écrite en clair. Colonnes : owner, admin, technician, viewer.
-    const EXPECTED: [(Capability, [bool; 4]); 20] = [
+    const EXPECTED: [(Capability, [bool; 4]); 21] = [
         (Capability::ViewMachines, [O, O, O, O]),
         (Capability::ManageMachines, [O, O, N, N]),
         (Capability::RunCommands, [O, O, O, N]),
@@ -189,6 +194,7 @@ mod tests {
         (Capability::ManageTerminalRecording, [O, O, N, N]),
         (Capability::ManageDownloadPage, [O, O, N, N]),
         (Capability::ManageFeatures, [O, O, N, N]),
+        (Capability::ExportOrganization, [O, N, N, N]),
     ];
 
     const ROLES: [OrgRole; 4] = [

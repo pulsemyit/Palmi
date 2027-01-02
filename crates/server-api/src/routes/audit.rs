@@ -176,7 +176,7 @@ struct PreparedExport {
 /// Garde la place d'une lecture abandonnée tant que sa session PostgreSQL peut lui survivre. Rendue
 /// aussitôt, une suite d'abandons laisserait derrière elle des sessions que ni les places ni le pool,
 /// qui ne compte plus une connexion fermée, ne limiteraient.
-fn release_after_abandoned_read(slot: ExportSlot) {
+pub(crate) fn release_after_abandoned_read(slot: ExportSlot) {
     tokio::spawn(async move {
         tokio::time::sleep(ABANDONED_READ_CHECK).await;
         drop(slot);

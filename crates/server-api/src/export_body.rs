@@ -36,7 +36,7 @@ const CHUNK_BYTES: usize = 64 * 1024;
 
 /// Temps laissé à un envoi en cours quand le serveur s'arrête : moins que l'attente de l'écouteur
 /// opérateur (10 s), pour que la trace d'un envoi coupé soit encore écrite.
-const STOP_GRACE: Duration = Duration::from_secs(5);
+pub(crate) const STOP_GRACE: Duration = Duration::from_secs(5);
 
 /// Lance `export` dans une tâche détachée, attendue à l'arrêt du serveur (#415) : la tentative est
 /// inscrite même si le client est parti. Le jeton reçu par `export` est annulé quand le gestionnaire
@@ -67,7 +67,7 @@ pub(crate) fn cancellation(state: &ApiState) -> ApiError {
 }
 
 /// Code inscrit au journal ; la réponse n'a plus de destinataire.
-fn client_closed() -> ApiError {
+pub(crate) fn client_closed() -> ApiError {
     ApiError::new(
         StatusCode::BAD_REQUEST,
         "client_closed",
