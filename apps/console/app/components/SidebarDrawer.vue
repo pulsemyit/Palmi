@@ -36,14 +36,14 @@ onBeforeUnmount(() => {
 <template>
   <div
     v-if="open"
-    class="fixed inset-0 z-40 bg-black/50 min-[960px]:hidden"
+    class="rmm-noprint fixed inset-0 z-40 bg-black/50 min-[960px]:hidden"
     aria-hidden="true"
     data-test="drawer-backdrop"
     @click="open = false"
   />
   <aside
     id="app-sidebar"
-    class="rmm-side fixed inset-y-0 left-0 z-50 w-(--sidebar) max-w-[85vw] h-dvh flex flex-col gap-6 px-3.5 py-5 bg-(--side-bg) text-(--side-text) border-r border-(--side-border) overflow-y-auto transition-[transform,visibility] duration-200 min-[960px]:sticky min-[960px]:top-0 min-[960px]:z-auto min-[960px]:flex-none min-[960px]:h-screen min-[960px]:max-w-none min-[960px]:translate-x-0 min-[960px]:visible"
+    class="rmm-noprint rmm-side fixed inset-y-0 left-0 z-50 w-(--sidebar) max-w-[85vw] h-dvh flex flex-col gap-6 px-3.5 py-5 bg-(--side-bg) text-(--side-text) border-r border-(--side-border) overflow-y-auto transition-[transform,visibility] duration-200 min-[960px]:sticky min-[960px]:top-0 min-[960px]:z-auto min-[960px]:flex-none min-[960px]:h-screen min-[960px]:max-w-none min-[960px]:translate-x-0 min-[960px]:visible"
     :class="open ? 'translate-x-0' : '-translate-x-full invisible'"
     data-test="sidebar"
   >

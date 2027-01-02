@@ -124,6 +124,12 @@ function extraRoutes (base) {
   const NOTES = { [M.compta2]: 'Logiciel de paie ouvert jusqu’au 5 du mois : ne pas redémarrer avant.\nDouble écran prêté par l’accueil.' }
   const annotate = (m) => ({ ...m, tags: TAGS[m.id] ?? [], ...(NOTES[m.id] ? { note: { text: NOTES[m.id], revision: id(1601), updated_by: 'Julien Garnier', updated_at: ago(60 * 26) } } : {}) })
   const disable = (m) => (m ? annotate(m.id === M.portable7 ? { ...m, disabled_at: ago(60 * 24 * 3) } : m) : m)
+  // Rapport du parc (#553) : quarante postes de plus, pour que la liste imprimée passe d'une page à l'autre.
+  const reportExtras = Array.from({ length: 40 }, (_, i) => ({ id: id(2000 + i), hostname: `PC-SALLE-${String(i + 1).padStart(2, '0')}`, group_id: id(102), os_family: 'windows', os_name: 'Windows 11 Professionnel', os_version: '24H2', status: 'online', last_seen_at: ago(1), inventory_at: ago(35) }))
+  const reportFleet = (group) => [
+    ...base.http('GET', '/machines', new URLSearchParams(group ? { group_id: group } : {})).body.items.map(disable),
+    ...reportExtras.filter((m) => !group || m.group_id === group),
+  ]
   const routes = [
     // Journal d'audit et enregistrements de terminal : capacité `view_audit` en plus de celles de la landing.
     ['GET', /^\/me$/, (_m, query, path) => {
@@ -132,6 +138,23 @@ function extraRoutes (base) {
     }],
     ['GET', /^\/machines$/, (_m, query, path) => {
       const out = base.http('GET', path, query)
+      // Rapport du parc (#553) : absents, disques presque pleins, inventaire ancien et comptes par système.
+      if (['os', 'not_seen_days', 'disk_free_below', 'stale_inventory'].some((k) => query.has(k)) && !query.has('q') && (!query.has('os') || query.get('limit') === '1')) {
+        const all = reportFleet(query.get('group_id'))
+        const found = query.get('os')
+          ? all.filter((m) => m.os_family === query.get('os'))
+          : query.get('not_seen_days')
+            ? [{ ...all.find((m) => m.id === M.portable7), disabled_at: null, last_seen_at: ago(60 * 24 * 47) }]
+            : query.get('disk_free_below')
+              ? [{ ...all.find((m) => m.id === M.compta2), inventory_summary: { fullest_volume: { mount_point: 'C:', total_bytes: 512e9, free_bytes: 21e9 } } }]
+              : [all.find((m) => m.id === M.portable7)]
+        return { ...out.body, total: found.length, next_offset: null, items: found.slice(0, Number(query.get('limit') ?? 25)) }
+      }
+      // Première page du rapport : tout le parc.
+      if (query.get('limit') === '200' && !query.has('offset') && !query.has('tag') && !query.has('q')) {
+        const all = reportFleet(query.get('group_id'))
+        return { ...out.body, total: all.length, next_offset: null, items: all }
+      }
       const tag = query.get('tag')?.toLowerCase()
       if (tag) {
         const tagged = base.http('GET', path, new URLSearchParams({ limit: '200' })).body.items.map(disable).filter((m) => m.tags.some((t) => t.toLowerCase() === tag) && (!query.get('status') || m.status === query.get('status')))
@@ -233,7 +256,7 @@ function extraRoutes (base) {
       next_offset: null,
     })],
     // Correctifs du parc (#450).
-    ['GET', /^\/windows-updates$/, () => ({
+    ['GET', /^\/windows-updates$/, (_m, query) => ({
       items: [
         fleetUpdate('a1', '2026-12 Mise à jour cumulative pour Windows 11 Version 24H2 pour les systèmes x64', '5048667', 'critical', true, 3),
         fleetUpdate('a2', '2026-12 Mise à jour cumulative pour .NET Framework 3.5 et 4.8.1', '5049622', 'important', true, 2, 201),
@@ -241,9 +264,19 @@ function extraRoutes (base) {
         fleetUpdate('a4', 'Outil de suppression de logiciels malveillants Windows x64', '890830', 'moderate', false, 1),
       ],
       next_offset: null, total: 4, summary: { machines: 4, never: 1, failed: 1, stale: 1 },
+      // Le rapport compte chaque gravité à part.
+      ...(query.get('severity') ? { summary: { machines: reportFleet(query.get('group_id')).filter((m) => m.os_family === 'windows').length, never: 1, failed: 1, stale: 1 }, total: { critical: 1, important: 1, unspecified: 1, moderate: 1 }[query.get('severity')] ?? 0 } : {}),
     })],
     ['GET', /^\/windows-updates\/machines$/, (_m, query) => {
-      const items = query.get('outdated') ? fleetDevices.filter((d) => d.scan_status !== 'current') : fleetDevices
+      let items = query.get('outdated') ? fleetDevices.filter((d) => d.scan_status !== 'current') : fleetDevices
+      // Le rapport lit le relevé de chaque poste Windows de la liste.
+      if (query.get('limit') === '200') {
+        const read = new Set(items.map((d) => d.machine_id))
+        const others = reportFleet(query.get('group_id')).filter((m) => m.os_family === 'windows' && !read.has(m.id))
+        items = [...items, ...others.map((m) => ({ ...fleetDevices[3], machine_id: m.id, hostname: m.hostname, pending_count: 0 }))]
+        const summary = { machines: items.length, never: 1, failed: 1, stale: 1 }
+        return { items, next_offset: null, total: items.length, summary }
+      }
       return { items, next_offset: null, total: items.length, summary: { machines: 4, never: 1, failed: 1, stale: 1 } }
     }],
     ['GET', /^\/windows-updates\/[^/]+\/machines$/, () => ({ update: fleetUpdate('a1', '2026-12 Mise à jour cumulative pour Windows 11 Version 24H2 pour les systèmes x64', '5048667', 'critical', true, 3), items: fleetDevices.filter((d) => d.scan_status !== 'never'), next_offset: null, total: 3 })],
@@ -356,6 +389,9 @@ const SCREENS = [
       await page.locator('[data-test=note-save]').scrollIntoViewIfNeeded()
     },
   },
+  // Rapport du parc (#553) : page entière, et rendu d'impression A4 (PDF) à 1 280 px.
+  { key: 'rapport', path: '/devices/report', waitFor: '[data-test=software-row]', fullPage: true, pdf: true },
+  { key: 'rapport-groupe', path: `/devices/report?group=${id(101)}`, waitFor: '[data-test=software-omitted]', fullPage: true },
   { key: 'parc-correctifs', path: '/devices/updates', waitFor: 'text=KB5048667' },
   { key: 'parc-correctifs-appareils-d-un-correctif', path: '/devices/updates/invent%C3%A9-a1', waitFor: '[data-test=update-device]' },
   { key: 'parc-correctifs-par-appareil', path: '/devices/updates?view=devices', waitFor: '[data-test=device-row]' },
@@ -700,7 +736,9 @@ async function shoot (viewport, theme, screen, last) {
     if (screen.prepare) await screen.prepare(page)
     await page.waitForTimeout(screen.settle ?? 800)
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-    if (!viewport.measureOnly) await writeFile(join(out, `${name}.jpg`), await page.screenshot({ type: 'jpeg', quality: 82 }))
+    if (!viewport.measureOnly) await writeFile(join(out, `${name}.jpg`), await page.screenshot({ type: 'jpeg', quality: 82, fullPage: screen.fullPage }))
+    // `page.pdf` applique la feuille d'impression (`@media print`), quel que soit le thème de l'écran.
+    if (screen.pdf && viewport.width === 1280) await page.pdf({ path: join(out, `${name}.pdf`), preferCSSPageSize: true, printBackground: true })
     lines.push(`${name} : ok${overflow > 0 ? `, défilement horizontal de ${overflow} px` : ''}`)
     // Cibles au doigt : relevées une fois par écran et par largeur sous 960 px, en clair.
     if (viewport.width < 960 && theme.scheme === 'light') {

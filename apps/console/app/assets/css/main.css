@@ -2,6 +2,7 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 @import "./list.css";
+@import "./print.css";
 
 @theme static {
   --font-sans: 'Geist', system-ui, sans-serif;
@@ -129,6 +130,8 @@
   --avatar-ink-lc: 0.38 0.1;
 }
 
+/* Le thème sombre ne vaut qu'à l'écran : une page s'imprime toujours en clair (#553). */
+@media not print {
 /* Thème sombre (classe posée par @nuxtjs/color-mode) : réglé pour son fond, pas une inversion du clair. */
 .dark {
   --bg: #1A0820;
@@ -170,6 +173,7 @@
   /* Avatars en sombre : fond foncé et texte clair, comme l'avatar de la barre latérale (#125). */
   --avatar-bg-lc: 0.3 0.06;
   --avatar-ink-lc: 0.84 0.09;
+}
 }
 
 @media (prefers-reduced-motion: reduce) {

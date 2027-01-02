@@ -1,0 +1,44 @@
+/* Impression (#553, « Rapport du parc ») : A4, sans menu ni bouton. Le fond clair en thème sombre vient de
+   main.css, où le bloc `.dark` ne vaut qu'à l'écran. */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  /* Sélecteurs renforcés : la règle de main.css sur `html, body`, écrite après, l'emporterait. */
+  html:root,
+  html:root body {
+    background: var(--surface);
+    color-scheme: light;
+  }
+
+  /* Messages et boutons ajoutés hors de l'application (toasts, retour d'expérience). */
+  body > :not(#__nuxt),
+  .rmm-noprint,
+  .rmm-report button,
+  .rmm-report select {
+    display: none !important;
+  }
+
+  /* Sections à plat : hors couche, `.rmm-card` l'emporte sur les utilitaires `print:`. */
+  .rmm-report .rmm-card {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .rmm-report thead {
+    display: table-header-group;
+  }
+
+  .rmm-report tr,
+  .rmm-report img {
+    break-inside: avoid;
+  }
+
+  .rmm-report h2 {
+    break-after: avoid;
+  }
+}
