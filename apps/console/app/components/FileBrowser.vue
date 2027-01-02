@@ -60,12 +60,21 @@ interface Transfer {
   name: string
   direction: 'upload' | 'download'
   progress: TransferProgress | null
-  status: 'running' | 'done' | 'failed'
+  status: 'pending' | 'running' | 'done' | 'failed'
   error: string | null
   controller: AbortController
 }
 const transfers = ref<Transfer[]>([])
 let nextTransfer = 1
+/**
+ * Transferts menés de front, envois et récupérations ensemble ; les autres attendent leur tour. Chacun
+ * occupe un canal de l'appareil et une session du relais, tous deux plafonnés (16 par agent,
+ * `agent/src/dispatch.rs` ; 32 par organisation, `server-relay/src/config.rs`) et partagés avec les
+ * terminaux et le bureau.
+ */
+const MAX_PARALLEL_TRANSFERS = 4
+const waiting: { transfer: Transfer; run: (transfer: Transfer) => Promise<void> }[] = []
+let active = 0
 /** Noms cités dans un message d'échec avant « et N autres ». */
 const NAMES_SHOWN = 3
 
@@ -75,6 +84,8 @@ const uploadOpen = ref(false)
 const uploadFiles = ref<File[]>([])
 const overwrite = ref(false)
 const deleteOpen = ref(false)
+/** Éléments annoncés par la fenêtre « Supprimer », figés à son ouverture. */
+const deleteTargets = ref<FileEntry[]>([])
 const actionError = ref<string | null>(null)
 
 const deps = computed<TransferDeps>(() => ({ client, apiBase: props.apiBase, getToken: props.getToken, createSocket: props.createSocket }))
@@ -134,12 +145,14 @@ async function load(path: string | null, followed = false): Promise<void> {
       return
     }
     if (data.result === 'listing') {
-      if (data.path !== listing.value?.path) {
+      const sameFolder = data.path === listing.value?.path
+      if (!sameFolder) {
         search.value = ''
         copyNotice.value = null
       }
       listing.value = data
-      selected.value = new Set()
+      // Relecture du même dossier (fin d'un envoi, « Actualiser ») : ce qui est coché et encore là le reste.
+      selected.value = new Set(sameFolder ? data.entries.map((e) => e.path).filter((p) => selected.value.has(p)) : [])
     } else if (data.result === 'failed') {
       if (data.code === 'redirected' && data.canonical && !followed) return await load(data.canonical, true)
       listError.value = failureText(data)
@@ -173,14 +186,31 @@ function refresh() {
 }
 
 function startTransfer(name: string, direction: Transfer['direction'], run: (transfer: Transfer) => Promise<void>) {
-  const transfer: Transfer = { id: nextTransfer++, name, direction, progress: null, status: 'running', error: null, controller: new AbortController() }
+  const transfer: Transfer = { id: nextTransfer++, name, direction, progress: null, status: 'pending', error: null, controller: new AbortController() }
   transfers.value = [transfer, ...transfers.value]
-  const live = transfers.value[0] as Transfer
-  // Filet : quoi qu'il arrive, un transfert ne reste pas « en cours ».
-  void run(live).catch(() => {
-    live.status = 'failed'
-    live.error = errorText(live.controller.signal.aborted ? 'cancelled' : 'generic')
-  })
+  waiting.push({ transfer: transfers.value[0] as Transfer, run })
+  startWaiting()
+}
+
+/** Lance les transferts en attente, dans l'ordre, tant qu'il reste une place. */
+function startWaiting() {
+  while (active < MAX_PARALLEL_TRANSFERS) {
+    const next = waiting.shift()
+    if (!next) return
+    const { transfer, run } = next
+    active++
+    transfer.status = 'running'
+    void run(transfer)
+      // Filet : quoi qu'il arrive, un transfert ne reste pas « en cours ».
+      .catch(() => {
+        transfer.status = 'failed'
+        transfer.error = errorText(transfer.controller.signal.aborted ? 'cancelled' : 'generic')
+      })
+      .finally(() => {
+        active--
+        startWaiting()
+      })
+  }
 }
 
 function percent(transfer: Transfer): number {
@@ -192,25 +222,40 @@ function percent(transfer: Transfer): number {
 function phaseText(transfer: Transfer): string {
   if (transfer.status === 'done') return t('files.transfers.done')
   if (transfer.status === 'failed') return transfer.error ?? errorText('generic')
+  if (transfer.status === 'pending') return t('files.transfers.pending')
   const p = transfer.progress
   if (!p) return t('files.transfers.starting')
   const resumed = p.attempt > 1 ? ` · ${t('files.transfers.resumed', { attempt: p.attempt })}` : ''
   return `${t(`files.transfers.phase.${p.phase}`)} · ${formatSize(p.transferred, units.value)} / ${formatSize(p.size, units.value)}${resumed}`
 }
 
+/** La fenêtre d'envoi s'ouvre toujours vide, « Remplacer » décoché. */
+function openUpload() {
+  uploadFiles.value = []
+  overwrite.value = false
+  uploadOpen.value = true
+}
+
+function removeFile(index: number) {
+  uploadFiles.value = uploadFiles.value.filter((_, i) => i !== index)
+}
+
 function upload() {
   const directory = listing.value?.path
   if (!directory) return
   const files = uploadFiles.value
+  // Figé ici : un envoi en attente garde le choix fait à son lancement.
+  const replace = overwrite.value
   uploadOpen.value = false
   uploadFiles.value = []
+  overwrite.value = false
   for (const file of files) {
     startTransfer(file.name, 'upload', async (transfer) => {
       const result = await uploadFile(deps.value, {
         machineId: props.machine.id,
         path: joinPath(directory, file.name, windows.value),
         file,
-        overwrite: overwrite.value,
+        overwrite: replace,
         signal: transfer.controller.signal,
         onProgress: (progress) => {
           transfer.progress = progress
@@ -252,6 +297,12 @@ function download() {
 
 function cancel(transfer: Transfer) {
   transfer.controller.abort()
+  if (transfer.status !== 'pending') return
+  // Jamais lancé : retiré de la file, sans prendre de place.
+  const index = waiting.findIndex((w) => w.transfer.id === transfer.id)
+  if (index >= 0) waiting.splice(index, 1)
+  transfer.status = 'failed'
+  transfer.error = errorText('cancelled')
 }
 
 async function createFolder() {
@@ -279,10 +330,15 @@ function nameList(all: string[]): string {
   return t(n === 1 ? 'files.delete.moreOne' : 'files.delete.moreMany', { names, n })
 }
 
+function openDelete() {
+  deleteTargets.value = selectedEntries.value
+  deleteOpen.value = true
+}
+
 async function remove() {
   deleteOpen.value = false
   actionError.value = null
-  const targets = selectedEntries.value
+  const targets = deleteTargets.value
   const failed: string[] = []
   const reasons = new Set<string>()
   let stopped = false
@@ -320,10 +376,10 @@ function pickFiles(event: Event) {
 // agissent sur la sélection ; Actualiser et Copier le chemin sont dans le même « ⋯ » qu'au téléphone.
 const actions = computed(() => [
   { key: 'search', icon: 'search', enabled: true, run: toggleSearch },
-  { key: 'upload', icon: 'upload', enabled: !atRoots.value, run: () => (uploadOpen.value = true) },
+  { key: 'upload', icon: 'upload', enabled: !atRoots.value, run: openUpload },
   { key: 'newFolder', icon: 'create-new-folder', enabled: !atRoots.value, run: () => (newFolderOpen.value = true) },
   { key: 'download', icon: 'download', enabled: canDownload.value, run: download },
-  { key: 'delete', icon: 'delete', enabled: canDelete.value, run: () => (deleteOpen.value = true) },
+  { key: 'delete', icon: 'delete', enabled: canDelete.value, run: openDelete },
 ])
 
 // Au téléphone (#125, arbitrage 8) : trois icônes de 44 px (Dossier parent, Rechercher, Envoyer un
@@ -339,7 +395,7 @@ const desktopMoreItems = computed<MoreMenuItem[]>(() => [
   { label: t('files.actions.copyPath'), icon: 'i-material-symbols-content-copy-outline-rounded', disabled: atRoots.value, test: 'files-desktop-copyPath', onSelect: () => void copyPath() },
 ])
 const selectionMoreItems = computed<MoreMenuItem[]>(() => [
-  { label: t('files.actions.delete'), icon: 'i-material-symbols-delete-outline-rounded', danger: true, disabled: !canDelete.value, test: 'files-more-delete', onSelect: () => (deleteOpen.value = true) },
+  { label: t('files.actions.delete'), icon: 'i-material-symbols-delete-outline-rounded', danger: true, disabled: !canDelete.value, test: 'files-more-delete', onSelect: openDelete },
 ])
 
 function toggleSearch() {
@@ -379,7 +435,7 @@ onMounted(() => {
   })
 })
 
-defineExpose({ load, upload, download, createFolder, remove, uploadFiles, overwrite, newFolderName, selected })
+defineExpose({ load, upload, download, createFolder, remove, uploadFiles, overwrite, newFolderName, selected, openUpload, openDelete })
 </script>
 
 <template>
@@ -475,7 +531,7 @@ defineExpose({ load, upload, download, createFolder, remove, uploadFiles, overwr
               :title="t('files.actions.upload')"
               :disabled="atRoots"
               data-test="files-phone-upload"
-              @click="uploadOpen = true"
+              @click="openUpload"
             >
               <RmmIcon name="upload" :size="20" />
             </button>
@@ -553,9 +609,10 @@ defineExpose({ load, upload, download, createFolder, remove, uploadFiles, overwr
           <span class="text-small" :class="transfer.status === 'failed' ? 'text-(--err)' : 'text-(--text-2)'" data-test="files-transfer-status">{{ phaseText(transfer) }}</span>
         </div>
         <button
-          v-if="transfer.status === 'running'"
+          v-if="transfer.status === 'running' || transfer.status === 'pending'"
           type="button"
           class="h-11 min-[960px]:h-8 px-3 border border-(--border) rounded-(--radius-sm) bg-(--surface) text-ui cursor-pointer hover:bg-(--surface-2)"
+          data-test="files-transfer-cancel"
           @click="cancel(transfer)"
         >
           {{ t('files.transfers.cancel') }}
@@ -596,9 +653,19 @@ defineExpose({ load, upload, download, createFolder, remove, uploadFiles, overwr
           <input type="file" multiple class="hidden" data-test="files-input" @change="pickFiles" />
         </label>
         <ul v-if="uploadFiles.length" class="m-0 p-0 list-none flex flex-col gap-1 text-ui">
-          <li v-for="file in uploadFiles" :key="file.name" class="flex justify-between gap-3">
-            <span class="overflow-hidden text-ellipsis whitespace-nowrap">{{ file.name }}</span>
-            <span class="font-mono text-(--text-2)">{{ formatSize(file.size, units) }}</span>
+          <li v-for="(file, index) in uploadFiles" :key="`${index}:${file.name}`" class="flex items-center gap-3" data-test="files-upload-item">
+            <span class="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{{ file.name }}</span>
+            <span class="shrink-0 font-mono text-(--text-2)">{{ formatSize(file.size, units) }}</span>
+            <button
+              type="button"
+              class="size-11 min-[960px]:size-8 shrink-0 grid place-items-center border-0 rounded-(--radius-sm) bg-transparent text-(--text-2) cursor-pointer hover:bg-(--surface-2)"
+              :title="t('files.upload.remove', { name: file.name })"
+              :aria-label="t('files.upload.remove', { name: file.name })"
+              data-test="files-upload-remove"
+              @click="removeFile(index)"
+            >
+              <RmmIcon name="close" :size="18" />
+            </button>
           </li>
         </ul>
         <label class="flex items-center gap-2 text-ui">
@@ -613,7 +680,7 @@ defineExpose({ load, upload, download, createFolder, remove, uploadFiles, overwr
       icon="delete"
       danger
       width="480px"
-      :title="selectedEntries.length > 1 ? t('files.delete.titleMany', { n: selectedEntries.length }) : t('files.delete.title')"
+      :title="deleteTargets.length > 1 ? t('files.delete.titleMany', { n: deleteTargets.length }) : t('files.delete.title')"
       :description="t('files.delete.description')"
       :primary-label="t('files.actions.delete')"
       @primary="remove"
