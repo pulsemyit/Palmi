@@ -72,6 +72,7 @@ export const CONSOLE_PAGES: readonly ConsolePage[] = [
   { to: '/devices', label: 'nav.devices', icon: 'devices', visible: needs('view_machines') },
   { to: '/devices/software', label: 'fleetSoftware.title', section: 'nav.devices', icon: 'apps', visible: needs('view_machines') },
   { to: '/devices/updates', label: 'fleetUpdates.title', section: 'nav.devices', icon: 'update', visible: needs('view_machines') },
+  { to: '/devices/end-of-support', label: 'endOfSupport.title', section: 'nav.devices', icon: 'event-busy', visible: needs('view_machines') },
   { to: '/devices/enrollment', label: 'enrollment.title', section: 'nav.devices', icon: 'key', visible: needs('manage_enrollment') },
   { to: '/executions', label: 'executions.title', section: 'nav.executions', icon: 'history', visible: needs('view_machines') },
   { to: '/scripts', label: 'scripts.title', section: 'nav.executions', icon: 'library-books', visible: needs('run_commands') },

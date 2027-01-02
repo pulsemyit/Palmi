@@ -246,7 +246,9 @@ async function exportCsv() {
 // En-tête (#125) : « Ajouter un appareil » reste le seul bouton principal ; jetons d'enrôlement et export
 // passent dans le menu « ⋯ ». Correctifs et logiciels sont des onglets de la rubrique (#451).
 const moreItems = computed<MoreMenuItem[]>(() => {
-  const items: MoreMenuItem[] = []
+  const items: MoreMenuItem[] = [
+    { label: t('endOfSupport.action'), icon: 'i-material-symbols-event-busy-outline-rounded', to: '/devices/end-of-support', test: 'more-end-of-support' },
+  ]
   if (can('manage_enrollment')) items.push({ label: t('enrollment.tokensAction'), icon: 'i-material-symbols-key-outline-rounded', to: '/devices/enrollment', test: 'more-enrollment' })
   items.push({ label: t('devices.export'), icon: 'i-material-symbols-download-outline-rounded', disabled: exporting.value || total.value === 0, test: 'more-export', onSelect: () => void exportCsv() })
   return items

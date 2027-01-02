@@ -117,6 +117,20 @@ const softwareDevices = [['PC-ACCUEIL', ['133.0.3']], ['PC-COMPTA-02', ['128.5.0
   machine_id: id(201 + i), hostname, group_id: id(101), versions, inventory_at: ago(60 * (3 + i)),
 }))
 
+// Fin de support Windows (#522) : appareils inventés, un par état et par édition.
+const windowsDevice = (n, hostname, osName, osVersion, osBuild) => ({
+  id: id(n), agent_id: 'ab'.repeat(32), group_id: id(101), hostname, agent_version: '0.9.0', status: 'online',
+  enrolled_at: ago(60 * 24 * 90), last_seen_at: ago(5), os_family: 'windows', os_name: osName, os_version: osVersion, os_build: osBuild,
+})
+const WINDOWS_DEVICES = [
+  windowsDevice(201, 'PC-ACCUEIL-01', 'Windows 10 Pro', '22H2', '19045.5011'),
+  windowsDevice(203, 'PC-COMPTA-02', 'Windows 11 Pro', '24H2', '26100.2314'),
+  windowsDevice(206, 'PC-ATELIER-03', 'Windows 11 Enterprise', '24H2', '26100.2314'),
+  windowsDevice(210, 'SRV-FICHIERS', 'Windows Server 2016 Standard', '1607', '14393.9784'),
+  windowsDevice(208, 'PORTABLE-07', 'Windows 11 Pro', '25H2', '26200.10253'),
+  windowsDevice(211, 'SRV-ESSAI', 'Windows Server Datacenter', '23H2', '25398.1'),
+]
+
 function extraRoutes (base) {
   // Un poste désactivé dans la liste, pour la troisième pastille d'état.
   // Étiquettes et note (#458), sur quelques postes.
@@ -131,6 +145,7 @@ function extraRoutes (base) {
       return { ...me, capabilities: [...me.capabilities, 'view_audit'] }
     }],
     ['GET', /^\/machines$/, (_m, query, path) => {
+      if (query.get('os') === 'windows' && query.get('limit') === '200') return { items: WINDOWS_DEVICES, total: WINDOWS_DEVICES.length, next_offset: null }
       const out = base.http('GET', path, query)
       const tag = query.get('tag')?.toLowerCase()
       if (tag) {
@@ -360,6 +375,12 @@ const SCREENS = [
   { key: 'parc-correctifs-appareils-d-un-correctif', path: '/devices/updates/invent%C3%A9-a1', waitFor: '[data-test=update-device]' },
   { key: 'parc-correctifs-par-appareil', path: '/devices/updates?view=devices', waitFor: '[data-test=device-row]' },
   { key: 'parc-correctifs-sans-releve-recent', path: '/devices/updates?view=devices&scan=outdated', waitFor: '[data-test=device-row]' },
+  // Fin de support Windows (#522) : les quatre états, appareils dépliés, vide, erreur et lecture incomplète.
+  { key: 'fin-de-support', path: '/devices/end-of-support', waitFor: '[data-test=system-row]' },
+  { key: 'fin-de-support-appareils', path: '/devices/end-of-support', prepare: async (page) => { await page.locator('[data-test=show-devices]').first().click(); await page.waitForSelector('[data-test=system-device]') } },
+  { key: 'fin-de-support-vide', path: '/devices/end-of-support', waitFor: '[data-test=empty]', mock: { '**/api/v1/machines?*': { body: { items: [], total: 0, next_offset: null } } } },
+  { key: 'fin-de-support-erreur', path: '/devices/end-of-support', waitFor: '[data-test=load-error]', mock: { '**/api/v1/machines?*': { status: 500, body: { code: 'internal', message: 'erreur' } } } },
+  { key: 'fin-de-support-incomplet', path: '/devices/end-of-support', waitFor: '[data-test=truncated]', mock: { '**/api/v1/machines?*': { body: { items: WINDOWS_DEVICES, total: 12000, next_offset: null } } } },
   { key: 'connexion', path: '/login', auth: false, waitFor: 'input[type=email]' },
   // Recherche rapide (#457) : appareils et leurs actions, puis scripts et tâches.
   {

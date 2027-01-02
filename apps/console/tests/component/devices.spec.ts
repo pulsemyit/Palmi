@@ -161,7 +161,7 @@ describe('Appareils', () => {
     await waitFor(() => w.find('[data-test="more-actions"]').exists())
     const menu = w.findComponent({ name: 'RmmMoreMenu' })
     const labels = (menu.props('items') as { label: string }[]).map((i) => i.label)
-    expect(labels).toEqual(['Jetons d’enrôlement', 'Exporter'])
+    expect(labels).toEqual(['Fin de support Windows', 'Jetons d’enrôlement', 'Exporter'])
   })
 
   it('état vide filtré, et erreur avec « Réessayer »', async () => {
