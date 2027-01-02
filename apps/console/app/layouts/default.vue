@@ -45,6 +45,7 @@ interface NavItem {
 
 const nav: NavItem[] = [
   { key: 'devices', icon: 'devices', to: '/devices' },
+  { key: 'attention', icon: 'checklist', to: '/needs-attention' },
   { key: 'events', icon: 'history', to: '/audit', also: ['/terminal-recordings'] },
   { key: 'executions', icon: 'code', to: '/executions', also: ['/scripts'] },
   { key: 'aiActions', icon: 'smart-toy', to: '/ai-actions' },

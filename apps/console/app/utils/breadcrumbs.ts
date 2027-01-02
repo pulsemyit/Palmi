@@ -7,6 +7,7 @@ import type { Crumb } from '~/composables/useBreadcrumbs'
 /** Rubriques propres à l'organisation active (et leurs sous-pages). */
 export const ORG_SCOPED_PATHS = [
   '/devices',
+  '/needs-attention',
   '/audit',
   '/terminal-recordings',
   '/executions',
