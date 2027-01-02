@@ -4,7 +4,7 @@ Modèle : [registre d'impact](22-registre-impact-et-fiche-de-changement.md), § 
 
 ## Identification
 
-- Version et commit : 0.17.33 ; commit à compléter après intégration.
+- Version et commit : 0.17.33, `63123bd94d2a8de98a36e37f0b361ddd44c92d20`.
 - Version de référence et commit : 0.17.20, `ff711e80a800e60baa1b3e98e8475f042e26a7f0` (aucune candidate gelée). Écart
   décrit ici : depuis la 0.17.32, `33efd2a875bbfea7d52c919eace6ec3dbd3b326d`.
 - Type : évolution et corrections. Cette fiche ne qualifie aucune vulnérabilité et ne porte aucune référence
@@ -18,17 +18,17 @@ Modèle : [registre d'impact](22-registre-impact-et-fiche-de-changement.md), § 
   corrigés.
 - Issues et commits : #456 (`efe034a3`) ; #451 (`3b930131`) ; #458 (`2cbdca72`) ; #516 (`6e2a2119`) ; #520 (`4fcfc71f`) ;
   #541 (`8a49e54b`) ; enrôlement réessayé (`d970802d`) ; suppression d'une organisation (`ce745995`) ; purge de
-  conservation (`b676bffd`). Essais : #518 (`db6415ea`).
+  conservation (`b676bffd`). Essais : #518 (`db6415ea`). Dépendance : RUSTSEC-2026-0752 (`4724aa62`).
 - Fichiers et composants : `rmm-server` (`server-core`, `server-api`, `server-gateway`, `server-tasks`, `server`), console
   (`apps/console`), `packages/shared`, `packages/api-client`, `packages/user-docs`, `deploy/compose`, essais de
   `crates/agent`, `tools`, site.
-- Dépendances ajoutées, montées ou retirées : aucun paquet tiers nouveau ni monté ; `tokio-util`, déjà présent, devient
+- Dépendances ajoutées, montées ou retirées : `zbus` 6.12.0 dans l'agent Linux (RUSTSEC-2026-0752) ; aucun paquet tiers nouveau ; `tokio-util`, déjà présent, devient
   une dépendance directe de `rmm-server-api`.
 - Migration de base ou modification de données : migration additive de rmm-server `0039_etiquettes_note`, tables
   `rmm.machine_tags` et `rmm.machine_notes`, vides. La purge efface aussi les étiquettes et notes orphelines. Aucune
   migration de la console.
 - Protocole, compatibilité avec les agents en place : `crates/protocol` et le code de l'agent inchangés (essais de
-  transfert de fichiers seulement).
+  transfert de fichiers et dépendance `zbus` de l'agent Linux seulement).
 
 ## Effet sur la cible de sécurité
 
