@@ -319,7 +319,7 @@ describe('Nouveau déploiement : cohérence du système (lot 9)', () => {
     expect(w.get('[data-test="group-note"]').text()).toContain('Non applicable')
     await w.get('[data-test="group"]').setValue(GROUPS[1]?.id)
     await w.get('form').trigger('submit')
-    await waitFor(() => w.text().includes('Le serveur a refusé des appareils dont le système ne convient pas'))
+    await waitFor(() => w.text().includes('Aucun appareil de ce groupe ne peut recevoir ce contenu'))
   })
 
   it('plafond des déploiements atteint : la raison et quoi faire sont affichés (#320)', async () => {

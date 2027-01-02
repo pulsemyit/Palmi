@@ -3113,13 +3113,18 @@
         "version": "Choose an installable version.",
         "target": "Choose at least one device, or a group.",
         "start": "Enter a start date and time.",
+        "startPast": "This date is in the past. Choose a later date.",
+        "packages": "Wait until the packages and versions are read.",
         "concurrency": "Between 1 and 1000.",
         "attempts": "Between 1 and 10.",
         "windows": "Wait for the maintenance windows to be read."
       },
       "errors": {
-        "incompatible": "The server refused devices whose system does not match this content: remove them from the selection."
+        "incompatible": "The server refused devices whose system does not match this content: remove them from the selection.",
+        "incompatibleGroup": "No device in this group can receive this content. Choose another group or other content."
       },
+      "packagesError": "The packages could not be read.",
+      "versionsError": "The versions of this package could not be read.",
       "windowsError": "Maintenance windows could not be read."
     },
     "detail": {

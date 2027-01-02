@@ -71,6 +71,16 @@ export function publishedVersions(releases: readonly AgentRelease[]): string[] {
   return [...seen.entries()].sort((a, b) => b[1].localeCompare(a[1])).map(([v]) => v)
 }
 
+/** Systèmes qu'une campagne vers cette version couvre : ses binaires publiés, chaque couple une fois. */
+export function coveredSystems(releases: readonly AgentRelease[], version: string): { os_family: ReleaseOs; arch: ReleaseArch }[] {
+  const seen = new Map<string, { os_family: ReleaseOs; arch: ReleaseArch }>()
+  for (const r of releases) {
+    if (r.retired_at || r.kind !== 'binary' || r.version !== version) continue
+    seen.set(`${r.os_family} ${r.arch}`, { os_family: r.os_family, arch: r.arch })
+  }
+  return [...seen.values()]
+}
+
 /** Taille maximale de la liste signée des versions certifiées (borne du serveur). */
 export const MAX_CERTIFIED_LIST_BYTES = 256 * 1024
 

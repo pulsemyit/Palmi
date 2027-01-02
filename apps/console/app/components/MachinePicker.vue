@@ -5,7 +5,7 @@
 // `accept` grise celles qui ne peuvent pas recevoir le contenu (distribution d'une autre famille).
 // `single` (filtre par appareil) : un seul choix, sans « Tout cocher » ; `v-model:query` donne la saisie.
 import type { Schemas } from '@rmm/api-client'
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RmmIcon from '~/components/RmmIcon.vue'
@@ -23,19 +23,33 @@ const total = ref(0)
 const loading = ref(false)
 const failed = ref(false)
 
+// Texte et système demandés à l'écran, puis ceux auxquels répond la liste : « Tout cocher » n'agit que
+// s'ils concordent (frappe pas encore envoyée, réponse en route). Seule la dernière demande est gardée.
+const wanted = computed(() => JSON.stringify([query.value.trim(), props.os ?? null]))
+const answered = ref<string | null>(null)
+const outdated = computed(() => answered.value !== wanted.value)
+let searchSeq = 0
+
 async function search() {
+  const mine = ++searchSeq
+  const key = wanted.value
   loading.value = true
   try {
     const { data, error } = await client.GET('/machines', { params: { query: { q: query.value.trim() || undefined, os: props.os, limit: props.pageSize } } })
+    if (mine !== searchSeq) return
     failed.value = !!error
     results.value = data?.items ?? []
     total.value = data?.total ?? 0
+    answered.value = key
   } catch {
+    if (mine !== searchSeq) return
     // API injoignable : message d'erreur de la liste.
     failed.value = true
     results.value = []
+    total.value = 0
+    answered.value = key
   } finally {
-    loading.value = false
+    if (mine === searchSeq) loading.value = false
   }
 }
 
@@ -57,6 +71,7 @@ function remove(m: Machine) {
   selected.value = selected.value.filter((s) => s.id !== m.id)
 }
 function selectAllVisible() {
+  if (outdated.value) return
   const next = [...selected.value]
   for (const m of results.value) if (accepted(m) && !next.some((s) => s.id === m.id)) next.push(m)
   selected.value = next
@@ -83,7 +98,7 @@ const dot = (m: Machine) => (m.status === 'online' ? 'bg-(--ok)' : 'bg-(--text-3
         <RmmIcon name="search" :size="18" />
         <input v-model="query" type="search" class="flex-1 min-w-0 border-none bg-transparent outline-none text-(--text) text-ui" :placeholder="t('executions.machines.search')" :aria-label="t('executions.machines.search')">
       </label>
-      <button v-if="!single" type="button" class="rmm-btn h-10! max-sm:ml-auto" :disabled="!results.length" data-test="select-visible" @click="selectAllVisible">{{ t('executions.machines.selectVisible') }}</button>
+      <button v-if="!single" type="button" class="rmm-btn h-10! max-sm:ml-auto" :disabled="!results.length || outdated" data-test="select-visible" @click="selectAllVisible">{{ t('executions.machines.selectVisible') }}</button>
     </div>
     <div class="flex flex-col border border-(--border) rounded-(--radius-sm) max-h-[260px] overflow-y-auto">
       <div v-if="failed" class="px-3 py-6 text-center text-ui text-(--text-2)">{{ t('executions.machines.loadError') }}</div>
