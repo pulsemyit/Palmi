@@ -3,7 +3,7 @@
   Agent Android (lot 13, ADR 0020). Nom de paquet fr.pulsemyit.rmm : IRRÉVERSIBLE, comme la clé
   de signature (une mise à jour doit porter le même nom et la même signature).
   versionCode et versionName sont posés par build.sh d'après la version du workspace Cargo.
-  Les blocs « distribution-serveur » (auto-mise à jour par la console) sont retirés par build.sh
+  Les blocs « distribution-serveur » (auto-mise à jour par la console, liste des applications) sont retirés par build.sh
   de la version Google Play (DISTRIBUTION=play, ADR 0020 du 03/12/2026).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -24,6 +24,9 @@
     <!-- distribution-serveur -->
     <!-- Mises à jour poussées par la console, installées par PackageInstaller avec confirmation. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Liste des applications installées dans l'inventaire : sans elle, Android 11+ n'en montre
+         qu'une partie. Hors de la version Google Play, où elle est soumise à déclaration. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- /distribution-serveur -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Scan du QR code d'enrôlement dans l'application (ADR 0028), demandée au moment du scan. -->

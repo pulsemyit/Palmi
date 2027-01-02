@@ -80,7 +80,7 @@ jobs:
     steps:
       - uses: seve/setup-rust@v1
       - name: Tests Rust · agent
-        inputs: ['crates/protocol/**', 'crates/desktop/**', 'crates/agent-linux/**', 'crates/agent-macos/**', 'crates/agent-windows/**', 'crates/agent/**', 'crates/agent-windows-host/**', 'crates/agent-android/**', 'android/src/**', 'android/res/**', 'build/agent-windows/imports-autorisees.txt', 'build/agent-linux/nfpm.yaml', 'build/agent-linux/rmm-agent.service', 'build/agent-linux/rmm-agent-desktop.desktop', 'Cargo.toml', 'Cargo.lock', 'crates/*/Cargo.toml', 'rust-toolchain.toml']
+        inputs: ['crates/protocol/**', 'crates/desktop/**', 'crates/agent-linux/**', 'crates/agent-macos/**', 'crates/agent-windows/**', 'crates/agent/**', 'crates/agent-windows-host/**', 'crates/agent-android/**', 'android/src/**', 'android/res/**', 'android/AndroidManifest.xml', 'android/build.sh', 'build/agent-windows/imports-autorisees.txt', 'build/agent-linux/nfpm.yaml', 'build/agent-linux/rmm-agent.service', 'build/agent-linux/rmm-agent-desktop.desktop', 'Cargo.toml', 'Cargo.lock', 'crates/*/Cargo.toml', 'rust-toolchain.toml']
         run: cargo test --locked -p rmm-protocol -p rmm-desktop -p rmm-agent-linux -p rmm-agent-macos -p rmm-agent-windows -p rmm-agent -p rmm-agent-windows-host -p rmm-agent-android
       - name: Tests Rust · serveur et reste du workspace
         inputs: ['crates/**', 'packages/api-client/openapi.json', 'packages/better-auth-fixture/**', 'packages/shared/fixtures/result-outcomes.json', 'build/agent-windows/imports-autorisees.txt', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml']
