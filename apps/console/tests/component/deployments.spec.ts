@@ -862,6 +862,33 @@ describe('Suivi sans connexion (#486)', () => {
     expect(w.get('[data-test="stale"]').text()).toContain(at('2026-12-01T09:00:00Z'))
   })
 
+  it('fenêtre de maintenance : relue quand l’ouverture connue est dépassée, sans lecture en parallèle (#526)', async () => {
+    const id = '7c7c7c7c-0000-4000-8000-000000000001'
+    const night = { id, name: 'Nuits', days: ['monday'], start_time: '22:00', duration_minutes: 120, timezone: 'America/New_York', next_opening_at: '2026-11-28T03:00:00Z', created_at: '2026-11-01T10:00:00Z', created_by: 'u1' }
+    vi.setSystemTime(new Date('2026-11-28T02:00:00Z'))
+    const fake = detailApi(deployment({ status: 'scheduled', maintenance_window_id: id }))
+    fake.routes['GET /maintenance-windows/{id}'] = () => ok(night)
+    h.client = fake.client
+    const w = await mount(DeploymentPage, { route: `/deployments/${DEP}` })
+    await waitFor(() => w.find('[data-test="deployment-next-opening"]').exists())
+    const reads = () => fake.callsTo('GET', '/maintenance-windows/{id}').length
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await settle()
+    expect(reads()).toBe(1)
+
+    let answer!: (value: ReturnType<typeof ok>) => void
+    fake.routes['GET /maintenance-windows/{id}'] = () => new Promise((resolve) => (answer = resolve))
+    vi.setSystemTime(new Date('2026-11-28T06:00:00Z'))
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await settle()
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await settle()
+    expect(reads()).toBe(2)
+
+    answer(ok({ ...night, next_opening_at: '2026-12-01T03:00:00Z' }))
+    await waitFor(() => w.find('[data-test="deployment-next-opening"]').exists() && w.get('[data-test="deployment-next-opening"]').text().includes('30 nov. 2026'))
+  })
+
   it('fenêtre de maintenance illisible : dite comme telle, pas « Aucune »', async () => {
     const fake = detailApi(deployment({ maintenance_window_id: '7c7c7c7c-0000-4000-8000-000000000001' }))
     fake.routes['GET /maintenance-windows/{id}'] = () => fail(500, 'internal')

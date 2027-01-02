@@ -401,6 +401,54 @@ describe('Fenêtres de maintenance', () => {
     expect(w.get('[data-test="window-timezone"]').text()).toBe('America/New_York')
   })
 
+  it.each([
+    ['avant l’ouverture', '2026-11-28T02:00:00Z', /^27 nov\. 2026, 22:00/],
+    ['pendant : « Ouverte jusqu’au », dans le fuseau de la fenêtre (#526)', '2026-11-28T04:00:00Z', /^Ouverte jusqu’au 28 nov\. 2026, 00:00/],
+    ['relevé dépassé : jamais une heure passée', '2026-11-28T05:00:00Z', /^—$/],
+  ])('prochaine ouverture, %s', async (_cas, now, expected) => {
+    // Seule la date est figée : `waitFor` garde de vraies minuteries.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date(now))
+      h.client = createFakeClient({ 'GET /maintenance-windows': () => ok({ items: [NY], next_offset: null }) }).client
+      const w = await mount(MaintenancePage, { route: '/maintenance-windows' })
+      await waitFor(() => w.findAll('[data-test="window-row"]').length === 1)
+      expect(w.get('[data-test="window-next"]').text()).toMatch(expected)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('relevé dépassé : relu à chaque tour, sans lectures en parallèle, jusqu’à la prochaine ouverture (#526)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    try {
+      // Après la fin de l'ouverture annoncée : horloge du poste en avance, ou serveur pas encore passé.
+      vi.setSystemTime(new Date('2026-11-28T05:00:00Z'))
+      const fake = createFakeClient({ 'GET /maintenance-windows': () => ok({ items: [NY], next_offset: null }) })
+      h.client = fake.client
+      const w = await mount(MaintenancePage, { route: '/maintenance-windows' })
+      await waitFor(() => w.findAll('[data-test="window-row"]').length === 1)
+      const reads = () => fake.callsTo('GET', '/maintenance-windows').length
+
+      fake.routes['GET /maintenance-windows'] = () => fail(503, 'internal')
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(reads()).toBe(2)
+      expect(w.get('[data-test="window-next"]').text()).toBe('—')
+
+      let answer!: (value: ReturnType<typeof ok>) => void
+      fake.routes['GET /maintenance-windows'] = () => new Promise((resolve) => (answer = resolve))
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(reads()).toBe(3)
+
+      answer(ok({ items: [{ ...NY, next_opening_at: '2026-12-01T03:00:00Z' }], next_offset: null }))
+      await waitFor(() => w.get('[data-test="window-next"]').text().startsWith('30 nov. 2026'))
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(reads()).toBe(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('création : fuseau horaire choisi explicitement et envoyé', async () => {
     const fake = createFakeClient({
       'GET /maintenance-windows': () => ok({ items: [], next_offset: null }),

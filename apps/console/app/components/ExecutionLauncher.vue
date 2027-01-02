@@ -22,8 +22,9 @@ import RmmIcon from '~/components/RmmIcon.vue'
 import UnreadMachines from '~/components/UnreadMachines.vue'
 import { useCapabilities } from '~/composables/useCapabilities'
 import { useMachineSelection } from '~/composables/useMachineSelection'
-import { inScope, isGone, libraryDiffers, loadParkMachines, loadResultStates, loadTaskWindow, openingHasEnded, type Rerun, windowIsOpen } from '~/utils/execution-rerun'
+import { inScope, isGone, libraryDiffers, loadParkMachines, loadResultStates, loadTaskWindow, openingHasEnded, type Rerun } from '~/utils/execution-rerun'
 import { CONTEXTS, SHELLS } from '~/utils/execution-state'
+import { windowOpening } from '~/utils/packages'
 import { readAllScripts } from '~/utils/script-library'
 import { errorCode, useRmmClient } from '~/utils/rmm-client'
 import { type InlineParameter, MAX_PARAMETERS, initialValues, inlineParameters, libraryParameters, nameProblem } from '~/utils/script-parameters'
@@ -99,7 +100,7 @@ const taskWindow = ref<Awaited<ReturnType<typeof loadTaskWindow>>>(null)
 const now = ref(Date.now())
 const clock = setInterval(() => (now.value = Date.now()), 30_000)
 onBeforeUnmount(() => clearInterval(clock))
-const closedWindow = computed(() => (taskWindow.value && taskWindow.value !== 'unread' && !windowIsOpen(taskWindow.value, now.value) ? taskWindow.value : null))
+const closedWindow = computed(() => (taskWindow.value && taskWindow.value !== 'unread' && !windowOpening(taskWindow.value, now.value)?.open ? taskWindow.value : null))
 
 // Ouverture passée pendant que le formulaire reste ouvert : la fenêtre est relue, une fois par ouverture
 // connue (une réponse inchangée ou illisible ne relance pas de lecture).

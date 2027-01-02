@@ -6,7 +6,7 @@ import type { Schemas } from '@rmm/api-client'
 import RmmMoreMenu from '~/components/RmmMoreMenu.vue'
 import { apiErrorKey } from '~/utils/api-errors'
 import type { MoreMenuItem } from '~/utils/more-menu'
-import { formatInZone, inUseErrorKey, WEEKDAYS, windowEnd } from '~/utils/packages'
+import { formatInZone, inUseErrorKey, WEEKDAYS, windowEnd, windowOpening } from '~/utils/packages'
 
 type Window = Schemas['MaintenanceWindowDto']
 
@@ -22,22 +22,58 @@ const items = ref<Window[]>([])
 const state = ref<'pending' | 'success' | 'error'>('pending')
 const errorText = ref<string | null>(null)
 
-async function load() {
+/** Instant de référence de « prochaine ouverture », rafraîchi tant que la page reste ouverte. */
+const now = ref(Date.now())
+
+// Seule la dernière lecture demandée est gardée ; la relecture de fond attend qu'aucune autre ne soit en vol.
+let seq = 0
+let reading = 0
+
+/** `quiet` : relecture de fond, un échec laisse la liste affichée. */
+async function load(quiet = false) {
+  const mine = ++seq
+  reading++
   try {
     const { data, error } = await api.GET('/maintenance-windows', { params: { query: { limit: 200 } } })
+    if (mine !== seq) return
     if (error || !data) {
+      if (quiet) return
       state.value = 'error'
       errorText.value = t(apiErrorKey(error))
       return
     }
+    now.value = Date.now()
     items.value = data.items
     state.value = 'success'
   } catch (e) {
+    if (quiet || mine !== seq) return
     state.value = 'error'
     errorText.value = t(apiErrorKey(e))
+  } finally {
+    reading--
   }
 }
-onMounted(load)
+
+/** Tant qu'une ouverture annoncée est terminée (relecture en échec, ou horloge du poste en avance sur
+ *  celle du serveur), la liste est relue à chaque tour. */
+function tick() {
+  now.value = Date.now()
+  if (!reading && items.value.some((w) => w.next_opening_at && !windowOpening(w, now.value))) void load(true)
+}
+
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  void load()
+  timer = setInterval(tick, 30_000)
+})
+onBeforeUnmount(() => clearInterval(timer))
+
+function nextText(w: Window): string {
+  const opening = windowOpening(w, now.value)
+  if (!opening) return w.next_opening_at ? '—' : t('maintenance.noNext')
+  const date = formatInZone(opening.at, w.timezone, locale.value)
+  return opening.open ? t('maintenance.openUntil', { date }) : date
+}
 
 function daysText(w: Window): string {
   if (w.days.length === 7) return t('maintenance.everyDay')
@@ -119,7 +155,7 @@ const cols = 'grid-cols-[minmax(180px,1.2fr)_minmax(160px,1fr)_minmax(150px,1fr)
         <div class="rmm-list__head grid gap-4 px-5 py-3 border-b border-(--border) text-small font-medium text-(--text-2)" :class="cols">
           <span>{{ $t('maintenance.columns.name') }}</span><span>{{ $t('maintenance.columns.days') }}</span><span>{{ $t('maintenance.columns.hours') }}</span><span>{{ $t('maintenance.columns.timezone') }}</span><span>{{ $t('maintenance.columns.next') }}</span><span />
         </div>
-        <ErrorState v-if="state === 'error'" :title="$t('maintenance.loadError')" :detail="errorText" data-test="load-error" @retry="load" />
+        <ErrorState v-if="state === 'error'" :title="$t('maintenance.loadError')" :detail="errorText" data-test="load-error" @retry="load()" />
         <div v-else-if="state === 'pending'" class="px-5 py-10 text-center text-(--text-3)">{{ $t('common.loading') }}</div>
         <div v-else-if="!items.length" class="px-5 py-16 text-center text-(--text-2)" data-test="empty">{{ $t('maintenance.empty') }}</div>
         <div v-for="w in items" :key="w.id" class="rmm-list__row grid gap-4 items-center px-5 py-3.5 border-b border-(--border) text-ui" :class="cols" data-test="window-row">
@@ -127,7 +163,7 @@ const cols = 'grid-cols-[minmax(180px,1.2fr)_minmax(160px,1fr)_minmax(150px,1fr)
           <span class="text-(--text-2)" :data-label="$t('maintenance.columns.days')">{{ daysText(w) }}</span>
           <span class="font-mono" :data-label="$t('maintenance.columns.hours')" data-test="window-hours">{{ hoursText(w) }}</span>
           <span class="font-mono text-(--text-2)" :data-label="$t('maintenance.columns.timezone')" data-test="window-timezone">{{ w.timezone }}</span>
-          <span class="text-(--text-2)" :data-label="$t('maintenance.columns.next')">{{ w.next_opening_at ? formatInZone(w.next_opening_at, w.timezone, locale) : $t('maintenance.noNext') }}</span>
+          <span class="text-(--text-2)" :data-label="$t('maintenance.columns.next')" data-test="window-next">{{ nextText(w) }}</span>
           <span class="rmm-list__actions flex justify-end gap-1">
             <RmmMoreMenu v-if="can('manage_packages')" :items="rowMenu(w)" :label="t('common.moreNamed', { name: w.name })" trigger-class="size-11 min-[960px]:size-8 grid place-items-center rounded-(--radius-sm) bg-transparent text-(--text-2) cursor-pointer hover:bg-(--surface-2)" />
           </span>

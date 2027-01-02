@@ -23,6 +23,7 @@ import {
   succeededCount,
   timeZones,
   uploadErrorKey,
+  windowOpening,
   versionBody,
   versionProblems,
   versionUpdateBody,
@@ -215,5 +216,19 @@ describe('famille de paquets d’une distribution Linux', () => {
     expect(linuxPackageFamily('Fedora Linux')).toBe('rpm')
     expect(linuxPackageFamily('openSUSE Leap')).toBeNull()
     expect(linuxPackageFamily(null)).toBeNull()
+  })
+})
+
+describe('ouverture d’une fenêtre de maintenance (#526)', () => {
+  const start = '2026-12-31T22:00:00Z'
+  const opening = (now: string, next_opening_at: string | null = start) => windowOpening({ next_opening_at, duration_minutes: 60 }, Date.parse(now))
+
+  it('à venir : son début ; en cours : sa fin ; terminée, absente ou illisible : rien', () => {
+    expect(opening('2026-12-31T21:59:59Z')).toEqual({ open: false, at: start })
+    expect(opening(start)).toEqual({ open: true, at: '2026-12-31T23:00:00.000Z' })
+    expect(opening('2026-12-31T22:59:59Z')).toEqual({ open: true, at: '2026-12-31T23:00:00.000Z' })
+    expect(opening('2026-12-31T23:00:00Z')).toBeNull()
+    expect(opening(start, null)).toBeNull()
+    expect(opening(start, 'illisible')).toBeNull()
   })
 })

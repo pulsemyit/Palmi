@@ -1197,6 +1197,7 @@
       "since": "Depuis",
       "until": "Jusqu’à",
       "apply": "Filtrer",
+      "read": "Lire",
       "reset": "Effacer les filtres",
       "lastDayErrors": "Erreurs des dernières 24 h",
       "problems": {
@@ -1215,6 +1216,7 @@
       "message": "Message"
     },
     "empty": "Aucun événement ne correspond à ces filtres.",
+    "channelPrompt": "Saisissez le nom du canal, puis « Lire ».",
     "unknownTime": "date illisible",
     "reduced": {
       "badge": "Illisible",
@@ -3182,6 +3184,7 @@
     "hours": "{start} – {end}",
     "hoursNextDay": "{start} – {end} (lendemain)",
     "noNext": "Aucune",
+    "openUntil": "Ouverte jusqu’au {date}",
     "summary": "Ouverte de {start} à {end}, heure de {zone}.",
     "summaryNextDay": "Ouverte de {start} à {end} le lendemain, heure de {zone}.",
     "columns": {

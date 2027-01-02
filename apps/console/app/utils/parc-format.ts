@@ -31,9 +31,14 @@ export function formatDateTime(value: string | Date | null | undefined, locale: 
   return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
+/** Date sans heure (`AAAA-MM-JJ`). */
+const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/
+
 export function formatDate(value: string | Date | null | undefined, locale: string): string {
   if (!value) return ''
-  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium' }).format(new Date(value))
+  // Une date sans heure est lue comme minuit UTC : la formater en UTC garde le même jour partout.
+  const timeZone = typeof value === 'string' && CALENDAR_DATE.test(value) ? 'UTC' : undefined
+  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeZone }).format(new Date(value))
 }
 
 export function formatTime(value: string | Date, locale: string): string {

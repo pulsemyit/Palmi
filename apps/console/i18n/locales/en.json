@@ -1197,6 +1197,7 @@
       "since": "From",
       "until": "To",
       "apply": "Filter",
+      "read": "Read",
       "reset": "Clear filters",
       "lastDayErrors": "Errors in the last 24 h",
       "problems": {
@@ -1215,6 +1216,7 @@
       "message": "Message"
     },
     "empty": "No event matches these filters.",
+    "channelPrompt": "Enter the channel name, then “Read”.",
     "unknownTime": "unreadable date",
     "reduced": {
       "badge": "Unreadable",
@@ -3182,6 +3184,7 @@
     "hours": "{start} – {end}",
     "hoursNextDay": "{start} – {end} (next day)",
     "noNext": "None",
+    "openUntil": "Open until {date}",
     "summary": "Open from {start} to {end}, {zone} time.",
     "summaryNextDay": "Open from {start} to {end} the next day, {zone} time.",
     "columns": {

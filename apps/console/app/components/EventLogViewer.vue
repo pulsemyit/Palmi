@@ -30,6 +30,7 @@ import {
   type EventLevel,
   type EventLogFilters,
   type EventLogName,
+  type FilterProblem,
   eventLogErrorText,
   type EventRecord,
   type ExportFormat,
@@ -63,10 +64,17 @@ const nextCursor = ref<number | null>(null)
 const agentPageSize = ref<number | null>(null)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
+/** Saisie refusée : le canal manquant se dit près du champ, les autres filtres dans « Filtres ». */
+const channelError = ref<string | null>(null)
 const filterError = ref<string | null>(null)
 const selected = ref<EventRecord | null>(null)
 const exporting = ref<ExportFormat | null>(null)
 const exportError = ref<string | null>(null)
+/** Dernier canal nommé lu avec succès : sans lui, rien à exporter sous « Autre canal ». */
+const readChannel = ref<string | null>(null)
+/** « Autre canal » choisi, aucun canal encore demandé : ni lecture ni ligne. */
+const channelPending = computed(() => applied.value.log === 'channel' && !applied.value.channel.trim())
+const canExport = computed(() => applied.value.log !== 'channel' || (!channelPending.value && readChannel.value === applied.value.channel.trim()))
 
 // Au téléphone (#125, arbitrages 5 et 6) : le choix du journal et le niveau (menu déroulant « Tous les
 // niveaux ») restent visibles ; sources, identifiants et dates passent dans « Filtres », qui compte ceux
@@ -88,7 +96,16 @@ function chipDate(value: string): string {
 }
 function removeFilter(key: string) {
   if (!(SECONDARY_FILTERS as readonly string[]).includes(key)) return
-  apply({ ...applied.value, levels: [...applied.value.levels], [key as SecondaryFilter]: '' })
+  const filters = { ...applied.value, levels: [...applied.value.levels], [key as SecondaryFilter]: '' }
+  // Aucun canal demandé : le filtre se retire sans lecture.
+  if (channelPending.value) {
+    draft.value = { ...draft.value, [key as SecondaryFilter]: '' }
+    applied.value = filters
+    // L'erreur dite dans « Filtres » portait sur la saisie d'avant.
+    filterError.value = null
+    return
+  }
+  apply(filters)
 }
 
 /** Valeur du menu déroulant des niveaux : `''` (tous), un niveau, ou `multi` quand plusieurs sont posés. */
@@ -99,12 +116,19 @@ const levelChoice = computed(() => {
 })
 function chooseLevel(value: string) {
   if (value === 'multi') return
-  apply({ ...draft.value, levels: value ? [value as EventLevel] : [] })
+  setLevels(value ? [value as EventLevel] : [])
+}
+/** Canal pas encore nommé : le niveau est gardé, sans lecture ni fermeture de « Filtres ». Les filtres
+ *  posés ne le reçoivent que si aucun canal n'est affiché, pour ne pas contredire les lignes lues. */
+function setLevels(levels: EventLevel[]) {
+  if (draft.value.log !== 'channel' || draft.value.channel.trim()) return apply({ ...draft.value, levels })
+  draft.value = { ...draft.value, levels }
+  if (channelPending.value) applied.value = { ...applied.value, levels: [...levels] }
 }
 
 const moreItems = computed<MoreMenuItem[]>(() => [
   { label: t('events.filters.lastDayErrors'), icon: 'i-material-symbols-error-outline-rounded', test: 'more-last-day', onSelect: lastDay },
-  ...(['csv', 'json'] as const).map((f) => ({ label: t(`events.export.${f}`), icon: 'i-material-symbols-download-outline-rounded', disabled: exporting.value !== null, test: `more-export-${f}`, onSelect: () => void exportLog(f) })),
+  ...(['csv', 'json'] as const).map((f) => ({ label: t(`events.export.${f}`), icon: 'i-material-symbols-download-outline-rounded', disabled: exporting.value !== null || !canExport.value, test: `more-export-${f}`, onSelect: () => void exportLog(f) })),
 ])
 
 const logs = computed(() => EVENT_LOGS.filter((l) => l !== 'security' || has('read_security_log')))
@@ -118,6 +142,11 @@ async function load() {
   const mine = ++seq
   loading.value = true
   loadError.value = null
+  if (channelPending.value) {
+    loading.value = false
+    return
+  }
+  const channel = applied.value.log === 'channel' ? applied.value.channel.trim() : null
   const cursor = cursors.value[cursors.value.length - 1] ?? null
   try {
     const { data, error, response } = await client.GET('/machines/{id}/event-logs', {
@@ -133,6 +162,7 @@ async function load() {
     records.value = data.records
     nextCursor.value = data.next_cursor ?? null
     agentPageSize.value = data.page_size
+    readChannel.value = channel
   } catch {
     if (mine !== seq) return
     records.value = []
@@ -142,17 +172,33 @@ async function load() {
   }
 }
 
-function apply(filters: EventLogFilters = draft.value) {
-  const problem = validateFilters(filters)
-  if (problem) {
-    filterError.value = t(`events.filters.problems.${problem}`)
-    return
-  }
-  filterError.value = null
-  draft.value = { ...filters, levels: [...filters.levels] }
+/** Ce qui est lu : un journal, ou un canal nommé. */
+const sourceOf = (f: EventLogFilters) => (f.log === 'channel' ? `channel:${f.channel.trim()}` : f.log)
+
+/** Lit la première page avec ces filtres ; les lignes d'un autre journal ne restent pas affichées. */
+function read(filters: EventLogFilters) {
+  if (sourceOf(filters) !== sourceOf(applied.value)) clearRead()
   applied.value = { ...filters, levels: [...filters.levels] }
   cursors.value = [null]
   void load()
+}
+
+function showProblem(problem: FilterProblem) {
+  const message = t(`events.filters.problems.${problem}`)
+  const onChannel = problem === 'channelRequired'
+  channelError.value = onChannel ? message : null
+  filterError.value = onChannel ? null : message
+  // La feuille du téléphone masquerait le champ du canal : elle se ferme quand l'erreur est près de lui.
+  filtersOpen.value = !onChannel
+}
+
+function apply(filters: EventLogFilters = draft.value) {
+  const problem = validateFilters(filters)
+  if (problem) return showProblem(problem)
+  channelError.value = null
+  filterError.value = null
+  draft.value = { ...filters, levels: [...filters.levels] }
+  read(filters)
 }
 
 function lastDay() {
@@ -163,14 +209,35 @@ function resetFilters() {
   apply(emptyFilters(draft.value.log === 'channel' ? 'system' : draft.value.log))
 }
 
+/** Oublie tout ce qui a été lu (autre appareil, ou « Autre canal » avant d'en nommer un). */
+function clearRead() {
+  cursors.value = [null]
+  records.value = []
+  nextCursor.value = null
+  selected.value = null
+  readChannel.value = null
+  exportError.value = null
+}
+
 function selectLog(log: EventLogName) {
   draft.value = { ...draft.value, log }
-  if (log !== 'channel') apply()
+  channelError.value = null
+  // Sous « Autre canal », rien n'est lu tant que le canal n'est pas nommé : `load` écarte seulement la
+  // lecture en vol.
+  if (log === 'channel') {
+    filterError.value = null
+    return read({ ...applied.value, log, channel: '' })
+  }
+  const problem = validateFilters(draft.value)
+  if (!problem) return apply()
+  // Un filtre saisi mais invalide ne retient pas le journal : il se lit avec les filtres déjà posés.
+  showProblem(problem)
+  read({ ...applied.value, log })
 }
 
 function toggleLevel(level: EventLevel) {
   const levels = draft.value.levels.includes(level) ? draft.value.levels.filter((l) => l !== level) : [...draft.value.levels, level]
-  apply({ ...draft.value, levels })
+  setLevels(levels)
 }
 
 function next() {
@@ -186,18 +253,20 @@ function previous() {
 }
 
 async function exportLog(format: ExportFormat) {
+  if (!canExport.value) return
+  const filters = applied.value
   exporting.value = format
   exportError.value = null
   try {
     const { data, error, response } = await client.GET('/machines/{id}/event-logs/export', {
-      params: { path: { id: props.machineId }, query: exportQuery(applied.value, format) },
+      params: { path: { id: props.machineId }, query: exportQuery(filters, format) },
       parseAs: 'blob',
     })
     if (!data) {
       exportError.value = eventLogErrorText(error, response.status, t)
       return
     }
-    const logName = applied.value.log === 'channel' ? applied.value.channel : applied.value.log
+    const logName = filters.log === 'channel' ? filters.channel : filters.log
     const base = `${props.machineName ?? props.machineId}-${logName}-${new Date().toISOString().slice(0, 10)}`
     saveBlob(data as Blob, exportFileName(response.headers.get('Content-Disposition'), base, format))
   } catch {
@@ -211,10 +280,7 @@ onMounted(load)
 watch(
   () => props.machineId,
   () => {
-    cursors.value = [null]
-    records.value = []
-    nextCursor.value = null
-    selected.value = null
+    clearRead()
     void load()
   },
 )
@@ -242,8 +308,11 @@ const cols = 'grid-cols-[130px_170px_minmax(160px,1fr)_80px_minmax(240px,2.4fr)]
       </label>
       <label v-if="draft.log === 'channel'" class="flex items-center gap-2 w-[340px] max-sm:w-full h-[38px] px-3 rounded-(--radius-sm) bg-(--surface) border border-(--border) text-(--text-3)">
         <RmmIcon name="tune" :size="18" />
-        <input v-model="draft.channel" class="flex-1 min-w-0 border-none bg-transparent outline-none text-(--text) text-ui font-mono" :placeholder="t('events.filters.channelPlaceholder')" :aria-label="t('events.filters.channel')" data-test="channel" @keydown.enter.prevent="apply()">
+        <input v-model="draft.channel" class="flex-1 min-w-0 border-none bg-transparent outline-none text-(--text) text-ui font-mono" :placeholder="t('events.filters.channelPlaceholder')" :aria-label="t('events.filters.channel')" data-test="channel" @input="channelError = null" @keydown.enter.prevent="apply()">
       </label>
+      <button v-if="draft.log === 'channel'" type="button" class="rmm-btn" data-test="channel-read" @click="apply()">{{ t('events.filters.read') }}</button>
+      <!-- Le canal manquant se dit près de son champ, pas dans « Filtres » replié. -->
+      <FormError v-if="draft.log === 'channel'" class="w-full" data-test="channel-error" :message="channelError" />
     </div>
     <!-- Barre de filtres, identique à toutes les largeurs : le niveau est le seul filtre visible, à côté
          de « Filtres » ; sources, identifiants et dates sont dans « Filtres ». -->
@@ -308,7 +377,7 @@ const cols = 'grid-cols-[130px_170px_minmax(160px,1fr)_80px_minmax(240px,2.4fr)]
           <RmmIcon name="error" :size="18" />{{ t('events.filters.lastDayErrors') }}
         </button>
         <div class="flex gap-1">
-          <button v-for="f in (['csv', 'json'] as const)" :key="f" type="button" class="rmm-btn" :disabled="exporting !== null" :data-export="f" @click="exportLog(f)">
+          <button v-for="f in (['csv', 'json'] as const)" :key="f" type="button" class="rmm-btn" :disabled="exporting !== null || !canExport" :data-export="f" @click="exportLog(f)">
             <RmmIcon name="download" :size="18" />{{ t(`events.export.${f}`) }}
           </button>
         </div>
@@ -328,6 +397,7 @@ const cols = 'grid-cols-[130px_170px_minmax(160px,1fr)_80px_minmax(240px,2.4fr)]
             <div class="h-3 w-16 rounded bg-(--surface-2)" /><div class="h-3 w-28 rounded bg-(--surface-2)" /><div class="h-3 w-32 rounded bg-(--surface-2)" /><div class="h-3 w-10 rounded bg-(--surface-2)" /><div class="h-3 w-64 rounded bg-(--surface-2)" />
           </div>
         </template>
+        <div v-else-if="channelPending" class="px-5 py-16 text-center text-(--text-2)" data-test="channel-prompt">{{ t('events.channelPrompt') }}</div>
         <div v-else-if="!records.length && !loadError" class="px-5 py-16 text-center text-(--text-2)" data-test="empty">{{ t('events.empty') }}</div>
         <button
           v-for="r in records"
