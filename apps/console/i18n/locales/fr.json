@@ -728,6 +728,27 @@
       "identity": "Identité de l’organisation",
       "identityDescription": "Affichée dans la console et dans les e-mails d’invitation.",
       "dataTitle": "Données et propriété",
+      "export": {
+        "title": "Exporter les données",
+        "description": "Un fichier ZIP avec toutes les données de l’organisation : appareils, scripts, déploiements, membres, réglages et journal d’audit.",
+        "action": "Exporter",
+        "stop": "Arrêter",
+        "running": "Export en cours. Gardez cette page ouverte : la quitter arrête l’export. Un grand parc peut demander plusieurs minutes.",
+        "done": "Export terminé : le fichier est complet",
+        "confirm": {
+          "title": "Exporter toutes les données ?",
+          "description": "Le navigateur enregistre un fichier ZIP. L’export est inscrit au journal d’audit.",
+          "warning": "Ce fichier contient le texte des scripts, leurs résultats et les adresses des membres. Gardez-le en lieu sûr.",
+          "excluded": "N’y sont pas : les mots de passe, clés et jetons, les fichiers des paquets et le contenu des sessions de terminal. Le fichier LISEZ-MOI le détaille."
+        },
+        "errors": {
+          "invalid": "L’export n’a pas pu démarrer : la liste des membres dépasse ce que le serveur accepte.",
+          "export_in_progress": "Un export de cette organisation est déjà en cours. Attendez sa fin.",
+          "exports_busy": "Le serveur prépare déjà d’autres exports. Réessayez dans quelques minutes.",
+          "organization_changed": "L’organisation active a changé dans un autre onglet. Rechargez la page.",
+          "interrupted": "L’export a été interrompu et aucun fichier n’a été enregistré. Réessayez."
+        }
+      },
       "delete": "Supprimer l’organisation",
       "deleteDescription": "Action irréversible : membres, invitations et réglages de l’organisation sont supprimés. Son parc doit d’abord être vide : aucun appareil, déploiement ou campagne en cours, jeton d’enrôlement ni lien de téléchargement actif.",
       "deleteIrreversible": "Cette action est définitive.",
@@ -2272,6 +2293,9 @@
         }
       },
       "organization": {
+        "export": "Export des données de l’organisation terminé",
+        "export_start": "Export des données de l’organisation commencé",
+        "export_interrupted": "Export des données de l’organisation interrompu",
         "data_purged": "Données de l’organisation purgées",
         "self_service_created": "Organisation créée par inscription libre"
       }

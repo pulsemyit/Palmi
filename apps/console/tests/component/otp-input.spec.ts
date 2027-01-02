@@ -83,7 +83,7 @@ describe('champ du code à six chiffres', () => {
       .filter((file) => file.endsWith('.vue'))
       .map((file) => ({ file, source: readFileSync(join(root, file), 'utf8') }))
       .filter(({ source }) => source.includes('auth.twoFactor.codePlaceholder'))
-    expect(users).toHaveLength(6)
+    expect(users).toHaveLength(7)
     for (const { file, source } of users) {
       expect(source, file).toMatch(/<OtpInput\s[^>]*auth\.twoFactor\.codePlaceholder/)
     }

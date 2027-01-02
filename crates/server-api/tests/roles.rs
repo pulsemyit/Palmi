@@ -361,6 +361,14 @@ const ROUTES: &[(&str, &str, &str, Option<Capability>)] = &[
     ),
     ("GET", "/audit", "/audit", Some(ViewAudit)),
     ("POST", "/audit/export", "/audit/export", Some(ViewAudit)),
+    // Toutes les données de l'organisation : propriétaire seul (ADR 0051). L'identifiant d'organisation
+    // du corps n'est pas celui du jeton : accordé, l'export répond 409.
+    (
+        "POST",
+        "/organization/export",
+        "/organization/export",
+        Some(ExportOrganization),
+    ),
     (
         "GET",
         "/ip-allowlist",
@@ -785,6 +793,9 @@ fn body_for(method: &str, template: &str) -> Option<Value> {
         ("PATCH", "/ip-allowlist/{id}") => Some(json!({ "label": "maj" })),
         ("PUT", "/ai-access") => Some(json!({ "enabled": false })),
         ("POST", "/audit/export") => Some(json!({})),
+        ("POST", "/organization/export") => {
+            Some(json!({ "organization_id": "autre", "name": "x", "members": [] }))
+        }
         ("PUT", "/terminal-recording") => Some(json!({ "enabled": true })),
         ("PUT", "/features") => Some(json!({
             "remote_control": true,

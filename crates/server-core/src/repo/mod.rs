@@ -63,6 +63,7 @@ pub mod inventory;
 pub mod ip_allowlist;
 pub mod machines;
 pub mod maintenance;
+pub mod organization_export;
 pub mod packages;
 pub mod retention;
 pub mod scheduled_tasks;

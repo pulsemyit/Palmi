@@ -32,6 +32,7 @@ pub mod dto_fleet_software;
 pub mod dto_fleet_updates;
 pub mod dto_instance;
 pub mod dto_lot5;
+pub mod dto_organization_export;
 pub mod dto_scheduled_tasks;
 pub mod dto_terminal_recordings;
 pub mod error;
@@ -152,7 +153,10 @@ fn api_router(profile: Option<&Profile>) -> OpenApiRouter<ApiState> {
         instance, maintenance, packages, scheduled_tasks, scripts, software, terminal,
         terminal_recordings, windows_updates,
     };
-    use routes::{audit, enrollment, eventlogs, executions, groups, ip_allowlist, machines, me};
+    use routes::{
+        audit, enrollment, eventlogs, executions, groups, ip_allowlist, machines, me,
+        organization_export,
+    };
     let mount = Mount {
         router: OpenApiRouter::with_openapi(ApiDoc::openapi()),
         profile: profile.map(|profile| &profile.definition.server.operator),
@@ -243,6 +247,7 @@ fn api_router(profile: Option<&Profile>) -> OpenApiRouter<ApiState> {
         .routes(routes!(audit::list_audit))
         .routes(routes!(audit::export_audit))
         .routes(routes!(audit::list_instance_audit))
+        .routes(routes!(organization_export::export_organization))
         // Écran « Serveur » de la console (lot 11) : état de l'instance, administrateur seul.
         .routes(routes!(instance::get_instance_status))
         .routes(routes!(

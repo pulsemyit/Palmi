@@ -128,6 +128,7 @@ pub enum CapabilityDto {
     ManageTerminalRecording,
     ManageDownloadPage,
     ManageFeatures,
+    ExportOrganization,
 }
 
 impl From<Capability> for CapabilityDto {
@@ -153,6 +154,7 @@ impl From<Capability> for CapabilityDto {
             Capability::ManageTerminalRecording => Self::ManageTerminalRecording,
             Capability::ManageDownloadPage => Self::ManageDownloadPage,
             Capability::ManageFeatures => Self::ManageFeatures,
+            Capability::ExportOrganization => Self::ExportOrganization,
         }
     }
 }
@@ -1837,7 +1839,7 @@ mod tests {
                     .to_owned()
             })
             .collect();
-        assert_eq!(names.len(), 20);
+        assert_eq!(names.len(), 21);
         assert!(names.contains(&"read_security_log".to_owned()));
         assert!(names.contains(&"manage_download_page".to_owned()));
         assert!(names.contains(&"manage_features".to_owned()));

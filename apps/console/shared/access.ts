@@ -6,13 +6,14 @@
 // jamais les droits : ni invitation, ni changement de rôle, ni retrait de membre.
 //
 // `billing:manage` est la capacité `manage_billing` des services Rust (`crates/server-core/src/authz.rs`) :
-// le seul propriétaire gère l'abonnement de son organisation (CDC §11.3, lot 12).
+// le seul propriétaire gère l'abonnement de son organisation (CDC §11.3, lot 12). De même,
+// `organization:export` est la capacité `export_organization` (ADR 0051).
 
 import { createAccessControl } from 'better-auth/plugins/access'
 
 /** Ressources et actions gérées par Better Auth au niveau de l'organisation. */
 export const statements = {
-  organization: ['update', 'delete'],
+  organization: ['update', 'delete', 'export'],
   member: ['create', 'update', 'delete'],
   invitation: ['create', 'cancel'],
   team: ['create', 'update', 'delete'],
@@ -23,7 +24,7 @@ export const statements = {
 export const ac = createAccessControl(statements)
 
 export const owner = ac.newRole({
-  organization: ['update', 'delete'],
+  organization: ['update', 'delete', 'export'],
   member: ['create', 'update', 'delete'],
   invitation: ['create', 'cancel'],
   team: [],

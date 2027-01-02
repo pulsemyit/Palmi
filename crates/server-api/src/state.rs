@@ -84,6 +84,11 @@ pub struct ApiConfig {
     /// Exports de journal simultanés au plus pour l'instance (#303) : la mémoire tenue par les
     /// exports reste sous ce nombre × [`Self::export_max_bytes`] (× 2 à 3 au pic).
     pub export_max_concurrent: usize,
+    /// Durée totale maximale d'un export des données d'une organisation, envoi compris (ADR 0051) : il
+    /// garde une connexion à la base et un instantané jusque-là.
+    pub organization_export_timeout: Duration,
+    /// Exports de données d'organisation simultanés au plus pour l'instance ; un par organisation.
+    pub organization_export_max_concurrent: usize,
     /// Taille maximale d'un fichier transféré (lot 6), en octets. L'agent a son propre plafond
     /// (`rmm_protocol::files::MAX_TRANSFER_BYTES`), plus haut.
     pub max_file_transfer_bytes: u64,
@@ -132,6 +137,8 @@ impl Default for ApiConfig {
             export_send_timeout: Duration::from_secs(15 * 60),
             export_max_per_org: 2,
             export_max_concurrent: 4,
+            organization_export_timeout: Duration::from_secs(60 * 60),
+            organization_export_max_concurrent: 2,
             max_file_transfer_bytes: 2 * 1024 * 1024 * 1024,
             started_at: None,
             server_cert_validity: None,
@@ -206,6 +213,8 @@ struct Inner {
     /// Exports de journal en cours : un seul à la fois par machine (#114), plafonnés par
     /// organisation et pour l'instance (#303).
     exports: Arc<crate::routes::eventlogs::ExportSlots>,
+    /// Exports de données d'organisation en cours (ADR 0051).
+    organization_exports: Arc<crate::routes::eventlogs::ExportSlots>,
     /// Dépôts de fichiers de paquets en cours : octets réservés et nombre (#281).
     uploads: Arc<crate::routes::packages::UploadSlots>,
     /// Divergence de profil avec Caddy déjà inscrite (ADR 0049).
@@ -226,6 +235,10 @@ impl ApiState {
             config.export_max_per_org,
             config.export_max_concurrent,
         ));
+        let organization_exports = Arc::new(crate::routes::eventlogs::ExportSlots::new(
+            1,
+            config.organization_export_max_concurrent,
+        ));
         let relay = Relay::with_default_config(
             Arc::new(db.clone()),
             Arc::new(db.clone()),
@@ -243,6 +256,7 @@ impl ApiState {
                 ai_desktop: Arc::default(),
                 denials: Arc::default(),
                 exports,
+                organization_exports,
                 uploads: Arc::new(crate::routes::packages::UploadSlots::new(
                     UploadLimits::default(),
                 )),
@@ -278,6 +292,11 @@ impl ApiState {
     /// Exports de journaux en cours (#114, #303).
     pub(crate) fn exports(&self) -> &crate::routes::eventlogs::ExportSlots {
         &self.inner.exports
+    }
+
+    /// Exports de données d'organisation en cours (ADR 0051).
+    pub(crate) fn organization_exports(&self) -> &crate::routes::eventlogs::ExportSlots {
+        &self.inner.organization_exports
     }
 
     /// Compteurs des refus audités (#31).

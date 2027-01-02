@@ -47,6 +47,7 @@ use rmm_server_core::repo::machines::{MachineFilter, MachineStatus};
 use rmm_server_core::repo::maintenance::{
     MaintenanceWindowUpdate, NewMaintenanceWindow, WindowRule,
 };
+use rmm_server_core::repo::organization_export::{ExportFormat, ExportSink};
 use rmm_server_core::repo::packages::{
     NewPackage, NewPackageVersion, PackageKind, PackageUpdate, PackageVersionUpdate,
 };
@@ -1640,6 +1641,9 @@ async fn c3_l_organisation_a_ne_voit_ni_ne_modifie_aucune_ressource_de_b() {
     covered.insert("organization_billing");
     covered.insert("device_usage_daily");
 
+    // --- export des données de l'organisation (ADR 0051) : toutes les tables ci-dessus d'un coup.
+    organization_export_of_a_ignores_b(&db, (&a, &b), &org_b, machine_b).await;
+
     // --- organization_contracts (issue #234) : la résiliation de B ne ferme pas A, et la suppression
     // des données de B à l'échéance ne touche à aucune donnée de A. En dernier : elle vide B.
     contract_end_of_b_spares_a(&db, (&a, &b), (machine_a, machine_b)).await;
@@ -1681,6 +1685,55 @@ async fn c3_meta_toute_table_avec_organization_id_est_couverte_par_le_test() {
         all, scoped,
         "une table du schéma rmm n'a pas de colonne organization_id"
     );
+}
+
+/// Export gardé en mémoire : assez pour un parc d'essai.
+#[derive(Default)]
+struct Collected {
+    text: String,
+    files: usize,
+}
+
+impl ExportSink for Collected {
+    type Error = rmm_server_core::Error;
+
+    async fn begin(&mut self, name: &str, _: ExportFormat) -> rmm_server_core::Result<()> {
+        self.files += 1;
+        self.text.push_str(name);
+        self.text.push('\n');
+        Ok(())
+    }
+
+    async fn row(&mut self, json: &str) -> rmm_server_core::Result<()> {
+        self.text.push_str(json);
+        self.text.push('\n');
+        Ok(())
+    }
+
+    async fn end(&mut self) -> rmm_server_core::Result<()> {
+        Ok(())
+    }
+}
+
+/// Ni l'identifiant de B ni sa machine ne sont dans l'export de A ; l'export de B, lui, les a.
+async fn organization_export_of_a_ignores_b(
+    db: &Database,
+    (a, b): (&OrgScope, &OrgScope),
+    org_b: &OrgId,
+    machine_b: MachineId,
+) {
+    let (mut of_a, mut of_b) = (Collected::default(), Collected::default());
+    db.export_organization(a, &mut of_a)
+        .await
+        .expect("export A");
+    db.export_organization(b, &mut of_b)
+        .await
+        .expect("export B");
+    assert!(of_a.files > 20 && of_a.files == of_b.files);
+    let machine = format!("\"id\":\"{machine_b}\"");
+    assert!(of_b.text.contains(&machine), "témoin B");
+    assert!(!of_a.text.contains(&machine), "machine de B");
+    assert!(!of_a.text.contains(org_b.as_str()), "organisation B");
 }
 
 /// Texte sans ses lignes de commentaire : un nom cité dans un commentaire ne vaut pas un appel.

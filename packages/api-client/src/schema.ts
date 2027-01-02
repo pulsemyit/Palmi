@@ -1394,6 +1394,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organization/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exporte toutes les données de l'organisation dans une archive ZIP. Propriétaire seulement, connexion
+         *     de moins de 15 minutes, un seul export à la fois par organisation.
+         * @description L'archive est envoyée pendant sa préparation, sans longueur annoncée : une réponse qui se termine par
+         *     une erreur est un export interrompu, et son contenu n'est pas une archive lisible.
+         */
+        post: operations["export_organization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/package-versions/{id}": {
         parameters: {
             query?: never;
@@ -2493,7 +2515,7 @@ export interface components {
          *     serveur décide seul.
          * @enum {string}
          */
-        CapabilityDto: "view_machines" | "manage_machines" | "run_commands" | "open_terminal" | "read_event_logs" | "read_security_log" | "remote_control" | "manage_packages" | "install_patches" | "transfer_files" | "manage_scripts" | "manage_enrollment" | "manage_ip_allowlist" | "view_audit" | "manage_members" | "manage_billing" | "manage_ai_access" | "manage_terminal_recording" | "manage_download_page" | "manage_features";
+        CapabilityDto: "view_machines" | "manage_machines" | "run_commands" | "open_terminal" | "read_event_logs" | "read_security_log" | "remote_control" | "manage_packages" | "install_patches" | "transfer_files" | "manage_scripts" | "manage_enrollment" | "manage_ip_allowlist" | "view_audit" | "manage_members" | "manage_billing" | "manage_ai_access" | "manage_terminal_recording" | "manage_download_page" | "manage_features" | "export_organization";
         /** @description Un logiciel du parc. */
         CatalogSoftwareDto: {
             /** Format: int64 */
@@ -3016,6 +3038,20 @@ export interface components {
         };
         /** @enum {string} */
         ExportFormatDto: "csv" | "json";
+        /** @description Membre de l'organisation, repris tel quel dans l'archive. */
+        ExportedMemberDto: {
+            /** @description Compte ou adhésion désactivés. */
+            disabled: boolean;
+            email: string;
+            /** Format: date-time */
+            joined_at?: string | null;
+            /** Format: date-time */
+            last_sign_in_at?: string | null;
+            name: string;
+            role: string;
+            two_factor_enabled: boolean;
+            user_id: string;
+        };
         FileEntryDto: {
             kind: components["schemas"]["FileEntryKindDto"];
             /** Format: date-time */
@@ -3871,6 +3907,17 @@ export interface components {
             scripts: boolean;
             /** @description Terminal interactif (`open_terminal`). */
             terminal: boolean;
+        };
+        /** @description Demande d'export. Au plus 5 000 membres et 256 caractères par texte ; au-delà, `400 invalid`. */
+        OrganizationExportRequestDto: {
+            members: components["schemas"]["ExportedMemberDto"][];
+            /** @description Nom affiché de l'organisation. */
+            name: string;
+            /**
+             * @description Organisation dont la console a lu les membres. Différente de celle du jeton (organisation
+             *     changée dans un autre onglet) : `409 organization_changed`.
+             */
+            organization_id: string;
         };
         /** @description Machines d'une famille de système (`null` : pas encore annoncée par l'agent). */
         OsCountDto: {
@@ -8291,6 +8338,62 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_organization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationExportRequestDto"];
+            };
+        };
+        responses: {
+            /** @description Archive ZIP */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": number[];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -420,6 +420,11 @@ impl AbandonableRead {
         set_if_supported(&mut tx, &check).await?;
         Ok(tx)
     }
+
+    /// Lecture menée à son terme : la connexion revient au pool.
+    pub(crate) fn finish(mut self) {
+        self.finished = true;
+    }
 }
 
 /// Pose un réglage dont la transaction peut se passer : refusé par PostgreSQL (version ou système sans

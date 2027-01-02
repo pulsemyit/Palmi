@@ -14,7 +14,7 @@
 //!   dépasse [`OperatorLimits::request_timeout`] reçoit `408 request_timeout`. Les routes longues
 //!   par nature en sont exclues ([`LONG_ROUTES`]) : WebSockets du relais (terminal, bureau,
 //!   fichiers), flux SSE des exécutions, téléversements (paquets, versions d'agent), exports des
-//!   journaux Windows et du journal d'audit, et la recherche Windows Update, qui attend l'agent jusqu'à 5 minutes avec son propre
+//!   journaux Windows, du journal d'audit et des données d'une organisation, et la recherche Windows Update, qui attend l'agent jusqu'à 5 minutes avec son propre
 //!   délai. Le téléchargement des paquets par les agents passe par l'écouteur agents.
 //!
 //! HTTP/1.1 seulement, comme avant (le proxy inverse parle HTTP/1.1 à l'amont) ; les mises à niveau
@@ -106,6 +106,8 @@ pub const LONG_ROUTES: &[(Option<Method>, &str)] = &[
     (None, "/api/v1/machines/{id}/event-logs/export"),
     // Export du journal d'audit (#453) : mêmes délai et volume maximal.
     (Some(Method::POST), "/api/v1/audit/export"),
+    // Archive des données d'une organisation (ADR 0051), bornée par `organization_export_timeout`.
+    (Some(Method::POST), "/api/v1/organization/export"),
     // Téléversements en flux.
     (Some(Method::PUT), "/api/v1/package-versions/{id}/file"),
     (Some(Method::PUT), "/api/v1/agent-releases"),
