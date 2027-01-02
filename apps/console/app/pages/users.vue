@@ -303,6 +303,10 @@ const selected = ref<MemberRow | null>(null)
 const selectedRole = ref('')
 const drawerPending = ref(false)
 const drawerError = ref<string | null>(null)
+// La fiche est reliée à son nom et à son adresse visibles, comme RmmModal.
+const drawerTitleId = useId()
+const drawerDescriptionId = useId()
+const drawerAria: Record<string, string> = { 'aria-labelledby': drawerTitleId, 'aria-describedby': drawerDescriptionId }
 const drawerOpen = computed({
   get: () => selected.value !== null,
   set: (v) => {
@@ -624,14 +628,14 @@ async function reconnect() {
       </div>
     </RmmModal>
 
-    <USlideover v-model:open="drawerOpen" side="right" :ui="{ content: 'max-w-[480px] bg-(--surface) border-l border-(--border) ring-0' }">
+    <USlideover v-model:open="drawerOpen" side="right" :content="drawerAria" :ui="{ content: 'max-w-[480px] bg-(--surface) border-l border-(--border) ring-0' }">
       <template #content>
         <div v-if="selected" class="flex flex-col h-full">
           <div class="flex items-start gap-4 p-6 border-b border-(--border)">
             <div class="rmm-avatar size-14 flex-none rounded-full grid place-items-center font-semibold text-section" :style="avatarStyle(selected.email)">{{ initials(selected.name) }}</div>
             <div class="flex-1 min-w-0 flex flex-col gap-1">
-              <h2 class="rmm-h2 text-section!">{{ selected.name }}</h2>
-              <span class="text-ui text-(--text-2)">{{ selected.email }}</span>
+              <h2 :id="drawerTitleId" class="rmm-h2 text-section!">{{ selected.name }}</h2>
+              <span :id="drawerDescriptionId" class="text-ui text-(--text-2)">{{ selected.email }}</span>
               <span v-if="selected.disabled" class="self-start mt-1 rmm-pill" :class="ACCOUNT_PILL.disabled" data-test="drawer-account-state"><span class="size-1.5 rounded-full bg-current" />{{ $t('users.account.disabled') }}</span>
               <span v-else class="self-start mt-1 rmm-pill bg-(--ok-soft) text-(--ok)" data-test="drawer-account-state"><span class="size-1.5 rounded-full bg-current" />{{ $t('users.member.active') }}</span>
             </div>
@@ -734,7 +738,7 @@ async function reconnect() {
     >
       <label class="flex flex-col gap-1.5">
         <span class="rmm-label">{{ $t('auth.twoFactor.codeLabel') }}</span>
-        <input v-model="stepUpCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" autofocus :placeholder="$t('auth.twoFactor.codePlaceholder')" class="rmm-input font-mono" data-test="member-step-up-code">
+        <OtpInput v-model="stepUpCode" autofocus :placeholder="$t('auth.twoFactor.codePlaceholder')" class="rmm-input font-mono" data-test="member-step-up-code" />
       </label>
       <FormError :message="stepUpError" />
       <button type="button" class="self-start bg-transparent border-0 p-0 text-ui text-(--accent-strong) cursor-pointer hover:underline" data-test="member-step-up-reconnect" @click="reconnect">{{ $t('users.member.actions.stepUp.reconnect') }}</button>

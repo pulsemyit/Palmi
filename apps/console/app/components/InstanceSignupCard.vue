@@ -181,7 +181,7 @@ async function reconnect() {
     >
       <label class="flex flex-col gap-1.5">
         <span class="rmm-label">{{ $t('auth.twoFactor.codeLabel') }}</span>
-        <input v-model="stepUpCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" autofocus :placeholder="$t('auth.twoFactor.codePlaceholder')" class="rmm-input font-mono" data-test="signup-step-up-code">
+        <OtpInput v-model="stepUpCode" autofocus :placeholder="$t('auth.twoFactor.codePlaceholder')" class="rmm-input font-mono" data-test="signup-step-up-code" />
       </label>
       <FormError :message="stepUpError" />
       <button type="button" class="self-start bg-transparent border-0 p-0 text-ui text-(--accent-strong) cursor-pointer hover:underline" @click="reconnect">{{ $t('users.member.actions.stepUp.reconnect') }}</button>

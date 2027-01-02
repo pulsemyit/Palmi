@@ -83,12 +83,9 @@ function toggleBackup() {
   </div>
   <form ref="form" class="flex flex-col gap-7" novalidate data-test="two-factor-form" @submit.prevent="submit">
     <div class="flex flex-col gap-1.5">
-      <input
+      <OtpInput
         v-if="!useBackup"
         v-model="code"
-        inputmode="numeric"
-        autocomplete="one-time-code"
-        maxlength="6"
         required
         :placeholder="$t('auth.twoFactor.codePlaceholder')"
         :aria-label="$t('auth.twoFactor.codeLabel')"
@@ -96,7 +93,7 @@ function toggleBackup() {
         :aria-invalid="codeError ? 'true' : undefined"
         :aria-describedby="codeError ? 'two-factor-code-error' : undefined"
         data-test="two-factor-code"
-      >
+      />
       <input
         v-else
         v-model="code"

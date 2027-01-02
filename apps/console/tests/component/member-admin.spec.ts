@@ -120,6 +120,18 @@ async function confirmAction(action: string, title: string, label: string) {
 }
 
 describe('fiche d’un membre', () => {
+  it('le panneau porte le nom et l’adresse du membre pour un lecteur d’écran (#527)', async () => {
+    await openPaul()
+    const panel = dialogs().find((d) => d.querySelector('[data-test="member-actions"]'))!
+    const referenced = (attribute: string) => document.getElementById(panel.getAttribute(attribute) ?? '')?.textContent?.trim()
+    expect(referenced('aria-labelledby')).toBe('Paul Martin')
+    expect(referenced('aria-describedby')).toBe('paul@exemple.fr')
+    // Une seule fois chacun : pas de double masqué du nom ni de l'adresse.
+    const carrying = (text: string) => [...panel.querySelectorAll('*')].filter((el) => el.children.length === 0 && el.textContent?.trim() === text)
+    expect(carrying('Paul Martin')).toHaveLength(1)
+    expect(carrying('paul@exemple.fr')).toHaveLength(1)
+  })
+
   it('administrateur sans 2FA, connexion trop ancienne : la confirmation se ferme et « Me reconnecter » est visible', async () => {
     h.respond = () => {
       throw createError({ statusCode: 403, data: { code: 'REAUTH_REQUIRED' } })

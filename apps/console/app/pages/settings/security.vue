@@ -237,7 +237,7 @@ function downloadCodes() {
         </div>
         <label class="flex flex-col gap-1.5">
           <span class="rmm-label">{{ $t('auth.twoFactor.codeLabel') }}</span>
-          <input v-model="tfCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" :placeholder="$t('auth.twoFactor.codePlaceholder')" class="rmm-input font-mono">
+          <OtpInput v-model="tfCode" :placeholder="$t('auth.twoFactor.codePlaceholder')" class="rmm-input font-mono" />
         </label>
       </template>
       <template v-else>
