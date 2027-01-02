@@ -401,6 +401,68 @@ fn to_crlf(text: &str) -> String {
     out
 }
 
+/// Type de système, d'après le type de produit que rend Windows (`wProductType`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SystemKind {
+    /// Windows de bureau : une seule session interactive à la fois.
+    Workstation,
+    /// Serveur, contrôleur de domaine, ou Windows 10 et 11 multisession (qui se déclarent serveur) :
+    /// plusieurs personnes à la fois.
+    MultiUser,
+    /// Lecture impossible ou valeur inconnue.
+    Unknown,
+}
+
+impl SystemKind {
+    /// `VER_NT_WORKSTATION`, `VER_NT_DOMAIN_CONTROLLER` et `VER_NT_SERVER` de `winnt.h`.
+    const WORKSTATION: u8 = 1;
+    const DOMAIN_CONTROLLER: u8 = 2;
+    const SERVER: u8 = 3;
+
+    /// `is` : le système a-t-il ce type de produit ? Une question restée sans réponse vaut non.
+    pub fn detect(mut is: impl FnMut(u8) -> bool) -> Self {
+        if is(Self::WORKSTATION) {
+            Self::Workstation
+        } else if is(Self::SERVER) || is(Self::DOMAIN_CONTROLLER) {
+            Self::MultiUser
+        } else {
+            Self::Unknown
+        }
+    }
+}
+
+/// Usage pour lequel l'agent cherche la session Windows d'un utilisateur.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionScope {
+    /// Icône des sessions (ADR 0024) : la console ; à défaut, sur un Windows de bureau seulement, la
+    /// première session active.
+    Tray,
+    /// Exécution ou terminal « utilisateur connecté » : la console, sinon la première session
+    /// active (bureau à distance), sur tout système.
+    LoggedOnUser,
+}
+
+/// Jeton de la session retenue pour `scope` sur un système `system`. `console` : session attachée à
+/// la console ; `active` : sessions actives, dans l'ordre du système ; `token` : jeton de
+/// l'utilisateur d'une session, `None` si personne n'y est connecté (écran de connexion).
+pub fn choose_session<T>(
+    scope: SessionScope,
+    system: SystemKind,
+    console: Option<u32>,
+    active: impl FnOnce() -> Vec<u32>,
+    mut token: impl FnMut(u32) -> Option<T>,
+) -> Option<T> {
+    if let Some(found) = console.and_then(&mut token) {
+        return Some(found);
+    }
+    match (scope, system) {
+        (SessionScope::LoggedOnUser, _) | (SessionScope::Tray, SystemKind::Workstation) => {
+            active().into_iter().find_map(token)
+        }
+        (SessionScope::Tray, SystemKind::MultiUser | SystemKind::Unknown) => None,
+    }
+}
+
 /// Nom du fichier temporaire d'une exécution : étiquette réduite aux caractères sûrs, plus un
 /// suffixe unique.
 pub fn script_file_name(label: &str, unique: u64, interpreter: Interpreter) -> String {
@@ -642,6 +704,97 @@ mod tests {
         found.sort_unstable();
         assert_eq!(found, vec![11, 12, 13, 30]);
         assert!(descendants(99, &processes).is_empty());
+    }
+
+    const SYSTEMS: [SystemKind; 3] = [
+        SystemKind::Workstation,
+        SystemKind::MultiUser,
+        SystemKind::Unknown,
+    ];
+
+    /// Session retenue sur un système où `users` sont les sessions qui ont un utilisateur.
+    fn chosen(
+        scope: SessionScope,
+        system: SystemKind,
+        console: Option<u32>,
+        active: &[u32],
+        users: &[u32],
+    ) -> Option<u32> {
+        choose_session(
+            scope,
+            system,
+            console,
+            || active.to_vec(),
+            |session| users.contains(&session).then_some(session),
+        )
+    }
+
+    #[test]
+    fn sur_un_poste_de_travail_l_icone_suit_l_utilisateur_a_distance() {
+        let workstation = SystemKind::Workstation;
+        // Console à l'écran de connexion (session 1), puis aucune session attachée à la console.
+        for console in [Some(1), None] {
+            assert_eq!(
+                chosen(SessionScope::Tray, workstation, console, &[2], &[2]),
+                Some(2)
+            );
+        }
+        // Personne n'est connecté.
+        assert_eq!(
+            chosen(SessionScope::Tray, workstation, Some(1), &[1], &[]),
+            None
+        );
+    }
+
+    #[test]
+    fn sur_un_serveur_ou_un_systeme_inconnu_l_icone_ne_va_jamais_a_un_bureau_a_distance() {
+        for system in [SystemKind::MultiUser, SystemKind::Unknown] {
+            for remote in [&[2][..], &[2, 3]] {
+                for console in [Some(1), None] {
+                    assert_eq!(
+                        chosen(SessionScope::Tray, system, console, remote, remote),
+                        None,
+                        "{system:?}, console {console:?}, à distance {remote:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn la_console_est_toujours_prioritaire() {
+        // L'ordre du système place un bureau à distance en premier.
+        for scope in [SessionScope::Tray, SessionScope::LoggedOnUser] {
+            for system in SYSTEMS {
+                assert_eq!(
+                    chosen(scope, system, Some(4), &[2, 4, 3], &[2, 3, 4]),
+                    Some(4),
+                    "{scope:?}, {system:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn une_commande_utilisateur_trouve_le_bureau_a_distance_sur_tout_systeme() {
+        let scope = SessionScope::LoggedOnUser;
+        for system in SYSTEMS {
+            // La session 2 n'a pas d'utilisateur.
+            assert_eq!(chosen(scope, system, Some(1), &[2, 3], &[3]), Some(3));
+            assert_eq!(chosen(scope, system, None, &[2, 3], &[2, 3]), Some(2));
+            assert_eq!(chosen(scope, system, Some(1), &[], &[]), None);
+        }
+    }
+
+    #[test]
+    fn le_type_de_systeme_vient_du_type_de_produit() {
+        let detect = |product: u8| SystemKind::detect(|asked| asked == product);
+        assert_eq!(detect(1), SystemKind::Workstation);
+        assert_eq!(detect(2), SystemKind::MultiUser);
+        assert_eq!(detect(3), SystemKind::MultiUser);
+        // Valeur inconnue, ou lecture impossible : aucune question n'obtient de oui.
+        assert_eq!(detect(0), SystemKind::Unknown);
+        assert_eq!(detect(4), SystemKind::Unknown);
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //! `docs/adr/0024-icone-des-sessions-windows.md`).
 //!
 //! Le service (`SYSTEM`, session 0) ne peut rien afficher : il garde dans la session de
-//! l'utilisateur de la console un **assistant** `rmm-agent.exe tray-helper`, lancé avec le jeton de
+//! l'utilisateur du poste un **assistant** `rmm-agent.exe tray-helper`, lancé avec le jeton de
 //! cet utilisateur (`CreateProcessAsUserW`) et relié par ses tubes standard (protocole commun :
 //! `rmm_desktop::tray`, supervision : `rmm_agent::tray`). L'assistant pose l'icône
 //! (`Shell_NotifyIconW`), ouvre au clic gauche un **flyout** dessiné en GDI au-dessus de la barre

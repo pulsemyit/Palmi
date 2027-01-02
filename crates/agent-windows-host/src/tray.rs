@@ -1,8 +1,8 @@
 //! Icône des sessions de techniciens, côté service Windows (ADR 0024) : ce que Windows fournit à
 //! la supervision commune (`rmm_agent::tray`).
 //!
-//! - utilisateur : celui de la session interactive (console, sinon première session active), par
-//!   son SID ;
+//! - utilisateur : celui de la console ; à défaut, sur un Windows de bureau seulement, celui du
+//!   bureau à distance (son SID) ;
 //! - assistant : `rmm-agent.exe tray-helper`, ce même binaire, lancé avec le jeton de l'utilisateur
 //!   sur son bureau (`CreateProcessAsUserW`), tubes standard compris ;
 //! - poste : nom, adresse IPv4 principale, version de l'agent.
