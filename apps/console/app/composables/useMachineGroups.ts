@@ -1,6 +1,6 @@
 // Groupes de machines de l'organisation active (`GET /groups`), partagés par la barre latérale, la liste
 // des appareils, le détail et l'enrôlement. Rechargés au changement d'organisation et après chaque
-// modification (`reload`).
+// modification (`reload`). Lecture en échec : la dernière liste lue de la même organisation reste.
 import type { Schemas } from '@rmm/api-client'
 
 export type MachineGroup = Schemas['GroupDto']
@@ -9,7 +9,7 @@ export const CONSENT_MODES: ConsentMode[] = ['prompt', 'notify', 'none']
 
 const GROUP_PAGE = 200
 
-let inflight: { org: string; promise: Promise<void> } | null = null
+let inflight: { org: string; epoch: number; promise: Promise<void> } | null = null
 
 export function useMachineGroups() {
   const { activeOrganizationId } = useConsole()
@@ -29,10 +29,12 @@ export function useMachineGroups() {
       return
     }
     if (!force && loadedFor.value === org && status.value === 'success') return
-    if (!force && inflight?.org === org) return inflight.promise
     // Organisation quittée ou personne changée entre-temps : la réponse est ignorée.
     const epoch = sessionScope.epoch
+    if (!force && inflight?.org === org && inflight.epoch === epoch) return inflight.promise
     const left = () => activeOrganizationId.value !== org || sessionScope.epoch !== epoch
+    // Seule la liste de cette organisation peut rester affichée si la lecture échoue.
+    if (loadedFor.value !== org) groups.value = []
     const promise = (async () => {
       status.value = 'pending'
       try {
@@ -51,15 +53,15 @@ export function useMachineGroups() {
         loadedFor.value = org
       } catch {
         if (left()) return
-        groups.value = []
+        // Dernière liste lue gardée : `status` dit l'erreur, l'écran propose de réessayer.
         status.value = 'error'
         loadedFor.value = org
       } finally {
         // Réponse d'une organisation quittée entre-temps : ni les groupes ni `loadedFor` ne sont touchés.
-        if (inflight?.org === org) inflight = null
+        if (inflight?.org === org && inflight.epoch === epoch) inflight = null
       }
     })()
-    inflight = { org, promise }
+    inflight = { org, epoch, promise }
     return promise
   }
 
@@ -83,7 +85,8 @@ export function useMachineGroups() {
     await load(true)
   }
 
-  return { groups, status, revision, groupName, reload }
+  /** `ready` : relit la liste si elle n'a pas pu être lue, sans refaire les compteurs du parc. */
+  return { groups, status, revision, groupName, reload, ready: () => load() }
 }
 
 /** Boîte « Nouveau groupe » / « Modifier le groupe », ouvrable depuis la barre latérale et la liste. */

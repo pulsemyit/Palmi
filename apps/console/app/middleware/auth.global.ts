@@ -3,7 +3,7 @@
 
 import { ACCOUNT_SETUP_PATH, pendingAccountRequirements, type RequirementFields } from '#shared/account-requirements'
 
-import { authClient } from '~/utils/auth-client'
+import { readSession } from '~/utils/read-session'
 
 const PUBLIC_PREFIXES = ['/login', '/forgot-password', '/reset-password', '/invitation/', '/inscription', '/d/']
 
@@ -13,9 +13,13 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // y répondrait 403.
   if (to.path.startsWith('/d/')) return
   const isPublic = PUBLIC_PREFIXES.some((p) => to.path === p || to.path.startsWith(p.endsWith('/') ? p : `${p}/`))
-  const { data, error } = await authClient.getSession()
+  const { data, answered, unreadable } = await readSession()
   // Personne et organisation de la session, avant tout appel de la page à l'API (#290).
-  if (!error) await followSession(data)
+  if (answered) await followSession(data)
+  // Session illisible : ni page protégée, ni écran de connexion, mais la page d'erreur et « Réessayer ».
+  // `fatal` : sans lui, une navigation interne serait annulée sans rien afficher. `requested` : la page à rouvrir
+  // (Précédent et Suivant remettent l'adresse de la page quittée).
+  if (unreadable && !isPublic) throw createError({ statusCode: 503, statusMessage: 'Service Unavailable', fatal: true, data: { requested: to.fullPath } })
   if (!data && !isPublic) {
     return navigateTo({ path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} })
   }

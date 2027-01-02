@@ -21,6 +21,7 @@ const h = await vi.hoisted(async () => {
     deletions: [] as string[],
     consentInfo: null as unknown,
     consentIpDenied: false,
+    consentStatus: 0,
     connections: [] as unknown[],
   }
 })
@@ -34,7 +35,8 @@ vi.mock('~/utils/auth-client', () => ({ authClient: { getSession: async () => ({
 
 registerEndpoint('/api/console/mcp-consent', () => {
   if (h.consentIpDenied) throw createError({ statusCode: 403, statusMessage: 'Forbidden', data: { code: 'IP_NOT_ALLOWED' } })
-  if (!h.consentInfo) throw new Error('introuvable')
+  if (h.consentStatus) throw createError({ statusCode: h.consentStatus, statusMessage: 'Service Unavailable', data: { code: 'IP_ALLOWLIST_UNAVAILABLE' } })
+  if (!h.consentInfo) throw createError({ statusCode: 404, statusMessage: 'Not Found', data: { code: 'REQUEST_NOT_FOUND' } })
   return h.consentInfo
 })
 registerEndpoint('/api/auth/oauth2/consent', {
@@ -66,6 +68,7 @@ beforeEach(async () => {
   await resetApp()
   h.navigations.length = 0
   h.decisions.length = 0
+  h.consentStatus = 0
   h.deletions.length = 0
   h.user.value = { email: 'claire@exemple.fr' }
   h.consentInfo = { clientName: 'Claude Code', redirectHost: '127.0.0.1:53682', organizations: [{ id: 'org-1', name: 'Cabinet Morel', role: 'owner' }] }
@@ -159,6 +162,20 @@ describe('écran de consentement', () => {
     const refused = await mount(ConsentPage, { route: `/consent?${SIGNED}` })
     await waitFor(() => refused.find('[data-test="consent-invalid"]').exists())
     expect(refused.find('[data-test="consent-approve"]').exists()).toBe(false)
+  })
+
+  it.each([500, 503])('serveur en panne (%i) : « indisponible », aucun bouton de décision ; « Réessayer » reprend la même demande', async (status) => {
+    h.consentStatus = status
+    at(`/consent?${SIGNED}`)
+    const w = await mount(ConsentPage, { route: `/consent?${SIGNED}` })
+    await waitFor(() => w.find('[data-test="consent-unavailable"]').exists())
+    expect(w.find('[data-test="consent-invalid"]').exists()).toBe(false)
+    expect(w.find('[data-test="consent-approve"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('expirée')
+    h.consentStatus = 0
+    await w.get('[data-test="error-retry"]').trigger('click')
+    await waitFor(() => w.find('[data-test="consent-approve"]').exists())
+    expect(w.get('[data-test="consent-client"]').text()).toContain('Claude Code')
   })
 
   it('adresse refusée par la liste d’IP d’une organisation lisible (#150) : message dédié, aucun bouton', async () => {

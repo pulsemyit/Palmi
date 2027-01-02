@@ -27,7 +27,9 @@ const screenKey = useSessionScopeFollow()
 await refreshRole()
 watch(activeOrganizationId, () => refreshRole())
 
-const { canStop } = useRmmMe()
+const { canStop, ready: readRights } = useRmmMe()
+// Droits illisibles : relus à chaque navigation (sans effet une fois lus).
+watch(() => route.fullPath, () => void readRights())
 const pendingAiActions = watchPendingAiActions()
 const helpRequests = watchHelpRequests()
 

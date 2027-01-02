@@ -18,7 +18,7 @@ const emit = defineEmits<{ created: [] }>()
 
 const { t, locale } = useI18n()
 const api = useRmmClient()
-const { groups } = useMachineGroups()
+const { groups, status: groupsStatus, ready: readGroups } = useMachineGroups()
 
 /** Entrée Android de la liste des systèmes, à côté des cibles de l'agent (INSTALL_TARGETS). */
 const ANDROID = 'android'
@@ -127,8 +127,9 @@ async function copySecret() {
           <option value="" disabled>{{ $t('enrollment.fields.chooseGroup') }}</option>
           <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
         </select>
-        <span v-if="groups.length === 0" class="text-small text-(--warn)">{{ $t('enrollment.fields.noGroup') }}</span>
+        <span v-if="groupsStatus === 'success' && groups.length === 0" class="text-small text-(--warn)">{{ $t('enrollment.fields.noGroup') }}</span>
       </label>
+      <ErrorState v-if="groupsStatus === 'error'" compact :title="$t('groups.loadError')" data-test="token-groups-error" @retry="readGroups" />
       <div class="grid grid-cols-2 gap-4">
         <label class="flex flex-col gap-1.5">
           <span class="rmm-label">{{ $t('enrollment.fields.validity') }}</span>

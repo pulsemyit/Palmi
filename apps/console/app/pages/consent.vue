@@ -11,6 +11,8 @@
 // portée `rmm:actions` (MCP v2) : l'écran l'annonce alors, en disant que chaque action proposée attendra
 // la validation de la personne dans la console.
 
+import { isOutageStatus } from '~/utils/outage'
+
 interface ConsentInfo {
   clientName: string
   redirectHost: string
@@ -39,8 +41,9 @@ const oauthQuery = import.meta.client ? window.location.search.replace(/^\?/, ''
 const hasRequest = new URLSearchParams(oauthQuery).has('sig')
 
 const info = ref<ConsentInfo | null>(null)
+// `unavailable` : le serveur n'a pas pu répondre, la demande est peut-être valable ; « Réessayer » la relit.
 // `ipDenied` : la liste d'IP d'une organisation que l'agent pourrait lire refuse l'adresse (issue #150).
-const state = ref<'pending' | 'ready' | 'invalid' | 'ipDenied'>(hasRequest ? 'pending' : 'invalid')
+const state = ref<'pending' | 'ready' | 'invalid' | 'unavailable' | 'ipDenied'>(hasRequest ? 'pending' : 'invalid')
 const busy = ref(false)
 const failed = ref(false)
 
@@ -52,11 +55,13 @@ const abilities = computed(() =>
 
 async function load() {
   if (!hasRequest) return
+  state.value = 'pending'
   try {
     info.value = await $fetch<ConsentInfo>('/api/console/mcp-consent', { query: { oauth_query: oauthQuery } })
     state.value = 'ready'
   } catch (error) {
-    state.value = (error as { data?: { data?: { code?: string } } })?.data?.data?.code === 'IP_NOT_ALLOWED' ? 'ipDenied' : 'invalid'
+    const { data, statusCode } = (error ?? {}) as { data?: { data?: { code?: string } }; statusCode?: number }
+    state.value = data?.data?.code === 'IP_NOT_ALLOWED' ? 'ipDenied' : isOutageStatus(statusCode) ? 'unavailable' : 'invalid'
   }
 }
 void load()
@@ -85,6 +90,8 @@ async function decide(accept: boolean) {
     <RmmIcon name="error" :size="18" class="text-(--err)" />
     <span>{{ $t('mcp.consent.ipNotAllowed') }}</span>
   </div>
+
+  <ErrorState v-else-if="state === 'unavailable'" compact :title="$t('mcp.consent.unavailable')" data-test="consent-unavailable" @retry="load" />
 
   <div v-else-if="state === 'invalid' || !info" role="alert" class="flex gap-2.5 px-3.5 py-3 rounded-(--radius-sm) bg-(--err-soft) text-ui" data-test="consent-invalid">
     <RmmIcon name="error" :size="18" class="text-(--err)" />

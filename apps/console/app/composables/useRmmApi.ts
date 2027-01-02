@@ -107,6 +107,7 @@ function resetScopedState(): void {
     'rmm-me': null,
     'rmm-me-status': 'idle',
     'rmm-me-org': null,
+    'rmm-me-failure': null,
     'rmm-groups': [],
     'rmm-groups-status': 'idle',
     'rmm-groups-org': null,

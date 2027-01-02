@@ -142,7 +142,7 @@ const actionsDescription = computed(() => {
         />
       </SettingsRow>
       <div class="flex flex-col gap-2 pb-4 text-ui text-(--text-2)">
-        <p v-if="!canManage" class="m-0" data-test="ai-access-readonly">{{ $t('mcp.policy.readOnly') }}</p>
+        <p v-if="meStatus === 'success' && !canManage" class="m-0" data-test="ai-access-readonly">{{ $t('mcp.policy.readOnly') }}</p>
         <p class="m-0" data-test="ai-access-ip">{{ $t('mcp.agents.access.ipAllowlist') }}</p>
         <NuxtLink to="/settings/ai-agents" class="self-start" data-test="ai-access-link">{{ $t('mcp.policy.link') }}</NuxtLink>
       </div>

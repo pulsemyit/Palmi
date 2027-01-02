@@ -19,8 +19,8 @@ function vueFiles(dir: string): string[] {
 
 describe('états d’erreur (point 10)', () => {
   // Seul ErrorState porte « Réessayer » ; le suivi d'une exécution choisit entre « Reprendre » et
-  // « Réessayer » qu'il passe à ErrorState. La page d'erreur a le sien.
-  const ALLOWED = ['app/components/ErrorState.vue', 'app/components/ExecutionLive.vue', 'app/error.vue']
+  // « Réessayer » qu'il passe à ErrorState. La page d'erreur a le sien, la barre latérale aussi (fond sombre, une ligne).
+  const ALLOWED = ['app/components/ErrorState.vue', 'app/components/ExecutionLive.vue', 'app/components/SidebarGroups.vue', 'app/error.vue']
 
   it('« Réessayer » ne sert que dans ErrorState (et les bandeaux en ligne)', () => {
     const offenders = vueFiles(join(root, 'app'))

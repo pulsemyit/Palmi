@@ -200,6 +200,41 @@ describe('ExecutionLauncher', () => {
     expect(w.find('[data-test=run]').attributes('disabled')).toBeDefined()
   })
 
+  it('droits illisibles : le dit sans accuser le rôle, lancement impossible, « Réessayer » les relit (#525)', async () => {
+    let down = true
+    const fake = fakeApi([
+      route('GET', '/me', () => (down ? json({ code: 'unavailable', message: '' }, 503) : json({ capabilities: ['view_machines', 'run_commands'], role_capabilities: [] }))),
+      route('GET', /^\/machines\/[0-9a-f-]+$/, () => json(MACHINES[ON])),
+      route('GET', '/scripts', () => json({ items: [], next_offset: null })),
+    ])
+    const w = mountWith(ExecutionLauncher, fake, { initialMachineIds: [ON] })
+    await settle()
+    expect(w.find('[data-test=rights-unreadable]').exists()).toBe(true)
+    expect(w.find('[data-test=no-capability]').exists()).toBe(false)
+    expect(w.find('[data-test=run]').attributes('disabled')).toBeDefined()
+    down = false
+    await w.find('[data-test=rights-unreadable] [data-test=error-retry]').trigger('click')
+    await settle()
+    expect(w.find('[data-test=rights-unreadable]').exists()).toBe(false)
+    expect(w.find('[data-test=no-capability]').exists()).toBe(false)
+  })
+
+  it.each([
+    ['corps vide', () => new Response('', { status: 502 })],
+    ['longueur nulle', () => new Response(null, { status: 502, headers: { 'Content-Length': '0' } })],
+  ])('panne sans corps (502, %s ; erreur posée par le client) : dite comme une panne, jamais comme un rôle insuffisant', async (_name, answer) => {
+    const fake = fakeApi([
+      route('GET', '/me', answer),
+      route('GET', /^\/machines\/[0-9a-f-]+$/, () => json(MACHINES[ON])),
+      route('GET', '/scripts', () => json({ items: [], next_offset: null })),
+    ])
+    const w = mountWith(ExecutionLauncher, fake, { initialMachineIds: [ON] })
+    await settle()
+    expect(w.find('[data-test=no-capability]').exists()).toBe(false)
+    expect(w.find('[data-test=rights-unreadable] [data-test=error-retry]').exists()).toBe(true)
+    expect(w.find('[data-test=run]').attributes('disabled')).toBeDefined()
+  })
+
   it('ExecutionPanel impose la machine du détail d’appareil (pas de sélecteur)', async () => {
     const fake = api()
     const w = mountWith(ExecutionPanel, fake, { machineId: OFF })

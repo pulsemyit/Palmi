@@ -736,7 +736,13 @@
       "deleted": "Organisation « {name} » supprimée"
     }
   },
+  "rights": {
+    "refused": "Le serveur a refusé de lire vos droits",
+    "unreadable": "Vos droits n’ont pas pu être lus",
+    "unreadableDetail": "Les actions soumises à un droit restent masquées en attendant. Votre rôle n’est pas en cause."
+  },
   "errorPage": {
+    "stillDown": "Le serveur ne répond toujours pas. Réessayez dans un instant.",
     "code": "Erreur {code}",
     "home": "Retour à l’accueil",
     "notFound": {
@@ -1289,7 +1295,9 @@
       "auth_unavailable": "La vérification des accès est momentanément indisponible. Réessayez dans un instant ; si le problème dure, contactez l’opérateur de l’instance.",
       "too_many_tags": "Un appareil porte au plus 20 étiquettes : rien n’a été changé.",
       "note_changed": "Quelqu’un a modifié cette note pendant votre saisie. La version actuelle est affichée, votre texte est conservé.",
-      "server_unavailable": "Serveur indisponible pour le moment. Réessayez dans un instant."
+      "server_unavailable": "Serveur indisponible pour le moment. Réessayez dans un instant.",
+      "unknown_role": "Votre rôle dans cette organisation n’est pas reconnu. Contactez un administrateur de l’organisation.",
+      "no_active_organization": "Aucune organisation active : choisissez une organisation."
     }
   },
   "devices": {
@@ -1414,6 +1422,7 @@
       "agentVersion": "Agent {version}",
       "remote": "Prendre la main",
       "remoteUnavailable": {
+        "rightsUnreadable": "Indisponible : droits illisibles",
         "featureDisabled": "Indisponible : désactivée pour l’organisation",
         "forbidden": "Indisponible : rôle sans prise en main",
         "unsupportedOs": "Indisponible : système non pris en charge",
@@ -1675,6 +1684,7 @@
   },
   "groups": {
     "sidebarTitle": "Groupes d’appareils",
+    "loadError": "Impossible de charger les groupes.",
     "sidebarEmpty": "Aucun groupe",
     "new": "Nouveau groupe",
     "newTitle": "Nouveau groupe d’appareils",
@@ -3666,6 +3676,7 @@
       "revoke": "Vous pourrez retirer cet accès à tout moment dans Paramètres › Agents IA (compte {email}).",
       "approve": "Autoriser",
       "deny": "Refuser",
+      "unavailable": "La demande d’autorisation n’a pas pu être vérifiée : le serveur ne répond pas.",
       "invalid": "Demande d’autorisation invalide ou expirée. Relancez la connexion depuis votre agent IA.",
       "failed": "La décision n’a pas pu être enregistrée. Réessayez.",
       "ipNotAllowed": "Votre adresse n’est pas admise par la liste d’IP d’une des organisations que cet agent pourrait lire. Autorisez-le depuis un réseau admis par chacune d’elles."

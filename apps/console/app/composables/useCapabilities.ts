@@ -3,6 +3,7 @@
 import type { Schemas } from '@rmm/api-client'
 import { inject, ref, watch, type InjectionKey, type Ref } from 'vue'
 
+import { rightsFailure, type RightsFailure } from '~/utils/rights-failure'
 import { useRmmClient } from '~/utils/rmm-client'
 
 export type Capability = Schemas['CapabilityDto']
@@ -19,7 +20,8 @@ export function useCapabilities() {
   const organization = inject(ACTIVE_ORGANIZATION, null)
   const capabilities = ref<Capability[] | null>(null)
   const roleCapabilities = ref<Capability[] | null>(null)
-  const failed = ref(false)
+  /** Lecture en échec : panne ou refus du serveur (texte seulement). */
+  const failure = ref<RightsFailure | null>(null)
   // Numéro du dernier chargement lancé : la réponse d'un chargement dépassé (organisation changée
   // entre-temps) est ignorée.
   let latest = 0
@@ -27,15 +29,15 @@ export function useCapabilities() {
   async function load() {
     const mine = ++latest
     try {
-      const { data, error } = await client.GET('/me')
+      const { data, error, response } = await client.GET('/me')
       if (mine !== latest) return
-      failed.value = !!error
+      failure.value = error || !data ? rightsFailure(error, response?.status) : null
       capabilities.value = data?.capabilities ?? []
       roleCapabilities.value = data?.role_capabilities ?? []
-    } catch {
+    } catch (e) {
       if (mine !== latest) return
-      // API injoignable : aucune capacité accordée, l'écran le signale par `failed`.
-      failed.value = true
+      // API injoignable : aucune capacité accordée, l'écran le signale par `failure`.
+      failure.value = rightsFailure(e)
       capabilities.value = []
       roleCapabilities.value = []
     }
@@ -52,7 +54,7 @@ export function useCapabilities() {
         latest++
         capabilities.value = null
         roleCapabilities.value = null
-        failed.value = false
+        failure.value = null
       },
       { immediate: true },
     )
@@ -69,5 +71,5 @@ export function useCapabilities() {
     return has(capability) || (roleCapabilities.value?.includes(capability) ?? false)
   }
 
-  return { capabilities, failed, has, hasToStop, reload: load }
+  return { capabilities, failure, has, hasToStop, reload: load }
 }

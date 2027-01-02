@@ -17,6 +17,7 @@ const apiBase = apiBaseUrl(String(useRuntimeConfig().public.rmmApiBase ?? ''), w
 
 <template>
   <div v-if="status === 'pending' || status === 'idle'" class="rmm-card px-5 py-10 text-center text-(--text-3)">{{ $t('common.loading') }}</div>
+  <RightsUnreadable v-else-if="status === 'error'" />
   <div v-else-if="!can('remote_control')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="desktop-forbidden">{{ $t(missingCapabilityKey('remote_control', canStop, 'desktop.forbidden')) }}</div>
   <div v-else-if="machine && !DESKTOP_OS_FAMILIES.includes(machine.os_family ?? '')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="desktop-unsupported-os">{{ $t('desktop.unsupportedOs') }}</div>
   <div v-else-if="agentLacksDesktop(machine)" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="desktop-agent-lacks">{{ $t('desktop.agentLacksDesktop') }}</div>

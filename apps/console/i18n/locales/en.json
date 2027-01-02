@@ -736,7 +736,13 @@
       "deleted": "Organization “{name}” deleted"
     }
   },
+  "rights": {
+    "refused": "The server refused to read your permissions",
+    "unreadable": "Your permissions could not be read",
+    "unreadableDetail": "Actions that need a permission stay hidden in the meantime. Your role is not the cause."
+  },
   "errorPage": {
+    "stillDown": "The server is still not responding. Try again in a moment.",
     "code": "Error {code}",
     "home": "Back to home",
     "notFound": {
@@ -1289,7 +1295,9 @@
       "auth_unavailable": "Access checks are temporarily unavailable. Try again in a moment; if the problem persists, contact the instance operator.",
       "too_many_tags": "A device can have at most 20 tags: nothing was changed.",
       "note_changed": "Someone changed this note while you were typing. The current version is shown and your text is kept.",
-      "server_unavailable": "The server is unavailable for now. Try again in a moment."
+      "server_unavailable": "The server is unavailable for now. Try again in a moment.",
+      "unknown_role": "Your role in this organization is not recognized. Contact an administrator of the organization.",
+      "no_active_organization": "No active organization: choose an organization."
     }
   },
   "devices": {
@@ -1414,6 +1422,7 @@
       "agentVersion": "Agent {version}",
       "remote": "Remote control",
       "remoteUnavailable": {
+        "rightsUnreadable": "Not available: permissions could not be read",
         "featureDisabled": "Unavailable: disabled for the organization",
         "forbidden": "Not available: role without remote control",
         "unsupportedOs": "Not available: unsupported system",
@@ -1675,6 +1684,7 @@
   },
   "groups": {
     "sidebarTitle": "Device groups",
+    "loadError": "Could not load the groups.",
     "sidebarEmpty": "No groups",
     "new": "New group",
     "newTitle": "New device group",
@@ -3666,6 +3676,7 @@
       "revoke": "You can remove this access at any time in Settings › AI agents (account {email}).",
       "approve": "Authorize",
       "deny": "Deny",
+      "unavailable": "The authorization request could not be checked: the server is not responding.",
       "invalid": "Invalid or expired authorization request. Start the connection again from your AI agent.",
       "failed": "Your decision could not be saved. Please try again.",
       "ipNotAllowed": "Your address is not allowed by the IP allowlist of one of the organizations this agent could read. Authorize it from a network that each of them allows."

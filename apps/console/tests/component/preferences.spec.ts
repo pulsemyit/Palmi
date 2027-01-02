@@ -39,7 +39,7 @@ mockNuxtImport('useConsole', () => () => ({
   user: h.user, role: h.none, isInstanceAdmin: h.none, activeOrganizationId: h.none, activeOrganization: h.active,
   refreshRole: async () => {}, allowed: () => false, signOut: async () => {},
 }))
-mockNuxtImport('useRmmMe', () => () => ({ canStop: () => false, can: () => false }))
+mockNuxtImport('useRmmMe', () => () => ({ canStop: () => false, can: () => false, ready: async () => {} }))
 mockNuxtImport('watchPendingAiActions', () => () => ({ count: h.count }))
 mockNuxtImport('watchHelpRequests', () => () => ({ count: h.count }))
 mockNuxtImport('useBilling', () => () => ({ state: { value: 'unavailable' } }))

@@ -15,6 +15,7 @@ const apiBase = apiBaseUrl(String(useRuntimeConfig().public.rmmApiBase ?? ''), w
 
 <template>
   <div v-if="status === 'pending' || status === 'idle'" class="rmm-card px-5 py-10 text-center text-(--text-3)">{{ $t('common.loading') }}</div>
+  <RightsUnreadable v-else-if="status === 'error'" />
   <div v-else-if="!can('transfer_files')" class="rmm-card px-5 py-16 text-center text-(--text-2)" data-test="files-forbidden">{{ $t(missingCapabilityKey('transfer_files', canStop, 'files.forbidden')) }}</div>
   <FileBrowser v-else-if="machine" :key="machine.id" :machine="machine" :api-base="apiBase" :get-token="getToken" />
 </template>

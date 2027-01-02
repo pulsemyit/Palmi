@@ -273,6 +273,7 @@ const warnings = computed(() => {
 
 <template>
   <SettingsShell>
+    <RightsUnreadable v-if="meStatus === 'error'" />
     <!-- Fonctionnalités de l'organisation (ADR 0026) : lisibles par tout membre, modifiables par
          owner/admin (FeaturesCard). -->
     <FeaturesCard />

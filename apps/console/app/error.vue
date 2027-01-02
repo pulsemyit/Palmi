@@ -9,7 +9,8 @@
 import * as uiLocales from '@nuxt/ui/locale'
 import type { NuxtError } from '#app'
 
-import { authClient } from '~/utils/auth-client'
+import { readSession } from '~/utils/read-session'
+import { internalPath } from '~/utils/return-path'
 
 const props = defineProps<{ error: NuxtError }>()
 const { t, locale } = useI18n()
@@ -19,7 +20,7 @@ const route = useRoute()
 const status = computed(() => props.error?.statusCode ?? 500)
 const kind = computed(() => (status.value === 404 ? 'notFound' : status.value === 403 ? 'forbidden' : 'generic'))
 
-const session = await authClient.getSession().then((r) => r.data, () => null)
+const { data: session } = await readSession()
 const layout = ref<'default' | 'auth'>(session ? 'default' : 'auth')
 onErrorCaptured(() => {
   if (layout.value !== 'default') return
@@ -32,11 +33,30 @@ useHead({ htmlAttrs: { lang: locale }, title: () => t(`errorPage.${kind.value}.t
 // Rendue à la place de `app.vue` : même titre d'onglet « {titre} · PALMI » (utils/page-title.ts).
 useTitleTemplate()
 
-function home() {
-  void clearError({ redirect: '/' })
+// Accueil par un vrai chargement, une fois la session lisible : pendant une panne, il échouerait de même et la page
+// demandée serait perdue. L'écran reste alors en place et le dit.
+const checking = ref(false)
+const stillDown = ref(false)
+async function home() {
+  checking.value = true
+  stillDown.value = false
+  const { unreadable } = await readSession()
+  checking.value = false
+  if (unreadable) stillDown.value = true
+  else window.location.assign('/')
 }
+
+/** Page demandée quand la garde n'a pas pu lire la session ; toujours une adresse de la console. */
+const requested = computed(() => {
+  const path = (props.error?.data as { requested?: unknown } | undefined)?.requested
+  return typeof path === 'string' ? new URL(internalPath(path), window.location.origin) : null
+})
 function retry() {
-  window.location.reload()
+  const { pathname, search } = window.location
+  const target = requested.value
+  // Même page : recharger, `assign` ne ferait rien si seule l'ancre est en jeu.
+  if (!target || (target.pathname === pathname && target.search === search)) window.location.reload()
+  else window.location.assign(target.href)
 }
 </script>
 
@@ -52,9 +72,10 @@ function retry() {
           <h1 class="rmm-h1" data-test="error-title">{{ $t(`errorPage.${kind}.title`) }}</h1>
           <p class="m-0 text-(--text-2)" data-test="error-text">{{ $t(`errorPage.${kind}.text`, { path: route.path }) }}</p>
         </div>
+        <p v-if="stillDown" role="alert" class="m-0 text-ui text-(--err)" data-test="error-still-down">{{ $t('errorPage.stillDown') }}</p>
         <div class="flex gap-2.5 flex-wrap justify-center">
           <button v-if="kind === 'generic'" type="button" class="rmm-btn" data-test="error-reload" @click="retry">{{ $t('common.retry') }}</button>
-          <button type="button" class="rmm-btn rmm-btn--primary" data-test="error-home" @click="home">
+          <button type="button" class="rmm-btn rmm-btn--primary" :disabled="checking" data-test="error-home" @click="home">
             <RmmIcon name="arrow-back" :size="18" />{{ $t('errorPage.home') }}
           </button>
         </div>

@@ -21,7 +21,7 @@ const api = useRmmClient()
 const route = useRoute()
 const toast = useToast()
 const { can, status: meStatus } = useRmmMe()
-const { groups } = useMachineGroups()
+const { groups, status: groupsStatus, ready: readGroups } = useMachineGroups()
 const { selected, unread, goneCount, loading: readingSelection, machineIds, load: loadSelection, retry: retrySelection, forget } = useMachineSelection()
 
 useBreadcrumbs(['nav.packages', 'agentUpdates.new'])
@@ -155,6 +155,7 @@ async function submit() {
           <option value="" disabled>{{ $t('deployments.form.chooseGroup') }}</option>
           <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
         </select>
+        <ErrorState v-if="targetMode === 'group' && groupsStatus === 'error'" compact :title="$t('groups.loadError')" data-test="groups-error" @retry="readGroups" />
         <span class="text-small text-(--text-2)">{{ $t('agentUpdates.form.targetHelp') }}</span>
         <span v-if="showProblems && problems.includes('target')" class="text-small text-(--err)">{{ $t('deployments.form.problems.target') }}</span>
       </div>

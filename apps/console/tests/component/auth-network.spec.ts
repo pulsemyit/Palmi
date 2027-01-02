@@ -25,6 +25,8 @@ const h = await vi.hoisted(async () => {
     calls: [] as string[],
     /** Appels qui échouent : tous, ou seulement ceux nommés. */
     down: 'all' as 'all' | string[],
+    /** Appels auxquels le serveur répond 503. */
+    outage: [] as string[],
     failure: (() => new TypeError('Failed to fetch')) as () => unknown,
     session: ref<{ data: { user: Record<string, unknown> } }>({ data: { user: {} } }),
     account: {} as Record<string, unknown>,
@@ -42,6 +44,7 @@ vi.mock('~/utils/auth-client', () => {
   const call = (name: string, data: () => unknown = () => ({})) => async () => {
     h.calls.push(name)
     if (h.down === 'all' || h.down.includes(name)) throw h.failure()
+    if (h.outage.includes(name)) return { data: null, error: { status: 503 } }
     return { data: data(), error: null }
   }
   return {
@@ -70,7 +73,7 @@ vi.mock('~/utils/auth-client', () => {
 
 beforeEach(async () => {
   await resetApp()
-  Object.assign(h, { navigations: [], toasts: [], calls: [], down: 'all', failure: () => new TypeError('Failed to fetch'), account: {} })
+  Object.assign(h, { navigations: [], toasts: [], calls: [], down: 'all', outage: [], failure: () => new TypeError('Failed to fetch'), account: {} })
   h.session.value = { data: { user: {} } }
 })
 afterEach(resetApp)
@@ -222,6 +225,20 @@ describe('sécuriser mon compte, réseau coupé', () => {
     await w.get('[data-test="error-retry"]').trigger('click')
     await waitFor(() => h.navigations.includes('/'))
     expect(alerts(w)).toEqual([])
+  })
+
+  it('mot de passe changé, puis panne du serveur (503) : reste ici et permet de réessayer, sans renvoyer à la connexion', async () => {
+    requires({ id: 'u1', passwordChangeRequired: true })
+    h.down = []
+    const w = await mountThenCut(AccountSetupPage)
+    h.outage = ['getSession']
+    await changePassword(w)
+    expect(h.navigations).toEqual([])
+    expect(w.find('[data-test="setup-refresh-error"]').exists()).toBe(true)
+    h.outage = []
+    h.account = { id: 'u1', passwordChangeRequired: false }
+    await w.get('[data-test="error-retry"]').trigger('click')
+    await waitFor(() => h.navigations.includes('/'))
   })
 
   it('double authentification : mot de passe, code, puis « Accéder à la console »', async () => {
