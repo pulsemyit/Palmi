@@ -1298,6 +1298,7 @@
       "auth_unavailable": "La vérification des accès est momentanément indisponible. Réessayez dans un instant ; si le problème dure, contactez l’opérateur de l’instance.",
       "too_many_tags": "Un appareil porte au plus 20 étiquettes : rien n’a été changé.",
       "note_changed": "Quelqu’un a modifié cette note pendant votre saisie. La version actuelle est affichée, votre texte est conservé.",
+      "version_exists": "Ce paquet a déjà une version de ce numéro. Choisissez un autre numéro, ou retirez d’abord la version existante.",
       "server_unavailable": "Serveur indisponible pour le moment. Réessayez dans un instant.",
       "unknown_role": "Votre rôle dans cette organisation n’est pas reconnu. Contactez un administrateur de l’organisation.",
       "no_active_organization": "Aucune organisation active : choisissez une organisation."
@@ -3155,7 +3156,8 @@
       },
       "errors": {
         "incompatible": "Le serveur a refusé des appareils dont le système ne convient pas à ce contenu : retirez-les de la sélection.",
-        "incompatibleGroup": "Aucun appareil de ce groupe ne peut recevoir ce contenu. Choisissez un autre groupe ou un autre contenu."
+        "incompatibleGroup": "Aucun appareil de ce groupe ne peut recevoir ce contenu. Choisissez un autre groupe ou un autre contenu.",
+        "noActiveMachine": "Ce groupe ne contient aucun appareil actif : rien n’a été créé. Choisissez un autre groupe, ou réactivez un appareil."
       },
       "packagesError": "Les paquets n’ont pas pu être lus.",
       "versionsError": "Les versions de ce paquet n’ont pas pu être lues.",

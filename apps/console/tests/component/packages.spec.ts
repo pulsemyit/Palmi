@@ -363,6 +363,19 @@ describe('Détail d’un paquet', () => {
     expect(dialogOf('[data-test="version"]').querySelector('[role="alert"]')?.textContent).toContain('avant de la modifier')
   })
 
+  it('numéro déjà pris (409 version_exists) : à la correction, le message ne parle pas d’un déploiement (#556)', async () => {
+    h.client = detailApi(() => ok(undefined, 204), { 'PUT /package-versions/{id}': () => fail(409, 'version_exists') }).client
+    const w = await mount(PackagePage, { route: `/packages/${PKG}` })
+    await waitFor(() => w.find(`[data-version="${V_READY}"] [data-test="edit-version"]`).exists())
+    await w.get(`[data-version="${V_READY}"] [data-test="edit-version"]`).trigger('click')
+    await waitFor(() => !!document.body.querySelector('[role="dialog"] [data-test="version"]'))
+    buttonIn(dialogOf('[data-test="version"]'), 'Enregistrer').click()
+    await waitFor(() => !!dialogOf('[data-test="version"]').querySelector('[role="alert"]'))
+    const alert = dialogOf('[data-test="version"]').querySelector('[role="alert"]')?.textContent
+    expect(alert).toContain('Ce paquet a déjà une version de ce numéro')
+    expect(alert).not.toContain('déploiement')
+  })
+
   it('modification du paquet : nom et description envoyés, en-tête mis à jour', async () => {
     const fake = detailApi(() => ok(undefined, 204), {
       'PATCH /packages/{id}': (opts) => ok(pkg(opts.body as Record<string, unknown>)),

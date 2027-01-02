@@ -18,6 +18,9 @@ pub enum Error {
     /// Windows sur Linux, `.rpm` sur Debian…) : le message les nomme.
     #[error("machines incompatibles : {0}")]
     IncompatibleTargets(String),
+    /// Groupe visé sans aucune machine active : rien à déployer.
+    #[error("le groupe ne contient aucune machine active")]
+    NoActiveMachine,
     /// L'état de la ressource interdit l'opération (demande déjà décidée, expirée, limite
     /// atteinte…) : `code` est l'identifiant stable rendu à l'appelant, `message` l'explique.
     #[error("refusé ({code}) : {message}")]

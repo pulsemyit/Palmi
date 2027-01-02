@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::audit::AuditEvent;
 use crate::db::Database;
-use crate::error::{Error, Result, unexpected};
+use crate::error::{Error, Result, rejected, unexpected};
 use crate::ids::{PackageId, PackageVersionId};
 use crate::page::{Page, PageRequest};
 use crate::repo::clean_name;
@@ -23,6 +23,23 @@ use crate::store::{PackageStore, StoreError, StoredFile, sha256_hex};
 /// entiers de `pg_advisory_xact_lock(int, int)`, dont l'espace ne recoupe pas celui des verrous à
 /// une clé (quota par organisation).
 const PACKAGE_FILE_LOCK_SPACE: i32 = 0x524d_4d46;
+
+/// Unicité du numéro parmi les versions d'un paquet encore au dépôt (migration 0040).
+const ACTIVE_VERSION_INDEX: &str = "package_versions_active_version_idx";
+
+/// Erreur d'écriture d'une version : un numéro déjà pris a son propre refus (`version_exists`).
+fn version_write_error(error: sqlx::Error) -> Error {
+    let taken = error
+        .as_database_error()
+        .is_some_and(|db| db.constraint() == Some(ACTIVE_VERSION_INDEX));
+    if taken {
+        return rejected(
+            "version_exists",
+            "ce paquet a déjà une version de ce numéro : choisissez-en un autre, ou retirez-la d'abord",
+        );
+    }
+    error.into()
+}
 
 /// Clé du verrou consultatif d'un fichier de contenu : (espace, 32 premiers bits de l'empreinte).
 /// Deux empreintes qui partagent ces 32 bits partagent le verrou : sans autre effet qu'une attente.
@@ -592,7 +609,8 @@ impl Database {
     }
 
     /// Ajoute une version à un paquet encore au dépôt. Une version à fichier n'est installable
-    /// qu'une fois son fichier déposé ([`Database::attach_package_file`]).
+    /// qu'une fois son fichier déposé ([`Database::attach_package_file`]). Numéro déjà pris par une
+    /// version encore au dépôt : refus `version_exists` ; celui d'une version retirée est libre.
     pub async fn create_package_version(
         &self,
         scope: &OrgScope,
@@ -632,7 +650,8 @@ impl Database {
         .bind(request.winget_source.as_deref())
         .bind(scope.actor().id())
         .fetch_one(tx.conn())
-        .await?;
+        .await
+        .map_err(version_write_error)?;
         let version = PackageVersion::try_from(row)?;
         tx.commit(
             AuditEvent::new("package_version.create")
@@ -649,6 +668,7 @@ impl Database {
     /// Corrige une version encore au dépôt (mêmes règles qu'à la création ; type et fichier
     /// inchangés). Refusé tant qu'un déploiement actif l'utilise : le planificateur lit arguments et
     /// codes de succès à chaque envoi, une installation en cours ne doit pas changer en route.
+    /// Numéro déjà pris par une autre version au dépôt : refus `version_exists`.
     pub async fn update_package_version(
         &self,
         scope: &OrgScope,
@@ -704,7 +724,8 @@ impl Database {
         .bind(request.winget_version.as_deref())
         .bind(request.winget_source.as_deref())
         .fetch_one(tx.conn())
-        .await?;
+        .await
+        .map_err(version_write_error)?;
         let version = PackageVersion::try_from(row)?;
         tx.commit(
             AuditEvent::new("package_version.update")

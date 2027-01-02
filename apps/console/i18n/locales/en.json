@@ -1298,6 +1298,7 @@
       "auth_unavailable": "Access checks are temporarily unavailable. Try again in a moment; if the problem persists, contact the instance operator.",
       "too_many_tags": "A device can have at most 20 tags: nothing was changed.",
       "note_changed": "Someone changed this note while you were typing. The current version is shown and your text is kept.",
+      "version_exists": "This package already has a version with this number. Choose another number, or retire the existing version first.",
       "server_unavailable": "The server is unavailable for now. Try again in a moment.",
       "unknown_role": "Your role in this organization is not recognized. Contact an administrator of the organization.",
       "no_active_organization": "No active organization: choose an organization."
@@ -3155,7 +3156,8 @@
       },
       "errors": {
         "incompatible": "The server refused devices whose system does not match this content: remove them from the selection.",
-        "incompatibleGroup": "No device in this group can receive this content. Choose another group or other content."
+        "incompatibleGroup": "No device in this group can receive this content. Choose another group or other content.",
+        "noActiveMachine": "This group has no active device: nothing was created. Choose another group, or re-enable a device."
       },
       "packagesError": "The packages could not be read.",
       "versionsError": "The versions of this package could not be read.",

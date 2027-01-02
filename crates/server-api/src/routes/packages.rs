@@ -187,7 +187,8 @@ pub(crate) async fn retire_package(
 }
 
 /// Ajoute une version à un paquet (audité). MSI, EXE, `.deb`, `.rpm` : déposer ensuite le
-/// fichier.
+/// fichier. `409 version_exists` si une version au dépôt porte déjà ce numéro ; celui d'une version
+/// retirée est libre.
 #[utoipa::path(
     post,
     path = "/packages/{id}/versions",
@@ -248,8 +249,8 @@ pub(crate) async fn get_package_version(
 }
 
 /// Corrige une version encore au dépôt : arguments, codes de succès, délai, libellé, identifiant
-/// winget (audité). Type et fichier inchangés. Refusé (`409`) tant qu'un déploiement actif
-/// l'utilise.
+/// winget (audité). Type et fichier inchangés. Refusé : `409 conflict` tant qu'un déploiement actif
+/// l'utilise, `409 version_exists` si une autre version au dépôt porte déjà ce numéro.
 #[utoipa::path(
     put,
     path = "/package-versions/{id}",

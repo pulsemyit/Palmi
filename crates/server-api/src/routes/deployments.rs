@@ -94,6 +94,7 @@ pub(crate) async fn list_deployments(
 /// démarre à `start_at`, dans la fenêtre de maintenance s'il en a une. Système incompatible (paquet
 /// Windows sur Linux, `.deb`/`.rpm` sur Windows, `.rpm` sur Debian ou Ubuntu, `.deb` sur Rocky,
 /// AlmaLinux ou Fedora) : machine désignée, `400 incompatible_targets` ; machine d'un groupe, `not_applicable`.
+/// Groupe sans machine active : `400 no_active_machine`.
 #[utoipa::path(
     post,
     path = "/deployments",
@@ -132,7 +133,8 @@ pub(crate) async fn create_deployment(
 
 /// Déclenche l'installation de correctifs Windows (lot 5 critère 4), sur des machines ou un
 /// groupe, tout de suite ou dans une fenêtre (audité : `windows_updates.install`). Machine non
-/// Windows : désignée, `400 incompatible_targets` ; dans un groupe, `not_applicable`.
+/// Windows : désignée, `400 incompatible_targets` ; dans un groupe, `not_applicable`. Groupe sans
+/// machine active : `400 no_active_machine`.
 #[utoipa::path(
     post,
     path = "/windows-update-deployments",

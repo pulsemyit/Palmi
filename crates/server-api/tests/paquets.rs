@@ -20,6 +20,7 @@ use rmm_protocol::inventory::Inventory;
 use rmm_protocol::messages::{AgentError, AgentErrorCode, ServerMessage};
 use rmm_protocol::package::WindowsUpdate;
 use rmm_server_core::repo::deployments::TargetClaim;
+use rmm_server_core::repo::groups::ConsentMode;
 use rmm_server_core::repo::machines::Machine;
 use rmm_server_core::{DispatchError, OrgScope};
 use serde_json::json;
@@ -1134,5 +1135,185 @@ async fn annuler_un_deploiement_en_cours_previent_l_agent() {
         [ServerMessage::CancelDeployment {
             deployment_id: ids[0]
         }]
+    );
+}
+
+/// #556 : le numéro d'une version retirée redevient libre ; l'historique garde la version installée.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn le_numero_d_une_version_retiree_redevient_libre_sans_toucher_l_historique() {
+    let app = app().await;
+    let fleet = fleet(&app, "PC-NUMERO").await;
+    let token = app.token(&fleet.org, &random_user(), "technician");
+    let (package_id, bad) = msi_version(&app, &token, "Mauvais fichier").await;
+    let upload = |version: String, content: Vec<u8>| {
+        let (app, token) = (&app, &token);
+        async move {
+            let uri = format!("/package-versions/{version}/file?file_name=app.msi");
+            let response = app.call_raw(Method::PUT, &uri, token, content).await;
+            response.expect(StatusCode::OK);
+            response.json()["sha256"].clone()
+        }
+    };
+    let bad_sha = upload(bad.clone(), vec![1; 100]).await;
+    let created = app
+        .post(
+            "/deployments",
+            &token,
+            json!({ "name": "avant", "package_version_id": bad, "group_id": fleet.group.id }),
+        )
+        .await;
+    created.expect(StatusCode::CREATED);
+    let deployment = format!(
+        "/deployments/{}",
+        created.json()["id"].as_str().expect("id")
+    );
+    app.post(&format!("{deployment}/cancel"), &token, json!({}))
+        .await
+        .expect(StatusCode::OK);
+
+    let versions = format!("/packages/{package_id}/versions");
+    let same = json!({ "version": "1.0", "kind": "msi" });
+    // Tant que la version est au dépôt, son numéro est pris : le motif le dit.
+    let taken = app.post(&versions, &token, same.clone()).await;
+    taken.expect(StatusCode::CONFLICT);
+    assert_eq!(taken.code(), "version_exists");
+
+    app.call(
+        Method::DELETE,
+        &format!("/package-versions/{bad}"),
+        &token,
+        None,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    let again = app.post(&versions, &token, same.clone()).await;
+    again.expect(StatusCode::CREATED);
+    let good = again.json()["id"].as_str().expect("id").to_owned();
+    assert_ne!(good, bad);
+    let good_sha = upload(good.clone(), vec![2; 100]).await;
+    assert_ne!(good_sha, bad_sha);
+    let taken = app.post(&versions, &token, same).await;
+    taken.expect(StatusCode::CONFLICT);
+    assert_eq!(taken.code(), "version_exists");
+
+    // L'ancien déploiement cite toujours l'ancienne version et son empreinte ; un nouveau, la nouvelle.
+    let history = app.get(&deployment, &token).await;
+    history.expect(StatusCode::OK);
+    assert_eq!(history.json()["package_version_id"], bad.as_str());
+    assert_eq!(history.json()["package"]["version"], "1.0");
+    assert_eq!(history.json()["package"]["sha256"], bad_sha);
+    let next = app
+        .post(
+            "/deployments",
+            &token,
+            json!({ "name": "après", "package_version_id": good, "group_id": fleet.group.id }),
+        )
+        .await;
+    next.expect(StatusCode::CREATED);
+    assert_eq!(next.json()["package"]["sha256"], good_sha);
+}
+
+/// #556 : renommer vers un numéro pris ne parle plus d'un déploiement actif.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn renommer_une_version_vers_un_numero_pris_a_son_propre_motif() {
+    let app = app().await;
+    let fleet = fleet(&app, "PC-RENOMMAGE").await;
+    let token = app.token(&fleet.org, &random_user(), "technician");
+    let (package_id, first) = msi_version(&app, &token, "Renommage").await;
+    let second = app
+        .post(
+            &format!("/packages/{package_id}/versions"),
+            &token,
+            json!({ "version": "2.0", "kind": "msi" }),
+        )
+        .await;
+    second.expect(StatusCode::CREATED);
+    let second = format!(
+        "/package-versions/{}",
+        second.json()["id"].as_str().expect("id")
+    );
+    let rename = || {
+        app.call(
+            Method::PUT,
+            &second,
+            &token,
+            Some(json!({ "version": "1.0" })),
+        )
+    };
+
+    let taken = rename().await;
+    taken.expect(StatusCode::CONFLICT);
+    assert_eq!(taken.code(), "version_exists");
+    assert_eq!(app.get(&second, &token).await.json()["version"], "2.0");
+
+    app.call(
+        Method::DELETE,
+        &format!("/package-versions/{first}"),
+        &token,
+        None,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    let renamed = rename().await;
+    renamed.expect(StatusCode::OK);
+    assert_eq!(renamed.json()["version"], "1.0");
+}
+
+/// #556 : groupe vide, ou dont les machines sont toutes désactivées.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "base PostgreSQL requise : job rust-db (cargo test -- --ignored)"]
+async fn deployer_sur_un_groupe_sans_machine_active_a_son_propre_motif() {
+    let app = app().await;
+    let fleet = fleet(&app, "PC-INACTIF").await;
+    let token = app.token(&fleet.org, &random_user(), "admin");
+    let package = app
+        .post("/packages", &token, json!({ "name": "7-Zip" }))
+        .await;
+    package.expect(StatusCode::CREATED);
+    let version = app
+        .post(
+            &format!(
+                "/packages/{}/versions",
+                package.json()["id"].as_str().expect("id")
+            ),
+            &token,
+            json!({ "version": "24.08", "kind": "winget", "winget_id": "7zip.7zip" }),
+        )
+        .await;
+    version.expect(StatusCode::CREATED);
+    let empty = app
+        .db
+        .create_group(&fleet.scope, "Vide", ConsentMode::Prompt)
+        .await
+        .expect("groupe");
+    app.post(
+        &format!("/machines/{}/disable", fleet.machine.id),
+        &token,
+        json!({}),
+    )
+    .await
+    .expect(StatusCode::OK);
+
+    for group in [empty.id, fleet.group.id] {
+        for (path, body) in [
+            (
+                "/deployments",
+                json!({ "name": "x", "package_version_id": version.json()["id"], "group_id": group }),
+            ),
+            (
+                "/windows-update-deployments",
+                json!({ "name": "x", "update_ids": [], "group_id": group }),
+            ),
+        ] {
+            let refused = app.post(path, &token, body).await;
+            refused.expect(StatusCode::BAD_REQUEST);
+            assert_eq!(refused.code(), "no_active_machine", "{path}");
+        }
+    }
+    assert_eq!(
+        app.get("/deployments", &token).await.json()["items"],
+        json!([])
     );
 }

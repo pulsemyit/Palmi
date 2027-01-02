@@ -215,7 +215,9 @@ async function submit() {
       const code = (res.error as { code?: unknown } | undefined)?.code
       // Un groupe n'a pas de sélection à corriger : le serveur ne le refuse que si aucun appareil ne convient.
       const incompatibleKey = common.group_id ? 'deployments.form.errors.incompatibleGroup' : 'deployments.form.errors.incompatible'
-      errorText.value = t(code === 'incompatible_targets' ? incompatibleKey : apiErrorKey(res.error))
+      if (code === 'incompatible_targets') errorText.value = t(incompatibleKey)
+      else if (code === 'no_active_machine') errorText.value = t('deployments.form.errors.noActiveMachine')
+      else errorText.value = t(apiErrorKey(res.error))
       return
     }
     toast.add({ title: t('deployments.form.created', { name: res.data.name }), icon: 'i-material-symbols-check-circle-outline-rounded' })

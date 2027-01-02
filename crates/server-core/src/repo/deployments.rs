@@ -1159,7 +1159,8 @@ impl Database {
     /// Crée un déploiement et fige ses machines. Toutes doivent appartenir à l'organisation
     /// (sinon [`Error::NotFound`], rien n'est créé). Système qui ne convient pas
     /// ([`incompatibility`]) : machine désignée, refus ([`Error::IncompatibleTargets`]) ; machine
-    /// d'un groupe, figée `not_applicable` (refus si aucune machine du groupe ne convient).
+    /// d'un groupe, figée `not_applicable` (refus si aucune machine du groupe ne convient). Groupe sans
+    /// machine active : [`Error::NoActiveMachine`].
     pub async fn create_deployment(
         &self,
         scope: &OrgScope,
@@ -1313,9 +1314,7 @@ impl Database {
                 .fetch_all(tx.conn())
                 .await?;
                 if found.is_empty() {
-                    return Err(Error::Invalid(
-                        "le groupe ne contient aucune machine active".into(),
-                    ));
+                    return Err(Error::NoActiveMachine);
                 }
                 if found.len() > MAX_MACHINES_PER_DEPLOYMENT {
                     return Err(Error::Invalid(format!(
