@@ -23,6 +23,7 @@
 // (et non par un `clippy.toml`, que les chaînes de construction des binaires ne copient pas).
 #![cfg_attr(test, allow(clippy::expect_used))]
 
+mod catchup;
 mod cert_validity;
 mod config;
 mod decoding;

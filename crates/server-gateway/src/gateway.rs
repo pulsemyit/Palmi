@@ -58,6 +58,7 @@ use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_util::sync::CancellationToken;
 
+use crate::catchup::Catchup;
 use crate::config::{ConfigError, GatewayConfig};
 use crate::decoding::LargeDecoder;
 use crate::handshake::{self, Admitted, HandshakeContext, HandshakeFailure, Refusals};
@@ -160,6 +161,8 @@ struct Shared {
     trusted_proxies: OnceLock<TrustedProxies>,
     /// Profil d'instance (ADR 0049) ; vide : tous les agents pris en charge sont admis.
     profile: OnceLock<Profile>,
+    /// Mises hors ligne que la base n'a pas enregistrées (#545).
+    catchup: Arc<Catchup>,
 }
 
 /// Chemins servis en HTTP simple sur l'écouteur agents (téléchargements du plan agent).
@@ -237,6 +240,7 @@ impl Gateway {
                 http: OnceLock::new(),
                 trusted_proxies: OnceLock::new(),
                 profile: OnceLock::new(),
+                catchup: Arc::default(),
             }),
         })
     }
@@ -320,6 +324,13 @@ impl Gateway {
             Err(error) => tracing::warn!(%error, "adresse de l'écouteur agents inconnue"),
         }
         let mut tasks = JoinSet::new();
+        // Une seule tâche de rattrapage, liée à l'écouteur : elle finit dès l'arrêt demandé.
+        tasks.spawn({
+            let (shared, shutdown) = (Arc::clone(&self.shared), shutdown.clone());
+            async move {
+                shared.catchup.run(&shared.db, &shared.hub, shutdown).await;
+            }
+        });
         loop {
             tokio::select! {
                 () = shutdown.cancelled() => break,
@@ -433,6 +444,7 @@ async fn connection(
         shutdown,
         relay: shared.relay.get().map(|route| route.relay.clone()),
         large_messages: shared.large_messages.clone(),
+        catchup: Arc::clone(&shared.catchup),
     };
     session::run(ws, admitted, &ctx).await;
 }
